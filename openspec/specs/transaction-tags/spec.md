@@ -1,10 +1,10 @@
-# 标签管理规格增量
+# transaction-tags Specification
 
 ## Purpose
 
 让用户在离线账本中建立和维护标签组及标签，用独立于账户和分类的标记组织流水。标签在改名、换组或隐藏后仍保留原有历史关联，管理流程提供稳定排序、批量创建和可处理的删除依赖提示。
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: 标签组管理
 
