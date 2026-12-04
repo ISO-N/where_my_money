@@ -1,10 +1,10 @@
-# 账户管理
+# account-management Specification
 
 ## Purpose
 
 让用户用独立或分组的资金账户记录不同币种的资产和负债，维护账户的展示和使用状态，并从已有流水核实余额。
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: 两级账户与分币种余额
 

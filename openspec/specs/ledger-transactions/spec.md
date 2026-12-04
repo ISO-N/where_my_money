@@ -1,10 +1,10 @@
-# 账本流水
+# ledger-transactions Specification
 
 ## Purpose
 
 让用户保存和修订收入、支出、转账和余额调整，并按各笔流水的发生时间或保存时的本地日期查询，核实各资金账户的账面余额。
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: 单笔收入与支出
 

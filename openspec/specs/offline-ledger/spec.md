@@ -1,10 +1,10 @@
-# 离线账本
+# offline-ledger Specification
 
 ## Purpose
 
 让 Android 用户在单台设备上打开和使用本地个人账本，并在关闭应用、进程终止、设备重启或应用升级后继续使用已保存的账本。
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: 首次启动及离线使用
 

@@ -1,10 +1,10 @@
-# 交易分类
+# transaction-categories Specification
 
 ## Purpose
 
 让用户用两级分类组织收入、支出与转账，在新记账时选择可用分类，并在隐藏分类后继续查找和编辑使用该分类的历史流水。
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: 按交易类型维护两级分类
 
