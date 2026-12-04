@@ -8,7 +8,7 @@ import 'tables.dart';
 
 part 'app_database.g.dart';
 
-/// The version 1 ledger database.
+/// The version 2 ledger database.
 ///
 /// One instance owns a single SQLite connection (opened on a background
 /// isolate by [LedgerDatabaseOpener]). Every business write goes through
@@ -21,6 +21,9 @@ part 'app_database.g.dart';
     Accounts,
     Categories,
     Transactions,
+    TagGroups,
+    Tags,
+    TransactionTags,
     AppSettings,
   ],
 )
@@ -28,7 +31,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -56,6 +59,9 @@ class AppDatabase extends _$AppDatabase {
       });
     },
     beforeOpen: (OpeningDetails details) async {
+      // Enforce foreign keys for every connection, including executors built
+      // by migration tests that do not configure the pragma themselves.
+      await customStatement('PRAGMA foreign_keys = ON');
       final result = await customSelect('PRAGMA foreign_keys').getSingle();
       final enabled = result.data.values.firstOrNull;
       if (enabled != 1) {
@@ -66,20 +72,33 @@ class AppDatabase extends _$AppDatabase {
 
   /// Applies the ordered migration steps between [from] and [to].
   ///
-  /// Version 1 has no upgrade steps. New versions provide steps through the
-  /// generated `stepByStep` helper from `drift_dev make-migrations`.
+  /// The steps are generated from the committed schema snapshots by
+  /// `drift_dev make-migrations`. Version 2 adds the tag tables, their indexes
+  /// and the transaction association table; existing rows are left untouched so
+  /// older transactions simply have no tags.
   Future<void> runVersionedMigrations(
     Migrator migrator, {
     required int from,
     required int to,
   }) async {
-    // `stepByStep()` is generated from the committed schema snapshots. It
-    // throws when no path exists between the stored and current version, which
-    // keeps an unexpected ledger untouched instead of opening it partially.
+    // `migrationSteps()` throws when no path exists between the stored and
+    // current version, which keeps an unexpected ledger untouched instead of
+    // opening it partially.
     await migrator.runMigrationSteps(
       from: from,
       to: to,
-      steps: migrationSteps(),
+      steps: migrationSteps(
+        from1To2: (Migrator m, Schema2 schema) async {
+          await m.createTable(schema.tagGroups);
+          await m.createTable(schema.tags);
+          await m.createTable(schema.transactionTags);
+          await m.createIndex(schema.tagGroupsSort);
+          await m.createIndex(schema.tagGroupsNameKey);
+          await m.createIndex(schema.tagsGroupSort);
+          await m.createIndex(schema.tagsNameKey);
+          await m.createIndex(schema.transactionTagsTagTransaction);
+        },
+      ),
     );
   }
 

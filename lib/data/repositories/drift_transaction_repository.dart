@@ -6,6 +6,7 @@ import '../../domain/models/currency.dart';
 import '../../domain/models/ledger_failure.dart';
 import '../../domain/models/ledger_time.dart';
 import '../../domain/models/transaction_filter.dart';
+import '../../domain/models/tag.dart';
 import '../../domain/models/transaction_kind.dart';
 import '../../domain/models/transaction_record.dart';
 import '../../domain/money/money.dart';
@@ -17,6 +18,7 @@ import '../../domain/time/ledger_time_service.dart';
 import '../database/app_database.dart';
 import '../database/ledger_write_queue.dart';
 import 'row_mappers.dart';
+import 'transaction_tag_store.dart';
 
 /// SQLite backed transaction repository.
 class DriftTransactionRepository implements TransactionRepository {
@@ -25,12 +27,13 @@ class DriftTransactionRepository implements TransactionRepository {
     required this.writeQueue,
     required this.timeSource,
     required this.currencies,
-  });
+  }) : _tagStore = TransactionTagStore(database);
 
   final AppDatabase database;
   final LedgerWriteQueue writeQueue;
   final TimeSource timeSource;
   final CurrencyLookup currencies;
+  final TransactionTagStore _tagStore;
 
   @override
   Future<TransactionPage> loadPage({
@@ -38,45 +41,48 @@ class DriftTransactionRepository implements TransactionRepository {
     TransactionCursor? cursor,
     int limit = 30,
     bool includeTotal = false,
-  }) async {
-    final expanded = await _expandFilter(filter);
-    if (expanded.accountSelectionActive && expanded.accountIds.isEmpty) {
-      return const TransactionPage(
-        items: <TransactionListItem>[],
-        nextCursor: null,
-        totalCount: 0,
-      );
-    }
-    if (expanded.categorySelectionActive && expanded.categoryIds.isEmpty) {
-      return const TransactionPage(
-        items: <TransactionListItem>[],
-        nextCursor: null,
-        totalCount: 0,
-      );
-    }
+  }) {
+    // Expanding groups, reading the page, its tags and the optional total in
+    // one read transaction keeps all parts of the page on one snapshot.
+    return database.transaction(() async {
+      final expanded = await _expandFilter(filter);
+      if (expanded.accountSelectionActive && expanded.accountIds.isEmpty) {
+        return const TransactionPage(
+          items: <TransactionListItem>[],
+          nextCursor: null,
+          totalCount: 0,
+        );
+      }
+      if (expanded.categorySelectionActive && expanded.categoryIds.isEmpty) {
+        return const TransactionPage(
+          items: <TransactionListItem>[],
+          nextCursor: null,
+          totalCount: 0,
+        );
+      }
 
-    final where = _buildWhere(
-      filter,
-      accountIds: expanded.accountIds,
-      categoryIds: expanded.categoryIds,
-      accountSelectionActive: expanded.accountSelectionActive,
-      categorySelectionActive: expanded.categorySelectionActive,
-    );
-    final pageWhere = <String>[...where.clauses];
-    final pageVariables = <Variable<Object>>[...where.variables];
-    if (cursor != null) {
-      pageWhere.add(
-        '(t.occurred_at_ms < ? OR (t.occurred_at_ms = ? AND t.id < ?))',
+      final where = _buildWhere(
+        filter,
+        accountIds: expanded.accountIds,
+        categoryIds: expanded.categoryIds,
+        accountSelectionActive: expanded.accountSelectionActive,
+        categorySelectionActive: expanded.categorySelectionActive,
       );
-      pageVariables
-        ..add(Variable<int>(cursor.occurredAtMs))
-        ..add(Variable<int>(cursor.occurredAtMs))
-        ..add(Variable<int>(cursor.id));
-    }
-    pageVariables.add(Variable<int>(limit + 1));
+      final pageWhere = <String>[...where.clauses];
+      final pageVariables = <Variable<Object>>[...where.variables];
+      if (cursor != null) {
+        pageWhere.add(
+          '(t.occurred_at_ms < ? OR (t.occurred_at_ms = ? AND t.id < ?))',
+        );
+        pageVariables
+          ..add(Variable<int>(cursor.occurredAtMs))
+          ..add(Variable<int>(cursor.occurredAtMs))
+          ..add(Variable<int>(cursor.id));
+      }
+      pageVariables.add(Variable<int>(limit + 1));
 
-    final sql =
-        '''
+      final sql =
+          '''
 $_selectColumns
 FROM transactions t
 JOIN accounts sa ON sa.id = t.source_account_id
@@ -86,41 +92,52 @@ ${_whereClause(pageWhere)}
 ORDER BY t.occurred_at_ms DESC, t.id DESC
 LIMIT ?
 ''';
-    final rows = await database
-        .customSelect(sql, variables: pageVariables)
-        .get();
-    final items = rows.map(_mapItem).toList();
-    final hasMore = items.length > limit;
-    final visible = hasMore ? items.sublist(0, limit) : items;
+      final rows = await database
+          .customSelect(sql, variables: pageVariables)
+          .get();
+      final tagsByTransaction = await _tagStore.tagsByTransaction(<int>[
+        for (final row in rows) row.read<int>('id'),
+      ]);
+      final items = <TransactionListItem>[
+        for (final row in rows)
+          _mapItem(
+            row,
+            tagsByTransaction[row.read<int>('id')] ?? const <TransactionTag>[],
+          ),
+      ];
+      final hasMore = items.length > limit;
+      final visible = hasMore ? items.sublist(0, limit) : items;
 
-    int? totalCount;
-    if (includeTotal) {
-      final countRow = await database
-          .customSelect(
-            'SELECT COUNT(*) AS c FROM transactions t ${_whereClause(where.clauses)}',
-            variables: where.variables,
-          )
-          .getSingle();
-      totalCount = countRow.read<int>('c');
-    }
-
-    return TransactionPage(
-      items: visible,
-      nextCursor: hasMore
-          ? TransactionCursor(
-              occurredAtMs: visible.last.record.occurredAt.occurredAtMs,
-              id: visible.last.record.id,
+      int? totalCount;
+      if (includeTotal) {
+        final countRow = await database
+            .customSelect(
+              'SELECT COUNT(*) AS c FROM transactions t ${_whereClause(where.clauses)}',
+              variables: where.variables,
             )
-          : null,
-      totalCount: totalCount,
-    );
+            .getSingle();
+        totalCount = countRow.read<int>('c');
+      }
+
+      return TransactionPage(
+        items: visible,
+        nextCursor: hasMore
+            ? TransactionCursor(
+                occurredAtMs: visible.last.record.occurredAt.occurredAtMs,
+                id: visible.last.record.id,
+              )
+            : null,
+        totalCount: totalCount,
+      );
+    });
   }
 
   @override
-  Future<TransactionListItem?> findTransaction(int id) async {
-    final rows = await database
-        .customSelect(
-          '''
+  Future<TransactionListItem?> findTransaction(int id) {
+    return database.transaction(() async {
+      final rows = await database
+          .customSelect(
+            '''
 $_selectColumns
 FROM transactions t
 JOIN accounts sa ON sa.id = t.source_account_id
@@ -128,13 +145,15 @@ LEFT JOIN accounts da ON da.id = t.destination_account_id
 LEFT JOIN categories c ON c.id = t.category_id
 WHERE t.id = ?
 ''',
-          variables: <Variable<Object>>[Variable<int>(id)],
-        )
-        .get();
-    if (rows.isEmpty) {
-      return null;
-    }
-    return _mapItem(rows.single);
+            variables: <Variable<Object>>[Variable<int>(id)],
+          )
+          .get();
+      if (rows.isEmpty) {
+        return null;
+      }
+      final tags = await _tagStore.tagsByTransaction(<int>[id]);
+      return _mapItem(rows.single, tags[id] ?? const <TransactionTag>[]);
+    });
   }
 
   @override
@@ -167,6 +186,10 @@ WHERE t.id = ?
         if (errors.isNotEmpty) {
           throw LedgerFailure.validation('请检查表单', fieldErrors: errors);
         }
+        await _tagStore.validateSelection(
+          tagIds: input.tagIds,
+          savedTagIds: const <int>{},
+        );
         final normalized = _normalizeForTransfer(
           input,
           source: source,
@@ -184,6 +207,7 @@ WHERE t.id = ?
                 createdAt: now,
               ),
             );
+        await _tagStore.replaceLinks(id, input.tagIds);
         await _bumpRevisions(<int>[
           source.id,
           if (destination != null) destination.id,
@@ -228,6 +252,10 @@ WHERE t.id = ?
         if (errors.isNotEmpty) {
           throw LedgerFailure.validation('请检查表单', fieldErrors: errors);
         }
+        await _tagStore.validateSelection(
+          tagIds: input.tagIds,
+          savedTagIds: await _tagStore.savedTagIds(id),
+        );
         final normalized = _normalizeForTransfer(
           input,
           source: source,
@@ -245,6 +273,7 @@ WHERE t.id = ?
             createdAt: existing.createdAtMs,
           ),
         );
+        await _tagStore.replaceLinks(id, input.tagIds);
         await _bumpRevisions(
           <int>{
             existing.sourceAccountId,
@@ -335,6 +364,13 @@ WHERE t.id = ?
           }
         }
 
+        await _tagStore.validateSelection(
+          tagIds: draft.tagIds,
+          savedTagIds: existing == null
+              ? const <int>{}
+              : await _tagStore.savedTagIds(existing.id),
+        );
+
         final now = timeSource.nowUtc().millisecondsSinceEpoch;
 
         // Editing other fields of a saved adjustment keeps the stored
@@ -363,6 +399,7 @@ WHERE t.id = ?
               updatedAtMs: Value<int>(now),
             ),
           );
+          await _tagStore.replaceLinks(existing.id, draft.tagIds);
           await _bumpRevisions(<int>[account.id]);
           final balanceBefore = await _balanceBefore(
             accountId: account.id,
@@ -444,6 +481,7 @@ WHERE t.id = ?
             ),
           );
         }
+        await _tagStore.replaceLinks(savedId, draft.tagIds);
         await _bumpRevisions(<int>[account.id]);
         return AdjustmentSaveResult(
           transactionId: savedId,
@@ -636,6 +674,28 @@ SELECT t.id, t.kind, t.source_account_id, t.currency_code, t.amount_minor,
         variables.add(Variable<int>(id));
       }
     }
+    if (filter.tagIds.isNotEmpty) {
+      final tagIds = filter.tagIds.toList();
+      final placeholders = List<String>.filled(tagIds.length, '?').join(', ');
+      final subquery =
+          'SELECT 1 FROM transaction_tags tt '
+          'WHERE tt.transaction_id = t.id AND tt.tag_id IN ($placeholders)';
+      switch (filter.tagMatchMode) {
+        case TagMatchMode.all:
+          clauses.add(
+            '(SELECT COUNT(*) FROM transaction_tags tt '
+            'WHERE tt.transaction_id = t.id AND tt.tag_id IN ($placeholders)) '
+            '= ${tagIds.length}',
+          );
+        case TagMatchMode.any:
+          clauses.add('EXISTS ($subquery)');
+        case TagMatchMode.none:
+          clauses.add('NOT EXISTS ($subquery)');
+      }
+      for (final id in tagIds) {
+        variables.add(Variable<int>(id));
+      }
+    }
     final keyword = filter.noteKeyword.trim();
     if (keyword.isNotEmpty) {
       clauses.add('instr(t.note, ?) > 0');
@@ -644,7 +704,7 @@ SELECT t.id, t.kind, t.source_account_id, t.currency_code, t.amount_minor,
     return (clauses: clauses, variables: variables);
   }
 
-  TransactionListItem _mapItem(QueryRow row) {
+  TransactionListItem _mapItem(QueryRow row, List<TransactionTag> tags) {
     final kind = TransactionKind.fromCode(row.read<String>('kind'));
     final occurredAt = ledgerTimeFromValues(
       occurredAtMs: row.read<int>('occurred_at_ms'),
@@ -680,6 +740,7 @@ SELECT t.id, t.kind, t.source_account_id, t.currency_code, t.amount_minor,
       categoryColorRgb: row.readNullable<int>('category_color'),
       categoryIconKey: row.readNullable<String>('category_icon'),
       categoryHidden: (row.readNullable<int>('category_hidden') ?? 0) == 1,
+      tags: tags,
     );
   }
 

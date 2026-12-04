@@ -201,6 +201,7 @@ void main() {
         occurredAt: ledger.store.timeService.deviceNow(),
         note: '',
         isOpeningBalance: false,
+        tagIds: const <int>{},
       ),
     );
     expect(

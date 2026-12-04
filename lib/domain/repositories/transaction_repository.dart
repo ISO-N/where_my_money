@@ -19,6 +19,7 @@ class AdjustmentDraft {
     required this.fixedDifferenceMinor,
     required this.confirmedDifferenceMinor,
     required this.note,
+    required this.tagIds,
   });
 
   final int? transactionId;
@@ -31,6 +32,9 @@ class AdjustmentDraft {
   /// matches the recalculated difference, no write happens.
   final int? confirmedDifferenceMinor;
   final String note;
+
+  /// The complete final tag set of the saved adjustment.
+  final Set<int> tagIds;
 }
 
 /// Result of saving an adjustment.

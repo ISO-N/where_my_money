@@ -7,6 +7,7 @@ import '../../../../domain/models/category.dart';
 import '../../../../domain/models/currency.dart';
 import '../../../../domain/models/ledger_failure.dart';
 import '../../../../domain/models/ledger_time.dart';
+import '../../../../domain/models/tag.dart';
 import '../../../../domain/models/transaction_kind.dart';
 import '../../../../domain/models/transaction_record.dart';
 import '../../../../domain/money/money.dart';
@@ -52,6 +53,8 @@ class TransactionFormController extends ChangeNotifier {
 
   List<Account> _accounts = const <Account>[];
   List<CategoryTree> _categoryTrees = const <CategoryTree>[];
+  List<Tag> _allTags = const <Tag>[];
+  Set<int> _tagIds = const <int>{};
   TransactionListItem? _existingItem;
   TransactionKind _kind;
   int? _sourceId;
@@ -76,6 +79,14 @@ class TransactionFormController extends ChangeNotifier {
   List<Account> get accounts => _accounts;
 
   List<CategoryTree> get categoryTrees => _categoryTrees;
+
+  /// Tags selected for this transaction, in management order.
+  List<Tag> get selectedTags => <Tag>[
+    for (final tag in _allTags)
+      if (_tagIds.contains(tag.id)) tag,
+  ];
+
+  Set<int> get tagIds => <int>{..._tagIds};
 
   TransactionListItem? get existingItem => _existingItem;
 
@@ -177,6 +188,10 @@ class TransactionFormController extends ChangeNotifier {
           account.id == existing?.destinationAccountId;
     }).toList();
 
+    _allTags = await store.tags.loadTags();
+    if (existing != null) {
+      _tagIds = <int>{for (final tag in item!.tags) tag.id};
+    }
     if (existing != null) {
       final currency = _currencyFor(existing.currencyCode);
       amountController.text = _plainAmount(
@@ -208,22 +223,26 @@ class TransactionFormController extends ChangeNotifier {
     await refreshAdjustmentPreview();
   }
 
-  String _snapshot() => <Object?>[
-    _kind,
-    _sourceId,
-    _destinationId,
-    _category?.id,
-    amountController.text.trim(),
-    destinationAmountController.text.trim(),
-    targetController.text.trim(),
-    noteController.text.trim(),
-    _date.year,
-    _date.month,
-    _date.day,
-    _time.hour,
-    _time.minute,
-    _timezoneId,
-  ].join('|');
+  String _snapshot() {
+    final finalTagIds = _tagIds.toList();
+    return <Object?>[
+      _kind,
+      _sourceId,
+      _destinationId,
+      _category?.id,
+      amountController.text.trim(),
+      destinationAmountController.text.trim(),
+      targetController.text.trim(),
+      noteController.text.trim(),
+      _date.year,
+      _date.month,
+      _date.day,
+      _time.hour,
+      _time.minute,
+      _timezoneId,
+      (finalTagIds..sort()).join(','),
+    ].join('|');
+  }
 
   Future<void> _prepareAdjustmentEdit(TransactionRecord existing) async {
     final preview = await store.transactions.previewAdjustment(
@@ -289,6 +308,18 @@ class TransactionFormController extends ChangeNotifier {
 
   void setCategory(Category? category) {
     _category = category;
+    _notify();
+  }
+
+  /// Replaces the complete tag selection of the form.
+  void setTags(Set<int> ids) {
+    _tagIds = <int>{...ids};
+    _notify();
+  }
+
+  /// Reloads tag metadata after the picker may have created or changed tags.
+  Future<void> reloadTags() async {
+    _allTags = await store.tags.loadTags();
     _notify();
   }
 
@@ -423,6 +454,7 @@ class TransactionFormController extends ChangeNotifier {
                   : null,
               confirmedDifferenceMinor: confirmedDifference,
               note: noteController.text,
+              tagIds: <int>{..._tagIds},
             ),
           );
           setSubmitting(false);
@@ -496,6 +528,7 @@ class TransactionFormController extends ChangeNotifier {
       occurredAt: occurredAt,
       note: noteController.text,
       isOpeningBalance: false,
+      tagIds: <int>{..._tagIds},
     );
     setSubmitting(true);
     try {

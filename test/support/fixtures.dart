@@ -117,6 +117,7 @@ TransactionInput testInput({
   LedgerTime? occurredAt,
   String note = '',
   bool isOpeningBalance = false,
+  Set<int> tagIds = const <int>{},
 }) {
   return TransactionInput(
     kind: kind,
@@ -128,5 +129,6 @@ TransactionInput testInput({
     occurredAt: occurredAt ?? testTime(),
     note: note,
     isOpeningBalance: isOpeningBalance,
+    tagIds: tagIds,
   );
 }

@@ -275,6 +275,7 @@ void main() {
           occurredAt: opening,
           note: note,
           isOpeningBalance: false,
+          tagIds: const <int>{},
         ),
       );
     }

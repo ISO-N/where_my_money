@@ -4,6 +4,7 @@ import '../../../../app/ledger_store.dart';
 import '../../../../domain/services/account_rules.dart';
 import '../../../core/widgets.dart';
 import '../../categories/views/category_management_page.dart';
+import '../../tags/views/tag_management_page.dart';
 import '../view_models/settings_view_model.dart';
 
 /// Ledger settings: category management and credit card display.
@@ -29,6 +30,15 @@ class _SettingsPageState extends State<SettingsPage> {
   void dispose() {
     _viewModel.dispose();
     super.dispose();
+  }
+
+  Future<void> _openTags() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (BuildContext context) =>
+            TagManagementPage(store: widget.store),
+      ),
+    );
   }
 
   Future<void> _openCategories() async {
@@ -71,6 +81,15 @@ class _SettingsPageState extends State<SettingsPage> {
                       subtitle: const Text('两级收入、支出和转账分类'),
                       trailing: const Icon(Icons.chevron_right),
                       onTap: _openCategories,
+                    ),
+                    const Divider(height: 1),
+                    ListTile(
+                      key: const Key('settingsTags'),
+                      leading: const Icon(Icons.sell_outlined),
+                      title: const Text('标签管理'),
+                      subtitle: const Text('标签组、标签排序、隐藏与批量创建'),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: _openTags,
                     ),
                   ],
                 ),
@@ -119,7 +138,9 @@ class _SettingsPageState extends State<SettingsPage> {
                     ListTile(
                       leading: const Icon(Icons.info_outline),
                       title: const Text('数据版本'),
-                      subtitle: const Text('版本 1'),
+                      subtitle: Text(
+                        '版本 ${widget.store.database.schemaVersion}',
+                      ),
                     ),
                   ],
                 ),

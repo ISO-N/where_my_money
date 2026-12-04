@@ -11,6 +11,11 @@ import 'package:where_my_money/domain/repositories/category_repository.dart';
 import '../support/test_ledger.dart';
 
 Future<void> _pumpApp(WidgetTester tester, LedgerStore store) async {
+  // The transaction form now also contains the tag section; use a taller
+  // surface so every field is laid out without scrolling.
+  tester.view.physicalSize = const Size(1080, 1920);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
   await tester.pumpWidget(WhereMyMoneyApp(openLedger: () async => store));
   await tester.pumpAndSettle();
 }
@@ -104,6 +109,7 @@ void main() {
         occurredAt: opening,
         note: '旧备注',
         isOpeningBalance: false,
+        tagIds: const <int>{},
       ),
     );
     await _pumpApp(tester, ledger.store);

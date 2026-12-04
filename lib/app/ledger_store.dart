@@ -6,12 +6,14 @@ import '../data/platform/ledger_platform.dart';
 import '../data/repositories/drift_account_repository.dart';
 import '../data/repositories/drift_category_repository.dart';
 import '../data/repositories/drift_settings_repository.dart';
+import '../data/repositories/drift_tag_repository.dart';
 import '../data/repositories/drift_transaction_repository.dart';
 import '../data/resources/currencies.dart';
 import '../data/resources/currency_lookup.dart';
 import '../domain/repositories/account_repository.dart';
 import '../domain/repositories/category_repository.dart';
 import '../domain/repositories/settings_repository.dart';
+import '../domain/repositories/tag_repository.dart';
 import '../domain/repositories/transaction_repository.dart';
 import '../domain/time/ledger_time_service.dart';
 
@@ -50,6 +52,7 @@ class LedgerStore {
     required this.timeService,
     required this.accounts,
     required this.categories,
+    required this.tags,
     required this.transactions,
     required this.settings,
   });
@@ -61,6 +64,7 @@ class LedgerStore {
   final LedgerTimeService timeService;
   final AccountRepository accounts;
   final CategoryRepository categories;
+  final TagRepository tags;
   final TransactionRepository transactions;
   final SettingsRepository settings;
 
@@ -113,6 +117,7 @@ class LedgerStore {
         database: database,
         writeQueue: writeQueue,
       ),
+      tags: DriftTagRepository(database: database, writeQueue: writeQueue),
       transactions: DriftTransactionRepository(
         database: database,
         writeQueue: writeQueue,

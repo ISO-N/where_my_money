@@ -390,6 +390,13 @@ class TransactionTile extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Text(_subtitle(), maxLines: 1, overflow: TextOverflow.ellipsis),
+          if (item.tags.isNotEmpty)
+            Text(
+              '标签：${item.tags.map((tag) => tag.hidden ? '${tag.name}（已隐藏）' : tag.name).join('、')}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
           if (record.note.isNotEmpty)
             Text(
               record.note,

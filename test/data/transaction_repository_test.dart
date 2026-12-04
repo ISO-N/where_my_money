@@ -121,6 +121,7 @@ void main() {
         ),
         note: note,
         isOpeningBalance: false,
+        tagIds: const <int>{},
       ),
     );
   }
@@ -146,6 +147,7 @@ void main() {
         ),
         note: note,
         isOpeningBalance: false,
+        tagIds: const <int>{},
       ),
     );
   }
@@ -184,6 +186,7 @@ void main() {
           ),
           note: '存款',
           isOpeningBalance: false,
+          tagIds: const <int>{},
         ),
       );
       expect(
@@ -228,6 +231,7 @@ void main() {
         ),
         note: '',
         isOpeningBalance: false,
+        tagIds: const <int>{},
       ),
     );
     expect(
@@ -261,6 +265,7 @@ void main() {
       ),
       note: '',
       isOpeningBalance: false,
+      tagIds: const <int>{},
     );
     await attempt(base);
     await attempt(
@@ -292,6 +297,7 @@ void main() {
       occurredAt: base.occurredAt,
       note: '',
       isOpeningBalance: false,
+      tagIds: const <int>{},
     );
     await ledger.store.transactions.createTransaction(valid);
     expect(
@@ -315,6 +321,7 @@ void main() {
         ),
         note: '',
         isOpeningBalance: false,
+        tagIds: const <int>{},
       ),
     );
     await ledger.store.transactions.updateTransaction(
@@ -332,6 +339,7 @@ void main() {
         ),
         note: '改',
         isOpeningBalance: false,
+        tagIds: const <int>{},
       ),
     );
     expect(
@@ -380,6 +388,7 @@ void main() {
           occurredAt: item.record.occurredAt,
           note: '保留隐藏引用',
           isOpeningBalance: false,
+          tagIds: const <int>{},
         ),
       );
       final updated = await ledger.store.transactions.findTransaction(id);
@@ -398,6 +407,7 @@ void main() {
           occurredAt: item.record.occurredAt,
           note: '',
           isOpeningBalance: false,
+          tagIds: const <int>{},
         ),
       );
       final moved = await ledger.store.transactions.findTransaction(id);
@@ -446,6 +456,7 @@ void main() {
           fixedDifferenceMinor: null,
           confirmedDifferenceMinor: -500,
           note: '',
+          tagIds: const <int>{},
         ),
       );
       expect(saved.needsConfirmation, isFalse);
@@ -494,6 +505,7 @@ void main() {
           fixedDifferenceMinor: null,
           confirmedDifferenceMinor: preview.storableDifference,
           note: '',
+          tagIds: const <int>{},
         ),
       );
       expect(result.needsConfirmation, isTrue);
@@ -514,6 +526,7 @@ void main() {
           fixedDifferenceMinor: null,
           confirmedDifferenceMinor: result.preview.storableDifference,
           note: '',
+          tagIds: const <int>{},
         ),
       );
       expect(saved.needsConfirmation, isFalse);
@@ -541,6 +554,7 @@ void main() {
         fixedDifferenceMinor: null,
         confirmedDifferenceMinor: -2000,
         note: '调整',
+        tagIds: const <int>{},
       ),
     );
     final id = saved.transactionId!;
@@ -557,6 +571,7 @@ void main() {
         fixedDifferenceMinor: -2000,
         confirmedDifferenceMinor: null,
         note: '只改备注',
+        tagIds: const <int>{},
       ),
     );
     expect(kept.needsConfirmation, isFalse);
@@ -587,6 +602,7 @@ void main() {
         fixedDifferenceMinor: null,
         confirmedDifferenceMinor: -2000,
         note: '只改备注',
+        tagIds: const <int>{},
       ),
     );
     expect(changed.needsConfirmation, isTrue);
@@ -608,6 +624,7 @@ void main() {
         fixedDifferenceMinor: null,
         confirmedDifferenceMinor: 0,
         note: '',
+        tagIds: const <int>{},
       ),
     );
     expect(saved.needsConfirmation, isFalse);
@@ -674,6 +691,7 @@ void main() {
           ),
           note: '折扣 100% 优惠',
           isOpeningBalance: false,
+          tagIds: const <int>{},
         ),
       );
       await createExpense(amount: 2000, note: '其他');
@@ -725,6 +743,7 @@ void main() {
         occurredAt: newYorkTime,
         note: '跨日',
         isOpeningBalance: false,
+        tagIds: const <int>{},
       ),
     );
     // The device zone changes afterwards; the saved date must still match.
@@ -763,6 +782,7 @@ void main() {
           ),
           note: 'same',
           isOpeningBalance: false,
+          tagIds: const <int>{},
         ),
       );
     }

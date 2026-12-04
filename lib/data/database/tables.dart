@@ -256,6 +256,83 @@ class Transactions extends Table {
   ];
 }
 
+/// First level transaction tag groups.
+@DataClassName('TagGroupRow')
+@TableIndex(name: 'tag_groups_sort', columns: <Symbol>{#sortOrder, #id})
+@TableIndex.sql(
+  'CREATE UNIQUE INDEX tag_groups_name_key ON tag_groups (name_key)',
+)
+class TagGroups extends Table {
+  IntColumn get id => integer().autoIncrement()();
+
+  TextColumn get name => text()();
+
+  /// Trimmed and NFC normalized name used for uniqueness.
+  TextColumn get nameKey => text()();
+
+  IntColumn get sortOrder => integer()();
+
+  @override
+  List<String> get customConstraints => <String>[
+    "CHECK (length(trim(name)) > 0)",
+    'CHECK (length(name_key) > 0)',
+    'CHECK (sort_order >= 0)',
+  ];
+}
+
+/// Transaction tags. Every tag belongs to exactly one group.
+@DataClassName('TagRow')
+@TableIndex(
+  name: 'tags_group_sort',
+  columns: <Symbol>{#groupId, #sortOrder, #id},
+)
+@TableIndex.sql('CREATE UNIQUE INDEX tags_name_key ON tags (name_key)')
+class Tags extends Table {
+  IntColumn get id => integer().autoIncrement()();
+
+  IntColumn get groupId =>
+      integer().references(TagGroups, #id, onDelete: KeyAction.restrict)();
+
+  TextColumn get name => text()();
+
+  /// Trimmed and NFC normalized name used for uniqueness.
+  TextColumn get nameKey => text()();
+
+  IntColumn get sortOrder => integer()();
+
+  /// Hidden tags stay on saved transactions and in history filters, but can no
+  /// longer be selected for new references.
+  BoolColumn get hidden => boolean().withDefault(const Constant(false))();
+
+  @override
+  List<String> get customConstraints => <String>[
+    "CHECK (length(trim(name)) > 0)",
+    'CHECK (length(name_key) > 0)',
+    'CHECK (sort_order >= 0)',
+    'CHECK (hidden IN (0, 1))',
+  ];
+}
+
+/// Many to many association between transactions and tags.
+///
+/// Deleting a transaction clears its associations; deleting a tag that is still
+/// referenced is rejected.
+@DataClassName('TransactionTagRow')
+@TableIndex(
+  name: 'transaction_tags_tag_transaction',
+  columns: <Symbol>{#tagId, #transactionId},
+)
+class TransactionTags extends Table {
+  IntColumn get transactionId =>
+      integer().references(Transactions, #id, onDelete: KeyAction.cascade)();
+
+  IntColumn get tagId =>
+      integer().references(Tags, #id, onDelete: KeyAction.restrict)();
+
+  @override
+  Set<Column<Object>> get primaryKey => <Column<Object>>{transactionId, tagId};
+}
+
 /// Single row application settings.
 @DataClassName('AppSettingRow')
 class AppSettings extends Table {

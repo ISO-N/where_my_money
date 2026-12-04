@@ -24,6 +24,7 @@ class LedgerViewModel extends ChangeNotifier {
   bool _loadingMore = false;
   bool _initialized = false;
   bool _hasAccounts = false;
+  Map<int, String> _tagNames = const <int, String>{};
   Object? _error;
 
   List<TransactionListItem> get items =>
@@ -65,6 +66,12 @@ class LedgerViewModel extends ChangeNotifier {
     if (categorySelection > 0) {
       parts.add('分类 $categorySelection 项');
     }
+    if (_filter.tagIds.isNotEmpty) {
+      final names = <String>[
+        for (final id in _filter.tagIds) _tagNames[id] ?? '已删除标签',
+      ];
+      parts.add('标签 ${names.join('、')}（${_filter.tagMatchMode.label}）');
+    }
     final note = _filter.noteKeyword.trim();
     if (note.isNotEmpty) {
       parts.add('备注包含「$note」');
@@ -87,6 +94,8 @@ class LedgerViewModel extends ChangeNotifier {
     try {
       final accounts = await store.accounts.loadAccounts();
       _hasAccounts = accounts.isNotEmpty;
+      final tags = await store.tags.loadTags();
+      _tagNames = <int, String>{for (final tag in tags) tag.id: tag.name};
       final page = await store.transactions.loadPage(
         filter: _filter,
         limit: pageSize,

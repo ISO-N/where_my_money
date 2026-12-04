@@ -154,6 +154,7 @@ void main() {
         occurredAt: ledger.store.timeService.deviceNow(),
         note: '',
         isOpeningBalance: false,
+        tagIds: const <int>{},
       ),
     );
 
@@ -215,6 +216,7 @@ void main() {
           occurredAt: ledger.store.timeService.deviceNow(),
           note: '',
           isOpeningBalance: false,
+          tagIds: const <int>{},
         ),
       );
       expect(await ledger.store.accounts.isCurrencyLocked(account), isTrue);
@@ -320,7 +322,10 @@ void main() {
     final section = overview.sections.firstWhere(
       (item) => item.group.name == 'A',
     );
-    expect(section.accounts.map((account) => account.name), <String>['A2', 'A1']);
+    expect(section.accounts.map((account) => account.name), <String>[
+      'A2',
+      'A1',
+    ]);
     await second.close();
     await directory.delete(recursive: true);
   });

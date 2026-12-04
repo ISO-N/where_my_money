@@ -159,6 +159,7 @@ Future<bool> showBlockersDialog(
   required String message,
   required List<String> blockers,
   bool offerTransactionEntry = true,
+  String actionLabel = '查看相关流水',
 }) async {
   final result = await showDialog<bool>(
     context: context,
@@ -188,7 +189,7 @@ Future<bool> showBlockersDialog(
           if (offerTransactionEntry)
             FilledButton(
               onPressed: () => Navigator.of(context).pop(true),
-              child: const Text('查看相关流水'),
+              child: Text(actionLabel),
             ),
         ],
       );

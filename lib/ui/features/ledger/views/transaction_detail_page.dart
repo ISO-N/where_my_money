@@ -231,6 +231,15 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
                     value: item.categoryName ?? '',
                     trailing: item.categoryHidden ? const HiddenBadge() : null,
                   ),
+                if (item.tags.isNotEmpty)
+                  InfoRow(
+                    label: '标签',
+                    value: item.tags
+                        .map(
+                          (tag) => tag.hidden ? '${tag.name}（已隐藏）' : tag.name,
+                        )
+                        .join('、'),
+                  ),
                 InfoRow(
                   label: '发生时间',
                   value:

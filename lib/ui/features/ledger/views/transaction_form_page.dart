@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../app/ledger_store.dart';
 import '../../../../domain/models/account.dart';
 import '../../../../domain/models/category.dart';
+import '../../../../domain/models/tag.dart';
 import '../../../../domain/models/transaction_kind.dart';
 import '../../../../domain/services/adjustment_rules.dart';
 import '../../../../domain/models/currency.dart';
@@ -11,6 +12,7 @@ import '../../../core/builtin_icons.dart';
 import '../../../core/pickers.dart';
 import '../../../core/widgets.dart';
 import '../../categories/views/category_picker_page.dart';
+import '../../tags/views/tag_picker_page.dart';
 import '../view_models/transaction_form_controller.dart';
 
 /// Create or edit one transaction of any kind.
@@ -122,6 +124,28 @@ class _TransactionFormPageState extends State<TransactionFormPage> {
     await _controller.reloadCategories();
     if (category != null) {
       _controller.setCategory(category);
+    }
+  }
+
+  Future<void> _pickTags() async {
+    final originalHiddenIds = <int>{
+      for (final tag
+          in _controller.existingItem?.tags ?? const <TransactionTag>[])
+        if (tag.hidden) tag.id,
+    };
+    final selected = await Navigator.of(context).push<Set<int>>(
+      MaterialPageRoute<Set<int>>(
+        builder: (BuildContext context) => TagPickerPage(
+          store: widget.store,
+          selectedIds: _controller.tagIds,
+          originalHiddenIds: originalHiddenIds,
+          maxSelection: kMaxTransactionTags,
+        ),
+      ),
+    );
+    await _controller.reloadTags();
+    if (selected != null) {
+      _controller.setTags(selected);
     }
   }
 
@@ -381,6 +405,8 @@ class _TransactionFormPageState extends State<TransactionFormPage> {
             ),
         ],
         const SizedBox(height: 16),
+        _tagField(context),
+        const SizedBox(height: 16),
         InkWell(
           onTap: _controller.isSubmitting ? null : _pickDateTime,
           borderRadius: BorderRadius.circular(8),
@@ -421,6 +447,43 @@ class _TransactionFormPageState extends State<TransactionFormPage> {
           Text(_controller.formError!, style: TextStyle(color: scheme.error)),
         ],
       ],
+    );
+  }
+
+  Widget _tagField(BuildContext context) {
+    final selected = _controller.selectedTags;
+    return InkWell(
+      key: const Key('transactionTags'),
+      onTap: _controller.isSubmitting ? null : _pickTags,
+      borderRadius: BorderRadius.circular(8),
+      child: InputDecorator(
+        decoration: InputDecoration(
+          labelText: '标签',
+          suffixIcon: const Icon(Icons.sell_outlined),
+          errorText: _controller.fieldErrors['tagIds'],
+          helperText: selected.isEmpty
+              ? '可选，最多 $kMaxTransactionTags 个'
+              : '已选 ${selected.length} / $kMaxTransactionTags',
+        ),
+        child: selected.isEmpty
+            ? Text(
+                '选择标签',
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              )
+            : Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                children: <Widget>[
+                  for (final tag in selected)
+                    Chip(
+                      label: Text(tag.hidden ? '${tag.name}（已隐藏）' : tag.name),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                ],
+              ),
+      ),
     );
   }
 

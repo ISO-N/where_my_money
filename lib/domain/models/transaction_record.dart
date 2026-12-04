@@ -1,4 +1,5 @@
 import 'ledger_time.dart';
+import 'tag.dart';
 import 'transaction_kind.dart';
 
 /// A committed transaction row.
@@ -55,6 +56,7 @@ class TransactionListItem {
     required this.categoryColorRgb,
     required this.categoryIconKey,
     required this.categoryHidden,
+    required this.tags,
   });
 
   final TransactionRecord record;
@@ -67,8 +69,14 @@ class TransactionListItem {
   final String? categoryIconKey;
   final bool categoryHidden;
 
+  /// Tags of this transaction in management order.
+  final List<TransactionTag> tags;
+
   bool get referencesHiddenObject =>
-      sourceAccountHidden || (destinationAccountHidden) || (categoryHidden);
+      sourceAccountHidden ||
+      destinationAccountHidden ||
+      categoryHidden ||
+      tags.any((tag) => tag.hidden);
 }
 
 /// Input for creating or updating a single transaction.
@@ -85,6 +93,7 @@ class TransactionInput {
     required this.occurredAt,
     required this.note,
     required this.isOpeningBalance,
+    required this.tagIds,
   });
 
   final TransactionKind kind;
@@ -97,6 +106,12 @@ class TransactionInput {
   final String note;
   final bool isOpeningBalance;
 
+  /// The complete final tag set of this transaction.
+  ///
+  /// Callers pass the intended set explicitly, including when editing, so an
+  /// omitted value can never silently clear stored tags.
+  final Set<int> tagIds;
+
   TransactionInput copyWith({
     TransactionKind? kind,
     int? sourceAccountId,
@@ -107,6 +122,7 @@ class TransactionInput {
     LedgerTime? occurredAt,
     String? note,
     bool? isOpeningBalance,
+    Set<int>? tagIds,
     bool clearDestination = false,
     bool clearCategory = false,
   }) {
@@ -124,6 +140,7 @@ class TransactionInput {
       occurredAt: occurredAt ?? this.occurredAt,
       note: note ?? this.note,
       isOpeningBalance: isOpeningBalance ?? this.isOpeningBalance,
+      tagIds: tagIds ?? this.tagIds,
     );
   }
 }

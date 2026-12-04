@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart';
 import 'package:where_my_money/data/database/app_database.dart';
+import 'package:where_my_money/data/database/app_database.steps.dart'
+    show Schema2;
 import 'package:where_my_money/data/database/ledger_database_exceptions.dart';
 import 'package:where_my_money/domain/models/account_type.dart';
 import 'package:where_my_money/domain/services/account_rules.dart';
@@ -14,10 +16,44 @@ import 'package:where_my_money/domain/repositories/account_repository.dart';
 import 'package:where_my_money/domain/repositories/category_repository.dart';
 
 import '../support/test_ledger.dart';
+import '../support/v1_fixture.dart';
 
-/// Test only second schema version: adds a column and backfills it.
-class V2Database extends AppDatabase {
-  V2Database(
+/// Test only version 3: adds a column and backfills it, standing in for an
+/// application newer than the current production build.
+class FutureVersionDatabase extends AppDatabase {
+  FutureVersionDatabase(super.executor);
+
+  @override
+  int get schemaVersion => 3;
+
+  @override
+  Future<void> runVersionedMigrations(
+    Migrator migrator, {
+    required int from,
+    required int to,
+  }) async {
+    if (from < 2) {
+      await super.runVersionedMigrations(migrator, from: from, to: 2);
+    }
+    await customStatement(
+      'ALTER TABLE accounts ADD COLUMN migration_note TEXT',
+    );
+    await customStatement("UPDATE accounts SET migration_note = 'backfilled'");
+  }
+}
+
+/// Version 3 without a migration step: the generated helper must reject the
+/// unknown jump instead of silently opening a partially migrated ledger.
+class UnimplementedV3Database extends AppDatabase {
+  UnimplementedV3Database(super.executor);
+
+  @override
+  int get schemaVersion => 3;
+}
+
+/// Injects failures into the real version 1 to version 2 migration.
+class FailingMigrationDatabase extends AppDatabase {
+  FailingMigrationDatabase(
     super.executor, {
     this.failStep = false,
     this.failIntegrity = false,
@@ -27,21 +63,19 @@ class V2Database extends AppDatabase {
   final bool failIntegrity;
 
   @override
-  int get schemaVersion => 2;
-
-  @override
   Future<void> runVersionedMigrations(
     Migrator migrator, {
     required int from,
     required int to,
   }) async {
-    await customStatement(
-      'ALTER TABLE accounts ADD COLUMN migration_note TEXT',
-    );
-    await customStatement("UPDATE accounts SET migration_note = 'backfilled'");
     if (failStep) {
-      throw StateError('simulated later step failure');
+      // Fail after the first new tables exist, without committing anything.
+      final schema = Schema2(database: this);
+      await migrator.createTable(schema.tagGroups);
+      await migrator.createTable(schema.tags);
+      throw StateError('simulated migration failure');
     }
+    await super.runVersionedMigrations(migrator, from: from, to: to);
   }
 
   @override
@@ -51,15 +85,6 @@ class V2Database extends AppDatabase {
     }
     return super.assertForeignKeyIntegrity();
   }
-}
-
-/// Version 2 without a migration step: the generated helper must reject the
-/// unknown jump instead of silently opening a partially migrated ledger.
-class UnimplementedV2Database extends AppDatabase {
-  UnimplementedV2Database(super.executor);
-
-  @override
-  int get schemaVersion => 2;
 }
 
 /// Version 1 database whose seed data fails on purpose.
@@ -72,6 +97,24 @@ class FailingSeedDatabase extends AppDatabase {
         .insert(CurrenciesCompanion.insert(code: 'XXX', minorDigits: 2));
     throw StateError('simulated seed failure');
   }
+}
+
+/// Reads every stored transaction column for before/after comparisons.
+Future<List<Map<String, Object?>>> readTransactionRows(
+  AppDatabase database,
+) async {
+  final rows = await database
+      .customSelect(
+        'SELECT id, kind, source_account_id, currency_code, amount_minor, '
+        'destination_account_id, destination_currency_code, '
+        'destination_amount_minor, category_id, occurred_at_ms, local_date, '
+        'timezone_id, utc_offset_minutes, note, is_opening_balance, '
+        'created_at_ms, updated_at_ms FROM transactions ORDER BY id',
+      )
+      .get();
+  return <Map<String, Object?>>[
+    for (final row in rows) Map<String, Object?>.of(row.data),
+  ];
 }
 
 void main() {
@@ -90,7 +133,7 @@ void main() {
   File databaseFile(String name) => File(p.join(tempDir.path, '$name.sqlite'));
 
   test(
-    'first open creates the version 1 schema, seed data and settings',
+    'first open creates the version 2 schema, seed data and settings',
     () async {
       final ledger = await openTestLedger();
       final tables = await ledger.database
@@ -108,6 +151,9 @@ void main() {
           'accounts',
           'categories',
           'transactions',
+          'tag_groups',
+          'tags',
+          'transaction_tags',
           'app_settings',
         ]),
       );
@@ -123,10 +169,21 @@ void main() {
       expect(counts.read<int>('t'), AccountType.values.length);
       expect(counts.read<int>('s'), 1);
 
+      final tagCounts = await ledger.database
+          .customSelect(
+            'SELECT (SELECT COUNT(*) FROM tag_groups) AS g, '
+            '(SELECT COUNT(*) FROM tags) AS t, '
+            '(SELECT COUNT(*) FROM transaction_tags) AS l',
+          )
+          .getSingle();
+      expect(tagCounts.read<int>('g'), 0);
+      expect(tagCounts.read<int>('t'), 0);
+      expect(tagCounts.read<int>('l'), 0);
+
       final version = await ledger.database
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(version.data.values.first, 1);
+      expect(version.data.values.first, 2);
 
       final foreignKeys = await ledger.database
           .customSelect('PRAGMA foreign_keys')
@@ -150,6 +207,11 @@ void main() {
           'accounts_group_sort',
           'categories_root_name_key',
           'categories_child_name_key',
+          'tag_groups_sort',
+          'tag_groups_name_key',
+          'tags_group_sort',
+          'tags_name_key',
+          'transaction_tags_tag_transaction',
         ]),
       );
 
@@ -235,50 +297,153 @@ void main() {
   });
 
   test(
-    'upgrades an old ledger through the versioned migration and keeps data',
+    'upgrades a real version 1 ledger to version 2 without rewriting history',
     () async {
-      final file = databaseFile('upgrade');
-      final first = await openTestLedger(executor: fileExecutor(file));
-      final opening = first.store.timeService.startOfDay(
-        date: DateTime.utc(2026, 6, 1),
-        timezoneId: 'Asia/Shanghai',
-      );
-      final accountId = await first.store.accounts.createAccount(
-        AccountDraft(
-          name: '储蓄',
-          type: AccountType.savings,
-          currencyCode: 'CNY',
-          groupId: null,
-          builtinIconKey: null,
-          creditLimitMinor: null,
-          statementDay: null,
-          initialBalanceMinor: 50000,
-          openingBalanceTime: opening,
-        ),
-      );
-      await first.close();
+      final file = databaseFile('upgrade_tags');
+      await createV1Ledger(file);
+      final before = await readV1TransactionRows(file);
 
-      final upgraded = V2Database(fileExecutor(file));
-      final version = await upgraded
+      final rawBefore = sqlite3.open(file.path);
+      expect(rawBefore.select('PRAGMA user_version').first['user_version'], 1);
+      rawBefore.close();
+
+      final ledger = await openTestLedger(executor: fileExecutor(file));
+      final version = await ledger.database
           .customSelect('PRAGMA user_version')
           .getSingle();
       expect(version.data.values.first, 2);
-      final columns = await upgraded
-          .customSelect('PRAGMA table_info(accounts)')
+
+      final tables = await ledger.database
+          .customSelect(
+            "SELECT name FROM sqlite_master WHERE type = 'table' "
+            "AND name IN ('tag_groups', 'tags', 'transaction_tags') "
+            'ORDER BY name',
+          )
+          .get();
+      expect(tables.map((row) => row.read<String>('name')), <String>[
+        'tag_groups',
+        'tags',
+        'transaction_tags',
+      ]);
+
+      // Every stored transaction field survives the migration unchanged.
+      final after = await readTransactionRows(ledger.database);
+      expect(after, before);
+
+      // Existing transactions have no tag associations after the upgrade.
+      final links = await ledger.database
+          .customSelect('SELECT COUNT(*) AS c FROM transaction_tags')
+          .getSingle();
+      expect(links.read<int>('c'), 0);
+      final tags = await ledger.database
+          .customSelect('SELECT COUNT(*) AS c FROM tags')
+          .getSingle();
+      expect(tags.read<int>('c'), 0);
+
+      // Balances are computed from the same rows as before.
+      expect(
+        await ledger.store.transactions.accountBalance(1),
+        BigInt.from(488800),
+      );
+      expect(
+        await ledger.store.transactions.accountBalance(2),
+        BigInt.from(1400),
+      );
+      expect(
+        await ledger.store.transactions.accountBalance(3),
+        BigInt.from(5000),
+      );
+      expect(await ledger.store.transactions.accountBalance(4), BigInt.zero);
+      expect(await ledger.store.transactions.accountBalance(5), BigInt.zero);
+
+      // Hidden state, ordering, settings and currency precision are kept.
+      final accounts = await ledger.database
+          .customSelect(
+            'SELECT id, hidden, sort_order, group_id, ledger_revision '
+            'FROM accounts ORDER BY id',
+          )
           .get();
       expect(
-        columns.map((row) => row.read<String>('name')),
-        contains('migration_note'),
+        <List<Object?>>[
+          for (final row in accounts)
+            <Object?>[
+              row.read<int>('id'),
+              row.read<int>('hidden'),
+              row.read<int>('sort_order'),
+              row.readNullable<int>('group_id'),
+              row.read<int>('ledger_revision'),
+            ],
+        ],
+        <List<Object?>>[
+          <Object?>[1, 0, 0, null, 2],
+          <Object?>[2, 1, 2, null, 0],
+          <Object?>[3, 0, 1, 1, 0],
+          <Object?>[4, 0, 0, 2, 0],
+          <Object?>[5, 0, 4, null, 0],
+        ],
       );
-      final account = await upgraded
+      final groups = await ledger.database
           .customSelect(
-            'SELECT name, migration_note FROM accounts WHERE id = ?',
-            variables: <Variable<int>>[Variable<int>(accountId)],
+            'SELECT id, hidden, sort_order FROM account_groups '
+            'ORDER BY id',
           )
+          .get();
+      expect(
+        <List<Object?>>[
+          for (final row in groups)
+            <Object?>[
+              row.read<int>('id'),
+              row.read<int>('hidden'),
+              row.read<int>('sort_order'),
+            ],
+        ],
+        <List<Object?>>[
+          <Object?>[1, 0, 0],
+          <Object?>[2, 1, 7],
+        ],
+      );
+      final hiddenCategories = await ledger.database
+          .customSelect(
+            'SELECT id, hidden, sort_order FROM categories WHERE hidden = 1',
+          )
+          .get();
+      expect(hiddenCategories, hasLength(1));
+      expect(hiddenCategories.single.read<int>('id'), 5);
+      final settings = await ledger.database
+          .customSelect('SELECT credit_card_display FROM app_settings')
           .getSingle();
-      expect(account.read<String>('name'), '储蓄');
-      expect(account.read<String>('migration_note'), 'backfilled');
-      await upgraded.close();
+      expect(settings.read<String>('credit_card_display'), 'available_credit');
+      final currencies = await ledger.database
+          .customSelect(
+            "SELECT code, minor_digits FROM currencies WHERE code IN "
+            "('CNY', 'JPY', 'KWD') ORDER BY code",
+          )
+          .get();
+      expect(
+        <List<Object?>>[
+          for (final row in currencies)
+            <Object?>[row.read<String>('code'), row.read<int>('minor_digits')],
+        ],
+        <List<Object?>>[
+          <Object?>['CNY', 2],
+          <Object?>['JPY', 0],
+          <Object?>['KWD', 3],
+        ],
+      );
+      await ledger.close();
+
+      // Reopening an already migrated ledger keeps working and stays v2.
+      final reopened = await openTestLedger(executor: fileExecutor(file));
+      expect(await readTransactionRows(reopened.database), before);
+      expect(
+        await reopened.store.transactions.accountBalance(1),
+        BigInt.from(488800),
+      );
+      final reopenedVersion = await reopened.database
+          .customSelect('PRAGMA user_version')
+          .getSingle();
+      expect(reopenedVersion.data.values.first, 2);
+      await reopened.close();
     },
   );
 
@@ -302,7 +467,7 @@ void main() {
       );
       await first.close();
 
-      final failing = UnimplementedV2Database(fileExecutor(file));
+      final failing = UnimplementedV3Database(fileExecutor(file));
       await expectLater(
         failing.customSelect('SELECT 1').get(),
         throwsA(anything),
@@ -310,7 +475,7 @@ void main() {
       await failing.close();
 
       final raw = sqlite3.open(file.path);
-      expect(raw.select('PRAGMA user_version').first['user_version'], 1);
+      expect(raw.select('PRAGMA user_version').first['user_version'], 2);
       expect(raw.select('SELECT COUNT(*) AS c FROM accounts').first['c'], 1);
       raw.close();
 
@@ -320,69 +485,70 @@ void main() {
     },
   );
 
-  test('a failing later step rolls back schema, data and version', () async {
-    final file = databaseFile('step_failure');
-    final first = await openTestLedger(executor: fileExecutor(file));
-    final accountId = await first.store.accounts.createAccount(
-      const AccountDraft(
-        name: '现金',
-        type: AccountType.cash,
-        currencyCode: 'CNY',
-        groupId: null,
-        builtinIconKey: null,
-        creditLimitMinor: null,
-        statementDay: null,
-        initialBalanceMinor: 0,
-        openingBalanceTime: null,
-      ),
-    );
-    await first.close();
+  test(
+    'a failing migration step rolls back schema, data and version',
+    () async {
+      final file = databaseFile('step_failure');
+      await createV1Ledger(file);
+      final before = await readV1TransactionRows(file);
 
-    final failing = V2Database(fileExecutor(file), failStep: true);
-    await expectLater(
-      failing.customSelect('SELECT 1').get(),
-      throwsA(anything),
-    );
-    await failing.close();
+      final failing = FailingMigrationDatabase(
+        fileExecutor(file),
+        failStep: true,
+      );
+      await expectLater(
+        failing.customSelect('SELECT 1').get(),
+        throwsA(anything),
+      );
+      await failing.close();
 
-    final raw = sqlite3.open(file.path);
-    final columns = raw.select('PRAGMA table_info(accounts)');
-    expect(
-      columns.map((row) => row['name']),
-      isNot(contains('migration_note')),
-    );
-    expect(raw.select('PRAGMA user_version').first['user_version'], 1);
-    expect(raw.select('SELECT COUNT(*) AS c FROM accounts').first['c'], 1);
-    final name = raw.select('SELECT name FROM accounts WHERE id = ?', <Object>[
-      accountId,
-    ]).first['name'];
-    expect(name, '现金');
-    raw.close();
+      final raw = sqlite3.open(file.path);
+      final tableNames = raw
+          .select(
+            "SELECT name FROM sqlite_master WHERE type = 'table' "
+            "AND name IN ('tag_groups', 'tags', 'transaction_tags')",
+          )
+          .map((row) => row['name'])
+          .toSet();
+      expect(tableNames, isEmpty);
+      expect(raw.select('PRAGMA user_version').first['user_version'], 1);
+      expect(
+        raw.select('SELECT COUNT(*) AS c FROM transactions').first['c'],
+        4,
+      );
+      expect(
+        raw.select('SELECT note FROM transactions WHERE id = 2').first['note'],
+        '旧分类支出',
+      );
+      raw.close();
 
-    final reopened = await openTestLedger(executor: fileExecutor(file));
-    expect(await reopened.store.accounts.findAccount(accountId), isNotNull);
-    await reopened.close();
-  });
+      // The original file can be reopened and migrated again successfully.
+      final reopened = await openTestLedger(executor: fileExecutor(file));
+      final version = await reopened.database
+          .customSelect('PRAGMA user_version')
+          .getSingle();
+      expect(version.data.values.first, 2);
+      expect(await readTransactionRows(reopened.database), before);
+      final tagTables = await reopened.database
+          .customSelect(
+            "SELECT name FROM sqlite_master WHERE type = 'table' "
+            "AND name IN ('tag_groups', 'tags', 'transaction_tags')",
+          )
+          .get();
+      expect(tagTables, hasLength(3));
+      await reopened.close();
+    },
+  );
 
   test('a foreign key check failure rolls the migration back', () async {
     final file = databaseFile('fk_failure');
-    final first = await openTestLedger(executor: fileExecutor(file));
-    final accountId = await first.store.accounts.createAccount(
-      const AccountDraft(
-        name: '现金',
-        type: AccountType.cash,
-        currencyCode: 'CNY',
-        groupId: null,
-        builtinIconKey: null,
-        creditLimitMinor: null,
-        statementDay: null,
-        initialBalanceMinor: 0,
-        openingBalanceTime: null,
-      ),
-    );
-    await first.close();
+    await createV1Ledger(file);
+    final before = await readV1TransactionRows(file);
 
-    final failing = V2Database(fileExecutor(file), failIntegrity: true);
+    final failing = FailingMigrationDatabase(
+      fileExecutor(file),
+      failIntegrity: true,
+    );
     await expectLater(
       failing.customSelect('SELECT 1').get(),
       throwsA(anything),
@@ -390,21 +556,23 @@ void main() {
     await failing.close();
 
     final raw = sqlite3.open(file.path);
-    expect(
-      raw.select('PRAGMA table_info(accounts)').map((row) => row['name']),
-      isNot(contains('migration_note')),
-    );
+    final tableNames = raw
+        .select(
+          "SELECT name FROM sqlite_master WHERE type = 'table' "
+          "AND name IN ('tag_groups', 'tags', 'transaction_tags')",
+        )
+        .map((row) => row['name'])
+        .toSet();
+    expect(tableNames, isEmpty);
     expect(raw.select('PRAGMA user_version').first['user_version'], 1);
     expect(
-      raw.select('SELECT name FROM accounts WHERE id = ?', <Object>[
-        accountId,
-      ]).first['name'],
-      '现金',
+      raw.select('SELECT note FROM transactions WHERE id = 3').first['note'],
+      '换汇',
     );
     raw.close();
 
     final reopened = await openTestLedger(executor: fileExecutor(file));
-    expect(await reopened.store.accounts.findAccount(accountId), isNotNull);
+    expect(await readTransactionRows(reopened.database), before);
     await reopened.close();
   });
 
@@ -412,31 +580,20 @@ void main() {
     'a newer ledger is rejected without being modified and can be reopened',
     () async {
       final file = databaseFile('too_new');
-      final first = await openTestLedger(executor: fileExecutor(file));
-      final opening = first.store.timeService.startOfDay(
-        date: DateTime.utc(2026, 6, 1),
-        timezoneId: 'Asia/Shanghai',
+      final newer = FutureVersionDatabase(fileExecutor(file));
+      // Seed one account while the file is at v3.
+      await newer.customSelect('SELECT 1').get();
+      await newer.customStatement(
+        "INSERT INTO accounts (type_code, currency_code, name, sort_order) "
+        "SELECT code, 'CNY', '现金', 0 FROM account_types LIMIT 1",
       );
-      final accountId = await first.store.accounts.createAccount(
-        AccountDraft(
-          name: '现金',
-          type: AccountType.cash,
-          currencyCode: 'CNY',
-          groupId: null,
-          builtinIconKey: null,
-          creditLimitMinor: null,
-          statementDay: null,
-          initialBalanceMinor: 100,
-          openingBalanceTime: opening,
-        ),
-      );
-      await first.close();
+      final accountId = await newer
+          .customSelect('SELECT id FROM accounts LIMIT 1')
+          .getSingle()
+          .then((row) => row.read<int>('id'));
+      await newer.close();
 
-      final raw = sqlite3.open(file.path);
-      raw.execute('PRAGMA user_version = 2');
-      raw.close();
       final beforeBytes = file.lengthSync();
-
       final oldApp = AppDatabase(fileExecutor(file));
       await expectLater(
         oldApp.customSelect('SELECT 1').get(),
@@ -445,8 +602,8 @@ void main() {
       await oldApp.close();
       expect(file.lengthSync(), beforeBytes);
 
-      // The newer application can still migrate and read the data.
-      final upgraded = V2Database(fileExecutor(file));
+      // The newer application can still open and read the ledger.
+      final upgraded = FutureVersionDatabase(fileExecutor(file));
       final row = await upgraded
           .customSelect(
             'SELECT name FROM accounts WHERE id = ?',
@@ -522,6 +679,77 @@ void main() {
       "VALUES (NULL, 'expense', '餐饮', '餐饮', 0, 1, 0)",
       const <Object?>[],
     );
+
+    // A tag must reference an existing group and names are unique ledger wide.
+    await expectRejected(
+      "INSERT INTO tags (group_id, name, name_key, sort_order) "
+      "VALUES (999, '出差', '出差', 0)",
+      const <Object?>[],
+    );
+    await ledger.database.customStatement(
+      "INSERT INTO tag_groups (name, name_key, sort_order) VALUES ('工作', '工作', 0)",
+    );
+    await ledger.database.customStatement(
+      "INSERT INTO tag_groups (name, name_key, sort_order) VALUES ('场景', '场景', 1)",
+    );
+    await ledger.database.customStatement(
+      "INSERT INTO tags (group_id, name, name_key, sort_order) "
+      "VALUES (1, '出差', '出差', 0)",
+    );
+    await expectRejected(
+      "INSERT INTO tags (group_id, name, name_key, sort_order) "
+      "VALUES (2, '出差', '出差', 0)",
+      const <Object?>[],
+    );
+    // Group and tag names are independent naming scopes.
+    await ledger.database.customStatement(
+      "INSERT INTO tags (group_id, name, name_key, sort_order) "
+      "VALUES (1, '工作', '工作', 1)",
+    );
+    await expectRejected(
+      "INSERT INTO tag_groups (name, name_key, sort_order) VALUES ('工作', '工作', 2)",
+      const <Object?>[],
+    );
+
+    // A non empty group cannot be deleted, a referenced tag cannot be deleted
+    // and deleting the transaction clears only its own associations.
+    await expectRejected(
+      'DELETE FROM tag_groups WHERE id = 1',
+      const <Object?>[],
+    );
+    await ledger.database.customStatement(
+      "INSERT INTO transactions (kind, source_account_id, currency_code, "
+      "amount_minor, category_id, occurred_at_ms, local_date, timezone_id, "
+      "utc_offset_minutes, note, is_opening_balance, created_at_ms, updated_at_ms) "
+      "VALUES ('expense', ?, 'CNY', 100, ?, 1000, '2026-06-01', 'Asia/Shanghai', 480, '', 0, 1, 1)",
+      <Object?>[accountId, categoryId],
+    );
+    final transactionId =
+        (await ledger.database
+                .customSelect('SELECT MAX(id) AS id FROM transactions')
+                .getSingle())
+            .read<int>('id');
+    await ledger.database.customStatement(
+      'INSERT INTO transaction_tags (transaction_id, tag_id) VALUES (?, 1)',
+      <Object?>[transactionId],
+    );
+    await expectRejected(
+      'INSERT INTO transaction_tags (transaction_id, tag_id) VALUES (?, 1)',
+      <Object?>[transactionId],
+    );
+    await expectRejected('DELETE FROM tags WHERE id = 1', const <Object?>[]);
+    await ledger.database.customStatement(
+      'DELETE FROM transactions WHERE id = ?',
+      <Object?>[transactionId],
+    );
+    final links = await ledger.database
+        .customSelect('SELECT COUNT(*) AS c FROM transaction_tags')
+        .getSingle();
+    expect(links.read<int>('c'), 0);
+    final keptTags = await ledger.database
+        .customSelect('SELECT COUNT(*) AS c FROM tags')
+        .getSingle();
+    expect(keptTags.read<int>('c'), 2);
 
     await ledger.close();
   });
@@ -645,6 +873,7 @@ void main() {
         occurredAt: opening,
         note: '',
         isOpeningBalance: false,
+        tagIds: const <int>{},
       ),
     );
 

@@ -4,10 +4,12 @@ import '../../../../app/ledger_store.dart';
 import '../../../../domain/models/account.dart';
 import '../../../../domain/models/category.dart';
 import '../../../../domain/models/ledger_time.dart';
+import '../../../../domain/models/tag.dart';
 import '../../../../domain/models/transaction_filter.dart';
 import '../../../../domain/models/transaction_kind.dart';
 import '../../../../domain/services/category_tree_builder.dart';
 import '../../../core/builtin_icons.dart';
+import '../../tags/views/tag_picker_page.dart';
 
 /// Combined condition editor for the transaction list.
 ///
@@ -37,6 +39,9 @@ class _TransactionFilterPageState extends State<TransactionFilterPage> {
   Set<int> _groupIds = <int>{};
   Set<int> _categoryIds = <int>{};
   Set<int> _categoryRootIds = <int>{};
+  Set<int> _tagIds = <int>{};
+  TagMatchMode _tagMatchMode = TagMatchMode.all;
+  List<Tag> _tags = const <Tag>[];
 
   List<AccountGroupSummary> _groups = const <AccountGroupSummary>[];
   List<Account> _standaloneAccounts = const <Account>[];
@@ -53,6 +58,8 @@ class _TransactionFilterPageState extends State<TransactionFilterPage> {
     _groupIds = <int>{...filter.accountGroupIds};
     _categoryIds = <int>{...filter.categoryIds};
     _categoryRootIds = <int>{...filter.categoryRootIds};
+    _tagIds = <int>{...filter.tagIds};
+    _tagMatchMode = filter.tagMatchMode;
     _noteController.text = filter.noteKeyword;
     if (filter.startLocalDate != null) {
       _startDate = parseLocalDate(filter.startLocalDate!);
@@ -72,6 +79,7 @@ class _TransactionFilterPageState extends State<TransactionFilterPage> {
   Future<void> _load() async {
     final overview = await widget.store.accounts.loadOverview();
     final categories = await widget.store.categories.loadCategories();
+    final tags = await widget.store.tags.loadTags();
     final trees = <TransactionKind, List<CategoryTree>>{};
     for (final kind in <TransactionKind>[
       TransactionKind.expense,
@@ -91,6 +99,7 @@ class _TransactionFilterPageState extends State<TransactionFilterPage> {
         _groups = overview.sections;
         _standaloneAccounts = overview.standaloneAccounts;
         _categoryTrees = trees;
+        _tags = tags;
         _loading = false;
       });
     }
@@ -130,6 +139,8 @@ class _TransactionFilterPageState extends State<TransactionFilterPage> {
       _groupIds = <int>{};
       _categoryIds = <int>{};
       _categoryRootIds = <int>{};
+      _tagIds = <int>{};
+      _tagMatchMode = TagMatchMode.all;
       _noteController.clear();
     });
   }
@@ -146,9 +157,38 @@ class _TransactionFilterPageState extends State<TransactionFilterPage> {
         accountGroupIds: _groupIds,
         categoryIds: _categoryIds,
         categoryRootIds: _categoryRootIds,
+        tagIds: _tagIds,
+        tagMatchMode: _tagMatchMode,
         noteKeyword: _noteController.text.trim(),
       ),
     );
+  }
+
+  Future<void> _pickTags() async {
+    final selected = await Navigator.of(context).push<Set<int>>(
+      MaterialPageRoute<Set<int>>(
+        builder: (BuildContext context) => TagPickerPage(
+          store: widget.store,
+          title: '选择标签条件',
+          selectedIds: _tagIds,
+          allowHiddenSelection: true,
+        ),
+      ),
+    );
+    if (selected == null) {
+      return;
+    }
+    final tags = await widget.store.tags.loadTags();
+    if (mounted) {
+      setState(() {
+        _tagIds = selected;
+        _tags = tags;
+      });
+    }
+  }
+
+  void _clearTags() {
+    setState(() => _tagIds = <int>{});
   }
 
   @override
@@ -213,6 +253,7 @@ class _TransactionFilterPageState extends State<TransactionFilterPage> {
                 ),
                 _section(title: '账户', child: _buildAccounts()),
                 _section(title: '分类', child: _buildCategories()),
+                _section(title: '标签', child: _buildTags()),
                 _section(
                   title: '备注关键词',
                   child: TextField(
@@ -267,6 +308,60 @@ class _TransactionFilterPageState extends State<TransactionFilterPage> {
         ),
       ),
     );
+  }
+
+  Widget _buildTags() {
+    final tagsById = <int, Tag>{for (final tag in _tags) tag.id: tag};
+    final names = <String>[for (final id in _tagIds) _tagLabel(tagsById[id])];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        SegmentedButton<TagMatchMode>(
+          segments: <ButtonSegment<TagMatchMode>>[
+            for (final mode in TagMatchMode.values)
+              ButtonSegment<TagMatchMode>(value: mode, label: Text(mode.label)),
+          ],
+          selected: <TagMatchMode>{_tagMatchMode},
+          onSelectionChanged: (Set<TagMatchMode> selection) {
+            setState(() => _tagMatchMode = selection.first);
+          },
+        ),
+        const SizedBox(height: 12),
+        Text(
+          names.isEmpty ? '未选择标签' : '已选：${names.join('、')}',
+          key: const Key('filterTagSummary'),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: <Widget>[
+            OutlinedButton.icon(
+              key: const Key('filterPickTags'),
+              onPressed: _pickTags,
+              icon: const Icon(Icons.sell_outlined, size: 18),
+              label: const Text('选择标签'),
+            ),
+            const SizedBox(width: 8),
+            TextButton(
+              key: const Key('filterClearTags'),
+              onPressed: _tagIds.isEmpty ? null : _clearTags,
+              child: const Text('清除所选标签'),
+            ),
+          ],
+        ),
+        if (_tagIds.isEmpty)
+          Text(
+            '未选择时不限制标签；「均不包含」也包含未添加标签的流水。',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+      ],
+    );
+  }
+
+  String _tagLabel(Tag? tag) {
+    if (tag == null) {
+      return '已删除标签';
+    }
+    return tag.hidden ? '${tag.name}（已隐藏）' : tag.name;
   }
 
   Widget _buildAccounts() {
