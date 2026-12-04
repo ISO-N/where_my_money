@@ -1,0 +1,69 @@
+# Where My Money 技术架构与选型简案
+
+## 1. 首期架构
+
+首期采用 Flutter 构建 Android 应用。SQLite 保存单设备账本，Android 应用私有目录保存附件和自定义图标。交易、账户、分类、标签、模板和周期计划均在应用内执行。沿用现有 Flutter 3.50.1、Dart 3.14.0 和 `material_ui`，当前 Gradle 配置随 Flutter 使用 Android API 24 作为最低版本。 [产品需求文档](where-my-money-prd.md) · [数据库设计](where-my-money-database-design.md) · [依赖配置](../pubspec.yaml) · [Android 构建配置](../android/app/build.gradle.kts)
+
+```mermaid
+flowchart LR
+    View["Flutter 页面"] --> VM["页面 ViewModel"]
+    VM --> Repo["Repository"]
+    VM --> UseCase["跨对象业务用例"]
+    Lifecycle["启动、回到前台、到期计时器"] --> UseCase
+    UseCase --> Repo
+    Repo --> Db["Drift · SQLite"]
+    Repo --> Media["Android 私有文件"]
+```
+
+| 层级 | 职责 |
+| --- | --- |
+| 界面 | 页面使用 `material_ui`，按流水、账户、分类与标签、模板与计划、设置组织。页面级 ViewModel 使用 `ChangeNotifier` 保存不可变的界面状态，通过 `ListenableBuilder` 更新界面。依赖在应用入口和页面工厂构造，页面销毁时取消订阅。 |
+| 业务 | 使用纯 Dart 表达金额、账户变动、交易日期及计划规则。普通查询和单对象维护由 ViewModel 调用 Repository。批量记账、迁移流水、确认对账及补记计划由专门用例编排，复用同一套交易校验。 |
+| 数据 | Repository 将 Drift 行、文件和平台返回值转换为领域对象，统一处理事务和读写错误。DAO、SQLite 连接和文件路径保留在数据层。列表订阅本地查询，提交后刷新受影响的流水和账户余额。 |
+
+依赖按 `app/` 装配、`ui/<feature>/` 页面和 ViewModel、`domain/` 领域类型与用例、`data/` Repository 实现和存储服务组织。用例依赖领域侧的数据接口，数据层实现这些接口并提供共享事务，多个 Repository 参与的业务操作在同一个数据库事务内执行。 [Flutter 应用架构指南](https://docs.flutter.dev/app-architecture/guide)
+
+## 2. 技术选型
+
+| 用途 | 选型 | 用法与依据 |
+| --- | --- | --- |
+| 界面与导航 | `material_ui`、`Navigator` | 延续仓库现有组件库。列表、详情、编辑、选择器使用 Flutter 路由栈与路由返回值。 [Material UI](https://pub.dev/packages/material_ui) · [Navigator](https://api.flutter.dev/flutter/widgets/Navigator-class.html) |
+| 界面状态与依赖注入 | `ChangeNotifier`、`ListenableBuilder`、构造函数注入 | 账户余额与列表由查询订阅刷新，筛选条件、表单和提交状态由对应 ViewModel 持有。共享数据库及 Repository 的生命周期由应用入口管理。 [Flutter 应用架构指南](https://docs.flutter.dev/app-architecture/guide) |
+| 数据库 | Drift 2.x、SQLite | `NativeDatabase.createInBackground` 将数据库访问放在独立 isolate。使用随应用构建打包的 `sqlite3` 3.x、类型化查询和结果订阅。开发依赖使用 `drift_dev` 和 `build_runner`，保留版本化 schema 和迁移测试数据。 [Native Drift](https://drift.simonbinder.eu/platforms/vm) · [Drift 迁移](https://drift.simonbinder.eu/migrations) · [sqlite3](https://pub.dev/packages/sqlite3) |
+| 金额及名称 | Dart `int`、`BigInt`、`unorm_dart` | 按币种小数位将金额文本直接转为最小单位整数，余额和汇总用 `BigInt`。名称去掉首尾空白后做 NFC 规范化，用于数据库唯一性判断。 [unorm_dart](https://pub.dev/packages/unorm_dart) |
+| 时间与调度 | `timezone`、`AppLifecycleListener`、Dart `Timer` | 内置完整 IANA 时区数据。当前时区由 Android 平台接口读取，计划使用保存的时区计算。启动、恢复前台和前台到期计时器使用同一个补记入口。 [timezone](https://pub.dev/packages/timezone) · [应用生命周期](https://api.flutter.dev/flutter/widgets/AppLifecycleListener-class.html) |
+| 媒体和私有文件 | `image_picker`、`file_selector`、`flutter_svg`、`dart:io`、Kotlin `MethodChannel` | 相册使用 `image_picker`，本地文件使用 `file_selector`。票据图片以 PNG、JPEG、WebP 为实现基线，自定义图标涵盖 PNG 和内容自包含的 SVG。Kotlin 提供 `getNoBackupFilesDir()`、系统时区与文件目录同步，媒体由本地文件服务统一读写。 [image_picker](https://pub.dev/packages/image_picker) · [file_selector](https://pub.dev/packages/file_selector) · [flutter_svg](https://pub.dev/packages/flutter_svg) · [平台通道](https://docs.flutter.dev/platform-integration/platform-channels) · [Android Auto Backup](https://developer.android.com/identity/data/autobackup) |
+
+在现有 Flutter 3.50.1 的临时副本中已完成依赖解析，Drift 2.35.4 解析到 `sqlite3` 3.9.2。选型在首次实现时通过 Android 构建与设备验证。CI 和本地使用同一 Flutter SDK，跟踪 `pubspec.lock`，生成代码与 schema 快照随涉及的数据库变更提交。
+
+## 3. 关键运行流程
+
+### 3.1 交易写入与读取
+
+用户提交后，ViewModel 锁定本次操作并保留可编辑输入。业务入口把界面输入转换为领域值，数据层串行执行写入。在事务内读取最新账户、分类、标签和原流水并完成校验，再同时提交流水、关联、计划期次或对账复核标记。定时记账与手工记账共享同一交易写入逻辑。统一错误类型承载失败条目、引用或原因，界面据此定位表单错误或提示重试。
+
+SQLite 使用 WAL、`synchronous=FULL`、外键和有限忙等待。首期使用单个数据库执行 isolate 和一个写入队列。按数据库设计为流水使用稳定的游标分页，按资金账户查询转账两侧并以流水 ID 去重。余额由流水变动汇总计算，界面只在读取到已提交的结果后更新。账户余额与对账读取使用同一快照，金额聚合保持整数精度。 [数据库设计 §2 与 §6](where-my-money-database-design.md#2-账户流水与对账) · [Native Drift](https://drift.simonbinder.eu/platforms/vm)
+
+### 3.2 计划交易
+
+启动时打开并迁移数据库，再启动补记。回到前台时重新读取系统时间，扫描到期项，并根据下次到期时间重新布置单次计时器。手工修改计划或全局开关后也刷新计时器。前台计时器定期校正系统时间，触发时重新核对期次是否已到期。扫描请求合并执行，进程重新启动时按数据库中的游标续跑。
+
+周期计算组件同时服务月历与扫描。它显式处理月末、闰日及夏令时，允许测试注入时钟。每次扫描把期次和游标一起提交，入账时把交易和期次状态一起提交。处理一笔失败后，其他有效期次继续执行。期次唯一键和已入账状态共同防止重复入账，删除自动生成的流水后仍能查到该期次的处理记录。 [数据库设计 §4](where-my-money-database-design.md#4-周期计划与到期期次)
+
+### 3.3 媒体与草稿
+
+打开 Android 选择器前，启用草稿时先保存当前编辑槽位。冷启动时用 `retrieveLostData()` 获取可恢复的相册选择结果，并与已有编辑槽位匹配。文件选择中断或结果无法匹配时可重新选取，已保存的表单可继续编辑。文件服务将选取的内容复制到私有目录，验证实际格式，再将文件同步、重命名并同步父目录。文件准备完成后提交元数据及关联。替换时旧文件在提交前仍可读，提交后清理未被正式记录、草稿或活跃编辑会话引用的文件。 [image_picker 的 Android 恢复机制](https://pub.dev/packages/image_picker#handling-mainactivity-destruction) · [Android 文件同步接口](https://developer.android.com/reference/android/system/Os#fsync(java.io.FileDescriptor))
+
+### 3.4 数据升级与恢复
+
+数据库打开时先校验 schema 版本。Drift 从版本 1 建库，后续按顺序运行显式迁移。建库或升级的结构变更、数据转换、外键检查及 `PRAGMA user_version` 更新在同一个 SQLite 事务中提交，避免中断后新结构搭配旧版本号。Drift 开库流程会再次写入目标版本号，值与事务内一致。迁移失败时保留数据库和文件，界面显示失败原因。草稿和期次快照按各自版本解码。 [数据库设计 §7](where-my-money-database-design.md#7-初始化迁移与实现验证) · [Drift 逐版迁移](https://drift.simonbinder.eu/migrations/step_by_step)
+
+## 4. 实现顺序与验证
+
+| 顺序 | 可交付内容 | 技术验证 |
+| --- | --- | --- |
+| 1. 本地存储与记账 | 数据库初始化、账户、分类、四类流水、余额与流水列表 | Dart 单元测试覆盖金额精度，SQLite 测试覆盖跨币种两侧、迁移验证与事务回滚。 |
+| 2. 查询与整理 | 标签、组合筛选、批量处理、账户迁移、对账 | 以临时 SQLite 文件验证组合筛选、稳定分页、历史引用检查及对账复核。 |
+| 3. 附件、草稿与计划 | Android 文件和相册入口、重启恢复、普通模板、周期计划 | 测试月末、闰年、时区和补记去重。在 Android 上覆盖文件替换失败、进程中断和数据库升级。 |
+
+验证命令遵循仓库超时约定。可用 `timeout 120s flutter analyze` 和 `timeout 120s flutter test` 做本地检查。Android 用户流程由 Flutter SDK 的 `integration_test` 覆盖，用模拟器或真机验证平台文件和进程生命周期。场景以现有 PRD 的 Android 验收为准。 [Flutter 集成测试](https://docs.flutter.dev/testing/integration-tests)
