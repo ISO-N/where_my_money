@@ -1,10 +1,10 @@
-# 流水批量录入与处理增量规格
+# batch-transactions Specification
 
 ## Purpose
 
 让用户在离线账本中连续准备多笔流水并统一提交，或选择历史流水后统一整理分类、账户和标签及删除。批量操作保持单笔交易的金额、时间和引用规则，提供可定位的错误反馈，并保证整批成功或保持提交前的数据。
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: 待提交流水列表
 
