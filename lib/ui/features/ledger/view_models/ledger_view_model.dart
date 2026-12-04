@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../app/ledger_store.dart';
 import '../../../../domain/models/ledger_failure.dart';
+import '../../../../domain/models/tag.dart';
 import '../../../../domain/models/transaction_filter.dart';
 import '../../../../domain/models/transaction_record.dart';
 
@@ -26,6 +27,10 @@ class LedgerViewModel extends ChangeNotifier {
   bool _hasAccounts = false;
   Map<int, String> _tagNames = const <int, String>{};
   Object? _error;
+  bool _selectionMode = false;
+  final Set<int> _selectedIds = <int>{};
+  Map<int, TransactionListItem> _selectedItems = const <int, TransactionListItem>{};
+  int _generation = 0;
 
   List<TransactionListItem> get items =>
       List<TransactionListItem>.unmodifiable(_items);
@@ -45,6 +50,19 @@ class LedgerViewModel extends ChangeNotifier {
   Object? get error => _error;
 
   bool get filterActive => _filter.hasConditions;
+
+  /// Whether the list is in history multi-select mode.
+  bool get isSelectionMode => _selectionMode;
+
+  /// Deduplicated identity of the selected transactions, including rows that
+  /// are no longer loaded after a refresh.
+  Set<int> get selectedIds => Set<int>.unmodifiable(_selectedIds);
+
+  int get selectedCount => _selectedIds.length;
+
+  bool get hasSelection => _selectedIds.isNotEmpty;
+
+  bool isSelected(int transactionId) => _selectedIds.contains(transactionId);
 
   String get filterSummary {
     final parts = <String>[];
@@ -88,28 +106,39 @@ class LedgerViewModel extends ChangeNotifier {
   }
 
   Future<void> refresh() async {
+    final generation = ++_generation;
     _loading = true;
     _error = null;
     notifyListeners();
     try {
       final accounts = await store.accounts.loadAccounts();
-      _hasAccounts = accounts.isNotEmpty;
       final tags = await store.tags.loadTags();
-      _tagNames = <int, String>{for (final tag in tags) tag.id: tag.name};
       final page = await store.transactions.loadPage(
         filter: _filter,
         limit: pageSize,
       );
+      if (generation != _generation) {
+        // A newer request already replaced this one; never let a stale page
+        // repopulate the list.
+        return;
+      }
+      _hasAccounts = accounts.isNotEmpty;
+      _tagNames = <int, String>{for (final tag in tags) tag.id: tag.name};
       _items
         ..clear()
         ..addAll(page.items);
       _cursor = page.nextCursor;
       _hasMore = page.hasMore;
+      _rememberSelected(page.items);
     } on Object catch (error) {
-      _error = error;
+      if (generation == _generation) {
+        _error = error;
+      }
     } finally {
-      _loading = false;
-      notifyListeners();
+      if (generation == _generation) {
+        _loading = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -118,6 +147,7 @@ class LedgerViewModel extends ChangeNotifier {
     if (_loadingMore || !_hasMore || cursor == null) {
       return;
     }
+    final generation = _generation;
     _loadingMore = true;
     notifyListeners();
     try {
@@ -126,25 +156,143 @@ class LedgerViewModel extends ChangeNotifier {
         cursor: cursor,
         limit: pageSize,
       );
-      _items.addAll(page.items);
+      if (generation != _generation) {
+        // The filter or a write already reloaded the first page.
+        return;
+      }
+      final known = <int>{for (final item in _items) item.record.id};
+      for (final item in page.items) {
+        if (known.add(item.record.id)) {
+          _items.add(item);
+        }
+      }
       _cursor = page.nextCursor;
       _hasMore = page.hasMore;
+      _rememberSelected(page.items);
     } on Object catch (error) {
-      _error = error;
+      if (generation == _generation) {
+        _error = error;
+      }
     } finally {
-      _loadingMore = false;
-      notifyListeners();
+      if (generation == _generation) {
+        _loadingMore = false;
+        notifyListeners();
+      }
     }
   }
 
   Future<void> applyFilter(TransactionFilter filter) async {
     _filter = filter;
+    // Applying a new filter drops the old selection; only cancelling the filter
+    // page keeps it.
+    clearSelection();
     await refresh();
   }
 
   Future<void> clearFilter() async {
     _filter = TransactionFilter.empty;
+    clearSelection();
     await refresh();
+  }
+
+  void setSelectionMode(bool enabled) {
+    if (_selectionMode == enabled) {
+      return;
+    }
+    _selectionMode = enabled;
+    if (!enabled) {
+      _selectedIds.clear();
+      _selectedItems = const <int, TransactionListItem>{};
+    }
+    notifyListeners();
+  }
+
+  /// Enters selection mode with an empty selection.
+  void beginSelection() => setSelectionMode(true);
+
+  /// Leaves selection mode and clears the selection.
+  void endSelection() => setSelectionMode(false);
+
+  void clearSelection() {
+    if (_selectedIds.isEmpty && _selectedItems.isEmpty) {
+      if (_selectionMode) {
+        _selectedIds.clear();
+      }
+      return;
+    }
+    _selectedIds.clear();
+    _selectedItems = const <int, TransactionListItem>{};
+    notifyListeners();
+  }
+
+  /// Toggles one transaction identity, keeping the minimum display information
+  /// so a row that disappears from the current page can still be reported.
+  void toggleSelection(TransactionListItem item) {
+    final id = item.record.id;
+    if (!_selectedIds.remove(id)) {
+      _selectedIds.add(id);
+      _selectedItems = <int, TransactionListItem>{
+        ..._selectedItems,
+        id: item,
+      };
+    }
+    notifyListeners();
+  }
+
+  /// Drops one identity from the selection, e.g. after it was reported missing.
+  void deselect(int transactionId) {
+    if (!_selectedIds.remove(transactionId)) {
+      return;
+    }
+    _selectedItems = <int, TransactionListItem>{
+      for (final entry in _selectedItems.entries)
+        if (entry.key != transactionId) entry.key: entry.value,
+    };
+    notifyListeners();
+  }
+
+  void _rememberSelected(List<TransactionListItem> items) {
+    if (_selectedIds.isEmpty) {
+      return;
+    }
+    var changed = false;
+    final next = <int, TransactionListItem>{..._selectedItems};
+    for (final item in items) {
+      if (_selectedIds.contains(item.record.id) &&
+          next[item.record.id] != item) {
+        next[item.record.id] = item;
+        changed = true;
+      }
+    }
+    if (changed) {
+      _selectedItems = next;
+    }
+  }
+
+  /// Tags present on any selected transaction, including hidden ones.
+  ///
+  /// Used as the candidate range of the batch "remove tags" picker, which must
+  /// offer exactly what the selection already references.
+  Future<List<TransactionTag>> selectedTagUnion() async {
+    final byId = <int, TransactionTag>{};
+    for (final id in _selectedIds) {
+      final cached = _selectedItems[id];
+      final tags = cached?.tags ??
+          (await store.transactions.findTransaction(id))?.tags ??
+          const <TransactionTag>[];
+      for (final tag in tags) {
+        byId[tag.id] = tag;
+      }
+    }
+    final result = byId.values.toList()
+      ..sort((a, b) {
+        final byGroup = a.groupId.compareTo(b.groupId);
+        if (byGroup != 0) {
+          return byGroup;
+        }
+        return a.sortOrder.compareTo(b.sortOrder);
+      });
+    return result;
   }
 
   /// Reloads after a write and reports why a refresh failed.

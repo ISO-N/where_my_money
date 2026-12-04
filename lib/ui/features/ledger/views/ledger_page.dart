@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../app/ledger_store.dart';
+import '../../../../domain/models/batch_transaction.dart';
 import '../../../../domain/models/currency.dart';
 import '../../../../domain/models/ledger_failure.dart';
 import '../../../../domain/models/transaction_filter.dart';
@@ -11,6 +12,9 @@ import '../../../core/builtin_icons.dart';
 import '../../../core/widgets.dart';
 import '../../accounts/views/account_form_page.dart';
 import '../view_models/ledger_view_model.dart';
+import '../../tags/views/tag_picker_page.dart';
+import 'batch_action_pages.dart';
+import 'batch_entry_page.dart';
 import 'transaction_detail_page.dart';
 import 'transaction_filter_page.dart';
 import 'transaction_form_page.dart';
@@ -40,6 +44,7 @@ class LedgerPage extends StatefulWidget {
 class _LedgerPageState extends State<LedgerPage> {
   late final LedgerViewModel _viewModel;
   final ScrollController _scrollController = ScrollController();
+  bool _actionInProgress = false;
 
   @override
   void initState() {
@@ -111,6 +116,252 @@ class _LedgerPageState extends State<LedgerPage> {
     }
   }
 
+  bool get _busy => _actionInProgress || !_viewModel.hasSelection;
+
+  Future<void> _openActions() async {
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      builder: (BuildContext context) {
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              ListTile(
+                key: const Key('batchActionCategory'),
+                leading: const Icon(Icons.category_outlined),
+                title: const Text('改分类'),
+                onTap: () => Navigator.of(context).pop('category'),
+              ),
+              ListTile(
+                key: const Key('batchActionAccount'),
+                leading: const Icon(Icons.account_balance_wallet_outlined),
+                title: const Text('改来源账户'),
+                onTap: () => Navigator.of(context).pop('account'),
+              ),
+              ListTile(
+                key: const Key('batchActionAddTags'),
+                leading: const Icon(Icons.sell_outlined),
+                title: const Text('添加标签'),
+                onTap: () => Navigator.of(context).pop('addTags'),
+              ),
+              ListTile(
+                key: const Key('batchActionRemoveTags'),
+                leading: const Icon(Icons.label_off_outlined),
+                title: const Text('移除选定标签'),
+                onTap: () => Navigator.of(context).pop('removeTags'),
+              ),
+              ListTile(
+                key: const Key('batchActionClearTags'),
+                leading: const Icon(Icons.clear_all),
+                title: const Text('清空标签'),
+                onTap: () => Navigator.of(context).pop('clearTags'),
+              ),
+              ListTile(
+                key: const Key('batchActionDelete'),
+                leading: Icon(
+                  Icons.delete_outline,
+                  color: Theme.of(context).colorScheme.error,
+                ),
+                title: Text(
+                  '删除',
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+                onTap: () => Navigator.of(context).pop('delete'),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+    if (!mounted || action == null || _busy) {
+      return;
+    }
+    // Bind every action to the ids selected right now.
+    final ids = _viewModel.selectedIds;
+    switch (action) {
+      case 'category':
+        await _changeCategory(ids);
+      case 'account':
+        await _changeSourceAccount(ids);
+      case 'addTags':
+        await _changeTags(ids, BatchTagSelectionMode.add);
+      case 'removeTags':
+        await _changeTags(ids, BatchTagSelectionMode.remove);
+      case 'clearTags':
+        await _applyAction(
+          ids,
+          BatchChangeTags(mode: BatchTagSelectionMode.clear, tagIds: <int>{}),
+        );
+      case 'delete':
+        await _deleteSelected(ids);
+    }
+  }
+
+  Future<void> _changeCategory(Set<int> ids) async {
+    final categoryId = await Navigator.of(context).push<int>(
+      MaterialPageRoute<int>(
+        builder: (BuildContext context) =>
+            BatchCategoryPage(store: widget.store),
+      ),
+    );
+    if (categoryId == null || !mounted) {
+      return;
+    }
+    await _applyAction(ids, BatchChangeCategory(categoryId: categoryId));
+  }
+
+  Future<void> _changeSourceAccount(Set<int> ids) async {
+    final accountId = await Navigator.of(context).push<int>(
+      MaterialPageRoute<int>(
+        builder: (BuildContext context) =>
+            BatchSourceAccountPage(store: widget.store),
+      ),
+    );
+    if (accountId == null || !mounted) {
+      return;
+    }
+    await _applyAction(ids, BatchChangeSourceAccount(accountId: accountId));
+  }
+
+  Future<void> _changeTags(Set<int> ids, BatchTagSelectionMode mode) async {
+    final hiddenIds = <int>{};
+    Set<int>? candidates;
+    if (mode == BatchTagSelectionMode.remove) {
+      final union = await _viewModel.selectedTagUnion();
+      if (!mounted) {
+        return;
+      }
+      candidates = <int>{for (final tag in union) tag.id};
+      hiddenIds.addAll(<int>{
+        for (final tag in union)
+          if (tag.hidden) tag.id,
+      });
+      if (candidates.isEmpty) {
+        showMessage(context, '所选流水还没有标签');
+        return;
+      }
+    }
+    final selected = await Navigator.of(context).push<Set<int>>(
+      MaterialPageRoute<Set<int>>(
+        builder: (BuildContext context) => TagPickerPage(
+          store: widget.store,
+          selectedIds: const <int>{},
+          title: mode == BatchTagSelectionMode.add ? '选择要添加的标签' : '选择要移除的标签',
+          allowHiddenSelection: mode == BatchTagSelectionMode.remove,
+          originalHiddenIds: hiddenIds,
+          candidateIds: candidates,
+        ),
+      ),
+    );
+    if (selected == null || selected.isEmpty || !mounted) {
+      return;
+    }
+    await _applyAction(ids, BatchChangeTags(mode: mode, tagIds: selected));
+  }
+
+  Future<void> _deleteSelected(Set<int> ids) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext context) => AlertDialog(
+        key: const Key('batchDeleteDialog'),
+        title: Text('删除 ${ids.length} 笔流水？'),
+        content: const Text('删除后对应的标签关联一并移除，账户余额按这些流水撤销。'),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            key: const Key('batchDeleteConfirm'),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('删除'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) {
+      return;
+    }
+    await _applyAction(ids, const BatchDeleteTransactions());
+  }
+
+  /// Applies one action to a fixed id set and reports the outcome.
+  Future<void> _applyAction(
+    Set<int> ids,
+    BatchHistoryAction action,
+  ) async {
+    if (ids.isEmpty || _actionInProgress) {
+      return;
+    }
+    setState(() => _actionInProgress = true);
+    try {
+      final result = await widget.store.batch.applyHistory(
+        BatchHistoryRequest(transactionIds: ids, action: action),
+      );
+      if (!mounted) {
+        return;
+      }
+      if (!result.committed) {
+        final retry = await showBatchIssuesDialog(
+          context,
+          issues: result.issues,
+          onDeselect: _viewModel.deselect,
+        );
+        if (retry && mounted) {
+          await _applyAction(_viewModel.selectedIds, action);
+        }
+        return;
+      }
+      // Success: leave selection mode, then reload the source first page.
+      _viewModel.endSelection();
+      final message = await _viewModel.refreshAfterWrite();
+      if (!mounted) {
+        return;
+      }
+      if (message != null) {
+        showMessage(context, '整批已保存，但列表刷新失败：$message');
+      } else {
+        showMessage(context, '已处理 ${result.changedCount} 笔');
+      }
+    } on LedgerFailure catch (failure) {
+      if (mounted) {
+        showMessage(context, failure.message);
+      }
+    } on Object {
+      if (mounted) {
+        // The result is unknown: reload the ledger and let the user verify
+        // instead of replaying the action.
+        showMessage(context, '提交结果未知，请重新打开账本核对是否已保存');
+      }
+      await _viewModel.refresh();
+    } finally {
+      if (mounted) {
+        setState(() => _actionInProgress = false);
+      }
+    }
+  }
+
+  Future<void> _toggleSelectionMode() {
+    _viewModel.setSelectionMode(!_viewModel.isSelectionMode);
+    return Future<void>.value();
+  }
+
+  Future<void> _openBatchEntry() async {
+    if (!_viewModel.hasAccounts) {
+      await _openAccountForm();
+      return;
+    }
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (BuildContext context) =>
+            BatchEntryPage(store: widget.store),
+      ),
+    );
+    if (saved == true) {
+      await _refreshAfterWrite();
+    }
+  }
+
   Future<void> _openDetail(int id) async {
     final changed = await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(
@@ -149,33 +400,70 @@ class _LedgerPageState extends State<LedgerPage> {
     return ListenableBuilder(
       listenable: _viewModel,
       builder: (BuildContext context, Widget? child) {
+        final selectionMode = _viewModel.isSelectionMode;
         return Scaffold(
-          appBar: AppBar(
-            title: Text(widget.title),
-            actions: <Widget>[
-              IconButton(
-                tooltip: '筛选',
-                onPressed: _openFilter,
-                icon: Badge(
-                  isLabelVisible: _viewModel.filterActive,
-                  smallSize: 8,
-                  child: const Icon(Icons.filter_alt_outlined),
+          appBar: selectionMode
+              ? AppBar(
+                  title: Text('已选 ${_viewModel.selectedCount} 笔'),
+                  leading: IconButton(
+                    key: const Key('ledgerSelectionClose'),
+                    tooltip: '退出多选',
+                    onPressed: _viewModel.endSelection,
+                    icon: const Icon(Icons.close),
+                  ),
+                  actions: <Widget>[
+                    IconButton(
+                      key: const Key('ledgerBatchActions'),
+                      tooltip: '批量操作',
+                      onPressed: _busy ? null : _openActions,
+                      icon: const Icon(Icons.more_vert),
+                    ),
+                  ],
+                )
+              : AppBar(
+                  title: Text(widget.title),
+                  actions: <Widget>[
+                    IconButton(
+                      key: const Key('ledgerSelectMode'),
+                      tooltip: '选择',
+                      onPressed: _viewModel.items.isEmpty
+                          ? null
+                          : _toggleSelectionMode,
+                      icon: const Icon(Icons.checklist),
+                    ),
+                    IconButton(
+                      key: const Key('ledgerBatchEntry'),
+                      tooltip: '批量录入',
+                      onPressed: _openBatchEntry,
+                      icon: const Icon(Icons.playlist_add),
+                    ),
+                    IconButton(
+                      tooltip: '筛选',
+                      onPressed: _openFilter,
+                      icon: Badge(
+                        isLabelVisible: _viewModel.filterActive,
+                        smallSize: 8,
+                        child: const Icon(Icons.filter_alt_outlined),
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-            ],
-          ),
           body: _buildBody(context),
-          floatingActionButton: FloatingActionButton.extended(
-            key: const Key('ledgerFab'),
-            heroTag: 'ledger-fab',
-            onPressed: _viewModel.hasAccounts
-                ? _openTransactionForm
-                : _openAccountForm,
-            icon: Icon(
-              _viewModel.hasAccounts ? Icons.add : Icons.account_balance_wallet,
-            ),
-            label: Text(_viewModel.hasAccounts ? '记一笔' : '创建账户'),
-          ),
+          floatingActionButton: selectionMode
+              ? null
+              : FloatingActionButton.extended(
+                  key: const Key('ledgerFab'),
+                  heroTag: 'ledger-fab',
+                  onPressed: _viewModel.hasAccounts
+                      ? _openTransactionForm
+                      : _openAccountForm,
+                  icon: Icon(
+                    _viewModel.hasAccounts
+                        ? Icons.add
+                        : Icons.account_balance_wallet,
+                  ),
+                  label: Text(_viewModel.hasAccounts ? '记一笔' : '创建账户'),
+                ),
         );
       },
     );
@@ -254,10 +542,16 @@ class _LedgerPageState extends State<LedgerPage> {
                   );
                 }
                 final item = _viewModel.items[index];
+                final selectionMode = _viewModel.isSelectionMode;
+                final selected = _viewModel.isSelected(item.record.id);
                 return TransactionTile(
                   store: widget.store,
                   item: item,
-                  onTap: () => _openDetail(item.record.id),
+                  selectionMode: selectionMode,
+                  selected: selected,
+                  onTap: () => selectionMode
+                      ? _viewModel.toggleSelection(item)
+                      : _openDetail(item.record.id),
                 );
               },
             ),
@@ -345,11 +639,19 @@ class TransactionTile extends StatelessWidget {
     required this.store,
     required this.item,
     required this.onTap,
+    this.selectionMode = false,
+    this.selected = false,
   });
 
   final LedgerStore store;
   final TransactionListItem item;
   final VoidCallback onTap;
+
+  /// Whether the list is in history multi-select mode.
+  final bool selectionMode;
+
+  /// Whether this transaction identity is currently selected.
+  final bool selected;
 
   @override
   Widget build(BuildContext context) {
@@ -372,11 +674,19 @@ class TransactionTile extends StatelessWidget {
 
     return ListTile(
       onTap: onTap,
-      leading: CircleAvatar(
-        backgroundColor: categoryColor.withValues(alpha: 0.15),
-        foregroundColor: categoryColor,
-        child: Icon(icon, size: 20),
-      ),
+      selected: selectionMode && selected,
+      leading: selectionMode
+          ? Icon(
+              selected
+                  ? Icons.check_circle
+                  : Icons.radio_button_unchecked,
+              color: selected ? scheme.primary : scheme.outline,
+            )
+          : CircleAvatar(
+              backgroundColor: categoryColor.withValues(alpha: 0.15),
+              foregroundColor: categoryColor,
+              child: Icon(icon, size: 20),
+            ),
       title: Row(
         children: <Widget>[
           Flexible(child: Text(title, overflow: TextOverflow.ellipsis)),

@@ -10,6 +10,9 @@ import '../../../core/widgets.dart';
 /// Bookkeeping mode only offers available tags plus the transaction's own
 /// hidden tags and enforces ten selections. History filtering mode shows every
 /// tag, including hidden ones, and applies no selection limit.
+///
+/// [candidateIds] narrows the list to an explicit set, e.g. the tags already
+/// referenced by a batch history selection.
 class TagPickerPage extends StatefulWidget {
   const TagPickerPage({
     super.key,
@@ -18,6 +21,7 @@ class TagPickerPage extends StatefulWidget {
     this.title = '选择标签',
     this.allowHiddenSelection = false,
     this.originalHiddenIds = const <int>{},
+    this.candidateIds,
     this.maxSelection,
   });
 
@@ -26,7 +30,15 @@ class TagPickerPage extends StatefulWidget {
   final String title;
   final bool allowHiddenSelection;
   final Set<int> originalHiddenIds;
+
+  /// When set, only these tag identities are offered (hidden ones included).
+  final Set<int>? candidateIds;
+
   final int? maxSelection;
+
+  /// Whether a tag passes the configured candidate range.
+  bool _isCandidate(Tag tag) =>
+      candidateIds == null || candidateIds!.contains(tag.id);
 
   @override
   State<TagPickerPage> createState() => _TagPickerPageState();
@@ -55,9 +67,10 @@ class _TagPickerPageState extends State<TagPickerPage> {
       final tags = await widget.store.tags.loadTags();
       final visible = <Tag>[
         for (final tag in tags)
-          if (widget.allowHiddenSelection ||
-              !tag.hidden ||
-              widget.originalHiddenIds.contains(tag.id))
+          if (widget._isCandidate(tag) &&
+              (widget.allowHiddenSelection ||
+                  !tag.hidden ||
+                  widget.originalHiddenIds.contains(tag.id)))
             tag,
       ];
       final byGroup = <int, List<Tag>>{};
@@ -152,9 +165,11 @@ class _TagPickerPageState extends State<TagPickerPage> {
         for (final group in _groups)
           ExpansionTile(
             key: Key('tagPickerGroup-${group.id}'),
-            initiallyExpanded: _tagsByGroup[group.id]!.any(
-              (tag) => _selected.contains(tag.id),
-            ),
+            initiallyExpanded:
+                widget.candidateIds != null ||
+                _tagsByGroup[group.id]!.any(
+                  (tag) => _selected.contains(tag.id),
+                ),
             title: Text(group.name),
             subtitle: Text('${_tagsByGroup[group.id]!.length} 个标签'),
             children: <Widget>[

@@ -1,7 +1,6 @@
 import 'package:drift/drift.dart';
 
-import '../../domain/models/account.dart';
-import '../../domain/models/category.dart';
+import '../../domain/models/batch_transaction.dart';
 import '../../domain/models/currency.dart';
 import '../../domain/models/ledger_failure.dart';
 import '../../domain/models/ledger_time.dart';
@@ -12,28 +11,42 @@ import '../../domain/models/transaction_record.dart';
 import '../../domain/money/money.dart';
 import '../../domain/repositories/transaction_repository.dart';
 import '../../domain/services/adjustment_rules.dart';
-import '../../domain/services/balance_rules.dart';
-import '../../domain/services/transaction_rules.dart';
 import '../../domain/time/ledger_time_service.dart';
 import '../database/app_database.dart';
 import '../database/ledger_write_queue.dart';
+import 'batch_transaction_writer.dart';
 import 'row_mappers.dart';
-import 'transaction_tag_store.dart';
+import 'transaction_write_store.dart';
 
 /// SQLite backed transaction repository.
+///
+/// Every public write method takes one slot in [LedgerWriteQueue] and opens one
+/// transaction, then reuses [TransactionWriteStore] inside it. The batch entry
+/// points do the same but let [BatchTransactionWriter] preflight and write the
+/// complete batch in that single transaction.
 class DriftTransactionRepository implements TransactionRepository {
   DriftTransactionRepository({
     required this.database,
     required this.writeQueue,
     required this.timeSource,
     required this.currencies,
-  }) : _tagStore = TransactionTagStore(database);
+  }) : _writeStore = TransactionWriteStore(
+         database: database,
+         currencies: currencies,
+       ) {
+    _batchWriter = BatchTransactionWriter(
+      database: database,
+      writeStore: _writeStore,
+      timeSource: timeSource,
+    );
+  }
 
   final AppDatabase database;
   final LedgerWriteQueue writeQueue;
   final TimeSource timeSource;
   final CurrencyLookup currencies;
-  final TransactionTagStore _tagStore;
+  final TransactionWriteStore _writeStore;
+  late final BatchTransactionWriter _batchWriter;
 
   @override
   Future<TransactionPage> loadPage({
@@ -95,9 +108,9 @@ LIMIT ?
       final rows = await database
           .customSelect(sql, variables: pageVariables)
           .get();
-      final tagsByTransaction = await _tagStore.tagsByTransaction(<int>[
-        for (final row in rows) row.read<int>('id'),
-      ]);
+      final tagsByTransaction = await _writeStore.tagStore.tagsByTransaction(
+        <int>[for (final row in rows) row.read<int>('id')],
+      );
       final items = <TransactionListItem>[
         for (final row in rows)
           _mapItem(
@@ -151,7 +164,7 @@ WHERE t.id = ?
       if (rows.isEmpty) {
         return null;
       }
-      final tags = await _tagStore.tagsByTransaction(<int>[id]);
+      final tags = await _writeStore.tagStore.tagsByTransaction(<int>[id]);
       return _mapItem(rows.single, tags[id] ?? const <TransactionTag>[]);
     });
   }
@@ -160,58 +173,11 @@ WHERE t.id = ?
   Future<int> createTransaction(TransactionInput input) {
     return writeQueue.run(() {
       return database.transaction(() async {
-        if (input.kind == TransactionKind.adjustment) {
-          throw LedgerFailure.validation('余额调整请使用专门的调整入口');
-        }
-        final source = await _requireAccount(input.sourceAccountId);
-        final destination = input.destinationAccountId == null
-            ? null
-            : await _requireAccount(input.destinationAccountId!);
-        final category = input.categoryId == null
-            ? null
-            : await _requireCategory(input.categoryId!);
-        final parent = category?.parentId == null
-            ? null
-            : await _categoryOrNull(category!.parentId!);
-        final errors = TransactionRules.validate(
-          TransactionValidationContext(
-            input: input,
-            source: source,
-            destination: destination,
-            category: category,
-            categoryParent: parent,
-            existing: null,
-          ),
-        );
-        if (errors.isNotEmpty) {
-          throw LedgerFailure.validation('请检查表单', fieldErrors: errors);
-        }
-        await _tagStore.validateSelection(
-          tagIds: input.tagIds,
-          savedTagIds: const <int>{},
-        );
-        final normalized = _normalizeForTransfer(
-          input,
-          source: source,
-          destination: destination,
-        );
         final now = timeSource.nowUtc().millisecondsSinceEpoch;
-        final id = await database
-            .into(database.transactions)
-            .insert(
-              _companionFor(
-                normalized,
-                source: source,
-                destination: destination,
-                now: now,
-                createdAt: now,
-              ),
-            );
-        await _tagStore.replaceLinks(id, input.tagIds);
-        await _bumpRevisions(<int>[
-          source.id,
-          if (destination != null) destination.id,
-        ]);
+        final preparation = await _writeStore.prepareCreate(input, now: now);
+        final id = await _writeStore.insertPrepared(preparation);
+        await _writeStore.replaceLinks(id, preparation.tagIds);
+        await _writeStore.bumpRevisions(preparation.affectedAccountIds);
         return id;
       });
     });
@@ -221,68 +187,15 @@ WHERE t.id = ?
   Future<void> updateTransaction(int id, TransactionInput input) {
     return writeQueue.run(() {
       return database.transaction(() async {
-        if (input.kind == TransactionKind.adjustment) {
-          throw LedgerFailure.validation('余额调整请使用专门的调整入口');
-        }
-        final existingRow = await _transactionRow(id);
-        if (existingRow == null) {
-          throw LedgerFailure.notFound('流水不存在');
-        }
-        final existing = _recordFromRow(existingRow);
-        final source = await _requireAccount(input.sourceAccountId);
-        final destination = input.destinationAccountId == null
-            ? null
-            : await _requireAccount(input.destinationAccountId!);
-        final category = input.categoryId == null
-            ? null
-            : await _requireCategory(input.categoryId!);
-        final parent = category?.parentId == null
-            ? null
-            : await _categoryOrNull(category!.parentId!);
-        final errors = TransactionRules.validate(
-          TransactionValidationContext(
-            input: input,
-            source: source,
-            destination: destination,
-            category: category,
-            categoryParent: parent,
-            existing: existing,
-          ),
-        );
-        if (errors.isNotEmpty) {
-          throw LedgerFailure.validation('请检查表单', fieldErrors: errors);
-        }
-        await _tagStore.validateSelection(
-          tagIds: input.tagIds,
-          savedTagIds: await _tagStore.savedTagIds(id),
-        );
-        final normalized = _normalizeForTransfer(
-          input,
-          source: source,
-          destination: destination,
-        );
         final now = timeSource.nowUtc().millisecondsSinceEpoch;
-        await (database.update(
-          database.transactions,
-        )..where((table) => table.id.equals(id))).write(
-          _companionFor(
-            normalized,
-            source: source,
-            destination: destination,
-            now: now,
-            createdAt: existing.createdAtMs,
-          ),
+        final preparation = await _writeStore.prepareUpdate(
+          id,
+          input,
+          now: now,
         );
-        await _tagStore.replaceLinks(id, input.tagIds);
-        await _bumpRevisions(
-          <int>{
-            existing.sourceAccountId,
-            if (existing.destinationAccountId != null)
-              existing.destinationAccountId!,
-            source.id,
-            if (destination != null) destination.id,
-          }.toList(),
-        );
+        await _writeStore.writePrepared(id, preparation);
+        await _writeStore.replaceLinks(id, preparation.tagIds);
+        await _writeStore.bumpRevisions(preparation.affectedAccountIds);
       });
     });
   }
@@ -291,21 +204,16 @@ WHERE t.id = ?
   Future<void> deleteTransaction(int id) {
     return writeQueue.run(() {
       return database.transaction(() async {
-        final existingRow = await _transactionRow(id);
-        if (existingRow == null) {
+        final existing = await _writeStore.findRecord(id);
+        if (existing == null) {
           throw LedgerFailure.notFound('流水不存在');
         }
-        final existing = _recordFromRow(existingRow);
-        await (database.delete(
-          database.transactions,
-        )..where((table) => table.id.equals(id))).go();
-        await _bumpRevisions(
-          <int>{
-            existing.sourceAccountId,
-            if (existing.destinationAccountId != null)
-              existing.destinationAccountId!,
-          }.toList(),
-        );
+        await _writeStore.deleteRow(id);
+        await _writeStore.bumpRevisions(<int>{
+          existing.sourceAccountId,
+          if (existing.destinationAccountId != null)
+            existing.destinationAccountId!,
+        });
       });
     });
   }
@@ -318,8 +226,8 @@ WHERE t.id = ?
     int? editingTransactionId,
   }) {
     return database.transaction(() async {
-      await _requireAccount(accountId);
-      final balanceBefore = await _balanceBefore(
+      await _writeStore.requireAccount(accountId);
+      final balanceBefore = await _writeStore.balanceBefore(
         accountId: accountId,
         occurredAt: occurredAt,
         editingTransactionId: editingTransactionId,
@@ -335,16 +243,13 @@ WHERE t.id = ?
   Future<AdjustmentSaveResult> saveAdjustment(AdjustmentDraft draft) {
     return writeQueue.run(() {
       return database.transaction(() async {
-        final account = await _requireAccount(draft.accountId);
-        final existingRow = draft.transactionId == null
+        final account = await _writeStore.requireAccount(draft.accountId);
+        final existing = draft.transactionId == null
             ? null
-            : await _transactionRow(draft.transactionId!);
-        if (draft.transactionId != null && existingRow == null) {
+            : await _writeStore.findRecord(draft.transactionId!);
+        if (draft.transactionId != null && existing == null) {
           throw LedgerFailure.notFound('流水不存在');
         }
-        final existing = existingRow == null
-            ? null
-            : _recordFromRow(existingRow);
         if (existing != null) {
           if (existing.kind != TransactionKind.adjustment) {
             throw LedgerFailure.validation('只有余额调整可以按差额保存');
@@ -364,11 +269,11 @@ WHERE t.id = ?
           }
         }
 
-        await _tagStore.validateSelection(
+        await _writeStore.validateTags(
           tagIds: draft.tagIds,
           savedTagIds: existing == null
               ? const <int>{}
-              : await _tagStore.savedTagIds(existing.id),
+              : await _writeStore.savedTagIds(existing.id),
         );
 
         final now = timeSource.nowUtc().millisecondsSinceEpoch;
@@ -399,9 +304,9 @@ WHERE t.id = ?
               updatedAtMs: Value<int>(now),
             ),
           );
-          await _tagStore.replaceLinks(existing.id, draft.tagIds);
-          await _bumpRevisions(<int>[account.id]);
-          final balanceBefore = await _balanceBefore(
+          await _writeStore.replaceLinks(existing.id, draft.tagIds);
+          await _writeStore.bumpRevisions(<int>[account.id]);
+          final balanceBefore = await _writeStore.balanceBefore(
             accountId: account.id,
             occurredAt: draft.occurredAt,
             editingTransactionId: existing.id,
@@ -423,7 +328,7 @@ WHERE t.id = ?
             fieldErrors: <String, String>{'targetBalance': '请填写目标余额'},
           );
         }
-        final balanceBefore = await _balanceBefore(
+        final balanceBefore = await _writeStore.balanceBefore(
           accountId: account.id,
           occurredAt: draft.occurredAt,
           editingTransactionId: existing?.id,
@@ -481,8 +386,8 @@ WHERE t.id = ?
             ),
           );
         }
-        await _tagStore.replaceLinks(savedId, draft.tagIds);
-        await _bumpRevisions(<int>[account.id]);
+        await _writeStore.replaceLinks(savedId, draft.tagIds);
+        await _writeStore.bumpRevisions(<int>[account.id]);
         return AdjustmentSaveResult(
           transactionId: savedId,
           preview: preview,
@@ -493,14 +398,8 @@ WHERE t.id = ?
   }
 
   @override
-  Future<BigInt> accountBalance(int accountId) async {
-    final rows = await _accountDeltaRows(accountId);
-    var total = BigInt.zero;
-    for (final row in rows) {
-      total += _deltaFor(row, accountId);
-    }
-    return total;
-  }
+  Future<BigInt> accountBalance(int accountId) =>
+      _writeStore.accountBalance(accountId);
 
   @override
   Future<int> transactionUsageCount(int accountId) async {
@@ -546,6 +445,33 @@ WHERE t.id = ?
       return '#${row.read<int>('id')} ${kind?.label ?? '流水'} $amountText '
           '${row.read<String>('local_date')}';
     }).toList();
+  }
+
+  @override
+  Future<BatchInsertPreview> previewBatchInsert(BatchInsertRequest request) {
+    return database.transaction(() => _batchWriter.previewInsert(request));
+  }
+
+  @override
+  Future<BatchInsertResult> commitBatchInsert(
+    BatchInsertRequest request, {
+    BatchInsertConfirmation? confirmation,
+  }) {
+    return writeQueue.run(
+      () => database.transaction(
+        () => _batchWriter.commitInsert(
+          request,
+          confirmation: confirmation,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Future<BatchHistoryResult> applyBatchHistory(BatchHistoryRequest request) {
+    return writeQueue.run(
+      () => database.transaction(() => _batchWriter.applyHistory(request)),
+    );
   }
 
   static const String _selectColumns = '''
@@ -742,230 +668,5 @@ SELECT t.id, t.kind, t.source_account_id, t.currency_code, t.amount_minor,
       categoryHidden: (row.readNullable<int>('category_hidden') ?? 0) == 1,
       tags: tags,
     );
-  }
-
-  TransactionRecord _recordFromRow(TransactionRow row) {
-    return TransactionRecord(
-      id: row.id,
-      kind: TransactionKind.fromCode(row.kind) ?? TransactionKind.expense,
-      sourceAccountId: row.sourceAccountId,
-      currencyCode: row.currencyCode,
-      amountMinor: row.amountMinor,
-      destinationAccountId: row.destinationAccountId,
-      destinationCurrencyCode: row.destinationCurrencyCode,
-      destinationAmountMinor: row.destinationAmountMinor,
-      categoryId: row.categoryId,
-      occurredAt: ledgerTimeFromValues(
-        occurredAtMs: row.occurredAtMs,
-        timezoneId: row.timezoneId,
-        utcOffsetMinutes: row.utcOffsetMinutes,
-      ),
-      note: row.note,
-      isOpeningBalance: row.isOpeningBalance,
-      createdAtMs: row.createdAtMs,
-      updatedAtMs: row.updatedAtMs,
-    );
-  }
-
-  TransactionsCompanion _companionFor(
-    TransactionInput input, {
-    required Account source,
-    required Account? destination,
-    required int now,
-    required int createdAt,
-  }) {
-    final isTransfer = input.kind == TransactionKind.transfer;
-    final destinationAccountId = isTransfer ? destination?.id : null;
-    final destinationAmount = isTransfer ? input.destinationAmountMinor : null;
-    final categoryId = input.kind == TransactionKind.adjustment
-        ? null
-        : input.categoryId;
-    return TransactionsCompanion.insert(
-      kind: input.kind.code,
-      sourceAccountId: source.id,
-      currencyCode: source.currency.code,
-      amountMinor: input.amountMinor,
-      destinationAccountId: Value<int?>(destinationAccountId),
-      destinationCurrencyCode: Value<String?>(
-        destinationAccountId == null ? null : destination?.currency.code,
-      ),
-      destinationAmountMinor: Value<int?>(destinationAmount),
-      categoryId: Value<int?>(categoryId),
-      occurredAtMs: input.occurredAt.occurredAtMs,
-      localDate: input.occurredAt.localDate,
-      timezoneId: input.occurredAt.timezoneId,
-      utcOffsetMinutes: input.occurredAt.utcOffsetMinutes,
-      note: Value<String>(input.note),
-      isOpeningBalance: Value<bool>(input.isOpeningBalance),
-      createdAtMs: createdAt,
-      updatedAtMs: now,
-    );
-  }
-
-  TransactionInput _normalizeForTransfer(
-    TransactionInput input, {
-    required Account source,
-    required Account? destination,
-  }) {
-    if (input.kind != TransactionKind.transfer || destination == null) {
-      return input;
-    }
-    if (destination.currency.code == source.currency.code) {
-      return input.copyWith(destinationAmountMinor: input.amountMinor);
-    }
-    return input;
-  }
-
-  Future<Account> _requireAccount(int id) async {
-    final row = await _accountRow(id);
-    if (row == null) {
-      throw LedgerFailure.notFound('账户不存在');
-    }
-    final group = row.groupId == null ? null : await _groupRow(row.groupId!);
-    return accountFromRow(
-      row: row,
-      group: group,
-      currency: _currency(row.currencyCode),
-      balance: BigInt.zero,
-    );
-  }
-
-  Future<Category> _requireCategory(int id) async {
-    final category = await _categoryOrNull(id);
-    if (category == null) {
-      throw LedgerFailure.notFound('分类不存在');
-    }
-    return category;
-  }
-
-  Future<Category?> _categoryOrNull(int id) async {
-    final row = await _categoryRow(id);
-    if (row == null) {
-      return null;
-    }
-    var parentHidden = false;
-    if (row.parentId != null) {
-      final parent = await _categoryRow(row.parentId!);
-      parentHidden = parent?.hidden ?? false;
-    }
-    return categoryFromRow(row, parentHidden: parentHidden);
-  }
-
-  Currency _currency(String code) {
-    final known = currencies.find(code);
-    if (known != null) {
-      return known;
-    }
-    return Currency(code: code, minorDigits: 2, name: code, symbol: '');
-  }
-
-  Future<BigInt> _balanceBefore({
-    required int accountId,
-    required LedgerTime occurredAt,
-    required int? editingTransactionId,
-  }) async {
-    final rows = await _accountDeltaRows(
-      accountId,
-      requireAtOrBefore: occurredAt.occurredAtMs,
-    );
-    var total = BigInt.zero;
-    for (final row in rows) {
-      final occurredAtMs = row.read<int>('occurred_at_ms');
-      final id = row.read<int>('id');
-      if (id == editingTransactionId) {
-        continue;
-      }
-      final before = AdjustmentRules.occursBefore(
-        occurredAtMs: occurredAtMs,
-        id: id,
-        candidateOccurredAtMs: occurredAt.occurredAtMs,
-        candidateId: editingTransactionId,
-        excludedId: editingTransactionId,
-      );
-      if (!before) {
-        continue;
-      }
-      total += _deltaFor(row, accountId);
-    }
-    return total;
-  }
-
-  Future<List<QueryRow>> _accountDeltaRows(
-    int accountId, {
-    int? requireAtOrBefore,
-  }) {
-    final clauses = <String>[
-      '(t.source_account_id = ? OR t.destination_account_id = ?)',
-    ];
-    final variables = <Variable<Object>>[
-      Variable<int>(accountId),
-      Variable<int>(accountId),
-    ];
-    if (requireAtOrBefore != null) {
-      clauses.add('t.occurred_at_ms <= ?');
-      variables.add(Variable<int>(requireAtOrBefore));
-    }
-    return database
-        .customSelect(
-          'SELECT t.id, t.kind, t.source_account_id, t.amount_minor, '
-          't.destination_account_id, t.destination_amount_minor, '
-          't.occurred_at_ms FROM transactions t '
-          'WHERE ${clauses.join(' AND ')}',
-          variables: variables,
-        )
-        .get();
-  }
-
-  BigInt _deltaFor(QueryRow row, int accountId) {
-    var delta = BigInt.zero;
-    final kind = TransactionKind.fromCode(row.read<String>('kind'));
-    final sourceId = row.read<int>('source_account_id');
-    final amount = row.read<int>('amount_minor');
-    if (kind != null && sourceId == accountId) {
-      delta += BalanceRules.sourceDelta(kind, amount);
-    }
-    if (row.readNullable<int>('destination_account_id') == accountId) {
-      delta += BalanceRules.destinationDelta(
-        row.read<int>('destination_amount_minor'),
-      );
-    }
-    return delta;
-  }
-
-  Future<void> _bumpRevisions(List<int> accountIds) async {
-    final unique = accountIds.toSet().toList();
-    if (unique.isEmpty) {
-      return;
-    }
-    final placeholders = List<String>.filled(unique.length, '?').join(', ');
-    await database.customStatement(
-      'UPDATE accounts SET ledger_revision = ledger_revision + 1 '
-      'WHERE id IN ($placeholders)',
-      <Object?>[for (final id in unique) id],
-    );
-  }
-
-  Future<TransactionRow?> _transactionRow(int id) async {
-    return (database.select(
-      database.transactions,
-    )..where((table) => table.id.equals(id))).getSingleOrNull();
-  }
-
-  Future<AccountRow?> _accountRow(int id) async {
-    return (database.select(
-      database.accounts,
-    )..where((table) => table.id.equals(id))).getSingleOrNull();
-  }
-
-  Future<AccountGroupRow?> _groupRow(int id) async {
-    return (database.select(
-      database.accountGroups,
-    )..where((table) => table.id.equals(id))).getSingleOrNull();
-  }
-
-  Future<CategoryRow?> _categoryRow(int id) async {
-    return (database.select(
-      database.categories,
-    )..where((table) => table.id.equals(id))).getSingleOrNull();
   }
 }

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart'
 
 import '../../../../app/ledger_store.dart';
 import '../../../../domain/models/account.dart';
+import '../../../../domain/models/batch_transaction.dart';
 import '../../../../domain/models/category.dart';
 import '../../../../domain/models/currency.dart';
 import '../../../../domain/models/ledger_failure.dart';
@@ -20,6 +21,7 @@ class TransactionSaveResult {
     required this.succeeded,
     this.preview,
     this.needsConfirmation = false,
+    this.pendingItem,
   });
 
   const TransactionSaveResult.success() : this._(succeeded: true);
@@ -27,9 +29,17 @@ class TransactionSaveResult {
   const TransactionSaveResult.confirmDifference(AdjustmentPreview preview)
     : this._(succeeded: false, preview: preview, needsConfirmation: true);
 
+  /// Collect mode result: the form produced a pending snapshot, nothing was
+  /// written and no committed id exists yet.
+  const TransactionSaveResult.collected(BatchPendingItem item)
+    : this._(succeeded: true, pendingItem: item);
+
   final bool succeeded;
   final AdjustmentPreview? preview;
   final bool needsConfirmation;
+
+  /// Pending snapshot returned in collect mode.
+  final BatchPendingItem? pendingItem;
 }
 
 /// State and behaviour behind the transaction form.
@@ -39,11 +49,25 @@ class TransactionFormController extends ChangeNotifier {
     this.transactionId,
     TransactionKind? initialKind,
     this.initialAccountId,
-  }) : _kind = initialKind ?? TransactionKind.expense;
+    this.pendingItem,
+    this.collectOnly = false,
+  }) : _kind = initialKind ?? pendingItem?.kind ?? TransactionKind.expense;
 
   final LedgerStore store;
   final int? transactionId;
   final int? initialAccountId;
+
+  /// Snapshot this form was opened from when editing a pending batch item.
+  ///
+  /// The snapshot keeps the batch local identity and the currency/precision the
+  /// user reviewed, so re-editing an item can never silently reinterpret the
+  /// stored minor units.
+  final BatchPendingItem? pendingItem;
+
+  /// Collect mode validates and returns a pending snapshot instead of writing.
+  ///
+  /// The single transaction page keeps using the default commit mode.
+  final bool collectOnly;
 
   final TextEditingController amountController = TextEditingController();
   final TextEditingController destinationAmountController =
@@ -73,6 +97,7 @@ class TransactionFormController extends ChangeNotifier {
   int _previewToken = 0;
   String? _formError;
   Map<String, String> _fieldErrors = const <String, String>{};
+  String? _currencyReviewMessage;
 
   TransactionKind get kind => _kind;
 
@@ -91,6 +116,11 @@ class TransactionFormController extends ChangeNotifier {
   TransactionListItem? get existingItem => _existingItem;
 
   bool get isEditing => transactionId != null;
+
+  bool get isEditingPendingItem => pendingItem != null;
+
+  /// Explains why the stored currency snapshot no longer matches the account.
+  String? get currencyReviewMessage => _currencyReviewMessage;
 
   bool get isLoading => _loading;
 
@@ -158,7 +188,43 @@ class TransactionFormController extends ChangeNotifier {
         : await store.transactions.findTransaction(transactionId!);
     final existing = item?.record;
     _existingItem = item;
+    final pending = pendingItem;
     final now = store.timeService.deviceNow();
+
+    if (pending != null) {
+      _timezoneId = pending.occurredAt.timezoneId;
+      final wall = pending.occurredAt.localWall.toLocal();
+      _date = DateTime(wall.year, wall.month, wall.day);
+      _time = TimeOfDay(hour: wall.hour, minute: wall.minute);
+      _kind = pending.kind;
+      _sourceId = pending.sourceAccountId;
+      _destinationId = pending.destinationAccountId;
+      _tagIds = <int>{...pending.tagIds};
+      noteController.text = pending.note;
+      amountController.text = pending.amountText;
+      destinationAmountController.text = pending.destinationAmountText;
+      targetController.text = pending.targetText;
+      if (pending.categoryId != null) {
+        _category = await store.categories.findCategory(pending.categoryId!);
+      }
+      _accounts = allAccounts
+          .where(
+            (Account account) =>
+                !account.effectivelyHidden ||
+                account.id == pending.sourceAccountId ||
+                account.id == pending.destinationAccountId,
+          )
+          .toList();
+      _allTags = await store.tags.loadTags();
+      _currencyReviewMessage = _reviewCurrencySnapshot(pending, allAccounts);
+      await _loadCategories();
+      _loading = false;
+      _initialSnapshot = _snapshot();
+      _notify();
+      await refreshAdjustmentPreview();
+      return;
+    }
+
     _timezoneId = existing?.occurredAt.timezoneId ?? now.timezoneId;
     _date = existing?.occurredAt.localWall.toLocal() ?? now.localWall.toLocal();
     _date = DateTime(_date.year, _date.month, _date.day);
@@ -221,6 +287,42 @@ class TransactionFormController extends ChangeNotifier {
     _initialSnapshot = _snapshot();
     _notify();
     await refreshAdjustmentPreview();
+  }
+
+  /// Compares the frozen currency snapshot with the account row read now.
+  ///
+  /// Returning a message instead of overwriting the snapshot keeps the user's
+  /// original input and forces an explicit review before the item is resaved.
+  String? _reviewCurrencySnapshot(
+    BatchPendingItem pending,
+    List<Account> accounts,
+  ) {
+    final source = accounts
+        .where((Account account) => account.id == pending.sourceAccountId)
+        .firstOrNull;
+    if (source == null) {
+      return '原账户已不存在，请重新选择';
+    }
+    if (source.currency.code != pending.sourceCurrencyCode ||
+        source.currency.minorDigits != pending.sourceCurrencyMinorDigits) {
+      return '账户币种已从 ${pending.sourceCurrencyCode} 变为 '
+          '${source.currency.code}，请重新核对金额';
+    }
+    final destinationId = pending.destinationAccountId;
+    final destinationCode = pending.destinationCurrencyCode;
+    if (destinationId != null && destinationCode != null) {
+      final destination = accounts
+          .where((Account account) => account.id == destinationId)
+          .firstOrNull;
+      if (destination == null) {
+        return '原转入账户已不存在，请重新选择';
+      }
+      if (destination.currency.code != destinationCode) {
+        return '转入账户币种已从 $destinationCode 变为 '
+            '${destination.currency.code}，请重新核对实收金额';
+      }
+    }
+    return null;
   }
 
   String _snapshot() {
@@ -412,66 +514,55 @@ class TransactionFormController extends ChangeNotifier {
 
   bool get isDirty => _snapshot() != _initialSnapshot;
 
-  Future<TransactionSaveResult> save({int? confirmedDifference}) async {
+  /// Validates the form fields and returns the parsed values.
+  ///
+  /// Shared by the commit path (single transaction) and the collect path
+  /// (batch entry), so both reject exactly the same input.
+  _ParsedForm _parseForm() {
     final errors = <String, String>{};
-    _formError = null;
     final sourceAccount = source;
     if (sourceAccount == null) {
       errors['sourceAccountId'] = '请选择账户';
     }
+    if (_currencyReviewMessage != null) {
+      errors['sourceAccountId'] = _currencyReviewMessage!;
+    }
+    if (_tagIds.length > kMaxTransactionTags) {
+      errors['tagIds'] = '最多选择 $kMaxTransactionTags 个标签';
+    }
     final kind = _kind;
-    final occurredAt = occurredTime;
+    final message = _currencyReviewMessage;
 
+    BigInt? targetBalance;
     if (kind == TransactionKind.adjustment) {
       if (sourceAccount != null && errors.isEmpty) {
-        final target = _keepDifference
-            ? null
-            : Money.parse(
-                targetController.text,
-                sourceAccount.currency,
-                allowNegative: true,
-                allowZero: true,
-              );
-        if (target != null && !target.isValid) {
-          errors['targetBalance'] = target.message;
-        }
-        if (errors.isNotEmpty) {
-          _setErrors(errors);
-          return const TransactionSaveResult._(succeeded: false);
-        }
-        setSubmitting(true);
-        try {
-          final result = await store.transactions.saveAdjustment(
-            AdjustmentDraft(
-              transactionId: transactionId,
-              accountId: sourceAccount.id,
-              occurredAt: occurredAt,
-              targetBalance: _keepDifference
-                  ? null
-                  : BigInt.from(target!.minorAmount!),
-              fixedDifferenceMinor: _keepDifference
-                  ? existingItem!.record.amountMinor
-                  : null,
-              confirmedDifferenceMinor: confirmedDifference,
-              note: noteController.text,
-              tagIds: <int>{..._tagIds},
-            ),
+        if (_keepDifference) {
+          // The commit path keeps the stored difference; a pending snapshot
+          // always carries an explicit target instead.
+          targetBalance = null;
+        } else {
+          final target = Money.parse(
+            targetController.text,
+            sourceAccount.currency,
+            allowNegative: true,
+            allowZero: true,
           );
-          setSubmitting(false);
-          if (result.needsConfirmation) {
-            return TransactionSaveResult.confirmDifference(result.preview);
+          if (!target.isValid) {
+            errors['targetBalance'] = target.message;
+          } else {
+            targetBalance = BigInt.from(target.minorAmount!);
           }
-          return const TransactionSaveResult.success();
-        } on LedgerFailure catch (failure) {
-          setSubmitting(false);
-          _setErrors(failure.fieldErrors, message: failure.message);
-          return const TransactionSaveResult._(succeeded: false);
-        } on Object {
-          setSubmitting(false);
-          _setErrors(<String, String>{}, message: '保存失败，请重试');
-          return const TransactionSaveResult._(succeeded: false);
         }
       }
+      return _ParsedForm(
+        errors: errors,
+        kind: kind,
+        source: sourceAccount,
+        amountMinor: null,
+        destinationAmountMinor: null,
+        targetBalance: targetBalance,
+        currencyReviewMessage: message,
+      );
     }
 
     int? amountMinor;
@@ -509,23 +600,133 @@ class TransactionFormController extends ChangeNotifier {
       errors['categoryId'] = '请选择分类';
     }
 
-    if (errors.isNotEmpty || sourceAccount == null) {
-      _setErrors(errors);
+    return _ParsedForm(
+      errors: errors,
+      kind: kind,
+      source: sourceAccount,
+      amountMinor: amountMinor,
+      destinationAmountMinor: destinationAmountMinor,
+      targetBalance: targetBalance,
+      currencyReviewMessage: message,
+    );
+  }
+
+  /// Builds the pending snapshot for the batch list.
+  ///
+  /// Nothing is written; the returned item keeps the batch local identity, the
+  /// join sequence and the currency/precision the user reviewed.
+  Future<TransactionSaveResult> collect({
+    required String itemKey,
+    required int joinSequence,
+  }) async {
+    _formError = null;
+    final parsed = _parseForm();
+    if (parsed.errors.isNotEmpty || parsed.source == null) {
+      _setErrors(parsed.errors);
+      return const TransactionSaveResult._(succeeded: false);
+    }
+    final sourceAccount = parsed.source!;
+    final destinationAccount = destination;
+    final occurredAt = occurredTime;
+    final item = BatchPendingItem(
+      itemKey: itemKey,
+      joinSequence: joinSequence,
+      kind: parsed.kind,
+      sourceAccountId: sourceAccount.id,
+      destinationAccountId: parsed.kind == TransactionKind.transfer
+          ? destinationAccount?.id
+          : null,
+      categoryId: parsed.kind.requiresCategory ? _category!.id : null,
+      sourceCurrencyCode: sourceAccount.currency.code,
+      sourceCurrencyMinorDigits: sourceAccount.currency.minorDigits,
+      destinationCurrencyCode: destinationAccount?.currency.code,
+      destinationCurrencyMinorDigits: destinationAccount?.currency.minorDigits,
+      amountMinor: parsed.amountMinor ?? 0,
+      destinationAmountMinor: parsed.kind == TransactionKind.transfer
+          ? parsed.destinationAmountMinor
+          : null,
+      targetBalance: parsed.targetBalance,
+      occurredAt: occurredAt,
+      note: noteController.text,
+      amountText: amountController.text,
+      destinationAmountText: destinationAmountController.text,
+      targetText: targetController.text,
+      tagIds: <int>{..._tagIds},
+    );
+    return TransactionSaveResult.collected(item);
+  }
+
+  Future<TransactionSaveResult> save({int? confirmedDifference}) async {
+    _formError = null;
+    if (collectOnly) {
+      return const TransactionSaveResult._(
+        succeeded: false,
+      );
+    }
+    final parsed = _parseForm();
+    final sourceAccount = parsed.source;
+    if (parsed.kind == TransactionKind.adjustment) {
+      if (sourceAccount != null && parsed.errors.isEmpty) {
+        setSubmitting(true);
+        try {
+          final rawTarget = _keepDifference
+              ? null
+              : Money.parse(
+                  targetController.text,
+                  sourceAccount.currency,
+                  allowNegative: true,
+                  allowZero: true,
+                );
+          final result = await store.transactions.saveAdjustment(
+            AdjustmentDraft(
+              transactionId: transactionId,
+              accountId: sourceAccount.id,
+              occurredAt: occurredTime,
+              targetBalance: _keepDifference
+                  ? null
+                  : BigInt.from(rawTarget!.minorAmount!),
+              fixedDifferenceMinor: _keepDifference
+                  ? existingItem!.record.amountMinor
+                  : null,
+              confirmedDifferenceMinor: confirmedDifference,
+              note: noteController.text,
+              tagIds: <int>{..._tagIds},
+            ),
+          );
+          setSubmitting(false);
+          if (result.needsConfirmation) {
+            return TransactionSaveResult.confirmDifference(result.preview);
+          }
+          return const TransactionSaveResult.success();
+        } on LedgerFailure catch (failure) {
+          setSubmitting(false);
+          _setErrors(failure.fieldErrors, message: failure.message);
+          return const TransactionSaveResult._(succeeded: false);
+        } on Object {
+          setSubmitting(false);
+          _setErrors(<String, String>{}, message: '保存失败，请重试');
+          return const TransactionSaveResult._(succeeded: false);
+        }
+      }
+    }
+
+    if (parsed.errors.isNotEmpty || sourceAccount == null) {
+      _setErrors(parsed.errors);
       return const TransactionSaveResult._(succeeded: false);
     }
 
     final input = TransactionInput(
-      kind: kind,
+      kind: parsed.kind,
       sourceAccountId: sourceAccount.id,
-      destinationAccountId: kind == TransactionKind.transfer
+      destinationAccountId: parsed.kind == TransactionKind.transfer
           ? _destinationId
           : null,
-      amountMinor: amountMinor!,
-      destinationAmountMinor: kind == TransactionKind.transfer
-          ? destinationAmountMinor
+      amountMinor: parsed.amountMinor!,
+      destinationAmountMinor: parsed.kind == TransactionKind.transfer
+          ? parsed.destinationAmountMinor
           : null,
-      categoryId: kind.requiresCategory ? _category!.id : null,
-      occurredAt: occurredAt,
+      categoryId: parsed.kind.requiresCategory ? _category!.id : null,
+      occurredAt: occurredTime,
       note: noteController.text,
       isOpeningBalance: false,
       tagIds: <int>{..._tagIds},
@@ -598,4 +799,25 @@ class TransactionFormController extends ChangeNotifier {
     noteController.dispose();
     super.dispose();
   }
+}
+
+/// Parsed and validated form fields.
+class _ParsedForm {
+  const _ParsedForm({
+    required this.errors,
+    required this.kind,
+    required this.source,
+    required this.amountMinor,
+    required this.destinationAmountMinor,
+    required this.targetBalance,
+    required this.currencyReviewMessage,
+  });
+
+  final Map<String, String> errors;
+  final TransactionKind kind;
+  final Account? source;
+  final int? amountMinor;
+  final int? destinationAmountMinor;
+  final BigInt? targetBalance;
+  final String? currencyReviewMessage;
 }

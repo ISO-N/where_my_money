@@ -42,6 +42,31 @@ class TransactionRecord {
   bool get isTransfer => kind == TransactionKind.transfer;
 
   String get localDate => occurredAt.localDate;
+
+  /// Copy used by history batch actions, which replace one field at a time and
+  /// must never overwrite a field another commit already changed.
+  TransactionRecord copyWith({
+    int? sourceAccountId,
+    int? categoryId,
+    bool clearCategory = false,
+  }) {
+    return TransactionRecord(
+      id: id,
+      kind: kind,
+      sourceAccountId: sourceAccountId ?? this.sourceAccountId,
+      currencyCode: currencyCode,
+      amountMinor: amountMinor,
+      destinationAccountId: destinationAccountId,
+      destinationCurrencyCode: destinationCurrencyCode,
+      destinationAmountMinor: destinationAmountMinor,
+      categoryId: clearCategory ? null : (categoryId ?? this.categoryId),
+      occurredAt: occurredAt,
+      note: note,
+      isOpeningBalance: isOpeningBalance,
+      createdAtMs: createdAtMs,
+      updatedAtMs: updatedAtMs,
+    );
+  }
 }
 
 /// A transaction together with the names and icons needed to render it.

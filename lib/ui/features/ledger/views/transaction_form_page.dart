@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../app/ledger_store.dart';
 import '../../../../domain/models/account.dart';
 import '../../../../domain/models/category.dart';
+import '../../../../domain/models/batch_transaction.dart';
 import '../../../../domain/models/tag.dart';
 import '../../../../domain/models/transaction_kind.dart';
 import '../../../../domain/services/adjustment_rules.dart';
@@ -16,6 +17,10 @@ import '../../tags/views/tag_picker_page.dart';
 import '../view_models/transaction_form_controller.dart';
 
 /// Create or edit one transaction of any kind.
+///
+/// With [collectItemKey] set the page works in collect mode: it validates the
+/// fields, returns an immutable [BatchPendingItem] to the batch list and never
+/// writes a transaction.
 class TransactionFormPage extends StatefulWidget {
   const TransactionFormPage({
     super.key,
@@ -23,12 +28,26 @@ class TransactionFormPage extends StatefulWidget {
     this.transactionId,
     this.initialKind,
     this.initialAccountId,
+    this.pendingItem,
+    this.collectItemKey,
+    this.collectJoinSequence,
   });
 
   final LedgerStore store;
   final int? transactionId;
   final TransactionKind? initialKind;
   final int? initialAccountId;
+
+  /// Pending snapshot to edit when opened from the batch list.
+  final BatchPendingItem? pendingItem;
+
+  /// Stable key of the pending item in collect mode.
+  final String? collectItemKey;
+
+  /// Join sequence reserved for this pending item in collect mode.
+  final int? collectJoinSequence;
+
+  bool get collectOnly => collectItemKey != null;
 
   @override
   State<TransactionFormPage> createState() => _TransactionFormPageState();
@@ -46,6 +65,8 @@ class _TransactionFormPageState extends State<TransactionFormPage> {
       transactionId: widget.transactionId,
       initialKind: widget.initialKind,
       initialAccountId: widget.initialAccountId,
+      pendingItem: widget.pendingItem,
+      collectOnly: widget.collectOnly,
     );
     _controller.amountController.addListener(_onAmountChanged);
     _controller.destinationAmountController.addListener(_onAmountChanged);
@@ -150,6 +171,19 @@ class _TransactionFormPageState extends State<TransactionFormPage> {
   }
 
   Future<void> _save() async {
+    if (widget.collectOnly) {
+      final collected = await _controller.collect(
+        itemKey: widget.collectItemKey!,
+        joinSequence: widget.collectJoinSequence!,
+      );
+      final item = collected.pendingItem;
+      if (!collected.succeeded || item == null || !mounted) {
+        return;
+      }
+      setState(() => _allowPop = true);
+      Navigator.of(context).pop(item);
+      return;
+    }
     var result = await _controller.save();
     var attempts = 0;
     while (result.needsConfirmation && result.preview != null && attempts < 3) {
@@ -238,7 +272,15 @@ class _TransactionFormPageState extends State<TransactionFormPage> {
             }
           },
           child: Scaffold(
-            appBar: AppBar(title: Text(_controller.isEditing ? '编辑流水' : '记一笔')),
+            appBar: AppBar(
+              title: Text(
+                widget.collectOnly
+                    ? (_controller.isEditingPendingItem
+                          ? '编辑待提交项'
+                          : '添加待提交项')
+                    : (_controller.isEditing ? '编辑流水' : '记一笔'),
+              ),
+            ),
             body: _controller.isLoading
                 ? const Center(child: CircularProgressIndicator())
                 : _buildForm(context),
@@ -258,7 +300,15 @@ class _TransactionFormPageState extends State<TransactionFormPage> {
                                   strokeWidth: 2,
                                 ),
                               )
-                            : Text(_controller.isEditing ? '保存修改' : '保存流水'),
+                            : Text(
+                                widget.collectOnly
+                                    ? (_controller.isEditingPendingItem
+                                          ? '更新待提交项'
+                                          : '加入待提交列表')
+                                    : (_controller.isEditing
+                                          ? '保存修改'
+                                          : '保存流水'),
+                              ),
                       ),
                     ),
                   ),
@@ -285,6 +335,29 @@ class _TransactionFormPageState extends State<TransactionFormPage> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
       children: <Widget>[
+        if (_controller.currencyReviewMessage != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Card(
+              key: const Key('transactionCurrencyReview'),
+              color: scheme.errorContainer,
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Row(
+                  children: <Widget>[
+                    Icon(Icons.info_outline, color: scheme.onErrorContainer),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        _controller.currencyReviewMessage!,
+                        style: TextStyle(color: scheme.onErrorContainer),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: SegmentedButton<TransactionKind>(
@@ -357,7 +430,10 @@ class _TransactionFormPageState extends State<TransactionFormPage> {
         ],
         if (_controller.isAdjustment) ...<Widget>[
           const SizedBox(height: 12),
-          _AdjustmentPreviewCard(controller: _controller),
+          _AdjustmentPreviewCard(
+            controller: _controller,
+            collectMode: widget.collectOnly,
+          ),
         ],
         if (_controller.requiresCategory) ...<Widget>[
           const SizedBox(height: 16),
@@ -589,9 +665,16 @@ class _TransactionFormPageState extends State<TransactionFormPage> {
 }
 
 class _AdjustmentPreviewCard extends StatelessWidget {
-  const _AdjustmentPreviewCard({required this.controller});
+  const _AdjustmentPreviewCard({
+    required this.controller,
+    this.collectMode = false,
+  });
 
   final TransactionFormController controller;
+
+  /// In collect mode the shown difference is a preparation hint; the batch
+  /// save recomputes it against the whole batch before anything is written.
+  final bool collectMode;
 
   @override
   Widget build(BuildContext context) {
@@ -646,6 +729,14 @@ class _AdjustmentPreviewCard extends StatelessWidget {
                 padding: const EdgeInsets.only(top: 8),
                 child: Text(
                   '沿用已记录的差额，修改时间或备注不会重算',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
+            if (collectMode)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  '保存整批时会按同批全部流水重新计算差额',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ),

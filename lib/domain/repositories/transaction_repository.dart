@@ -1,3 +1,4 @@
+import '../models/batch_transaction.dart';
 import '../models/ledger_time.dart';
 import '../models/transaction_filter.dart';
 import '../models/transaction_record.dart';
@@ -84,4 +85,27 @@ abstract interface class TransactionRepository {
 
   /// Lists reference lines for an account, newest first.
   Future<List<String>> accountReferences(int accountId, {int limit = 20});
+
+  /// Preflights a whole pending batch inside one read transaction.
+  ///
+  /// Returns every independently determinable problem plus the complete
+  /// adjustment preview. Nothing is written, not even account revisions.
+  Future<BatchInsertPreview> previewBatchInsert(BatchInsertRequest request);
+
+  /// Commits a pending batch as one queued write transaction.
+  ///
+  /// The whole preflight and the balance plan run again inside the write
+  /// transaction. When the batch contains adjustments and [confirmation] is
+  /// missing, stale, or no longer matches the recomputed differences, nothing
+  /// is written and the refreshed preview is returned instead.
+  Future<BatchInsertResult> commitBatchInsert(
+    BatchInsertRequest request, {
+    BatchInsertConfirmation? confirmation,
+  });
+
+  /// Applies one typed action to a fixed set of committed transactions.
+  ///
+  /// All selected ids are read with their latest stored values first; any
+  /// located problem rejects the whole action without writing.
+  Future<BatchHistoryResult> applyBatchHistory(BatchHistoryRequest request);
 }

@@ -16,6 +16,7 @@ import '../domain/repositories/settings_repository.dart';
 import '../domain/repositories/tag_repository.dart';
 import '../domain/repositories/transaction_repository.dart';
 import '../domain/time/ledger_time_service.dart';
+import '../domain/use_cases/batch_transaction_use_case.dart';
 
 /// The system clock plus the platform time zone, cached for synchronous use.
 ///
@@ -55,6 +56,7 @@ class LedgerStore {
     required this.tags,
     required this.transactions,
     required this.settings,
+    required this.batch,
   });
 
   final AppDatabase database;
@@ -67,6 +69,9 @@ class LedgerStore {
   final TagRepository tags;
   final TransactionRepository transactions;
   final SettingsRepository settings;
+
+  /// Batch entry and history batch actions over [transactions].
+  final BatchTransactionUseCase batch;
 
   /// Opens the ledger and assembles repositories.
   static Future<LedgerStore> open({required LedgerPlatform platform}) async {
@@ -101,6 +106,12 @@ class LedgerStore {
     ]);
     final writeQueue = LedgerWriteQueue();
     final timeService = LedgerTimeService(timeSource: timeSource);
+    final transactions = DriftTransactionRepository(
+      database: database,
+      writeQueue: writeQueue,
+      timeSource: timeSource,
+      currencies: currencies,
+    );
     return LedgerStore(
       database: database,
       writeQueue: writeQueue,
@@ -118,16 +129,12 @@ class LedgerStore {
         writeQueue: writeQueue,
       ),
       tags: DriftTagRepository(database: database, writeQueue: writeQueue),
-      transactions: DriftTransactionRepository(
-        database: database,
-        writeQueue: writeQueue,
-        timeSource: timeSource,
-        currencies: currencies,
-      ),
+      transactions: transactions,
       settings: DriftSettingsRepository(
         database: database,
         writeQueue: writeQueue,
       ),
+      batch: BatchTransactionUseCase(transactions: transactions),
     );
   }
 
