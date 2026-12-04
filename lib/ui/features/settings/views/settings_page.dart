@@ -1,0 +1,133 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../../../app/ledger_store.dart';
+import '../../../../domain/services/account_rules.dart';
+import '../../../core/widgets.dart';
+import '../../categories/views/category_management_page.dart';
+import '../view_models/settings_view_model.dart';
+
+/// Ledger settings: category management and credit card display.
+class SettingsPage extends StatefulWidget {
+  const SettingsPage({super.key, required this.store});
+
+  final LedgerStore store;
+
+  @override
+  State<SettingsPage> createState() => _SettingsPageState();
+}
+
+class _SettingsPageState extends State<SettingsPage> {
+  late final SettingsViewModel _viewModel;
+
+  @override
+  void initState() {
+    super.initState();
+    _viewModel = SettingsViewModel(store: widget.store)..load();
+  }
+
+  @override
+  void dispose() {
+    _viewModel.dispose();
+    super.dispose();
+  }
+
+  Future<void> _openCategories() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (BuildContext context) =>
+            CategoryManagementPage(store: widget.store),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: _viewModel,
+      builder: (BuildContext context, Widget? child) {
+        if (_viewModel.message != null) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) {
+              return;
+            }
+            final message = _viewModel.message;
+            _viewModel.clearMessage();
+            if (message != null) {
+              showMessage(context, message);
+            }
+          });
+        }
+        return Scaffold(
+          appBar: AppBar(title: const Text('设置')),
+          body: ListView(
+            padding: const EdgeInsets.all(12),
+            children: <Widget>[
+              Card(
+                child: Column(
+                  children: <Widget>[
+                    ListTile(
+                      leading: const Icon(Icons.category_outlined),
+                      title: const Text('分类管理'),
+                      subtitle: const Text('两级收入、支出和转账分类'),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: _openCategories,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              Card(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+                      child: Text(
+                        '信用卡列表显示',
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                    ),
+                    RadioGroup<CreditCardDisplay>(
+                      groupValue: _viewModel.display,
+                      onChanged: (CreditCardDisplay? value) {
+                        if (value != null && !_viewModel.isLoading) {
+                          _viewModel.setDisplay(value);
+                        }
+                      },
+                      child: Column(
+                        children: <Widget>[
+                          for (final display in CreditCardDisplay.values)
+                            RadioListTile<CreditCardDisplay>(
+                              value: display,
+                              title: Text(display.label),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              Card(
+                child: Column(
+                  children: <Widget>[
+                    const ListTile(
+                      leading: Icon(Icons.lock_outline),
+                      title: Text('本地账本'),
+                      subtitle: Text('账本保存在应用私有存储中，不参与系统自动备份，也不会联网。'),
+                    ),
+                    ListTile(
+                      leading: const Icon(Icons.info_outline),
+                      title: const Text('数据版本'),
+                      subtitle: const Text('版本 1'),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}

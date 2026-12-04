@@ -1,0 +1,625 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../../../app/ledger_store.dart';
+import '../../../../domain/models/account.dart';
+import '../../../../domain/models/category.dart';
+import '../../../../domain/models/transaction_kind.dart';
+import '../../../../domain/services/adjustment_rules.dart';
+import '../../../../domain/models/currency.dart';
+import '../../../../domain/money/money.dart';
+import '../../../core/builtin_icons.dart';
+import '../../../core/pickers.dart';
+import '../../../core/widgets.dart';
+import '../../categories/views/category_picker_page.dart';
+import '../view_models/transaction_form_controller.dart';
+
+/// Create or edit one transaction of any kind.
+class TransactionFormPage extends StatefulWidget {
+  const TransactionFormPage({
+    super.key,
+    required this.store,
+    this.transactionId,
+    this.initialKind,
+    this.initialAccountId,
+  });
+
+  final LedgerStore store;
+  final int? transactionId;
+  final TransactionKind? initialKind;
+  final int? initialAccountId;
+
+  @override
+  State<TransactionFormPage> createState() => _TransactionFormPageState();
+}
+
+class _TransactionFormPageState extends State<TransactionFormPage> {
+  late final TransactionFormController _controller;
+  bool _allowPop = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TransactionFormController(
+      store: widget.store,
+      transactionId: widget.transactionId,
+      initialKind: widget.initialKind,
+      initialAccountId: widget.initialAccountId,
+    );
+    _controller.amountController.addListener(_onAmountChanged);
+    _controller.destinationAmountController.addListener(_onAmountChanged);
+    _controller.targetController.addListener(_onTargetChanged);
+    _controller.noteController.addListener(_onAmountChanged);
+    _controller.load();
+  }
+
+  @override
+  void dispose() {
+    _controller.amountController.removeListener(_onAmountChanged);
+    _controller.destinationAmountController.removeListener(_onAmountChanged);
+    _controller.targetController.removeListener(_onTargetChanged);
+    _controller.noteController.removeListener(_onAmountChanged);
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _onAmountChanged() {
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  void _onTargetChanged() {
+    _controller.setTargetText(_controller.targetController.text);
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  Future<void> _pickDateTime() async {
+    final date = await showDatePicker(
+      context: context,
+      initialDate: _controller.date,
+      firstDate: DateTime(1900),
+      lastDate: DateTime(2200),
+    );
+    if (date == null || !mounted) {
+      return;
+    }
+    final time = await showTimePicker(
+      context: context,
+      initialTime: _controller.time,
+    );
+    if (time == null) {
+      return;
+    }
+    _controller.setDateTime(date, time);
+  }
+
+  Future<void> _pickTimezone() async {
+    final zone = await Navigator.of(context).push<String>(
+      MaterialPageRoute<String>(
+        builder: (BuildContext context) => TimeZonePickerPage(
+          timeService: widget.store.timeService,
+          selectedZoneId: _controller.timezoneId,
+        ),
+      ),
+    );
+    if (zone != null) {
+      _controller.setTimezoneId(zone);
+    }
+  }
+
+  Future<void> _pickCategory() async {
+    final category = await Navigator.of(context).push<Category>(
+      MaterialPageRoute<Category>(
+        builder: (BuildContext context) => CategoryPickerPage(
+          store: widget.store,
+          kind: _controller.kind,
+          selectedId: _controller.category?.id,
+        ),
+      ),
+    );
+    await _controller.reloadCategories();
+    if (category != null) {
+      _controller.setCategory(category);
+    }
+  }
+
+  Future<void> _save() async {
+    var result = await _controller.save();
+    var attempts = 0;
+    while (result.needsConfirmation && result.preview != null && attempts < 3) {
+      final preview = result.preview!;
+      final confirmed = await _confirmAdjustment(preview);
+      if (!confirmed || !mounted) {
+        return;
+      }
+      result = await _controller.save(
+        confirmedDifference: preview.storableDifference,
+      );
+      attempts++;
+    }
+    if (!result.succeeded) {
+      return;
+    }
+    if (!mounted) {
+      return;
+    }
+    setState(() => _allowPop = true);
+    Navigator.of(context).pop(true);
+  }
+
+  Future<bool> _confirmAdjustment(AdjustmentPreview preview) async {
+    final currency = _controller.source!.currency;
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext context) => AlertDialog(
+        title: const Text('调整差额已变化'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            const Text('预览后账本发生了变化，请确认新的调整内容。'),
+            const SizedBox(height: 12),
+            InfoRow(
+              label: '调整前',
+              value: Money.formatWithSymbol(preview.balanceBefore, currency),
+            ),
+            InfoRow(
+              label: '目标余额',
+              value: Money.formatWithSymbol(preview.targetBalance, currency),
+            ),
+            InfoRow(
+              label: '差额',
+              value: Money.formatWithSymbol(preview.difference, currency),
+            ),
+          ],
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('返回修改'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('确认保存'),
+          ),
+        ],
+      ),
+    );
+    return result ?? false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: _controller,
+      builder: (BuildContext context, Widget? child) {
+        return PopScope<Object?>(
+          canPop:
+              _allowPop || (!_controller.isDirty && !_controller.isSubmitting),
+          onPopInvokedWithResult: (bool didPop, Object? result) async {
+            if (didPop) {
+              return;
+            }
+            final discard = await confirmDestructive(
+              context,
+              title: '放弃未保存的更改',
+              message: '表单还有未保存的内容，离开后将丢失。',
+              confirmLabel: '放弃',
+            );
+            if (discard && context.mounted) {
+              setState(() => _allowPop = true);
+              Navigator.of(context).pop();
+            }
+          },
+          child: Scaffold(
+            appBar: AppBar(title: Text(_controller.isEditing ? '编辑流水' : '记一笔')),
+            body: _controller.isLoading
+                ? const Center(child: CircularProgressIndicator())
+                : _buildForm(context),
+            bottomNavigationBar: _controller.isLoading
+                ? null
+                : SafeArea(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                      child: FilledButton(
+                        key: const Key('transactionSave'),
+                        onPressed: _controller.isSubmitting ? null : _save,
+                        child: _controller.isSubmitting
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : Text(_controller.isEditing ? '保存修改' : '保存流水'),
+                      ),
+                    ),
+                  ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildForm(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final source = _controller.source;
+    final currency = source?.currency;
+    final occurred = _controller.occurredTime;
+    final selectedWall = DateTime(
+      _controller.date.year,
+      _controller.date.month,
+      _controller.date.day,
+      _controller.time.hour,
+      _controller.time.minute,
+    );
+    final normalizedNote = !occurred.localWall.isAtSameMomentAs(selectedWall);
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      children: <Widget>[
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: SegmentedButton<TransactionKind>(
+            segments: <ButtonSegment<TransactionKind>>[
+              for (final kind in TransactionKind.values)
+                ButtonSegment<TransactionKind>(
+                  value: kind,
+                  label: Text(kind.label),
+                  icon: Icon(_iconForKind(kind), size: 18),
+                ),
+            ],
+            selected: <TransactionKind>{_controller.kind},
+            onSelectionChanged: _controller.isSubmitting
+                ? null
+                : (Set<TransactionKind> selection) =>
+                      _controller.setKind(selection.first),
+          ),
+        ),
+        const SizedBox(height: 16),
+        _accountDropdown(
+          fieldKey: const Key('transactionSource'),
+          label: _accountLabel(),
+          value: _controller.sourceId,
+          onChanged: _controller.isSubmitting ? null : _controller.setSource,
+          error: _controller.fieldErrors['sourceAccountId'],
+        ),
+        if (_controller.requiresDestination) ...<Widget>[
+          const SizedBox(height: 16),
+          _accountDropdown(
+            fieldKey: const Key('transactionDestination'),
+            label: '转入账户',
+            value: _controller.destinationId,
+            onChanged: _controller.isSubmitting
+                ? null
+                : _controller.setDestination,
+            error: _controller.fieldErrors['destinationAccountId'],
+            excludeId: _controller.sourceId,
+          ),
+        ],
+        const SizedBox(height: 16),
+        if (_controller.isAdjustment)
+          _amountField(
+            fieldKey: const Key('transactionTarget'),
+            controller: _controller.targetController,
+            label: '目标余额',
+            currency: currency,
+            error: _controller.fieldErrors['targetBalance'],
+            helper: '目标余额可以为零或负数',
+          )
+        else ...<Widget>[
+          _amountField(
+            fieldKey: const Key('transactionAmount'),
+            controller: _controller.amountController,
+            label: _controller.kind == TransactionKind.transfer ? '转出金额' : '金额',
+            currency: currency,
+            error: _controller.fieldErrors['amount'],
+          ),
+          if (_controller.requiresDestination && _controller.isCrossCurrency)
+            Padding(
+              padding: const EdgeInsets.only(top: 16),
+              child: _amountField(
+                fieldKey: const Key('transactionDestinationAmount'),
+                controller: _controller.destinationAmountController,
+                label: '实收金额',
+                currency: _controller.destination?.currency,
+                error: _controller.fieldErrors['destinationAmount'],
+                helper: _rateText(),
+              ),
+            ),
+        ],
+        if (_controller.isAdjustment) ...<Widget>[
+          const SizedBox(height: 12),
+          _AdjustmentPreviewCard(controller: _controller),
+        ],
+        if (_controller.requiresCategory) ...<Widget>[
+          const SizedBox(height: 16),
+          InkWell(
+            key: const Key('transactionCategory'),
+            onTap: _controller.isSubmitting ? null : _pickCategory,
+            borderRadius: BorderRadius.circular(8),
+            child: InputDecorator(
+              decoration: InputDecoration(
+                labelText: '分类',
+                suffixIcon: const Icon(Icons.chevron_right),
+                errorText: _controller.fieldErrors['categoryId'],
+              ),
+              child: Row(
+                children: <Widget>[
+                  Icon(
+                    _controller.category?.builtinIconKey == null
+                        ? Icons.category_outlined
+                        : iconForKey(_controller.category!.builtinIconKey),
+                    size: 18,
+                    color: _controller.category == null
+                        ? scheme.onSurfaceVariant
+                        : Color(0xFF000000 | _controller.category!.colorRgb),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      _controller.category == null
+                          ? '选择${_controller.kind.label}分类'
+                          : '${_controller.category!.name}'
+                                '${_controller.category!.effectivelyHidden ? '（已隐藏）' : ''}',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (!_controller.hasSelectableCategories)
+            Padding(
+              padding: const EdgeInsets.only(top: 6, left: 12),
+              child: Text(
+                '当前类型暂无可用分类，可在选择器中添加预设或新建。',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
+        ],
+        const SizedBox(height: 16),
+        InkWell(
+          onTap: _controller.isSubmitting ? null : _pickDateTime,
+          borderRadius: BorderRadius.circular(8),
+          child: InputDecorator(
+            decoration: const InputDecoration(
+              labelText: '发生时间',
+              suffixIcon: Icon(Icons.event),
+            ),
+            child: Text(
+              '${occurred.localDate} ${occurred.localTimeLabel}'
+              '${normalizedNote ? '（按所选时区）' : ''}',
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        InkWell(
+          onTap: _controller.isSubmitting ? null : _pickTimezone,
+          borderRadius: BorderRadius.circular(8),
+          child: InputDecorator(
+            decoration: const InputDecoration(
+              labelText: '记录时区',
+              suffixIcon: Icon(Icons.public),
+            ),
+            child: Text(
+              '${_controller.timezoneId} (UTC${occurred.offsetLabel})',
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        TextField(
+          key: const Key('transactionNote'),
+          controller: _controller.noteController,
+          decoration: const InputDecoration(labelText: '备注（可选）'),
+          maxLines: 2,
+        ),
+        if (_controller.formError != null) ...<Widget>[
+          const SizedBox(height: 16),
+          Text(_controller.formError!, style: TextStyle(color: scheme.error)),
+        ],
+      ],
+    );
+  }
+
+  Widget _accountDropdown({
+    required String label,
+    required int? value,
+    required ValueChanged<int?>? onChanged,
+    String? error,
+    int? excludeId,
+    Key? fieldKey,
+  }) {
+    final accounts = _controller.accounts
+        .where((Account account) => account.id != excludeId)
+        .toList();
+    final hasValue = accounts.any((Account account) => account.id == value);
+    return DropdownButtonFormField<int>(
+      key: fieldKey ?? ValueKey<String>('$label-$value-${accounts.length}'),
+      initialValue: hasValue ? value : null,
+      isExpanded: true,
+      decoration: InputDecoration(labelText: label, errorText: error),
+      items: <DropdownMenuItem<int>>[
+        for (final account in accounts)
+          DropdownMenuItem<int>(
+            value: account.id,
+            child: Text(
+              '${account.groupName == null ? '' : '${account.groupName} / '}'
+              '${account.name} (${account.currency.code})'
+              '${account.effectivelyHidden ? ' · 已隐藏' : ''}',
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+      ],
+      onChanged: onChanged,
+    );
+  }
+
+  Widget _amountField({
+    required TextEditingController controller,
+    required String label,
+    required Currency? currency,
+    String? error,
+    String? helper,
+    Key? fieldKey,
+  }) {
+    return TextField(
+      key: fieldKey,
+      controller: controller,
+      keyboardType: const TextInputType.numberWithOptions(
+        decimal: true,
+        signed: true,
+      ),
+      enabled: !_controller.isSubmitting,
+      decoration: InputDecoration(
+        labelText: label,
+        suffixText: currency?.code,
+        errorText: error,
+        helperText: helper,
+      ),
+    );
+  }
+
+  String? _rateText() {
+    final source = _controller.source;
+    final destination = _controller.destination;
+    if (source == null || destination == null || !_controller.isCrossCurrency) {
+      return null;
+    }
+    final sourceAmount = Money.parse(
+      _controller.amountController.text,
+      source.currency,
+    );
+    final destinationAmount = Money.parse(
+      _controller.destinationAmountController.text,
+      destination.currency,
+    );
+    if (!sourceAmount.isValid || !destinationAmount.isValid) {
+      return null;
+    }
+    return Money.formatConversionRate(
+      sourceMinor: sourceAmount.minorAmount!,
+      source: source.currency,
+      destinationMinor: destinationAmount.minorAmount!,
+      destination: destination.currency,
+    );
+  }
+
+  String _accountLabel() {
+    return switch (_controller.kind) {
+      TransactionKind.transfer => '转出账户',
+      TransactionKind.adjustment => '调整账户',
+      _ => '账户',
+    };
+  }
+
+  IconData _iconForKind(TransactionKind kind) {
+    return switch (kind) {
+      TransactionKind.expense => Icons.north_east,
+      TransactionKind.income => Icons.south_west,
+      TransactionKind.transfer => Icons.swap_horiz,
+      TransactionKind.adjustment => Icons.tune,
+    };
+  }
+}
+
+class _AdjustmentPreviewCard extends StatelessWidget {
+  const _AdjustmentPreviewCard({required this.controller});
+
+  final TransactionFormController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final currency = controller.source?.currency;
+    final preview = controller.preview;
+    final existing = controller.existingItem?.record;
+    if (currency == null) {
+      return const SizedBox.shrink();
+    }
+    final difference = controller.keepDifference && existing != null
+        ? BigInt.from(existing.amountMinor)
+        : preview?.difference;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: _PreviewCell(
+                    label: '调整前余额',
+                    value: preview == null
+                        ? '—'
+                        : Money.formatWithSymbol(
+                            preview.balanceBefore,
+                            currency,
+                          ),
+                  ),
+                ),
+                Expanded(
+                  child: _PreviewCell(
+                    label: controller.keepDifference ? '已记差额' : '差额',
+                    value: difference == null
+                        ? '—'
+                        : Money.formatWithSymbol(difference, currency),
+                    color: difference != null && difference.isNegative
+                        ? scheme.error
+                        : scheme.primary,
+                  ),
+                ),
+              ],
+            ),
+            if (preview != null && !preview.isStorable)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text('差额超出可保存范围', style: TextStyle(color: scheme.error)),
+              ),
+            if (controller.keepDifference)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  '沿用已记录的差额，修改时间或备注不会重算',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
+            if (preview != null && preview.difference == BigInt.zero)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  '目标余额与调整前一致，将保存一笔零差额调整',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PreviewCell extends StatelessWidget {
+  const _PreviewCell({required this.label, required this.value, this.color});
+
+  final String label;
+  final String value;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(label, style: Theme.of(context).textTheme.labelSmall),
+        const SizedBox(height: 4),
+        Text(
+          value,
+          style: Theme.of(context).textTheme.titleSmall?.copyWith(color: color),
+        ),
+      ],
+    );
+  }
+}

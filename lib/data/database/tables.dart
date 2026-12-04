@@ -1,0 +1,275 @@
+import 'package:drift/drift.dart';
+
+/// Currencies used by the ledger. Seeded from the bundled ISO 4217 data.
+@DataClassName('CurrencyRow')
+class Currencies extends Table {
+  TextColumn get code => text().withLength(min: 3, max: 3)();
+
+  IntColumn get minorDigits => integer()();
+
+  @override
+  Set<Column<Object>> get primaryKey => <Column<Object>>{code};
+
+  @override
+  List<String> get customConstraints => <String>[
+    'CHECK (minor_digits BETWEEN 0 AND 4)',
+  ];
+}
+
+/// The nine account types and their persisted display order.
+@DataClassName('AccountTypeRow')
+class AccountTypes extends Table {
+  TextColumn get code => text()();
+
+  IntColumn get sortOrder => integer()();
+
+  @override
+  Set<Column<Object>> get primaryKey => <Column<Object>>{code};
+
+  @override
+  List<String> get customConstraints => <String>['CHECK (sort_order >= 0)'];
+}
+
+/// First level account groups.
+@DataClassName('AccountGroupRow')
+@TableIndex(name: 'account_groups_sort', columns: <Symbol>{#sortOrder, #id})
+class AccountGroups extends Table {
+  IntColumn get id => integer().autoIncrement()();
+
+  TextColumn get name => text()();
+
+  IntColumn get sortOrder => integer()();
+
+  BoolColumn get hidden => boolean().withDefault(const Constant(false))();
+
+  TextColumn get builtinIconKey => text().nullable()();
+
+  @override
+  List<String> get customConstraints => <String>[
+    "CHECK (length(trim(name)) > 0)",
+    'CHECK (sort_order >= 0)',
+    'CHECK (hidden IN (0, 1))',
+  ];
+}
+
+/// Funding accounts. `group_id` is null for standalone accounts.
+@DataClassName('AccountRow')
+@TableIndex(
+  name: 'accounts_group_sort',
+  columns: <Symbol>{#groupId, #sortOrder, #id},
+)
+@TableIndex(
+  name: 'accounts_type_sort',
+  columns: <Symbol>{#typeCode, #sortOrder, #id},
+)
+class Accounts extends Table {
+  IntColumn get id => integer().autoIncrement()();
+
+  IntColumn get groupId =>
+      integer().nullable().references(AccountGroups, #id)();
+
+  TextColumn get typeCode => text().references(AccountTypes, #code)();
+
+  TextColumn get currencyCode => text().references(Currencies, #code)();
+
+  TextColumn get name => text()();
+
+  IntColumn get sortOrder => integer()();
+
+  BoolColumn get hidden => boolean().withDefault(const Constant(false))();
+
+  TextColumn get builtinIconKey => text().nullable()();
+
+  /// Non negative credit limit in minor units, credit cards only.
+  IntColumn get creditLimitMinor => integer().nullable()();
+
+  /// Billing day between 1 and 31, credit cards only.
+  IntColumn get statementDay => integer().nullable()();
+
+  /// Incremented whenever a transaction changes this account.
+  IntColumn get ledgerRevision => integer().withDefault(const Constant(0))();
+
+  @override
+  List<String> get customConstraints => <String>[
+    "CHECK (length(trim(name)) > 0)",
+    'CHECK (sort_order >= 0)',
+    'CHECK (hidden IN (0, 1))',
+    'CHECK (ledger_revision >= 0)',
+    'CHECK (credit_limit_minor IS NULL OR '
+        '(credit_limit_minor >= 0 AND credit_limit_minor <= 999999999999999))',
+    'CHECK (statement_day IS NULL OR statement_day BETWEEN 1 AND 31)',
+    "CHECK ((credit_limit_minor IS NULL AND statement_day IS NULL) OR "
+        "type_code = 'credit_card')",
+  ];
+}
+
+/// Two level transaction categories.
+@DataClassName('CategoryRow')
+@TableIndex(
+  name: 'categories_parent_sort',
+  columns: <Symbol>{#parentId, #sortOrder, #id},
+)
+@TableIndex(
+  name: 'categories_kind_parent',
+  columns: <Symbol>{#kind, #parentId, #sortOrder},
+)
+@TableIndex.sql(
+  'CREATE UNIQUE INDEX categories_root_name_key ON categories '
+  '(kind, name_key) WHERE parent_id IS NULL',
+)
+@TableIndex.sql(
+  'CREATE UNIQUE INDEX categories_child_name_key ON categories '
+  '(kind, parent_id, name_key) WHERE parent_id IS NOT NULL',
+)
+class Categories extends Table {
+  IntColumn get id => integer().autoIncrement()();
+
+  IntColumn get parentId => integer().nullable().references(Categories, #id)();
+
+  TextColumn get kind => text()();
+
+  TextColumn get name => text()();
+
+  /// Trimmed and NFC normalized name used for uniqueness.
+  TextColumn get nameKey => text()();
+
+  IntColumn get colorRgb => integer()();
+
+  IntColumn get sortOrder => integer()();
+
+  BoolColumn get hidden => boolean().withDefault(const Constant(false))();
+
+  TextColumn get builtinIconKey => text().nullable()();
+
+  @override
+  List<String> get customConstraints => <String>[
+    "CHECK (kind IN ('income', 'expense', 'transfer'))",
+    "CHECK (length(trim(name)) > 0)",
+    'CHECK (length(name_key) > 0)',
+    'CHECK (color_rgb BETWEEN 0 AND 16777215)',
+    'CHECK (sort_order >= 0)',
+    'CHECK (hidden IN (0, 1))',
+    'CHECK (parent_id IS NULL OR parent_id <> id)',
+  ];
+}
+
+/// Committed ledger transactions. A transfer keeps both sides on one row.
+@DataClassName('TransactionRow')
+@TableIndex.sql(
+  'CREATE INDEX transactions_time_id ON transactions '
+  '(occurred_at_ms DESC, id DESC)',
+)
+@TableIndex.sql(
+  'CREATE INDEX transactions_local_date ON transactions (local_date)',
+)
+@TableIndex.sql(
+  'CREATE INDEX transactions_source_time ON transactions '
+  '(source_account_id, occurred_at_ms, id)',
+)
+@TableIndex.sql(
+  'CREATE INDEX transactions_destination_time ON transactions '
+  '(destination_account_id, occurred_at_ms, id) '
+  'WHERE destination_account_id IS NOT NULL',
+)
+@TableIndex.sql(
+  'CREATE INDEX transactions_category_time ON transactions '
+  '(category_id, occurred_at_ms, id)',
+)
+class Transactions extends Table {
+  IntColumn get id => integer().autoIncrement()();
+
+  TextColumn get kind => text()();
+
+  @ReferenceName('sourceTransactions')
+  IntColumn get sourceAccountId => integer().references(Accounts, #id)();
+
+  @ReferenceName('sourceTransactions')
+  TextColumn get currencyCode => text().references(Currencies, #code)();
+
+  /// Positive source amount for ordinary kinds, signed difference for
+  /// adjustments.
+  IntColumn get amountMinor => integer()();
+
+  @ReferenceName('destinationTransactions')
+  IntColumn get destinationAccountId =>
+      integer().nullable().references(Accounts, #id)();
+
+  @ReferenceName('destinationTransactions')
+  TextColumn get destinationCurrencyCode =>
+      text().nullable().references(Currencies, #code)();
+
+  IntColumn get destinationAmountMinor => integer().nullable()();
+
+  IntColumn get categoryId =>
+      integer().nullable().references(Categories, #id)();
+
+  /// UTC milliseconds of the recorded instant.
+  IntColumn get occurredAtMs => integer()();
+
+  /// Fixed width `YYYY-MM-DD` in the recorded zone.
+  TextColumn get localDate => text()();
+
+  TextColumn get timezoneId => text()();
+
+  IntColumn get utcOffsetMinutes => integer()();
+
+  TextColumn get note => text().withDefault(const Constant(''))();
+
+  BoolColumn get isOpeningBalance =>
+      boolean().withDefault(const Constant(false))();
+
+  IntColumn get createdAtMs => integer()();
+
+  IntColumn get updatedAtMs => integer()();
+
+  @override
+  List<String> get customConstraints => <String>[
+    "CHECK (kind IN ('income', 'expense', 'transfer', 'adjustment'))",
+    "CHECK (typeof(amount_minor) = 'integer')",
+    'CHECK (amount_minor BETWEEN -999999999999999 AND 999999999999999)',
+    "CHECK (kind = 'adjustment' OR amount_minor > 0)",
+    "CHECK (kind <> 'adjustment' OR category_id IS NULL)",
+    "CHECK (kind = 'adjustment' OR category_id IS NOT NULL)",
+    'CHECK (destination_account_id IS NULL OR '
+        '(destination_currency_code IS NOT NULL AND '
+        'destination_amount_minor IS NOT NULL))',
+    'CHECK (destination_account_id IS NOT NULL OR '
+        '(destination_currency_code IS NULL AND '
+        'destination_amount_minor IS NULL))',
+    "CHECK ((kind = 'transfer') = (destination_account_id IS NOT NULL))",
+    'CHECK (destination_account_id IS NULL OR '
+        'destination_account_id <> source_account_id)',
+    'CHECK (destination_amount_minor IS NULL OR '
+        'destination_amount_minor BETWEEN 1 AND 999999999999999)',
+    'CHECK (destination_currency_code IS NULL OR '
+        'destination_currency_code <> currency_code OR '
+        'destination_amount_minor = amount_minor)',
+    'CHECK (is_opening_balance IN (0, 1))',
+    "CHECK (is_opening_balance = 0 OR kind = 'adjustment')",
+    "CHECK (local_date GLOB "
+        "'[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]')",
+    'CHECK (utc_offset_minutes BETWEEN -720 AND 840)',
+    'CHECK (occurred_at_ms >= 0)',
+    'CHECK (length(timezone_id) > 0)',
+    'CHECK (created_at_ms >= 0)',
+    'CHECK (updated_at_ms >= 0)',
+  ];
+}
+
+/// Single row application settings.
+@DataClassName('AppSettingRow')
+class AppSettings extends Table {
+  IntColumn get id => integer()();
+
+  TextColumn get creditCardDisplay =>
+      text().withDefault(const Constant('debt'))();
+
+  @override
+  Set<Column<Object>> get primaryKey => <Column<Object>>{id};
+
+  @override
+  List<String> get customConstraints => <String>[
+    'CHECK (id = 1)',
+    "CHECK (credit_card_display IN ('debt', 'available_credit'))",
+  ];
+}

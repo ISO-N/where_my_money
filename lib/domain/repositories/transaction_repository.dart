@@ -1,0 +1,83 @@
+import '../models/ledger_time.dart';
+import '../models/transaction_filter.dart';
+import '../models/transaction_record.dart';
+import '../services/adjustment_rules.dart';
+
+/// Input for saving an adjustment.
+///
+/// Exactly one of [fixedDifference] and [targetBalance] is used:
+/// - [fixedDifference]: editing other fields of an existing adjustment keeps
+///   the stored difference (E10).
+/// - [targetBalance]: a new adjustment or an explicitly changed target; the
+///   difference is recomputed against the current ledger snapshot.
+class AdjustmentDraft {
+  const AdjustmentDraft({
+    required this.transactionId,
+    required this.accountId,
+    required this.occurredAt,
+    required this.targetBalance,
+    required this.fixedDifferenceMinor,
+    required this.confirmedDifferenceMinor,
+    required this.note,
+  });
+
+  final int? transactionId;
+  final int accountId;
+  final LedgerTime occurredAt;
+  final BigInt? targetBalance;
+  final int? fixedDifferenceMinor;
+
+  /// Difference the user confirmed after the last preview. When it no longer
+  /// matches the recalculated difference, no write happens.
+  final int? confirmedDifferenceMinor;
+  final String note;
+}
+
+/// Result of saving an adjustment.
+class AdjustmentSaveResult {
+  const AdjustmentSaveResult({
+    required this.transactionId,
+    required this.preview,
+    required this.needsConfirmation,
+  });
+
+  final int? transactionId;
+  final AdjustmentPreview preview;
+  final bool needsConfirmation;
+}
+
+/// Transaction read and write operations.
+abstract interface class TransactionRepository {
+  Future<TransactionPage> loadPage({
+    required TransactionFilter filter,
+    TransactionCursor? cursor,
+    int limit = 30,
+    bool includeTotal = false,
+  });
+
+  Future<TransactionListItem?> findTransaction(int id);
+
+  Future<int> createTransaction(TransactionInput input);
+
+  Future<void> updateTransaction(int id, TransactionInput input);
+
+  Future<void> deleteTransaction(int id);
+
+  Future<AdjustmentPreview> previewAdjustment({
+    required int accountId,
+    required LedgerTime occurredAt,
+    required BigInt targetBalance,
+    int? editingTransactionId,
+  });
+
+  Future<AdjustmentSaveResult> saveAdjustment(AdjustmentDraft draft);
+
+  /// Signed balance of one account computed from committed transactions.
+  Future<BigInt> accountBalance(int accountId);
+
+  /// Reference descriptions that would block deleting the transaction.
+  Future<int> transactionUsageCount(int accountId);
+
+  /// Lists reference lines for an account, newest first.
+  Future<List<String>> accountReferences(int accountId, {int limit = 20});
+}

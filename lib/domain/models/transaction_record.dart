@@ -1,0 +1,154 @@
+import 'ledger_time.dart';
+import 'transaction_kind.dart';
+
+/// A committed transaction row.
+///
+/// Transfers keep both sides on the same row: [amountMinor] belongs to
+/// [sourceAccountId] and [destinationAmountMinor] to [destinationAccountId].
+class TransactionRecord {
+  const TransactionRecord({
+    required this.id,
+    required this.kind,
+    required this.sourceAccountId,
+    required this.currencyCode,
+    required this.amountMinor,
+    required this.destinationAccountId,
+    required this.destinationCurrencyCode,
+    required this.destinationAmountMinor,
+    required this.categoryId,
+    required this.occurredAt,
+    required this.note,
+    required this.isOpeningBalance,
+    required this.createdAtMs,
+    required this.updatedAtMs,
+  });
+
+  final int id;
+  final TransactionKind kind;
+  final int sourceAccountId;
+  final String currencyCode;
+  final int amountMinor;
+  final int? destinationAccountId;
+  final String? destinationCurrencyCode;
+  final int? destinationAmountMinor;
+  final int? categoryId;
+  final LedgerTime occurredAt;
+  final String note;
+  final bool isOpeningBalance;
+  final int createdAtMs;
+  final int updatedAtMs;
+
+  bool get isTransfer => kind == TransactionKind.transfer;
+
+  String get localDate => occurredAt.localDate;
+}
+
+/// A transaction together with the names and icons needed to render it.
+class TransactionListItem {
+  const TransactionListItem({
+    required this.record,
+    required this.sourceAccountName,
+    required this.destinationAccountName,
+    required this.sourceAccountHidden,
+    required this.destinationAccountHidden,
+    required this.categoryName,
+    required this.categoryColorRgb,
+    required this.categoryIconKey,
+    required this.categoryHidden,
+  });
+
+  final TransactionRecord record;
+  final String sourceAccountName;
+  final String? destinationAccountName;
+  final bool sourceAccountHidden;
+  final bool destinationAccountHidden;
+  final String? categoryName;
+  final int? categoryColorRgb;
+  final String? categoryIconKey;
+  final bool categoryHidden;
+
+  bool get referencesHiddenObject =>
+      sourceAccountHidden || (destinationAccountHidden) || (categoryHidden);
+}
+
+/// Input for creating or updating a single transaction.
+///
+/// Amounts are already converted to minor units and validated by the caller.
+class TransactionInput {
+  const TransactionInput({
+    required this.kind,
+    required this.sourceAccountId,
+    required this.destinationAccountId,
+    required this.amountMinor,
+    required this.destinationAmountMinor,
+    required this.categoryId,
+    required this.occurredAt,
+    required this.note,
+    required this.isOpeningBalance,
+  });
+
+  final TransactionKind kind;
+  final int sourceAccountId;
+  final int? destinationAccountId;
+  final int amountMinor;
+  final int? destinationAmountMinor;
+  final int? categoryId;
+  final LedgerTime occurredAt;
+  final String note;
+  final bool isOpeningBalance;
+
+  TransactionInput copyWith({
+    TransactionKind? kind,
+    int? sourceAccountId,
+    int? destinationAccountId,
+    int? amountMinor,
+    int? destinationAmountMinor,
+    int? categoryId,
+    LedgerTime? occurredAt,
+    String? note,
+    bool? isOpeningBalance,
+    bool clearDestination = false,
+    bool clearCategory = false,
+  }) {
+    return TransactionInput(
+      kind: kind ?? this.kind,
+      sourceAccountId: sourceAccountId ?? this.sourceAccountId,
+      destinationAccountId: clearDestination
+          ? null
+          : (destinationAccountId ?? this.destinationAccountId),
+      amountMinor: amountMinor ?? this.amountMinor,
+      destinationAmountMinor: clearDestination
+          ? null
+          : (destinationAmountMinor ?? this.destinationAmountMinor),
+      categoryId: clearCategory ? null : (categoryId ?? this.categoryId),
+      occurredAt: occurredAt ?? this.occurredAt,
+      note: note ?? this.note,
+      isOpeningBalance: isOpeningBalance ?? this.isOpeningBalance,
+    );
+  }
+}
+
+/// Cursor for stable time based pagination.
+class TransactionCursor {
+  const TransactionCursor({required this.occurredAtMs, required this.id});
+
+  final int occurredAtMs;
+  final int id;
+}
+
+/// One page of the transaction list.
+class TransactionPage {
+  const TransactionPage({
+    required this.items,
+    required this.nextCursor,
+    required this.totalCount,
+  });
+
+  final List<TransactionListItem> items;
+  final TransactionCursor? nextCursor;
+
+  /// Total rows matching the filter, or null when not requested.
+  final int? totalCount;
+
+  bool get hasMore => nextCursor != null;
+}
