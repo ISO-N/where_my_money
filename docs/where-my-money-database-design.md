@@ -2,7 +2,7 @@
 
 ## 1. 存储方案
 
-首期在 Android 应用私有目录使用一个 SQLite 数据库，承载单设备、单用户、单账本。数据库文件即账本的存储边界。数据库及其日志文件、票据、图标和草稿副本放在 `getNoBackupFilesDir()` 下的同一私有存储根目录，排除系统自动备份。应用只持久化由自身生成的相对路径。Flutter 的数据库访问库在实现时选定，本文定义 SQLite 层的结构和行为。 [产品需求文档](where-my-money-prd.md) · [Android Auto Backup](https://developer.android.com/identity/data/autobackup)
+首期在 Android 应用私有目录使用一个 SQLite 数据库，承载单设备、单用户、单账本。数据库文件即账本的存储边界。数据库及其日志文件、票据、图标和草稿副本放在 `getNoBackupFilesDir()` 下的同一私有存储根目录，排除系统自动备份。应用只持久化由自身生成的相对路径。Flutter 数据层使用 Drift 访问 SQLite。 [产品需求文档](where-my-money-prd.md) · [技术选型](where-my-money-technical-architecture.md#2-技术选型) · [Android Auto Backup](https://developer.android.com/identity/data/autobackup)
 
 所有业务写入经过同一写入队列，读取及校验需要与写入一致时在同一事务内完成。每个连接在事务外启用并检查 `foreign_keys`。数据库采用 WAL 模式，写连接使用 `synchronous=FULL`，设置有限的忙等待，提交成功后才向界面报告保存成功。 [SQLite 外键](https://www.sqlite.org/foreignkeys.html) · [SQLite PRAGMA](https://www.sqlite.org/pragma.html#pragma_synchronous)
 
@@ -177,7 +177,7 @@ erDiagram
 
 ## 7. 初始化、迁移与实现验证
 
-首次打开在事务内建表、设定 schema 版本并初始化币种、账户类型和设置，之后展示空账本。版本记录使用 `PRAGMA user_version` 或数据库访问库对它的映射。每次升级以显式的顺序迁移沿用历史数据，并保存版本化 schema 供测试。迁移与版本更新一并提交，检查外键与必要的业务不变量。升级失败时保留数据库并反馈错误，下次可重新尝试。数据库版本高于应用支持版本时提示升级应用。草稿、期次快照格式由各自的版本字段独立迁移或兼容读取。 [参考项目数据库调查](reference/ezbookkeeping-数据库设计.md) · [SQLite PRAGMA](https://www.sqlite.org/pragma.html)
+首次打开在事务内建表、设定 schema 版本并初始化币种、账户类型和设置，之后展示空账本。SQLite 使用 `PRAGMA user_version` 记录账本版本。每次升级以显式的顺序迁移沿用历史数据，并保存版本化 schema 供测试。提交前检查外键与必要的业务不变量，迁移与版本更新一并提交。升级失败时保留数据库并反馈错误，下次可重新尝试。数据库版本高于应用支持版本时提示升级应用。草稿、期次快照格式由各自的版本字段独立迁移或兼容读取。 [Drift 迁移工作流](where-my-money-technical-architecture.md#34-数据升级与恢复) · [参考项目数据库调查](reference/ezbookkeeping-数据库设计.md) · [SQLite PRAGMA](https://www.sqlite.org/pragma.html)
 
 | 实现验证 | 检查内容 |
 | --- | --- |

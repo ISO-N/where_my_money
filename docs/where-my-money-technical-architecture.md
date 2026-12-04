@@ -56,7 +56,11 @@ SQLite 使用 WAL、`synchronous=FULL`、外键和有限忙等待。首期使用
 
 ### 3.4 数据升级与恢复
 
-数据库打开时先校验 schema 版本。Drift 从版本 1 建库，后续按顺序运行显式迁移。建库或升级的结构变更、数据转换、外键检查及 `PRAGMA user_version` 更新在同一个 SQLite 事务中提交，避免中断后新结构搭配旧版本号。Drift 开库流程会再次写入目标版本号，值与事务内一致。迁移失败时保留数据库和文件，界面显示失败原因。草稿和期次快照按各自版本解码。 [数据库设计 §7](where-my-money-database-design.md#7-初始化迁移与实现验证) · [Drift 逐版迁移](https://drift.simonbinder.eu/migrations/step_by_step)
+数据层的数据库服务通过 Drift 的 `MigrationStrategy` 管理建库和升级。Drift 比对账本版本与应用声明的 `schemaVersion`。首次建库在 `onCreate` 的同一个 SQLite 事务内创建表、初始化数据、检查外键并写入 `PRAGMA user_version`，使重启时能识别已提交的账本。
+
+在 `build.yaml` 登记账本数据库，用 `dart run drift_dev make-migrations` 生成并提交版本 1 的 schema 快照。后续修改数据库结构时提高 `schemaVersion` 并重新运行命令，提交新快照、生成的逐版迁移助手和测试。每一步填写相邻版本之间的结构变更与数据回填，并用旧版账本数据验证迁移后的结构和数据。 [Drift 迁移流程](https://drift.simonbinder.eu/migrations/) · [Drift 迁移测试](https://drift.simonbinder.eu/migrations/tests/)
+
+升级时，`onUpgrade` 在同一个 SQLite 事务内通过 `Migrator.runMigrationSteps` 执行所需步骤，并在提交前运行 `PRAGMA foreign_key_check`。结构变更、数据转换和版本更新一并提交，任一步失败即整体回滚。数据库服务保留原账本及文件，界面显示失败原因并提供重试入口。账本版本高于当前应用支持版本时提示升级应用。草稿和期次快照按各自版本解码。 [数据库设计 §7](where-my-money-database-design.md#7-初始化迁移与实现验证) · [Drift 逐版迁移](https://drift.simonbinder.eu/migrations/step_by_step/)
 
 ## 4. 实现顺序与验证
 
