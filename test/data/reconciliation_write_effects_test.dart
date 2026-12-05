@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:drift/drift.dart' show Variable;
+import 'package:drift/drift.dart' show Value, Variable;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:where_my_money/data/database/app_database.dart';
@@ -1047,6 +1047,7 @@ void main() {
                 currencyCode: 'CNY',
                 name: '批量账户$index',
                 sortOrder: index + 10,
+                builtinIconKey: const Value<String?>('bank'),
               ),
             );
           }

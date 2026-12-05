@@ -1,5 +1,6 @@
 import 'batch_item_issue.dart';
 import 'ledger_time.dart';
+import 'transaction_attachment.dart';
 import 'transaction_kind.dart';
 import '../money/money.dart';
 
@@ -31,7 +32,9 @@ class BatchPendingItem {
     required this.destinationAmountText,
     required this.targetText,
     required Set<int> tagIds,
-  }) : tagIds = Set<int>.unmodifiable(tagIds);
+    List<AttachmentSelection> attachments = const <AttachmentSelection>[],
+  }) : tagIds = Set<int>.unmodifiable(tagIds),
+       attachments = List<AttachmentSelection>.unmodifiable(attachments);
 
   /// Batch local identity, stable across edits, removals and list reordering.
   final String itemKey;
@@ -70,6 +73,12 @@ class BatchPendingItem {
 
   /// Complete final tag set of this pending item.
   final Set<int> tagIds;
+
+  /// Complete final image set of this pending item, in display order.
+  ///
+  /// A published selection keeps the file this batch session leased, so the
+  /// whole batch can attach it when the batch commits.
+  final List<AttachmentSelection> attachments;
 
   bool get isAdjustment => kind == TransactionKind.adjustment;
 
@@ -151,6 +160,7 @@ class BatchPendingItem {
     String? destinationAmountText,
     String? targetText,
     Set<int>? tagIds,
+    List<AttachmentSelection>? attachments,
     bool clearDestination = false,
     bool clearCategory = false,
     bool clearTarget = false,
@@ -189,6 +199,7 @@ class BatchPendingItem {
           destinationAmountText ?? this.destinationAmountText,
       targetText: targetText ?? this.targetText,
       tagIds: tagIds ?? this.tagIds,
+      attachments: attachments ?? this.attachments,
     );
   }
 }

@@ -7,6 +7,7 @@ import '../../../../domain/models/account_type.dart';
 import '../../../../domain/money/money.dart';
 import '../../../../domain/services/account_rules.dart';
 import '../../../core/builtin_icons.dart';
+import '../../../core/custom_icons.dart';
 import '../../../core/sortable_list_page.dart';
 import '../../../core/widgets.dart';
 import '../view_models/accounts_view_model.dart';
@@ -403,8 +404,11 @@ class _GroupSectionState extends State<_GroupSection> {
       child: Column(
         children: <Widget>[
           ListTile(
-            leading: Icon(
-              iconForKey(group.builtinIconKey, fallback: Icons.folder),
+            leading: IconSelectionView(
+              store: widget.store,
+              builtinIconKey: group.builtinIconKey,
+              customIconId: group.customIconId,
+              fallback: Icons.folder,
             ),
             title: Row(
               children: <Widget>[
@@ -541,11 +545,11 @@ class _AccountTile extends StatelessWidget {
         (!account.isCreditCard && account.balanceMinor.isNegative);
     return ListTile(
       onTap: onTap,
-      leading: Icon(
-        iconForKey(
-          account.builtinIconKey,
-          fallback: iconForKey(account.type.iconKey),
-        ),
+      leading: IconSelectionView(
+        store: store,
+        builtinIconKey: account.builtinIconKey,
+        customIconId: account.customIconId,
+        fallback: iconForKey(account.type.iconKey),
       ),
       title: Row(
         children: <Widget>[

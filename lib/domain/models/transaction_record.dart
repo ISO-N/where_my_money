@@ -1,5 +1,6 @@
 import 'ledger_time.dart';
 import 'tag.dart';
+import 'transaction_attachment.dart';
 import 'transaction_kind.dart';
 
 /// A committed transaction row.
@@ -87,6 +88,7 @@ class TransactionListItem {
     required this.categoryIconKey,
     required this.categoryHidden,
     required this.tags,
+    this.attachments = const <TransactionAttachment>[],
   });
 
   final TransactionRecord record;
@@ -101,6 +103,9 @@ class TransactionListItem {
 
   /// Tags of this transaction in management order.
   final List<TransactionTag> tags;
+
+  /// Receipt images of this transaction in their saved order.
+  final List<TransactionAttachment> attachments;
 
   bool get referencesHiddenObject =>
       sourceAccountHidden ||
@@ -124,6 +129,7 @@ class TransactionInput {
     required this.note,
     required this.isOpeningBalance,
     required this.tagIds,
+    this.attachments = const <AttachmentSelection>[],
   });
 
   final TransactionKind kind;
@@ -142,6 +148,12 @@ class TransactionInput {
   /// omitted value can never silently clear stored tags.
   final Set<int> tagIds;
 
+  /// The complete final image set, in display order.
+  ///
+  /// Like [tagIds] the caller passes the whole set explicitly, so an omitted
+  /// value can never silently clear saved images.
+  final List<AttachmentSelection> attachments;
+
   TransactionInput copyWith({
     TransactionKind? kind,
     int? sourceAccountId,
@@ -153,6 +165,7 @@ class TransactionInput {
     String? note,
     bool? isOpeningBalance,
     Set<int>? tagIds,
+    List<AttachmentSelection>? attachments,
     bool clearDestination = false,
     bool clearCategory = false,
   }) {
@@ -171,6 +184,7 @@ class TransactionInput {
       note: note ?? this.note,
       isOpeningBalance: isOpeningBalance ?? this.isOpeningBalance,
       tagIds: tagIds ?? this.tagIds,
+      attachments: attachments ?? this.attachments,
     );
   }
 }

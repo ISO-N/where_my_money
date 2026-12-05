@@ -12,6 +12,7 @@ class Category {
     required this.sortOrder,
     required this.hidden,
     required this.builtinIconKey,
+    this.customIconId,
     required this.parentHidden,
   });
 
@@ -26,6 +27,9 @@ class Category {
   final int sortOrder;
   final bool hidden;
   final String? builtinIconKey;
+
+  /// Shared custom icon of the local icon library; exactly one icon is set.
+  final int? customIconId;
 
   /// Hidden state of the parent category, false for root categories.
   final bool parentHidden;

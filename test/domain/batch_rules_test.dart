@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:where_my_money/domain/models/batch_item_issue.dart';
 import 'package:where_my_money/domain/models/batch_transaction.dart';
+import 'package:where_my_money/domain/models/transaction_draft.dart';
 import 'package:where_my_money/domain/models/ledger_failure.dart';
 import 'package:where_my_money/domain/models/transaction_kind.dart';
 import 'package:where_my_money/domain/repositories/transaction_repository.dart';
@@ -32,6 +33,7 @@ class _RecordingRepository implements TransactionRepository {
   Future<BatchInsertResult> commitBatchInsert(
     BatchInsertRequest request, {
     BatchInsertConfirmation? confirmation,
+    DraftSlot? clearDraft,
   }) async {
     committed = request;
     this.confirmation = confirmation;

@@ -36,9 +36,51 @@ class _BatchEntryPageState extends State<BatchEntryPage> {
   void initState() {
     super.initState();
     _viewModel = BatchEntryViewModel(store: widget.store);
-    _viewModel.initialize();
+    _load();
+  }
+
+  Future<void> _load() async {
+    await _viewModel.initialize();
+    if (!mounted) {
+      return;
+    }
     if (widget.initialItems.isNotEmpty) {
       _viewModel.seed(widget.initialItems);
+      return;
+    }
+    final draft = await _viewModel.findDraft();
+    if (draft == null || !mounted || draft.payload.items.isEmpty) {
+      return;
+    }
+    final resume = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext context) => AlertDialog(
+        title: const Text('继续上次的待提交列表'),
+        content: Text('上次有 ${draft.payload.items.length} 笔待提交项，是否继续？'),
+        actions: <Widget>[
+          TextButton(
+            key: const Key('batchDraftDiscard'),
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('丢弃'),
+          ),
+          FilledButton(
+            key: const Key('batchDraftResume'),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('继续'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted) {
+      return;
+    }
+    if (resume ?? false) {
+      final problems = await _viewModel.restoreDraft(draft);
+      if (problems.isNotEmpty && mounted) {
+        showMessage(context, problems.first);
+      }
+    } else {
+      await _viewModel.discardDraft();
     }
   }
 
@@ -125,6 +167,11 @@ class _BatchEntryPageState extends State<BatchEntryPage> {
       confirmLabel: '放弃',
     );
     if (discard && mounted) {
+      // Discarding the list is also the explicit discard of its draft.
+      await _viewModel.discardDraft();
+      if (!mounted) {
+        return;
+      }
       setState(() => _allowPop = true);
       Navigator.of(context).pop();
     }

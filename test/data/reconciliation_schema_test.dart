@@ -31,14 +31,14 @@ void main() {
     );
   }
 
-  test('new ledger exposes the version 3 reconciliation table', () async {
+  test('new ledger exposes the version 4 reconciliation table', () async {
     final ledger = await openTestLedger();
     addTearDown(ledger.close);
 
     final version = await ledger.database
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.data.values.first, 3);
+    expect(version.data.values.first, 4);
 
     final columns = await ledger.database
         .customSelect("PRAGMA table_info('account_reconciliations')")

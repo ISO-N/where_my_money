@@ -10,6 +10,7 @@ class CategoryDraft {
     required this.name,
     required this.colorRgb,
     required this.builtinIconKey,
+    this.customIconId,
   });
 
   final TransactionKind kind;
@@ -17,6 +18,10 @@ class CategoryDraft {
   final String name;
   final int colorRgb;
   final String? builtinIconKey;
+
+  /// Shared custom icon of the local icon library; mutually exclusive with
+  /// [builtinIconKey].
+  final int? customIconId;
 }
 
 /// Mutable fields of an existing category.
@@ -25,11 +30,16 @@ class CategoryUpdate {
     required this.name,
     required this.colorRgb,
     required this.builtinIconKey,
+    this.customIconId,
   });
 
   final String name;
   final int colorRgb;
   final String? builtinIconKey;
+
+  /// Shared custom icon of the local icon library; mutually exclusive with
+  /// [builtinIconKey].
+  final int? customIconId;
 }
 
 /// Result of a preset import.

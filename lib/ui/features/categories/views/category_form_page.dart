@@ -4,7 +4,9 @@ import '../../../../app/ledger_store.dart';
 import '../../../../domain/models/ledger_failure.dart';
 import '../../../../domain/models/transaction_kind.dart';
 import '../../../../domain/repositories/category_repository.dart';
-import '../../../core/builtin_icons.dart';
+import '../../../core/custom_icons.dart';
+import '../../../../domain/models/icon_keys.dart';
+import '../../../../domain/services/icon_selection.dart';
 import '../../../core/pickers.dart';
 
 /// Creates or edits one category.
@@ -32,6 +34,7 @@ class _CategoryFormPageState extends State<CategoryFormPage> {
   final TextEditingController _nameController = TextEditingController();
   int _color = kCategoryColors.first;
   String? _iconKey;
+  int? _customIconId;
   String? _parentName;
   String? _formError;
   Map<String, String> _fieldErrors = const <String, String>{};
@@ -59,6 +62,7 @@ class _CategoryFormPageState extends State<CategoryFormPage> {
         _nameController.text = category.name;
         _color = category.colorRgb;
         _iconKey = category.builtinIconKey;
+        _customIconId = category.customIconId;
         if (category.parentId != null) {
           final parent = await widget.store.categories.findCategory(
             category.parentId!,
@@ -93,6 +97,7 @@ class _CategoryFormPageState extends State<CategoryFormPage> {
             name: _nameController.text,
             colorRgb: _color,
             builtinIconKey: _iconKey,
+            customIconId: _customIconId,
           ),
         );
       } else {
@@ -103,6 +108,7 @@ class _CategoryFormPageState extends State<CategoryFormPage> {
             name: _nameController.text,
             colorRgb: _color,
             builtinIconKey: _iconKey,
+            customIconId: _customIconId,
           ),
         );
       }
@@ -139,7 +145,13 @@ class _CategoryFormPageState extends State<CategoryFormPage> {
                       backgroundColor: Color(0xFF000000 | _color)
                           .withValues(alpha: 0.15),
                       foregroundColor: Color(0xFF000000 | _color),
-                      child: Icon(iconForKey(_iconKey)),
+                      child: IconSelectionView(
+                        store: widget.store,
+                        builtinIconKey: _iconKey,
+                        customIconId: _customIconId,
+                        size: 24,
+                        fallback: Icons.label_outline,
+                      ),
                     ),
                     const SizedBox(width: 16),
                     Expanded(
@@ -162,26 +174,41 @@ class _CategoryFormPageState extends State<CategoryFormPage> {
                 ),
                 const SizedBox(height: 16),
                 InkWell(
+                  key: const Key('categoryFormIcon'),
                   borderRadius: BorderRadius.circular(8),
                   onTap: () async {
-                    final key = await pickBuiltinIcon(
+                    final selection = await pickIconSelection(
                       context,
-                      currentKey: _iconKey,
+                      store: widget.store,
+                      selected: _customIconId != null
+                          ? IconSelection.custom(_customIconId!)
+                          : (_iconKey == null
+                                ? null
+                                : IconSelection.builtin(_iconKey!)),
+                      fallbackBuiltinIconKey: kFallbackCategoryIconKey,
                     );
-                    if (key != null) {
-                      setState(() => _iconKey = key);
+                    if (selection == null || !mounted) {
+                      return;
                     }
+                    setState(() {
+                      _iconKey = selection.builtinIconKey;
+                      _customIconId = selection.customIconId;
+                    });
                   },
                   child: InputDecorator(
                     decoration: const InputDecoration(
-                      labelText: '内置图标',
+                      labelText: '图标',
                       suffixIcon: Icon(Icons.chevron_right),
                     ),
                     child: Row(
                       children: <Widget>[
-                        Icon(iconForKey(_iconKey)),
+                        IconSelectionView(
+                          store: widget.store,
+                          builtinIconKey: _iconKey,
+                          customIconId: _customIconId,
+                        ),
                         const SizedBox(width: 8),
-                        Text(_iconKey ?? '选择图标'),
+                        Text(_customIconId != null ? '自定义图标' : (_iconKey ?? '选择图标')),
                       ],
                     ),
                   ),

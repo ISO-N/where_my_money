@@ -1,11 +1,13 @@
 import 'package:drift/drift.dart';
 
 import '../../domain/models/category.dart';
+import '../../domain/models/icon_keys.dart';
 import '../../domain/models/category_preset.dart';
 import '../../domain/models/ledger_failure.dart';
 import '../../domain/models/transaction_kind.dart';
 import '../../domain/repositories/category_repository.dart';
 import '../../domain/services/category_name.dart';
+import '../../domain/services/icon_selection.dart';
 import '../../domain/services/category_tree_builder.dart';
 import '../database/app_database.dart';
 import '../database/ledger_write_queue.dart';
@@ -122,6 +124,10 @@ class DriftCategoryRepository implements CategoryRepository {
           nameKey: nameKey,
           exceptId: null,
         );
+        final icon = await _resolveIcon(
+          builtinIconKey: draft.builtinIconKey,
+          customIconId: draft.customIconId,
+        );
         final sortOrder = await _nextSortOrder(
           kind: draft.kind,
           parentId: draft.parentId,
@@ -136,7 +142,8 @@ class DriftCategoryRepository implements CategoryRepository {
                 nameKey: nameKey,
                 colorRgb: draft.colorRgb,
                 sortOrder: sortOrder,
-                builtinIconKey: Value<String?>(draft.builtinIconKey),
+                builtinIconKey: Value<String?>(icon.builtinIconKey),
+                customIconId: Value<int?>(icon.customIconId),
               ),
             );
       });
@@ -175,6 +182,10 @@ class DriftCategoryRepository implements CategoryRepository {
           nameKey: nameKey,
           exceptId: id,
         );
+        final icon = await _resolveIcon(
+          builtinIconKey: update.builtinIconKey,
+          customIconId: update.customIconId,
+        );
         await (database.update(
           database.categories,
         )..where((table) => table.id.equals(id))).write(
@@ -182,7 +193,8 @@ class DriftCategoryRepository implements CategoryRepository {
             name: Value<String>(name),
             nameKey: Value<String>(nameKey),
             colorRgb: Value<int>(update.colorRgb),
-            builtinIconKey: Value<String?>(update.builtinIconKey),
+            builtinIconKey: Value<String?>(icon.builtinIconKey),
+            customIconId: Value<int?>(icon.customIconId),
           ),
         );
       });
@@ -311,7 +323,12 @@ class DriftCategoryRepository implements CategoryRepository {
                     nameKey: rootNameKey,
                     colorRgb: rootPreset.colorRgb,
                     sortOrder: rootSortOrder,
-                    builtinIconKey: Value<String?>(rootPreset.iconKey),
+                    builtinIconKey: Value<String?>(
+                      resolveIconSelection(
+                        builtinIconKey: rootPreset.iconKey,
+                        fallbackBuiltinIconKey: kFallbackCategoryIconKey,
+                      ).builtinIconKey,
+                    ),
                   ),
                 );
             rootSortOrder++;
@@ -346,7 +363,12 @@ class DriftCategoryRepository implements CategoryRepository {
                     nameKey: childNameKey,
                     colorRgb: childPreset.colorRgb,
                     sortOrder: childSortOrder,
-                    builtinIconKey: Value<String?>(childPreset.iconKey),
+                    builtinIconKey: Value<String?>(
+                      resolveIconSelection(
+                        builtinIconKey: childPreset.iconKey,
+                        fallbackBuiltinIconKey: kFallbackCategoryIconKey,
+                      ).builtinIconKey,
+                    ),
                   ),
                 );
             childSortOrder++;
@@ -361,6 +383,27 @@ class DriftCategoryRepository implements CategoryRepository {
   @override
   List<CategoryPresetNode> presetsFor(TransactionKind kind) =>
       kCategoryPresets[kind.code] ?? const <CategoryPresetNode>[];
+
+  /// Normalises a submitted icon and rejects an unknown custom icon.
+  Future<IconSelection> _resolveIcon({
+    required String? builtinIconKey,
+    int? customIconId,
+  }) async {
+    final icon = resolveIconSelection(
+      builtinIconKey: builtinIconKey,
+      customIconId: customIconId,
+      fallbackBuiltinIconKey: kFallbackCategoryIconKey,
+    );
+    if (icon.isCustom) {
+      final exists = await (database.select(
+        database.customIcons,
+      )..where((table) => table.id.equals(icon.customIconId!))).getSingleOrNull();
+      if (exists == null) {
+        throw LedgerFailure.notFound('自定义图标不存在');
+      }
+    }
+    return icon;
+  }
 
   Future<CategoryRow?> _categoryRow(int id) async {
     return (database.select(

@@ -130,6 +130,23 @@ class _SettingsPageState extends State<SettingsPage> {
               Card(
                 child: Column(
                   children: <Widget>[
+                    SwitchListTile(
+                      key: const Key('settingsAutoSaveDraft'),
+                      secondary: const Icon(Icons.drafts_outlined),
+                      title: const Text('自动保存草稿'),
+                      subtitle: const Text('编辑中的流水、编辑表单和待提交列表自动保存，可继续或丢弃'),
+                      value: _viewModel.autoSaveDraft,
+                      onChanged: _viewModel.isLoading
+                          ? null
+                          : (bool value) => _viewModel.setAutoSaveDraft(value),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              Card(
+                child: Column(
+                  children: <Widget>[
                     const ListTile(
                       leading: Icon(Icons.lock_outline),
                       title: Text('本地账本'),

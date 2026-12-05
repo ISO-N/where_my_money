@@ -42,6 +42,7 @@ Account accountFromRow({
     sortOrder: row.sortOrder,
     hidden: row.hidden,
     builtinIconKey: row.builtinIconKey,
+    customIconId: row.customIconId,
     creditLimitMinor: row.creditLimitMinor,
     statementDay: row.statementDay,
     ledgerRevision: row.ledgerRevision,
@@ -57,6 +58,7 @@ AccountGroup accountGroupFromRow(AccountGroupRow row) {
     sortOrder: row.sortOrder,
     hidden: row.hidden,
     builtinIconKey: row.builtinIconKey,
+    customIconId: row.customIconId,
   );
 }
 
@@ -71,6 +73,7 @@ Category categoryFromRow(CategoryRow row, {required bool parentHidden}) {
     sortOrder: row.sortOrder,
     hidden: row.hidden,
     builtinIconKey: row.builtinIconKey,
+    customIconId: row.customIconId,
     parentHidden: parentHidden,
   );
 }

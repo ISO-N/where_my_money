@@ -13,10 +13,15 @@ import 'package:where_my_money/domain/models/transaction_kind.dart';
 import 'package:where_my_money/domain/repositories/account_repository.dart';
 import 'package:where_my_money/domain/repositories/category_repository.dart';
 import 'package:where_my_money/domain/repositories/tag_repository.dart';
+import 'package:where_my_money/data/media/media_coordinator.dart';
+import 'package:where_my_money/domain/models/media_file.dart';
+import 'package:where_my_money/domain/models/transaction_attachment.dart';
+import 'package:where_my_money/domain/services/media_rules.dart';
 import 'package:where_my_money/domain/models/transaction_filter.dart';
 import 'package:where_my_money/domain/models/transaction_record.dart';
 
 import '../support/batch_fixtures.dart' show accountRevision;
+import '../support/media_fixtures.dart';
 import '../support/test_ledger.dart';
 
 const String kZone = 'Asia/Shanghai';
@@ -39,6 +44,7 @@ void main() {
   late int transferCategory;
   late int tagOne;
   late int tagTwo;
+  final List<MediaPublishBatch> mediaBatches = <MediaPublishBatch>[];
 
   Future<void> openLedger() async {
     ledger = await openTestLedger(executor: fileExecutor(file));
@@ -89,6 +95,7 @@ void main() {
     int? categoryId,
     Set<int> tagIds = const <int>{},
     String note = '',
+    List<AttachmentSelection> attachments = const <AttachmentSelection>[],
   }) {
     return ledger.store.transactions.createTransaction(
       TransactionInput(
@@ -111,7 +118,34 @@ void main() {
         note: note,
         isOpeningBalance: false,
         tagIds: tagIds,
+        attachments: attachments,
       ),
+    );
+  }
+
+  /// Publishes one receipt image and returns the committed file.
+  Future<PublishedMediaFile> publishReceipt({int padding = 16}) async {
+    final prepared = await ledger.store.mediaFiles.stage(
+      pickedMedia(ledger.platform, 'r-$padding.png', pngBytes(padding: padding)),
+      kind: MediaKind.receipt,
+    );
+    final batch = await ledger.store.media.publish(<PreparedMediaFile>[
+      prepared,
+    ]);
+    mediaBatches.add(batch);
+    return batch.files.single;
+  }
+
+  /// Transaction id, ordered image paths and registry ids of one row.
+  Future<(int, List<String>, List<int>)> attachmentState(int id) async {
+    final item = await ledger.store.transactions.findTransaction(id);
+    if (item == null) {
+      return (-1, const <String>[], const <int>[]);
+    }
+    return (
+      item.record.id,
+      <String>[for (final a in item.attachments) a.relativePath],
+      <int>[for (final a in item.attachments) a.mediaId],
     );
   }
 
@@ -320,6 +354,10 @@ void main() {
   });
 
   tearDown(() async {
+    for (final batch in mediaBatches) {
+      batch.release();
+    }
+    mediaBatches.clear();
     await ledger.close();
     if (tempDir.existsSync()) {
       await tempDir.delete(recursive: true);
@@ -770,6 +808,76 @@ void main() {
         ),
         -200,
       );
+    });
+
+    test('every attachment keeps its transaction, order and file', () async {
+      final first = await publishReceipt(padding: 16);
+      final second = await publishReceipt(padding: 32);
+      final onlyTarget = await publishReceipt(padding: 48);
+      final withImages = await addTransaction(
+        kind: TransactionKind.expense,
+        amount: 900,
+        attachments: <AttachmentSelection>[
+          AttachmentSelection.published(second),
+          AttachmentSelection.published(first),
+        ],
+      );
+      final otherRow = await addTransaction(
+        kind: TransactionKind.expense,
+        amount: 400,
+        at: wall(6, 11),
+        attachments: <AttachmentSelection>[
+          AttachmentSelection.published(onlyTarget),
+        ],
+      );
+      final before = <(int, List<String>, List<int>)>[
+        await attachmentState(withImages),
+        await attachmentState(otherRow),
+      ];
+      final mediaRowsBefore = await ledger.database
+          .customSelect('SELECT COUNT(*) AS c FROM media_files')
+          .getSingle();
+
+      final preview = await previewOf(accountA, accountB);
+      final result = await commit(preview);
+      expect(result.committed, isTrue);
+
+      // Identity, order and registry ids survive in place: no copy, no relink.
+      final after = <(int, List<String>, List<int>)>[
+        await attachmentState(withImages),
+        await attachmentState(otherRow),
+      ];
+      expect(after, hasLength(before.length));
+      for (var index = 0; index < before.length; index++) {
+        expect(after[index].$1, before[index].$1);
+        expect(after[index].$2, before[index].$2);
+        expect(after[index].$3, before[index].$3);
+      }
+      expect(after.first.$2, <String>[second.relativePath, first.relativePath]);
+      final mediaRowsAfter = await ledger.database
+          .customSelect('SELECT COUNT(*) AS c FROM media_files')
+          .getSingle();
+      expect(mediaRowsAfter.read<int>('c'), mediaRowsBefore.read<int>('c'));
+      expect(await ledger.store.mediaFiles.exists(first.relativePath), isTrue);
+      expect(await ledger.store.mediaFiles.exists(second.relativePath), isTrue);
+      expect(
+        await ledger.store.mediaFiles.exists(onlyTarget.relativePath),
+        isTrue,
+      );
+
+      // The migrated rows now belong to the target account, and a later
+      // cleanup still keeps every referenced file.
+      final migrated = await ledger.store.transactions.findTransaction(
+        withImages,
+      );
+      expect(migrated!.record.sourceAccountId, accountB);
+      for (final batch in mediaBatches) {
+        batch.release();
+      }
+      mediaBatches.clear();
+      final report = await ledger.store.media.cleanup();
+      expect(report.mediaRowsRemoved, 0);
+      expect(report.orphanFilesRemoved, 0);
     });
 
     test('a transfer counterpart keeps its amount and gets a review', () async {

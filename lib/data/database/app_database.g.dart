@@ -442,6 +442,686 @@ class AccountTypesCompanion extends UpdateCompanion<AccountTypeRow> {
   }
 }
 
+class $MediaFilesTable extends MediaFiles
+    with TableInfo<$MediaFilesTable, MediaFileRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $MediaFilesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _relativePathMeta = const VerificationMeta(
+    'relativePath',
+  );
+  @override
+  late final GeneratedColumn<String> relativePath = GeneratedColumn<String>(
+    'relative_path',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _mimeTypeMeta = const VerificationMeta(
+    'mimeType',
+  );
+  @override
+  late final GeneratedColumn<String> mimeType = GeneratedColumn<String>(
+    'mime_type',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _byteSizeMeta = const VerificationMeta(
+    'byteSize',
+  );
+  @override
+  late final GeneratedColumn<int> byteSize = GeneratedColumn<int>(
+    'byte_size',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _createdAtMsMeta = const VerificationMeta(
+    'createdAtMs',
+  );
+  @override
+  late final GeneratedColumn<int> createdAtMs = GeneratedColumn<int>(
+    'created_at_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    relativePath,
+    mimeType,
+    byteSize,
+    createdAtMs,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'media_files';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<MediaFileRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('relative_path')) {
+      context.handle(
+        _relativePathMeta,
+        relativePath.isAcceptableOrUnknown(
+          data['relative_path']!,
+          _relativePathMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_relativePathMeta);
+    }
+    if (data.containsKey('mime_type')) {
+      context.handle(
+        _mimeTypeMeta,
+        mimeType.isAcceptableOrUnknown(data['mime_type']!, _mimeTypeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_mimeTypeMeta);
+    }
+    if (data.containsKey('byte_size')) {
+      context.handle(
+        _byteSizeMeta,
+        byteSize.isAcceptableOrUnknown(data['byte_size']!, _byteSizeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_byteSizeMeta);
+    }
+    if (data.containsKey('created_at_ms')) {
+      context.handle(
+        _createdAtMsMeta,
+        createdAtMs.isAcceptableOrUnknown(
+          data['created_at_ms']!,
+          _createdAtMsMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMsMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  MediaFileRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return MediaFileRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      relativePath: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}relative_path'],
+      )!,
+      mimeType: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}mime_type'],
+      )!,
+      byteSize: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}byte_size'],
+      )!,
+      createdAtMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}created_at_ms'],
+      )!,
+    );
+  }
+
+  @override
+  $MediaFilesTable createAlias(String alias) {
+    return $MediaFilesTable(attachedDatabase, alias);
+  }
+}
+
+class MediaFileRow extends DataClass implements Insertable<MediaFileRow> {
+  final int id;
+
+  /// Path relative to the media root, e.g. `receipt/2026/…png`.
+  final String relativePath;
+  final String mimeType;
+  final int byteSize;
+  final int createdAtMs;
+  const MediaFileRow({
+    required this.id,
+    required this.relativePath,
+    required this.mimeType,
+    required this.byteSize,
+    required this.createdAtMs,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['relative_path'] = Variable<String>(relativePath);
+    map['mime_type'] = Variable<String>(mimeType);
+    map['byte_size'] = Variable<int>(byteSize);
+    map['created_at_ms'] = Variable<int>(createdAtMs);
+    return map;
+  }
+
+  MediaFilesCompanion toCompanion(bool nullToAbsent) {
+    return MediaFilesCompanion(
+      id: Value(id),
+      relativePath: Value(relativePath),
+      mimeType: Value(mimeType),
+      byteSize: Value(byteSize),
+      createdAtMs: Value(createdAtMs),
+    );
+  }
+
+  factory MediaFileRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return MediaFileRow(
+      id: serializer.fromJson<int>(json['id']),
+      relativePath: serializer.fromJson<String>(json['relativePath']),
+      mimeType: serializer.fromJson<String>(json['mimeType']),
+      byteSize: serializer.fromJson<int>(json['byteSize']),
+      createdAtMs: serializer.fromJson<int>(json['createdAtMs']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'relativePath': serializer.toJson<String>(relativePath),
+      'mimeType': serializer.toJson<String>(mimeType),
+      'byteSize': serializer.toJson<int>(byteSize),
+      'createdAtMs': serializer.toJson<int>(createdAtMs),
+    };
+  }
+
+  MediaFileRow copyWith({
+    int? id,
+    String? relativePath,
+    String? mimeType,
+    int? byteSize,
+    int? createdAtMs,
+  }) => MediaFileRow(
+    id: id ?? this.id,
+    relativePath: relativePath ?? this.relativePath,
+    mimeType: mimeType ?? this.mimeType,
+    byteSize: byteSize ?? this.byteSize,
+    createdAtMs: createdAtMs ?? this.createdAtMs,
+  );
+  MediaFileRow copyWithCompanion(MediaFilesCompanion data) {
+    return MediaFileRow(
+      id: data.id.present ? data.id.value : this.id,
+      relativePath: data.relativePath.present
+          ? data.relativePath.value
+          : this.relativePath,
+      mimeType: data.mimeType.present ? data.mimeType.value : this.mimeType,
+      byteSize: data.byteSize.present ? data.byteSize.value : this.byteSize,
+      createdAtMs: data.createdAtMs.present
+          ? data.createdAtMs.value
+          : this.createdAtMs,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('MediaFileRow(')
+          ..write('id: $id, ')
+          ..write('relativePath: $relativePath, ')
+          ..write('mimeType: $mimeType, ')
+          ..write('byteSize: $byteSize, ')
+          ..write('createdAtMs: $createdAtMs')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(id, relativePath, mimeType, byteSize, createdAtMs);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is MediaFileRow &&
+          other.id == this.id &&
+          other.relativePath == this.relativePath &&
+          other.mimeType == this.mimeType &&
+          other.byteSize == this.byteSize &&
+          other.createdAtMs == this.createdAtMs);
+}
+
+class MediaFilesCompanion extends UpdateCompanion<MediaFileRow> {
+  final Value<int> id;
+  final Value<String> relativePath;
+  final Value<String> mimeType;
+  final Value<int> byteSize;
+  final Value<int> createdAtMs;
+  const MediaFilesCompanion({
+    this.id = const Value.absent(),
+    this.relativePath = const Value.absent(),
+    this.mimeType = const Value.absent(),
+    this.byteSize = const Value.absent(),
+    this.createdAtMs = const Value.absent(),
+  });
+  MediaFilesCompanion.insert({
+    this.id = const Value.absent(),
+    required String relativePath,
+    required String mimeType,
+    required int byteSize,
+    required int createdAtMs,
+  }) : relativePath = Value(relativePath),
+       mimeType = Value(mimeType),
+       byteSize = Value(byteSize),
+       createdAtMs = Value(createdAtMs);
+  static Insertable<MediaFileRow> custom({
+    Expression<int>? id,
+    Expression<String>? relativePath,
+    Expression<String>? mimeType,
+    Expression<int>? byteSize,
+    Expression<int>? createdAtMs,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (relativePath != null) 'relative_path': relativePath,
+      if (mimeType != null) 'mime_type': mimeType,
+      if (byteSize != null) 'byte_size': byteSize,
+      if (createdAtMs != null) 'created_at_ms': createdAtMs,
+    });
+  }
+
+  MediaFilesCompanion copyWith({
+    Value<int>? id,
+    Value<String>? relativePath,
+    Value<String>? mimeType,
+    Value<int>? byteSize,
+    Value<int>? createdAtMs,
+  }) {
+    return MediaFilesCompanion(
+      id: id ?? this.id,
+      relativePath: relativePath ?? this.relativePath,
+      mimeType: mimeType ?? this.mimeType,
+      byteSize: byteSize ?? this.byteSize,
+      createdAtMs: createdAtMs ?? this.createdAtMs,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (relativePath.present) {
+      map['relative_path'] = Variable<String>(relativePath.value);
+    }
+    if (mimeType.present) {
+      map['mime_type'] = Variable<String>(mimeType.value);
+    }
+    if (byteSize.present) {
+      map['byte_size'] = Variable<int>(byteSize.value);
+    }
+    if (createdAtMs.present) {
+      map['created_at_ms'] = Variable<int>(createdAtMs.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('MediaFilesCompanion(')
+          ..write('id: $id, ')
+          ..write('relativePath: $relativePath, ')
+          ..write('mimeType: $mimeType, ')
+          ..write('byteSize: $byteSize, ')
+          ..write('createdAtMs: $createdAtMs')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $CustomIconsTable extends CustomIcons
+    with TableInfo<$CustomIconsTable, CustomIconRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CustomIconsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _mediaFileIdMeta = const VerificationMeta(
+    'mediaFileId',
+  );
+  @override
+  late final GeneratedColumn<int> mediaFileId = GeneratedColumn<int>(
+    'media_file_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES media_files (id) ON DELETE RESTRICT',
+    ),
+  );
+  static const VerificationMeta _createdAtMsMeta = const VerificationMeta(
+    'createdAtMs',
+  );
+  @override
+  late final GeneratedColumn<int> createdAtMs = GeneratedColumn<int>(
+    'created_at_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [id, name, mediaFileId, createdAtMs];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'custom_icons';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<CustomIconRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('media_file_id')) {
+      context.handle(
+        _mediaFileIdMeta,
+        mediaFileId.isAcceptableOrUnknown(
+          data['media_file_id']!,
+          _mediaFileIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_mediaFileIdMeta);
+    }
+    if (data.containsKey('created_at_ms')) {
+      context.handle(
+        _createdAtMsMeta,
+        createdAtMs.isAcceptableOrUnknown(
+          data['created_at_ms']!,
+          _createdAtMsMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMsMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  List<Set<GeneratedColumn>> get uniqueKeys => [
+    {mediaFileId},
+  ];
+  @override
+  CustomIconRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return CustomIconRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      mediaFileId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}media_file_id'],
+      )!,
+      createdAtMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}created_at_ms'],
+      )!,
+    );
+  }
+
+  @override
+  $CustomIconsTable createAlias(String alias) {
+    return $CustomIconsTable(attachedDatabase, alias);
+  }
+}
+
+class CustomIconRow extends DataClass implements Insertable<CustomIconRow> {
+  final int id;
+  final String name;
+  final int mediaFileId;
+  final int createdAtMs;
+  const CustomIconRow({
+    required this.id,
+    required this.name,
+    required this.mediaFileId,
+    required this.createdAtMs,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['name'] = Variable<String>(name);
+    map['media_file_id'] = Variable<int>(mediaFileId);
+    map['created_at_ms'] = Variable<int>(createdAtMs);
+    return map;
+  }
+
+  CustomIconsCompanion toCompanion(bool nullToAbsent) {
+    return CustomIconsCompanion(
+      id: Value(id),
+      name: Value(name),
+      mediaFileId: Value(mediaFileId),
+      createdAtMs: Value(createdAtMs),
+    );
+  }
+
+  factory CustomIconRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return CustomIconRow(
+      id: serializer.fromJson<int>(json['id']),
+      name: serializer.fromJson<String>(json['name']),
+      mediaFileId: serializer.fromJson<int>(json['mediaFileId']),
+      createdAtMs: serializer.fromJson<int>(json['createdAtMs']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'name': serializer.toJson<String>(name),
+      'mediaFileId': serializer.toJson<int>(mediaFileId),
+      'createdAtMs': serializer.toJson<int>(createdAtMs),
+    };
+  }
+
+  CustomIconRow copyWith({
+    int? id,
+    String? name,
+    int? mediaFileId,
+    int? createdAtMs,
+  }) => CustomIconRow(
+    id: id ?? this.id,
+    name: name ?? this.name,
+    mediaFileId: mediaFileId ?? this.mediaFileId,
+    createdAtMs: createdAtMs ?? this.createdAtMs,
+  );
+  CustomIconRow copyWithCompanion(CustomIconsCompanion data) {
+    return CustomIconRow(
+      id: data.id.present ? data.id.value : this.id,
+      name: data.name.present ? data.name.value : this.name,
+      mediaFileId: data.mediaFileId.present
+          ? data.mediaFileId.value
+          : this.mediaFileId,
+      createdAtMs: data.createdAtMs.present
+          ? data.createdAtMs.value
+          : this.createdAtMs,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CustomIconRow(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('mediaFileId: $mediaFileId, ')
+          ..write('createdAtMs: $createdAtMs')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, name, mediaFileId, createdAtMs);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CustomIconRow &&
+          other.id == this.id &&
+          other.name == this.name &&
+          other.mediaFileId == this.mediaFileId &&
+          other.createdAtMs == this.createdAtMs);
+}
+
+class CustomIconsCompanion extends UpdateCompanion<CustomIconRow> {
+  final Value<int> id;
+  final Value<String> name;
+  final Value<int> mediaFileId;
+  final Value<int> createdAtMs;
+  const CustomIconsCompanion({
+    this.id = const Value.absent(),
+    this.name = const Value.absent(),
+    this.mediaFileId = const Value.absent(),
+    this.createdAtMs = const Value.absent(),
+  });
+  CustomIconsCompanion.insert({
+    this.id = const Value.absent(),
+    required String name,
+    required int mediaFileId,
+    required int createdAtMs,
+  }) : name = Value(name),
+       mediaFileId = Value(mediaFileId),
+       createdAtMs = Value(createdAtMs);
+  static Insertable<CustomIconRow> custom({
+    Expression<int>? id,
+    Expression<String>? name,
+    Expression<int>? mediaFileId,
+    Expression<int>? createdAtMs,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (name != null) 'name': name,
+      if (mediaFileId != null) 'media_file_id': mediaFileId,
+      if (createdAtMs != null) 'created_at_ms': createdAtMs,
+    });
+  }
+
+  CustomIconsCompanion copyWith({
+    Value<int>? id,
+    Value<String>? name,
+    Value<int>? mediaFileId,
+    Value<int>? createdAtMs,
+  }) {
+    return CustomIconsCompanion(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      mediaFileId: mediaFileId ?? this.mediaFileId,
+      createdAtMs: createdAtMs ?? this.createdAtMs,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (mediaFileId.present) {
+      map['media_file_id'] = Variable<int>(mediaFileId.value);
+    }
+    if (createdAtMs.present) {
+      map['created_at_ms'] = Variable<int>(createdAtMs.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CustomIconsCompanion(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('mediaFileId: $mediaFileId, ')
+          ..write('createdAtMs: $createdAtMs')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $AccountGroupsTable extends AccountGroups
     with TableInfo<$AccountGroupsTable, AccountGroupRow> {
   @override
@@ -505,6 +1185,20 @@ class $AccountGroupsTable extends AccountGroups
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _customIconIdMeta = const VerificationMeta(
+    'customIconId',
+  );
+  @override
+  late final GeneratedColumn<int> customIconId = GeneratedColumn<int>(
+    'custom_icon_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES custom_icons (id)',
+    ),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -512,6 +1206,7 @@ class $AccountGroupsTable extends AccountGroups
     sortOrder,
     hidden,
     builtinIconKey,
+    customIconId,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -559,6 +1254,15 @@ class $AccountGroupsTable extends AccountGroups
         ),
       );
     }
+    if (data.containsKey('custom_icon_id')) {
+      context.handle(
+        _customIconIdMeta,
+        customIconId.isAcceptableOrUnknown(
+          data['custom_icon_id']!,
+          _customIconIdMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -588,6 +1292,10 @@ class $AccountGroupsTable extends AccountGroups
         DriftSqlType.string,
         data['${effectivePrefix}builtin_icon_key'],
       ),
+      customIconId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}custom_icon_id'],
+      ),
     );
   }
 
@@ -603,12 +1311,16 @@ class AccountGroupRow extends DataClass implements Insertable<AccountGroupRow> {
   final int sortOrder;
   final bool hidden;
   final String? builtinIconKey;
+
+  /// Shared custom icon of the local icon library; exactly one icon is set.
+  final int? customIconId;
   const AccountGroupRow({
     required this.id,
     required this.name,
     required this.sortOrder,
     required this.hidden,
     this.builtinIconKey,
+    this.customIconId,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -619,6 +1331,9 @@ class AccountGroupRow extends DataClass implements Insertable<AccountGroupRow> {
     map['hidden'] = Variable<bool>(hidden);
     if (!nullToAbsent || builtinIconKey != null) {
       map['builtin_icon_key'] = Variable<String>(builtinIconKey);
+    }
+    if (!nullToAbsent || customIconId != null) {
+      map['custom_icon_id'] = Variable<int>(customIconId);
     }
     return map;
   }
@@ -632,6 +1347,9 @@ class AccountGroupRow extends DataClass implements Insertable<AccountGroupRow> {
       builtinIconKey: builtinIconKey == null && nullToAbsent
           ? const Value.absent()
           : Value(builtinIconKey),
+      customIconId: customIconId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(customIconId),
     );
   }
 
@@ -646,6 +1364,7 @@ class AccountGroupRow extends DataClass implements Insertable<AccountGroupRow> {
       sortOrder: serializer.fromJson<int>(json['sortOrder']),
       hidden: serializer.fromJson<bool>(json['hidden']),
       builtinIconKey: serializer.fromJson<String?>(json['builtinIconKey']),
+      customIconId: serializer.fromJson<int?>(json['customIconId']),
     );
   }
   @override
@@ -657,6 +1376,7 @@ class AccountGroupRow extends DataClass implements Insertable<AccountGroupRow> {
       'sortOrder': serializer.toJson<int>(sortOrder),
       'hidden': serializer.toJson<bool>(hidden),
       'builtinIconKey': serializer.toJson<String?>(builtinIconKey),
+      'customIconId': serializer.toJson<int?>(customIconId),
     };
   }
 
@@ -666,6 +1386,7 @@ class AccountGroupRow extends DataClass implements Insertable<AccountGroupRow> {
     int? sortOrder,
     bool? hidden,
     Value<String?> builtinIconKey = const Value.absent(),
+    Value<int?> customIconId = const Value.absent(),
   }) => AccountGroupRow(
     id: id ?? this.id,
     name: name ?? this.name,
@@ -674,6 +1395,7 @@ class AccountGroupRow extends DataClass implements Insertable<AccountGroupRow> {
     builtinIconKey: builtinIconKey.present
         ? builtinIconKey.value
         : this.builtinIconKey,
+    customIconId: customIconId.present ? customIconId.value : this.customIconId,
   );
   AccountGroupRow copyWithCompanion(AccountGroupsCompanion data) {
     return AccountGroupRow(
@@ -684,6 +1406,9 @@ class AccountGroupRow extends DataClass implements Insertable<AccountGroupRow> {
       builtinIconKey: data.builtinIconKey.present
           ? data.builtinIconKey.value
           : this.builtinIconKey,
+      customIconId: data.customIconId.present
+          ? data.customIconId.value
+          : this.customIconId,
     );
   }
 
@@ -694,13 +1419,15 @@ class AccountGroupRow extends DataClass implements Insertable<AccountGroupRow> {
           ..write('name: $name, ')
           ..write('sortOrder: $sortOrder, ')
           ..write('hidden: $hidden, ')
-          ..write('builtinIconKey: $builtinIconKey')
+          ..write('builtinIconKey: $builtinIconKey, ')
+          ..write('customIconId: $customIconId')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, name, sortOrder, hidden, builtinIconKey);
+  int get hashCode =>
+      Object.hash(id, name, sortOrder, hidden, builtinIconKey, customIconId);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -709,7 +1436,8 @@ class AccountGroupRow extends DataClass implements Insertable<AccountGroupRow> {
           other.name == this.name &&
           other.sortOrder == this.sortOrder &&
           other.hidden == this.hidden &&
-          other.builtinIconKey == this.builtinIconKey);
+          other.builtinIconKey == this.builtinIconKey &&
+          other.customIconId == this.customIconId);
 }
 
 class AccountGroupsCompanion extends UpdateCompanion<AccountGroupRow> {
@@ -718,12 +1446,14 @@ class AccountGroupsCompanion extends UpdateCompanion<AccountGroupRow> {
   final Value<int> sortOrder;
   final Value<bool> hidden;
   final Value<String?> builtinIconKey;
+  final Value<int?> customIconId;
   const AccountGroupsCompanion({
     this.id = const Value.absent(),
     this.name = const Value.absent(),
     this.sortOrder = const Value.absent(),
     this.hidden = const Value.absent(),
     this.builtinIconKey = const Value.absent(),
+    this.customIconId = const Value.absent(),
   });
   AccountGroupsCompanion.insert({
     this.id = const Value.absent(),
@@ -731,6 +1461,7 @@ class AccountGroupsCompanion extends UpdateCompanion<AccountGroupRow> {
     required int sortOrder,
     this.hidden = const Value.absent(),
     this.builtinIconKey = const Value.absent(),
+    this.customIconId = const Value.absent(),
   }) : name = Value(name),
        sortOrder = Value(sortOrder);
   static Insertable<AccountGroupRow> custom({
@@ -739,6 +1470,7 @@ class AccountGroupsCompanion extends UpdateCompanion<AccountGroupRow> {
     Expression<int>? sortOrder,
     Expression<bool>? hidden,
     Expression<String>? builtinIconKey,
+    Expression<int>? customIconId,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -746,6 +1478,7 @@ class AccountGroupsCompanion extends UpdateCompanion<AccountGroupRow> {
       if (sortOrder != null) 'sort_order': sortOrder,
       if (hidden != null) 'hidden': hidden,
       if (builtinIconKey != null) 'builtin_icon_key': builtinIconKey,
+      if (customIconId != null) 'custom_icon_id': customIconId,
     });
   }
 
@@ -755,6 +1488,7 @@ class AccountGroupsCompanion extends UpdateCompanion<AccountGroupRow> {
     Value<int>? sortOrder,
     Value<bool>? hidden,
     Value<String?>? builtinIconKey,
+    Value<int?>? customIconId,
   }) {
     return AccountGroupsCompanion(
       id: id ?? this.id,
@@ -762,6 +1496,7 @@ class AccountGroupsCompanion extends UpdateCompanion<AccountGroupRow> {
       sortOrder: sortOrder ?? this.sortOrder,
       hidden: hidden ?? this.hidden,
       builtinIconKey: builtinIconKey ?? this.builtinIconKey,
+      customIconId: customIconId ?? this.customIconId,
     );
   }
 
@@ -783,6 +1518,9 @@ class AccountGroupsCompanion extends UpdateCompanion<AccountGroupRow> {
     if (builtinIconKey.present) {
       map['builtin_icon_key'] = Variable<String>(builtinIconKey.value);
     }
+    if (customIconId.present) {
+      map['custom_icon_id'] = Variable<int>(customIconId.value);
+    }
     return map;
   }
 
@@ -793,7 +1531,8 @@ class AccountGroupsCompanion extends UpdateCompanion<AccountGroupRow> {
           ..write('name: $name, ')
           ..write('sortOrder: $sortOrder, ')
           ..write('hidden: $hidden, ')
-          ..write('builtinIconKey: $builtinIconKey')
+          ..write('builtinIconKey: $builtinIconKey, ')
+          ..write('customIconId: $customIconId')
           ..write(')'))
         .toString();
   }
@@ -904,6 +1643,20 @@ class $AccountsTable extends Accounts
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _customIconIdMeta = const VerificationMeta(
+    'customIconId',
+  );
+  @override
+  late final GeneratedColumn<int> customIconId = GeneratedColumn<int>(
+    'custom_icon_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES custom_icons (id)',
+    ),
+  );
   static const VerificationMeta _creditLimitMinorMeta = const VerificationMeta(
     'creditLimitMinor',
   );
@@ -948,6 +1701,7 @@ class $AccountsTable extends Accounts
     sortOrder,
     hidden,
     builtinIconKey,
+    customIconId,
     creditLimitMinor,
     statementDay,
     ledgerRevision,
@@ -1023,6 +1777,15 @@ class $AccountsTable extends Accounts
         ),
       );
     }
+    if (data.containsKey('custom_icon_id')) {
+      context.handle(
+        _customIconIdMeta,
+        customIconId.isAcceptableOrUnknown(
+          data['custom_icon_id']!,
+          _customIconIdMeta,
+        ),
+      );
+    }
     if (data.containsKey('credit_limit_minor')) {
       context.handle(
         _creditLimitMinorMeta,
@@ -1091,6 +1854,10 @@ class $AccountsTable extends Accounts
         DriftSqlType.string,
         data['${effectivePrefix}builtin_icon_key'],
       ),
+      customIconId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}custom_icon_id'],
+      ),
       creditLimitMinor: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}credit_limit_minor'],
@@ -1122,6 +1889,9 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
   final bool hidden;
   final String? builtinIconKey;
 
+  /// Shared custom icon of the local icon library; exactly one icon is set.
+  final int? customIconId;
+
   /// Non negative credit limit in minor units, credit cards only.
   final int? creditLimitMinor;
 
@@ -1139,6 +1909,7 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
     required this.sortOrder,
     required this.hidden,
     this.builtinIconKey,
+    this.customIconId,
     this.creditLimitMinor,
     this.statementDay,
     required this.ledgerRevision,
@@ -1157,6 +1928,9 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
     map['hidden'] = Variable<bool>(hidden);
     if (!nullToAbsent || builtinIconKey != null) {
       map['builtin_icon_key'] = Variable<String>(builtinIconKey);
+    }
+    if (!nullToAbsent || customIconId != null) {
+      map['custom_icon_id'] = Variable<int>(customIconId);
     }
     if (!nullToAbsent || creditLimitMinor != null) {
       map['credit_limit_minor'] = Variable<int>(creditLimitMinor);
@@ -1182,6 +1956,9 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
       builtinIconKey: builtinIconKey == null && nullToAbsent
           ? const Value.absent()
           : Value(builtinIconKey),
+      customIconId: customIconId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(customIconId),
       creditLimitMinor: creditLimitMinor == null && nullToAbsent
           ? const Value.absent()
           : Value(creditLimitMinor),
@@ -1206,6 +1983,7 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
       sortOrder: serializer.fromJson<int>(json['sortOrder']),
       hidden: serializer.fromJson<bool>(json['hidden']),
       builtinIconKey: serializer.fromJson<String?>(json['builtinIconKey']),
+      customIconId: serializer.fromJson<int?>(json['customIconId']),
       creditLimitMinor: serializer.fromJson<int?>(json['creditLimitMinor']),
       statementDay: serializer.fromJson<int?>(json['statementDay']),
       ledgerRevision: serializer.fromJson<int>(json['ledgerRevision']),
@@ -1223,6 +2001,7 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
       'sortOrder': serializer.toJson<int>(sortOrder),
       'hidden': serializer.toJson<bool>(hidden),
       'builtinIconKey': serializer.toJson<String?>(builtinIconKey),
+      'customIconId': serializer.toJson<int?>(customIconId),
       'creditLimitMinor': serializer.toJson<int?>(creditLimitMinor),
       'statementDay': serializer.toJson<int?>(statementDay),
       'ledgerRevision': serializer.toJson<int>(ledgerRevision),
@@ -1238,6 +2017,7 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
     int? sortOrder,
     bool? hidden,
     Value<String?> builtinIconKey = const Value.absent(),
+    Value<int?> customIconId = const Value.absent(),
     Value<int?> creditLimitMinor = const Value.absent(),
     Value<int?> statementDay = const Value.absent(),
     int? ledgerRevision,
@@ -1252,6 +2032,7 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
     builtinIconKey: builtinIconKey.present
         ? builtinIconKey.value
         : this.builtinIconKey,
+    customIconId: customIconId.present ? customIconId.value : this.customIconId,
     creditLimitMinor: creditLimitMinor.present
         ? creditLimitMinor.value
         : this.creditLimitMinor,
@@ -1272,6 +2053,9 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
       builtinIconKey: data.builtinIconKey.present
           ? data.builtinIconKey.value
           : this.builtinIconKey,
+      customIconId: data.customIconId.present
+          ? data.customIconId.value
+          : this.customIconId,
       creditLimitMinor: data.creditLimitMinor.present
           ? data.creditLimitMinor.value
           : this.creditLimitMinor,
@@ -1295,6 +2079,7 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
           ..write('sortOrder: $sortOrder, ')
           ..write('hidden: $hidden, ')
           ..write('builtinIconKey: $builtinIconKey, ')
+          ..write('customIconId: $customIconId, ')
           ..write('creditLimitMinor: $creditLimitMinor, ')
           ..write('statementDay: $statementDay, ')
           ..write('ledgerRevision: $ledgerRevision')
@@ -1312,6 +2097,7 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
     sortOrder,
     hidden,
     builtinIconKey,
+    customIconId,
     creditLimitMinor,
     statementDay,
     ledgerRevision,
@@ -1328,6 +2114,7 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
           other.sortOrder == this.sortOrder &&
           other.hidden == this.hidden &&
           other.builtinIconKey == this.builtinIconKey &&
+          other.customIconId == this.customIconId &&
           other.creditLimitMinor == this.creditLimitMinor &&
           other.statementDay == this.statementDay &&
           other.ledgerRevision == this.ledgerRevision);
@@ -1342,6 +2129,7 @@ class AccountsCompanion extends UpdateCompanion<AccountRow> {
   final Value<int> sortOrder;
   final Value<bool> hidden;
   final Value<String?> builtinIconKey;
+  final Value<int?> customIconId;
   final Value<int?> creditLimitMinor;
   final Value<int?> statementDay;
   final Value<int> ledgerRevision;
@@ -1354,6 +2142,7 @@ class AccountsCompanion extends UpdateCompanion<AccountRow> {
     this.sortOrder = const Value.absent(),
     this.hidden = const Value.absent(),
     this.builtinIconKey = const Value.absent(),
+    this.customIconId = const Value.absent(),
     this.creditLimitMinor = const Value.absent(),
     this.statementDay = const Value.absent(),
     this.ledgerRevision = const Value.absent(),
@@ -1367,6 +2156,7 @@ class AccountsCompanion extends UpdateCompanion<AccountRow> {
     required int sortOrder,
     this.hidden = const Value.absent(),
     this.builtinIconKey = const Value.absent(),
+    this.customIconId = const Value.absent(),
     this.creditLimitMinor = const Value.absent(),
     this.statementDay = const Value.absent(),
     this.ledgerRevision = const Value.absent(),
@@ -1383,6 +2173,7 @@ class AccountsCompanion extends UpdateCompanion<AccountRow> {
     Expression<int>? sortOrder,
     Expression<bool>? hidden,
     Expression<String>? builtinIconKey,
+    Expression<int>? customIconId,
     Expression<int>? creditLimitMinor,
     Expression<int>? statementDay,
     Expression<int>? ledgerRevision,
@@ -1396,6 +2187,7 @@ class AccountsCompanion extends UpdateCompanion<AccountRow> {
       if (sortOrder != null) 'sort_order': sortOrder,
       if (hidden != null) 'hidden': hidden,
       if (builtinIconKey != null) 'builtin_icon_key': builtinIconKey,
+      if (customIconId != null) 'custom_icon_id': customIconId,
       if (creditLimitMinor != null) 'credit_limit_minor': creditLimitMinor,
       if (statementDay != null) 'statement_day': statementDay,
       if (ledgerRevision != null) 'ledger_revision': ledgerRevision,
@@ -1411,6 +2203,7 @@ class AccountsCompanion extends UpdateCompanion<AccountRow> {
     Value<int>? sortOrder,
     Value<bool>? hidden,
     Value<String?>? builtinIconKey,
+    Value<int?>? customIconId,
     Value<int?>? creditLimitMinor,
     Value<int?>? statementDay,
     Value<int>? ledgerRevision,
@@ -1424,6 +2217,7 @@ class AccountsCompanion extends UpdateCompanion<AccountRow> {
       sortOrder: sortOrder ?? this.sortOrder,
       hidden: hidden ?? this.hidden,
       builtinIconKey: builtinIconKey ?? this.builtinIconKey,
+      customIconId: customIconId ?? this.customIconId,
       creditLimitMinor: creditLimitMinor ?? this.creditLimitMinor,
       statementDay: statementDay ?? this.statementDay,
       ledgerRevision: ledgerRevision ?? this.ledgerRevision,
@@ -1457,6 +2251,9 @@ class AccountsCompanion extends UpdateCompanion<AccountRow> {
     if (builtinIconKey.present) {
       map['builtin_icon_key'] = Variable<String>(builtinIconKey.value);
     }
+    if (customIconId.present) {
+      map['custom_icon_id'] = Variable<int>(customIconId.value);
+    }
     if (creditLimitMinor.present) {
       map['credit_limit_minor'] = Variable<int>(creditLimitMinor.value);
     }
@@ -1480,6 +2277,7 @@ class AccountsCompanion extends UpdateCompanion<AccountRow> {
           ..write('sortOrder: $sortOrder, ')
           ..write('hidden: $hidden, ')
           ..write('builtinIconKey: $builtinIconKey, ')
+          ..write('customIconId: $customIconId, ')
           ..write('creditLimitMinor: $creditLimitMinor, ')
           ..write('statementDay: $statementDay, ')
           ..write('ledgerRevision: $ledgerRevision')
@@ -1596,6 +2394,20 @@ class $CategoriesTable extends Categories
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _customIconIdMeta = const VerificationMeta(
+    'customIconId',
+  );
+  @override
+  late final GeneratedColumn<int> customIconId = GeneratedColumn<int>(
+    'custom_icon_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES custom_icons (id)',
+    ),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -1607,6 +2419,7 @@ class $CategoriesTable extends Categories
     sortOrder,
     hidden,
     builtinIconKey,
+    customIconId,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1684,6 +2497,15 @@ class $CategoriesTable extends Categories
         ),
       );
     }
+    if (data.containsKey('custom_icon_id')) {
+      context.handle(
+        _customIconIdMeta,
+        customIconId.isAcceptableOrUnknown(
+          data['custom_icon_id']!,
+          _customIconIdMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -1729,6 +2551,10 @@ class $CategoriesTable extends Categories
         DriftSqlType.string,
         data['${effectivePrefix}builtin_icon_key'],
       ),
+      customIconId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}custom_icon_id'],
+      ),
     );
   }
 
@@ -1750,6 +2576,9 @@ class CategoryRow extends DataClass implements Insertable<CategoryRow> {
   final int sortOrder;
   final bool hidden;
   final String? builtinIconKey;
+
+  /// Shared custom icon of the local icon library; exactly one icon is set.
+  final int? customIconId;
   const CategoryRow({
     required this.id,
     this.parentId,
@@ -1760,6 +2589,7 @@ class CategoryRow extends DataClass implements Insertable<CategoryRow> {
     required this.sortOrder,
     required this.hidden,
     this.builtinIconKey,
+    this.customIconId,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1776,6 +2606,9 @@ class CategoryRow extends DataClass implements Insertable<CategoryRow> {
     map['hidden'] = Variable<bool>(hidden);
     if (!nullToAbsent || builtinIconKey != null) {
       map['builtin_icon_key'] = Variable<String>(builtinIconKey);
+    }
+    if (!nullToAbsent || customIconId != null) {
+      map['custom_icon_id'] = Variable<int>(customIconId);
     }
     return map;
   }
@@ -1795,6 +2628,9 @@ class CategoryRow extends DataClass implements Insertable<CategoryRow> {
       builtinIconKey: builtinIconKey == null && nullToAbsent
           ? const Value.absent()
           : Value(builtinIconKey),
+      customIconId: customIconId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(customIconId),
     );
   }
 
@@ -1813,6 +2649,7 @@ class CategoryRow extends DataClass implements Insertable<CategoryRow> {
       sortOrder: serializer.fromJson<int>(json['sortOrder']),
       hidden: serializer.fromJson<bool>(json['hidden']),
       builtinIconKey: serializer.fromJson<String?>(json['builtinIconKey']),
+      customIconId: serializer.fromJson<int?>(json['customIconId']),
     );
   }
   @override
@@ -1828,6 +2665,7 @@ class CategoryRow extends DataClass implements Insertable<CategoryRow> {
       'sortOrder': serializer.toJson<int>(sortOrder),
       'hidden': serializer.toJson<bool>(hidden),
       'builtinIconKey': serializer.toJson<String?>(builtinIconKey),
+      'customIconId': serializer.toJson<int?>(customIconId),
     };
   }
 
@@ -1841,6 +2679,7 @@ class CategoryRow extends DataClass implements Insertable<CategoryRow> {
     int? sortOrder,
     bool? hidden,
     Value<String?> builtinIconKey = const Value.absent(),
+    Value<int?> customIconId = const Value.absent(),
   }) => CategoryRow(
     id: id ?? this.id,
     parentId: parentId.present ? parentId.value : this.parentId,
@@ -1853,6 +2692,7 @@ class CategoryRow extends DataClass implements Insertable<CategoryRow> {
     builtinIconKey: builtinIconKey.present
         ? builtinIconKey.value
         : this.builtinIconKey,
+    customIconId: customIconId.present ? customIconId.value : this.customIconId,
   );
   CategoryRow copyWithCompanion(CategoriesCompanion data) {
     return CategoryRow(
@@ -1867,6 +2707,9 @@ class CategoryRow extends DataClass implements Insertable<CategoryRow> {
       builtinIconKey: data.builtinIconKey.present
           ? data.builtinIconKey.value
           : this.builtinIconKey,
+      customIconId: data.customIconId.present
+          ? data.customIconId.value
+          : this.customIconId,
     );
   }
 
@@ -1881,7 +2724,8 @@ class CategoryRow extends DataClass implements Insertable<CategoryRow> {
           ..write('colorRgb: $colorRgb, ')
           ..write('sortOrder: $sortOrder, ')
           ..write('hidden: $hidden, ')
-          ..write('builtinIconKey: $builtinIconKey')
+          ..write('builtinIconKey: $builtinIconKey, ')
+          ..write('customIconId: $customIconId')
           ..write(')'))
         .toString();
   }
@@ -1897,6 +2741,7 @@ class CategoryRow extends DataClass implements Insertable<CategoryRow> {
     sortOrder,
     hidden,
     builtinIconKey,
+    customIconId,
   );
   @override
   bool operator ==(Object other) =>
@@ -1910,7 +2755,8 @@ class CategoryRow extends DataClass implements Insertable<CategoryRow> {
           other.colorRgb == this.colorRgb &&
           other.sortOrder == this.sortOrder &&
           other.hidden == this.hidden &&
-          other.builtinIconKey == this.builtinIconKey);
+          other.builtinIconKey == this.builtinIconKey &&
+          other.customIconId == this.customIconId);
 }
 
 class CategoriesCompanion extends UpdateCompanion<CategoryRow> {
@@ -1923,6 +2769,7 @@ class CategoriesCompanion extends UpdateCompanion<CategoryRow> {
   final Value<int> sortOrder;
   final Value<bool> hidden;
   final Value<String?> builtinIconKey;
+  final Value<int?> customIconId;
   const CategoriesCompanion({
     this.id = const Value.absent(),
     this.parentId = const Value.absent(),
@@ -1933,6 +2780,7 @@ class CategoriesCompanion extends UpdateCompanion<CategoryRow> {
     this.sortOrder = const Value.absent(),
     this.hidden = const Value.absent(),
     this.builtinIconKey = const Value.absent(),
+    this.customIconId = const Value.absent(),
   });
   CategoriesCompanion.insert({
     this.id = const Value.absent(),
@@ -1944,6 +2792,7 @@ class CategoriesCompanion extends UpdateCompanion<CategoryRow> {
     required int sortOrder,
     this.hidden = const Value.absent(),
     this.builtinIconKey = const Value.absent(),
+    this.customIconId = const Value.absent(),
   }) : kind = Value(kind),
        name = Value(name),
        nameKey = Value(nameKey),
@@ -1959,6 +2808,7 @@ class CategoriesCompanion extends UpdateCompanion<CategoryRow> {
     Expression<int>? sortOrder,
     Expression<bool>? hidden,
     Expression<String>? builtinIconKey,
+    Expression<int>? customIconId,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -1970,6 +2820,7 @@ class CategoriesCompanion extends UpdateCompanion<CategoryRow> {
       if (sortOrder != null) 'sort_order': sortOrder,
       if (hidden != null) 'hidden': hidden,
       if (builtinIconKey != null) 'builtin_icon_key': builtinIconKey,
+      if (customIconId != null) 'custom_icon_id': customIconId,
     });
   }
 
@@ -1983,6 +2834,7 @@ class CategoriesCompanion extends UpdateCompanion<CategoryRow> {
     Value<int>? sortOrder,
     Value<bool>? hidden,
     Value<String?>? builtinIconKey,
+    Value<int?>? customIconId,
   }) {
     return CategoriesCompanion(
       id: id ?? this.id,
@@ -1994,6 +2846,7 @@ class CategoriesCompanion extends UpdateCompanion<CategoryRow> {
       sortOrder: sortOrder ?? this.sortOrder,
       hidden: hidden ?? this.hidden,
       builtinIconKey: builtinIconKey ?? this.builtinIconKey,
+      customIconId: customIconId ?? this.customIconId,
     );
   }
 
@@ -2027,6 +2880,9 @@ class CategoriesCompanion extends UpdateCompanion<CategoryRow> {
     if (builtinIconKey.present) {
       map['builtin_icon_key'] = Variable<String>(builtinIconKey.value);
     }
+    if (customIconId.present) {
+      map['custom_icon_id'] = Variable<int>(customIconId.value);
+    }
     return map;
   }
 
@@ -2041,7 +2897,8 @@ class CategoriesCompanion extends UpdateCompanion<CategoryRow> {
           ..write('colorRgb: $colorRgb, ')
           ..write('sortOrder: $sortOrder, ')
           ..write('hidden: $hidden, ')
-          ..write('builtinIconKey: $builtinIconKey')
+          ..write('builtinIconKey: $builtinIconKey, ')
+          ..write('customIconId: $customIconId')
           ..write(')'))
         .toString();
   }
@@ -4555,8 +5412,23 @@ class $AppSettingsTable extends AppSettings
         requiredDuringInsert: false,
         defaultValue: const Constant('debt'),
       );
+  static const VerificationMeta _autoSaveDraftMeta = const VerificationMeta(
+    'autoSaveDraft',
+  );
   @override
-  List<GeneratedColumn> get $columns => [id, creditCardDisplay];
+  late final GeneratedColumn<bool> autoSaveDraft = GeneratedColumn<bool>(
+    'auto_save_draft',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("auto_save_draft" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [id, creditCardDisplay, autoSaveDraft];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -4581,6 +5453,15 @@ class $AppSettingsTable extends AppSettings
         ),
       );
     }
+    if (data.containsKey('auto_save_draft')) {
+      context.handle(
+        _autoSaveDraftMeta,
+        autoSaveDraft.isAcceptableOrUnknown(
+          data['auto_save_draft']!,
+          _autoSaveDraftMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -4598,6 +5479,10 @@ class $AppSettingsTable extends AppSettings
         DriftSqlType.string,
         data['${effectivePrefix}credit_card_display'],
       )!,
+      autoSaveDraft: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}auto_save_draft'],
+      )!,
     );
   }
 
@@ -4610,12 +5495,20 @@ class $AppSettingsTable extends AppSettings
 class AppSettingRow extends DataClass implements Insertable<AppSettingRow> {
   final int id;
   final String creditCardDisplay;
-  const AppSettingRow({required this.id, required this.creditCardDisplay});
+
+  /// Whether form input is snapshotted to `transaction_drafts` automatically.
+  final bool autoSaveDraft;
+  const AppSettingRow({
+    required this.id,
+    required this.creditCardDisplay,
+    required this.autoSaveDraft,
+  });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
     map['id'] = Variable<int>(id);
     map['credit_card_display'] = Variable<String>(creditCardDisplay);
+    map['auto_save_draft'] = Variable<bool>(autoSaveDraft);
     return map;
   }
 
@@ -4623,6 +5516,7 @@ class AppSettingRow extends DataClass implements Insertable<AppSettingRow> {
     return AppSettingsCompanion(
       id: Value(id),
       creditCardDisplay: Value(creditCardDisplay),
+      autoSaveDraft: Value(autoSaveDraft),
     );
   }
 
@@ -4634,6 +5528,7 @@ class AppSettingRow extends DataClass implements Insertable<AppSettingRow> {
     return AppSettingRow(
       id: serializer.fromJson<int>(json['id']),
       creditCardDisplay: serializer.fromJson<String>(json['creditCardDisplay']),
+      autoSaveDraft: serializer.fromJson<bool>(json['autoSaveDraft']),
     );
   }
   @override
@@ -4642,12 +5537,18 @@ class AppSettingRow extends DataClass implements Insertable<AppSettingRow> {
     return <String, dynamic>{
       'id': serializer.toJson<int>(id),
       'creditCardDisplay': serializer.toJson<String>(creditCardDisplay),
+      'autoSaveDraft': serializer.toJson<bool>(autoSaveDraft),
     };
   }
 
-  AppSettingRow copyWith({int? id, String? creditCardDisplay}) => AppSettingRow(
+  AppSettingRow copyWith({
+    int? id,
+    String? creditCardDisplay,
+    bool? autoSaveDraft,
+  }) => AppSettingRow(
     id: id ?? this.id,
     creditCardDisplay: creditCardDisplay ?? this.creditCardDisplay,
+    autoSaveDraft: autoSaveDraft ?? this.autoSaveDraft,
   );
   AppSettingRow copyWithCompanion(AppSettingsCompanion data) {
     return AppSettingRow(
@@ -4655,6 +5556,9 @@ class AppSettingRow extends DataClass implements Insertable<AppSettingRow> {
       creditCardDisplay: data.creditCardDisplay.present
           ? data.creditCardDisplay.value
           : this.creditCardDisplay,
+      autoSaveDraft: data.autoSaveDraft.present
+          ? data.autoSaveDraft.value
+          : this.autoSaveDraft,
     );
   }
 
@@ -4662,49 +5566,58 @@ class AppSettingRow extends DataClass implements Insertable<AppSettingRow> {
   String toString() {
     return (StringBuffer('AppSettingRow(')
           ..write('id: $id, ')
-          ..write('creditCardDisplay: $creditCardDisplay')
+          ..write('creditCardDisplay: $creditCardDisplay, ')
+          ..write('autoSaveDraft: $autoSaveDraft')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, creditCardDisplay);
+  int get hashCode => Object.hash(id, creditCardDisplay, autoSaveDraft);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is AppSettingRow &&
           other.id == this.id &&
-          other.creditCardDisplay == this.creditCardDisplay);
+          other.creditCardDisplay == this.creditCardDisplay &&
+          other.autoSaveDraft == this.autoSaveDraft);
 }
 
 class AppSettingsCompanion extends UpdateCompanion<AppSettingRow> {
   final Value<int> id;
   final Value<String> creditCardDisplay;
+  final Value<bool> autoSaveDraft;
   const AppSettingsCompanion({
     this.id = const Value.absent(),
     this.creditCardDisplay = const Value.absent(),
+    this.autoSaveDraft = const Value.absent(),
   });
   AppSettingsCompanion.insert({
     this.id = const Value.absent(),
     this.creditCardDisplay = const Value.absent(),
+    this.autoSaveDraft = const Value.absent(),
   });
   static Insertable<AppSettingRow> custom({
     Expression<int>? id,
     Expression<String>? creditCardDisplay,
+    Expression<bool>? autoSaveDraft,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
       if (creditCardDisplay != null) 'credit_card_display': creditCardDisplay,
+      if (autoSaveDraft != null) 'auto_save_draft': autoSaveDraft,
     });
   }
 
   AppSettingsCompanion copyWith({
     Value<int>? id,
     Value<String>? creditCardDisplay,
+    Value<bool>? autoSaveDraft,
   }) {
     return AppSettingsCompanion(
       id: id ?? this.id,
       creditCardDisplay: creditCardDisplay ?? this.creditCardDisplay,
+      autoSaveDraft: autoSaveDraft ?? this.autoSaveDraft,
     );
   }
 
@@ -4717,6 +5630,9 @@ class AppSettingsCompanion extends UpdateCompanion<AppSettingRow> {
     if (creditCardDisplay.present) {
       map['credit_card_display'] = Variable<String>(creditCardDisplay.value);
     }
+    if (autoSaveDraft.present) {
+      map['auto_save_draft'] = Variable<bool>(autoSaveDraft.value);
+    }
     return map;
   }
 
@@ -4724,7 +5640,1005 @@ class AppSettingsCompanion extends UpdateCompanion<AppSettingRow> {
   String toString() {
     return (StringBuffer('AppSettingsCompanion(')
           ..write('id: $id, ')
-          ..write('creditCardDisplay: $creditCardDisplay')
+          ..write('creditCardDisplay: $creditCardDisplay, ')
+          ..write('autoSaveDraft: $autoSaveDraft')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $TransactionAttachmentsTable extends TransactionAttachments
+    with TableInfo<$TransactionAttachmentsTable, TransactionAttachmentRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $TransactionAttachmentsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _transactionIdMeta = const VerificationMeta(
+    'transactionId',
+  );
+  @override
+  late final GeneratedColumn<int> transactionId = GeneratedColumn<int>(
+    'transaction_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES transactions (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _mediaFileIdMeta = const VerificationMeta(
+    'mediaFileId',
+  );
+  @override
+  late final GeneratedColumn<int> mediaFileId = GeneratedColumn<int>(
+    'media_file_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES media_files (id) ON DELETE RESTRICT',
+    ),
+  );
+  static const VerificationMeta _sortOrderMeta = const VerificationMeta(
+    'sortOrder',
+  );
+  @override
+  late final GeneratedColumn<int> sortOrder = GeneratedColumn<int>(
+    'sort_order',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [transactionId, mediaFileId, sortOrder];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'transaction_attachments';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<TransactionAttachmentRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('transaction_id')) {
+      context.handle(
+        _transactionIdMeta,
+        transactionId.isAcceptableOrUnknown(
+          data['transaction_id']!,
+          _transactionIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_transactionIdMeta);
+    }
+    if (data.containsKey('media_file_id')) {
+      context.handle(
+        _mediaFileIdMeta,
+        mediaFileId.isAcceptableOrUnknown(
+          data['media_file_id']!,
+          _mediaFileIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_mediaFileIdMeta);
+    }
+    if (data.containsKey('sort_order')) {
+      context.handle(
+        _sortOrderMeta,
+        sortOrder.isAcceptableOrUnknown(data['sort_order']!, _sortOrderMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_sortOrderMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {transactionId, mediaFileId};
+  @override
+  TransactionAttachmentRow map(
+    Map<String, dynamic> data, {
+    String? tablePrefix,
+  }) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return TransactionAttachmentRow(
+      transactionId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}transaction_id'],
+      )!,
+      mediaFileId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}media_file_id'],
+      )!,
+      sortOrder: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}sort_order'],
+      )!,
+    );
+  }
+
+  @override
+  $TransactionAttachmentsTable createAlias(String alias) {
+    return $TransactionAttachmentsTable(attachedDatabase, alias);
+  }
+}
+
+class TransactionAttachmentRow extends DataClass
+    implements Insertable<TransactionAttachmentRow> {
+  final int transactionId;
+  final int mediaFileId;
+  final int sortOrder;
+  const TransactionAttachmentRow({
+    required this.transactionId,
+    required this.mediaFileId,
+    required this.sortOrder,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['transaction_id'] = Variable<int>(transactionId);
+    map['media_file_id'] = Variable<int>(mediaFileId);
+    map['sort_order'] = Variable<int>(sortOrder);
+    return map;
+  }
+
+  TransactionAttachmentsCompanion toCompanion(bool nullToAbsent) {
+    return TransactionAttachmentsCompanion(
+      transactionId: Value(transactionId),
+      mediaFileId: Value(mediaFileId),
+      sortOrder: Value(sortOrder),
+    );
+  }
+
+  factory TransactionAttachmentRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return TransactionAttachmentRow(
+      transactionId: serializer.fromJson<int>(json['transactionId']),
+      mediaFileId: serializer.fromJson<int>(json['mediaFileId']),
+      sortOrder: serializer.fromJson<int>(json['sortOrder']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'transactionId': serializer.toJson<int>(transactionId),
+      'mediaFileId': serializer.toJson<int>(mediaFileId),
+      'sortOrder': serializer.toJson<int>(sortOrder),
+    };
+  }
+
+  TransactionAttachmentRow copyWith({
+    int? transactionId,
+    int? mediaFileId,
+    int? sortOrder,
+  }) => TransactionAttachmentRow(
+    transactionId: transactionId ?? this.transactionId,
+    mediaFileId: mediaFileId ?? this.mediaFileId,
+    sortOrder: sortOrder ?? this.sortOrder,
+  );
+  TransactionAttachmentRow copyWithCompanion(
+    TransactionAttachmentsCompanion data,
+  ) {
+    return TransactionAttachmentRow(
+      transactionId: data.transactionId.present
+          ? data.transactionId.value
+          : this.transactionId,
+      mediaFileId: data.mediaFileId.present
+          ? data.mediaFileId.value
+          : this.mediaFileId,
+      sortOrder: data.sortOrder.present ? data.sortOrder.value : this.sortOrder,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TransactionAttachmentRow(')
+          ..write('transactionId: $transactionId, ')
+          ..write('mediaFileId: $mediaFileId, ')
+          ..write('sortOrder: $sortOrder')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(transactionId, mediaFileId, sortOrder);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is TransactionAttachmentRow &&
+          other.transactionId == this.transactionId &&
+          other.mediaFileId == this.mediaFileId &&
+          other.sortOrder == this.sortOrder);
+}
+
+class TransactionAttachmentsCompanion
+    extends UpdateCompanion<TransactionAttachmentRow> {
+  final Value<int> transactionId;
+  final Value<int> mediaFileId;
+  final Value<int> sortOrder;
+  final Value<int> rowid;
+  const TransactionAttachmentsCompanion({
+    this.transactionId = const Value.absent(),
+    this.mediaFileId = const Value.absent(),
+    this.sortOrder = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  TransactionAttachmentsCompanion.insert({
+    required int transactionId,
+    required int mediaFileId,
+    required int sortOrder,
+    this.rowid = const Value.absent(),
+  }) : transactionId = Value(transactionId),
+       mediaFileId = Value(mediaFileId),
+       sortOrder = Value(sortOrder);
+  static Insertable<TransactionAttachmentRow> custom({
+    Expression<int>? transactionId,
+    Expression<int>? mediaFileId,
+    Expression<int>? sortOrder,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (transactionId != null) 'transaction_id': transactionId,
+      if (mediaFileId != null) 'media_file_id': mediaFileId,
+      if (sortOrder != null) 'sort_order': sortOrder,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  TransactionAttachmentsCompanion copyWith({
+    Value<int>? transactionId,
+    Value<int>? mediaFileId,
+    Value<int>? sortOrder,
+    Value<int>? rowid,
+  }) {
+    return TransactionAttachmentsCompanion(
+      transactionId: transactionId ?? this.transactionId,
+      mediaFileId: mediaFileId ?? this.mediaFileId,
+      sortOrder: sortOrder ?? this.sortOrder,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (transactionId.present) {
+      map['transaction_id'] = Variable<int>(transactionId.value);
+    }
+    if (mediaFileId.present) {
+      map['media_file_id'] = Variable<int>(mediaFileId.value);
+    }
+    if (sortOrder.present) {
+      map['sort_order'] = Variable<int>(sortOrder.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TransactionAttachmentsCompanion(')
+          ..write('transactionId: $transactionId, ')
+          ..write('mediaFileId: $mediaFileId, ')
+          ..write('sortOrder: $sortOrder, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $TransactionDraftsTable extends TransactionDrafts
+    with TableInfo<$TransactionDraftsTable, TransactionDraftRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $TransactionDraftsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _slotKeyMeta = const VerificationMeta(
+    'slotKey',
+  );
+  @override
+  late final GeneratedColumn<String> slotKey = GeneratedColumn<String>(
+    'slot_key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _payloadVersionMeta = const VerificationMeta(
+    'payloadVersion',
+  );
+  @override
+  late final GeneratedColumn<int> payloadVersion = GeneratedColumn<int>(
+    'payload_version',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _payloadJsonMeta = const VerificationMeta(
+    'payloadJson',
+  );
+  @override
+  late final GeneratedColumn<String> payloadJson = GeneratedColumn<String>(
+    'payload_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMsMeta = const VerificationMeta(
+    'updatedAtMs',
+  );
+  @override
+  late final GeneratedColumn<int> updatedAtMs = GeneratedColumn<int>(
+    'updated_at_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    slotKey,
+    payloadVersion,
+    payloadJson,
+    updatedAtMs,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'transaction_drafts';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<TransactionDraftRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('slot_key')) {
+      context.handle(
+        _slotKeyMeta,
+        slotKey.isAcceptableOrUnknown(data['slot_key']!, _slotKeyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_slotKeyMeta);
+    }
+    if (data.containsKey('payload_version')) {
+      context.handle(
+        _payloadVersionMeta,
+        payloadVersion.isAcceptableOrUnknown(
+          data['payload_version']!,
+          _payloadVersionMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_payloadVersionMeta);
+    }
+    if (data.containsKey('payload_json')) {
+      context.handle(
+        _payloadJsonMeta,
+        payloadJson.isAcceptableOrUnknown(
+          data['payload_json']!,
+          _payloadJsonMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_payloadJsonMeta);
+    }
+    if (data.containsKey('updated_at_ms')) {
+      context.handle(
+        _updatedAtMsMeta,
+        updatedAtMs.isAcceptableOrUnknown(
+          data['updated_at_ms']!,
+          _updatedAtMsMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMsMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  TransactionDraftRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return TransactionDraftRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      slotKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}slot_key'],
+      )!,
+      payloadVersion: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}payload_version'],
+      )!,
+      payloadJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}payload_json'],
+      )!,
+      updatedAtMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}updated_at_ms'],
+      )!,
+    );
+  }
+
+  @override
+  $TransactionDraftsTable createAlias(String alias) {
+    return $TransactionDraftsTable(attachedDatabase, alias);
+  }
+}
+
+class TransactionDraftRow extends DataClass
+    implements Insertable<TransactionDraftRow> {
+  final int id;
+  final String slotKey;
+  final int payloadVersion;
+  final String payloadJson;
+  final int updatedAtMs;
+  const TransactionDraftRow({
+    required this.id,
+    required this.slotKey,
+    required this.payloadVersion,
+    required this.payloadJson,
+    required this.updatedAtMs,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['slot_key'] = Variable<String>(slotKey);
+    map['payload_version'] = Variable<int>(payloadVersion);
+    map['payload_json'] = Variable<String>(payloadJson);
+    map['updated_at_ms'] = Variable<int>(updatedAtMs);
+    return map;
+  }
+
+  TransactionDraftsCompanion toCompanion(bool nullToAbsent) {
+    return TransactionDraftsCompanion(
+      id: Value(id),
+      slotKey: Value(slotKey),
+      payloadVersion: Value(payloadVersion),
+      payloadJson: Value(payloadJson),
+      updatedAtMs: Value(updatedAtMs),
+    );
+  }
+
+  factory TransactionDraftRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return TransactionDraftRow(
+      id: serializer.fromJson<int>(json['id']),
+      slotKey: serializer.fromJson<String>(json['slotKey']),
+      payloadVersion: serializer.fromJson<int>(json['payloadVersion']),
+      payloadJson: serializer.fromJson<String>(json['payloadJson']),
+      updatedAtMs: serializer.fromJson<int>(json['updatedAtMs']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'slotKey': serializer.toJson<String>(slotKey),
+      'payloadVersion': serializer.toJson<int>(payloadVersion),
+      'payloadJson': serializer.toJson<String>(payloadJson),
+      'updatedAtMs': serializer.toJson<int>(updatedAtMs),
+    };
+  }
+
+  TransactionDraftRow copyWith({
+    int? id,
+    String? slotKey,
+    int? payloadVersion,
+    String? payloadJson,
+    int? updatedAtMs,
+  }) => TransactionDraftRow(
+    id: id ?? this.id,
+    slotKey: slotKey ?? this.slotKey,
+    payloadVersion: payloadVersion ?? this.payloadVersion,
+    payloadJson: payloadJson ?? this.payloadJson,
+    updatedAtMs: updatedAtMs ?? this.updatedAtMs,
+  );
+  TransactionDraftRow copyWithCompanion(TransactionDraftsCompanion data) {
+    return TransactionDraftRow(
+      id: data.id.present ? data.id.value : this.id,
+      slotKey: data.slotKey.present ? data.slotKey.value : this.slotKey,
+      payloadVersion: data.payloadVersion.present
+          ? data.payloadVersion.value
+          : this.payloadVersion,
+      payloadJson: data.payloadJson.present
+          ? data.payloadJson.value
+          : this.payloadJson,
+      updatedAtMs: data.updatedAtMs.present
+          ? data.updatedAtMs.value
+          : this.updatedAtMs,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TransactionDraftRow(')
+          ..write('id: $id, ')
+          ..write('slotKey: $slotKey, ')
+          ..write('payloadVersion: $payloadVersion, ')
+          ..write('payloadJson: $payloadJson, ')
+          ..write('updatedAtMs: $updatedAtMs')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(id, slotKey, payloadVersion, payloadJson, updatedAtMs);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is TransactionDraftRow &&
+          other.id == this.id &&
+          other.slotKey == this.slotKey &&
+          other.payloadVersion == this.payloadVersion &&
+          other.payloadJson == this.payloadJson &&
+          other.updatedAtMs == this.updatedAtMs);
+}
+
+class TransactionDraftsCompanion extends UpdateCompanion<TransactionDraftRow> {
+  final Value<int> id;
+  final Value<String> slotKey;
+  final Value<int> payloadVersion;
+  final Value<String> payloadJson;
+  final Value<int> updatedAtMs;
+  const TransactionDraftsCompanion({
+    this.id = const Value.absent(),
+    this.slotKey = const Value.absent(),
+    this.payloadVersion = const Value.absent(),
+    this.payloadJson = const Value.absent(),
+    this.updatedAtMs = const Value.absent(),
+  });
+  TransactionDraftsCompanion.insert({
+    this.id = const Value.absent(),
+    required String slotKey,
+    required int payloadVersion,
+    required String payloadJson,
+    required int updatedAtMs,
+  }) : slotKey = Value(slotKey),
+       payloadVersion = Value(payloadVersion),
+       payloadJson = Value(payloadJson),
+       updatedAtMs = Value(updatedAtMs);
+  static Insertable<TransactionDraftRow> custom({
+    Expression<int>? id,
+    Expression<String>? slotKey,
+    Expression<int>? payloadVersion,
+    Expression<String>? payloadJson,
+    Expression<int>? updatedAtMs,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (slotKey != null) 'slot_key': slotKey,
+      if (payloadVersion != null) 'payload_version': payloadVersion,
+      if (payloadJson != null) 'payload_json': payloadJson,
+      if (updatedAtMs != null) 'updated_at_ms': updatedAtMs,
+    });
+  }
+
+  TransactionDraftsCompanion copyWith({
+    Value<int>? id,
+    Value<String>? slotKey,
+    Value<int>? payloadVersion,
+    Value<String>? payloadJson,
+    Value<int>? updatedAtMs,
+  }) {
+    return TransactionDraftsCompanion(
+      id: id ?? this.id,
+      slotKey: slotKey ?? this.slotKey,
+      payloadVersion: payloadVersion ?? this.payloadVersion,
+      payloadJson: payloadJson ?? this.payloadJson,
+      updatedAtMs: updatedAtMs ?? this.updatedAtMs,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (slotKey.present) {
+      map['slot_key'] = Variable<String>(slotKey.value);
+    }
+    if (payloadVersion.present) {
+      map['payload_version'] = Variable<int>(payloadVersion.value);
+    }
+    if (payloadJson.present) {
+      map['payload_json'] = Variable<String>(payloadJson.value);
+    }
+    if (updatedAtMs.present) {
+      map['updated_at_ms'] = Variable<int>(updatedAtMs.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TransactionDraftsCompanion(')
+          ..write('id: $id, ')
+          ..write('slotKey: $slotKey, ')
+          ..write('payloadVersion: $payloadVersion, ')
+          ..write('payloadJson: $payloadJson, ')
+          ..write('updatedAtMs: $updatedAtMs')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $DraftAttachmentsTable extends DraftAttachments
+    with TableInfo<$DraftAttachmentsTable, DraftAttachmentRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $DraftAttachmentsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _draftIdMeta = const VerificationMeta(
+    'draftId',
+  );
+  @override
+  late final GeneratedColumn<int> draftId = GeneratedColumn<int>(
+    'draft_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES transaction_drafts (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _draftItemKeyMeta = const VerificationMeta(
+    'draftItemKey',
+  );
+  @override
+  late final GeneratedColumn<String> draftItemKey = GeneratedColumn<String>(
+    'draft_item_key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _mediaFileIdMeta = const VerificationMeta(
+    'mediaFileId',
+  );
+  @override
+  late final GeneratedColumn<int> mediaFileId = GeneratedColumn<int>(
+    'media_file_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES media_files (id) ON DELETE RESTRICT',
+    ),
+  );
+  static const VerificationMeta _sortOrderMeta = const VerificationMeta(
+    'sortOrder',
+  );
+  @override
+  late final GeneratedColumn<int> sortOrder = GeneratedColumn<int>(
+    'sort_order',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    draftId,
+    draftItemKey,
+    mediaFileId,
+    sortOrder,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'draft_attachments';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<DraftAttachmentRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('draft_id')) {
+      context.handle(
+        _draftIdMeta,
+        draftId.isAcceptableOrUnknown(data['draft_id']!, _draftIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_draftIdMeta);
+    }
+    if (data.containsKey('draft_item_key')) {
+      context.handle(
+        _draftItemKeyMeta,
+        draftItemKey.isAcceptableOrUnknown(
+          data['draft_item_key']!,
+          _draftItemKeyMeta,
+        ),
+      );
+    }
+    if (data.containsKey('media_file_id')) {
+      context.handle(
+        _mediaFileIdMeta,
+        mediaFileId.isAcceptableOrUnknown(
+          data['media_file_id']!,
+          _mediaFileIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_mediaFileIdMeta);
+    }
+    if (data.containsKey('sort_order')) {
+      context.handle(
+        _sortOrderMeta,
+        sortOrder.isAcceptableOrUnknown(data['sort_order']!, _sortOrderMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_sortOrderMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {draftId, draftItemKey, mediaFileId};
+  @override
+  DraftAttachmentRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return DraftAttachmentRow(
+      draftId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}draft_id'],
+      )!,
+      draftItemKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}draft_item_key'],
+      )!,
+      mediaFileId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}media_file_id'],
+      )!,
+      sortOrder: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}sort_order'],
+      )!,
+    );
+  }
+
+  @override
+  $DraftAttachmentsTable createAlias(String alias) {
+    return $DraftAttachmentsTable(attachedDatabase, alias);
+  }
+}
+
+class DraftAttachmentRow extends DataClass
+    implements Insertable<DraftAttachmentRow> {
+  final int draftId;
+  final String draftItemKey;
+  final int mediaFileId;
+  final int sortOrder;
+  const DraftAttachmentRow({
+    required this.draftId,
+    required this.draftItemKey,
+    required this.mediaFileId,
+    required this.sortOrder,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['draft_id'] = Variable<int>(draftId);
+    map['draft_item_key'] = Variable<String>(draftItemKey);
+    map['media_file_id'] = Variable<int>(mediaFileId);
+    map['sort_order'] = Variable<int>(sortOrder);
+    return map;
+  }
+
+  DraftAttachmentsCompanion toCompanion(bool nullToAbsent) {
+    return DraftAttachmentsCompanion(
+      draftId: Value(draftId),
+      draftItemKey: Value(draftItemKey),
+      mediaFileId: Value(mediaFileId),
+      sortOrder: Value(sortOrder),
+    );
+  }
+
+  factory DraftAttachmentRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return DraftAttachmentRow(
+      draftId: serializer.fromJson<int>(json['draftId']),
+      draftItemKey: serializer.fromJson<String>(json['draftItemKey']),
+      mediaFileId: serializer.fromJson<int>(json['mediaFileId']),
+      sortOrder: serializer.fromJson<int>(json['sortOrder']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'draftId': serializer.toJson<int>(draftId),
+      'draftItemKey': serializer.toJson<String>(draftItemKey),
+      'mediaFileId': serializer.toJson<int>(mediaFileId),
+      'sortOrder': serializer.toJson<int>(sortOrder),
+    };
+  }
+
+  DraftAttachmentRow copyWith({
+    int? draftId,
+    String? draftItemKey,
+    int? mediaFileId,
+    int? sortOrder,
+  }) => DraftAttachmentRow(
+    draftId: draftId ?? this.draftId,
+    draftItemKey: draftItemKey ?? this.draftItemKey,
+    mediaFileId: mediaFileId ?? this.mediaFileId,
+    sortOrder: sortOrder ?? this.sortOrder,
+  );
+  DraftAttachmentRow copyWithCompanion(DraftAttachmentsCompanion data) {
+    return DraftAttachmentRow(
+      draftId: data.draftId.present ? data.draftId.value : this.draftId,
+      draftItemKey: data.draftItemKey.present
+          ? data.draftItemKey.value
+          : this.draftItemKey,
+      mediaFileId: data.mediaFileId.present
+          ? data.mediaFileId.value
+          : this.mediaFileId,
+      sortOrder: data.sortOrder.present ? data.sortOrder.value : this.sortOrder,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('DraftAttachmentRow(')
+          ..write('draftId: $draftId, ')
+          ..write('draftItemKey: $draftItemKey, ')
+          ..write('mediaFileId: $mediaFileId, ')
+          ..write('sortOrder: $sortOrder')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(draftId, draftItemKey, mediaFileId, sortOrder);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is DraftAttachmentRow &&
+          other.draftId == this.draftId &&
+          other.draftItemKey == this.draftItemKey &&
+          other.mediaFileId == this.mediaFileId &&
+          other.sortOrder == this.sortOrder);
+}
+
+class DraftAttachmentsCompanion extends UpdateCompanion<DraftAttachmentRow> {
+  final Value<int> draftId;
+  final Value<String> draftItemKey;
+  final Value<int> mediaFileId;
+  final Value<int> sortOrder;
+  final Value<int> rowid;
+  const DraftAttachmentsCompanion({
+    this.draftId = const Value.absent(),
+    this.draftItemKey = const Value.absent(),
+    this.mediaFileId = const Value.absent(),
+    this.sortOrder = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  DraftAttachmentsCompanion.insert({
+    required int draftId,
+    this.draftItemKey = const Value.absent(),
+    required int mediaFileId,
+    required int sortOrder,
+    this.rowid = const Value.absent(),
+  }) : draftId = Value(draftId),
+       mediaFileId = Value(mediaFileId),
+       sortOrder = Value(sortOrder);
+  static Insertable<DraftAttachmentRow> custom({
+    Expression<int>? draftId,
+    Expression<String>? draftItemKey,
+    Expression<int>? mediaFileId,
+    Expression<int>? sortOrder,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (draftId != null) 'draft_id': draftId,
+      if (draftItemKey != null) 'draft_item_key': draftItemKey,
+      if (mediaFileId != null) 'media_file_id': mediaFileId,
+      if (sortOrder != null) 'sort_order': sortOrder,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  DraftAttachmentsCompanion copyWith({
+    Value<int>? draftId,
+    Value<String>? draftItemKey,
+    Value<int>? mediaFileId,
+    Value<int>? sortOrder,
+    Value<int>? rowid,
+  }) {
+    return DraftAttachmentsCompanion(
+      draftId: draftId ?? this.draftId,
+      draftItemKey: draftItemKey ?? this.draftItemKey,
+      mediaFileId: mediaFileId ?? this.mediaFileId,
+      sortOrder: sortOrder ?? this.sortOrder,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (draftId.present) {
+      map['draft_id'] = Variable<int>(draftId.value);
+    }
+    if (draftItemKey.present) {
+      map['draft_item_key'] = Variable<String>(draftItemKey.value);
+    }
+    if (mediaFileId.present) {
+      map['media_file_id'] = Variable<int>(mediaFileId.value);
+    }
+    if (sortOrder.present) {
+      map['sort_order'] = Variable<int>(sortOrder.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('DraftAttachmentsCompanion(')
+          ..write('draftId: $draftId, ')
+          ..write('draftItemKey: $draftItemKey, ')
+          ..write('mediaFileId: $mediaFileId, ')
+          ..write('sortOrder: $sortOrder, ')
+          ..write('rowid: $rowid')
           ..write(')'))
         .toString();
   }
@@ -4735,6 +6649,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
   late final $CurrenciesTable currencies = $CurrenciesTable(this);
   late final $AccountTypesTable accountTypes = $AccountTypesTable(this);
+  late final $MediaFilesTable mediaFiles = $MediaFilesTable(this);
+  late final $CustomIconsTable customIcons = $CustomIconsTable(this);
   late final $AccountGroupsTable accountGroups = $AccountGroupsTable(this);
   late final $AccountsTable accounts = $AccountsTable(this);
   late final $CategoriesTable categories = $CategoriesTable(this);
@@ -4747,6 +6663,13 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $AccountReconciliationsTable accountReconciliations =
       $AccountReconciliationsTable(this);
   late final $AppSettingsTable appSettings = $AppSettingsTable(this);
+  late final $TransactionAttachmentsTable transactionAttachments =
+      $TransactionAttachmentsTable(this);
+  late final $TransactionDraftsTable transactionDrafts =
+      $TransactionDraftsTable(this);
+  late final $DraftAttachmentsTable draftAttachments = $DraftAttachmentsTable(
+    this,
+  );
   late final Index accountGroupsSort = Index(
     'account_groups_sort',
     'CREATE INDEX account_groups_sort ON account_groups (sort_order, id)',
@@ -4815,6 +6738,22 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     'transaction_tags_tag_transaction',
     'CREATE INDEX transaction_tags_tag_transaction ON transaction_tags (tag_id, transaction_id)',
   );
+  late final Index mediaFilesRelativePath = Index(
+    'media_files_relative_path',
+    'CREATE UNIQUE INDEX media_files_relative_path ON media_files (relative_path)',
+  );
+  late final Index transactionAttachmentsMedia = Index(
+    'transaction_attachments_media',
+    'CREATE INDEX transaction_attachments_media ON transaction_attachments (media_file_id)',
+  );
+  late final Index transactionDraftsSlotKey = Index(
+    'transaction_drafts_slot_key',
+    'CREATE UNIQUE INDEX transaction_drafts_slot_key ON transaction_drafts (slot_key)',
+  );
+  late final Index draftAttachmentsMedia = Index(
+    'draft_attachments_media',
+    'CREATE INDEX draft_attachments_media ON draft_attachments (media_file_id)',
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -4822,6 +6761,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   List<DatabaseSchemaEntity> get allSchemaEntities => [
     currencies,
     accountTypes,
+    mediaFiles,
+    customIcons,
     accountGroups,
     accounts,
     categories,
@@ -4831,6 +6772,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     transactionTags,
     accountReconciliations,
     appSettings,
+    transactionAttachments,
+    transactionDrafts,
+    draftAttachments,
     accountGroupsSort,
     accountsGroupSort,
     accountsTypeSort,
@@ -4848,6 +6792,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     tagsGroupSort,
     tagsNameKey,
     transactionTagsTagTransaction,
+    mediaFilesRelativePath,
+    transactionAttachmentsMedia,
+    transactionDraftsSlotKey,
+    draftAttachmentsMedia,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -4864,6 +6812,20 @@ abstract class _$AppDatabase extends GeneratedDatabase {
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('account_reconciliations', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'transactions',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('transaction_attachments', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'transaction_drafts',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('draft_attachments', kind: UpdateKind.delete)],
     ),
   ]);
 }
@@ -5555,6 +7517,1085 @@ typedef $$AccountTypesTableProcessedTableManager =
       AccountTypeRow,
       PrefetchHooks Function({bool accountsRefs})
     >;
+typedef $$MediaFilesTableCreateCompanionBuilder = MediaFilesCompanion Function({
+  Value<int> id,
+  required String relativePath,
+  required String mimeType,
+  required int byteSize,
+  required int createdAtMs,
+});
+typedef $$MediaFilesTableUpdateCompanionBuilder = MediaFilesCompanion Function({
+  Value<int> id,
+  Value<String> relativePath,
+  Value<String> mimeType,
+  Value<int> byteSize,
+  Value<int> createdAtMs,
+});
+
+final class $$MediaFilesTableReferences
+    extends BaseReferences<_$AppDatabase, $MediaFilesTable, MediaFileRow> {
+  $$MediaFilesTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static MultiTypedResultKey<$CustomIconsTable, List<CustomIconRow>>
+  _customIconsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.customIcons,
+    aliasName: 'media_files__id__custom_icons__media_file_id',
+  );
+
+  $$CustomIconsTableProcessedTableManager get customIconsRefs {
+    final manager = $$CustomIconsTableTableManager(
+      $_db,
+      $_db.customIcons,
+    ).filter((f) => f.mediaFileId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_customIconsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<
+    $TransactionAttachmentsTable,
+    List<TransactionAttachmentRow>
+  >
+  _transactionAttachmentsRefsTable(_$AppDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.transactionAttachments,
+        aliasName: 'media_files__id__transaction_attachments__media_file_id',
+      );
+
+  $$TransactionAttachmentsTableProcessedTableManager
+  get transactionAttachmentsRefs {
+    final manager = $$TransactionAttachmentsTableTableManager(
+      $_db,
+      $_db.transactionAttachments,
+    ).filter((f) => f.mediaFileId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _transactionAttachmentsRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$DraftAttachmentsTable, List<DraftAttachmentRow>>
+  _draftAttachmentsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.draftAttachments,
+    aliasName: 'media_files__id__draft_attachments__media_file_id',
+  );
+
+  $$DraftAttachmentsTableProcessedTableManager get draftAttachmentsRefs {
+    final manager = $$DraftAttachmentsTableTableManager(
+      $_db,
+      $_db.draftAttachments,
+    ).filter((f) => f.mediaFileId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _draftAttachmentsRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
+
+class $$MediaFilesTableFilterComposer
+    extends Composer<_$AppDatabase, $MediaFilesTable> {
+  $$MediaFilesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get relativePath => $composableBuilder(
+    column: $table.relativePath,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get mimeType => $composableBuilder(
+    column: $table.mimeType,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get byteSize => $composableBuilder(
+    column: $table.byteSize,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get createdAtMs => $composableBuilder(
+    column: $table.createdAtMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  Expression<bool> customIconsRefs(
+    Expression<bool> Function($$CustomIconsTableFilterComposer f) f,
+  ) {
+    final $$CustomIconsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.customIcons,
+      getReferencedColumn: (t) => t.mediaFileId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CustomIconsTableFilterComposer(
+            $db: $db,
+            $table: $db.customIcons,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> transactionAttachmentsRefs(
+    Expression<bool> Function($$TransactionAttachmentsTableFilterComposer f) f,
+  ) {
+    final $$TransactionAttachmentsTableFilterComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.transactionAttachments,
+          getReferencedColumn: (t) => t.mediaFileId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$TransactionAttachmentsTableFilterComposer(
+                $db: $db,
+                $table: $db.transactionAttachments,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
+
+  Expression<bool> draftAttachmentsRefs(
+    Expression<bool> Function($$DraftAttachmentsTableFilterComposer f) f,
+  ) {
+    final $$DraftAttachmentsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.draftAttachments,
+      getReferencedColumn: (t) => t.mediaFileId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$DraftAttachmentsTableFilterComposer(
+            $db: $db,
+            $table: $db.draftAttachments,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$MediaFilesTableOrderingComposer
+    extends Composer<_$AppDatabase, $MediaFilesTable> {
+  $$MediaFilesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get relativePath => $composableBuilder(
+    column: $table.relativePath,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get mimeType => $composableBuilder(
+    column: $table.mimeType,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get byteSize => $composableBuilder(
+    column: $table.byteSize,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get createdAtMs => $composableBuilder(
+    column: $table.createdAtMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$MediaFilesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $MediaFilesTable> {
+  $$MediaFilesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get relativePath => $composableBuilder(
+    column: $table.relativePath,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get mimeType =>
+      $composableBuilder(column: $table.mimeType, builder: (column) => column);
+
+  GeneratedColumn<int> get byteSize =>
+      $composableBuilder(column: $table.byteSize, builder: (column) => column);
+
+  GeneratedColumn<int> get createdAtMs => $composableBuilder(
+    column: $table.createdAtMs,
+    builder: (column) => column,
+  );
+
+  Expression<T> customIconsRefs<T extends Object>(
+    Expression<T> Function($$CustomIconsTableAnnotationComposer a) f,
+  ) {
+    final $$CustomIconsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.customIcons,
+      getReferencedColumn: (t) => t.mediaFileId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CustomIconsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.customIcons,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<T> transactionAttachmentsRefs<T extends Object>(
+    Expression<T> Function($$TransactionAttachmentsTableAnnotationComposer a) f,
+  ) {
+    final $$TransactionAttachmentsTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.transactionAttachments,
+          getReferencedColumn: (t) => t.mediaFileId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$TransactionAttachmentsTableAnnotationComposer(
+                $db: $db,
+                $table: $db.transactionAttachments,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
+
+  Expression<T> draftAttachmentsRefs<T extends Object>(
+    Expression<T> Function($$DraftAttachmentsTableAnnotationComposer a) f,
+  ) {
+    final $$DraftAttachmentsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.draftAttachments,
+      getReferencedColumn: (t) => t.mediaFileId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$DraftAttachmentsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.draftAttachments,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$MediaFilesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $MediaFilesTable,
+          MediaFileRow,
+          $$MediaFilesTableFilterComposer,
+          $$MediaFilesTableOrderingComposer,
+          $$MediaFilesTableAnnotationComposer,
+          $$MediaFilesTableCreateCompanionBuilder,
+          $$MediaFilesTableUpdateCompanionBuilder,
+          (MediaFileRow, $$MediaFilesTableReferences),
+          MediaFileRow,
+          PrefetchHooks Function({
+            bool customIconsRefs,
+            bool transactionAttachmentsRefs,
+            bool draftAttachmentsRefs,
+          })
+        > {
+  $$MediaFilesTableTableManager(_$AppDatabase db, $MediaFilesTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$MediaFilesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$MediaFilesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$MediaFilesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String> relativePath = const Value.absent(),
+                Value<String> mimeType = const Value.absent(),
+                Value<int> byteSize = const Value.absent(),
+                Value<int> createdAtMs = const Value.absent(),
+              }) => MediaFilesCompanion(
+                id: id,
+                relativePath: relativePath,
+                mimeType: mimeType,
+                byteSize: byteSize,
+                createdAtMs: createdAtMs,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required String relativePath,
+                required String mimeType,
+                required int byteSize,
+                required int createdAtMs,
+              }) => MediaFilesCompanion.insert(
+                id: id,
+                relativePath: relativePath,
+                mimeType: mimeType,
+                byteSize: byteSize,
+                createdAtMs: createdAtMs,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$MediaFilesTable, MediaFileRow>(table),
+                  $$MediaFilesTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback:
+              ({
+                customIconsRefs = false,
+                transactionAttachmentsRefs = false,
+                draftAttachmentsRefs = false,
+              }) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (customIconsRefs) db.customIcons,
+                    if (transactionAttachmentsRefs) db.transactionAttachments,
+                    if (draftAttachmentsRefs) db.draftAttachments,
+                  ],
+                  addJoins: null,
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (customIconsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          MediaFileRow,
+                          $MediaFilesTable,
+                          CustomIconRow,
+                          $CustomIconsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$MediaFilesTableReferences
+                              ._customIconsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$MediaFilesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).customIconsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'media_file_id',
+                          typedResults: items,
+                        ),
+                      if (transactionAttachmentsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          MediaFileRow,
+                          $MediaFilesTable,
+                          TransactionAttachmentRow,
+                          $TransactionAttachmentsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$MediaFilesTableReferences
+                              ._transactionAttachmentsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$MediaFilesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).transactionAttachmentsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'media_file_id',
+                          typedResults: items,
+                        ),
+                      if (draftAttachmentsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          MediaFileRow,
+                          $MediaFilesTable,
+                          DraftAttachmentRow,
+                          $DraftAttachmentsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$MediaFilesTableReferences
+                              ._draftAttachmentsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$MediaFilesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).draftAttachmentsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'media_file_id',
+                          typedResults: items,
+                        ),
+                    ];
+                  },
+                );
+              },
+        ),
+      );
+}
+
+typedef $$MediaFilesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $MediaFilesTable,
+      MediaFileRow,
+      $$MediaFilesTableFilterComposer,
+      $$MediaFilesTableOrderingComposer,
+      $$MediaFilesTableAnnotationComposer,
+      $$MediaFilesTableCreateCompanionBuilder,
+      $$MediaFilesTableUpdateCompanionBuilder,
+      (MediaFileRow, $$MediaFilesTableReferences),
+      MediaFileRow,
+      PrefetchHooks Function({
+        bool customIconsRefs,
+        bool transactionAttachmentsRefs,
+        bool draftAttachmentsRefs,
+      })
+    >;
+typedef $$CustomIconsTableCreateCompanionBuilder =
+    CustomIconsCompanion Function({
+      Value<int> id,
+      required String name,
+      required int mediaFileId,
+      required int createdAtMs,
+    });
+typedef $$CustomIconsTableUpdateCompanionBuilder =
+    CustomIconsCompanion Function({
+      Value<int> id,
+      Value<String> name,
+      Value<int> mediaFileId,
+      Value<int> createdAtMs,
+    });
+
+final class $$CustomIconsTableReferences
+    extends BaseReferences<_$AppDatabase, $CustomIconsTable, CustomIconRow> {
+  $$CustomIconsTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $MediaFilesTable _mediaFileIdTable(_$AppDatabase db) =>
+      db.mediaFiles.createAlias('custom_icons__media_file_id__media_files__id');
+
+  $$MediaFilesTableProcessedTableManager get mediaFileId {
+    final $_column = $_itemColumn<int>('media_file_id')!;
+
+    final manager = $$MediaFilesTableTableManager(
+      $_db,
+      $_db.mediaFiles,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_mediaFileIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static MultiTypedResultKey<$AccountGroupsTable, List<AccountGroupRow>>
+  _accountGroupsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.accountGroups,
+    aliasName: 'custom_icons__id__account_groups__custom_icon_id',
+  );
+
+  $$AccountGroupsTableProcessedTableManager get accountGroupsRefs {
+    final manager = $$AccountGroupsTableTableManager(
+      $_db,
+      $_db.accountGroups,
+    ).filter((f) => f.customIconId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_accountGroupsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$AccountsTable, List<AccountRow>>
+  _accountsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.accounts,
+    aliasName: 'custom_icons__id__accounts__custom_icon_id',
+  );
+
+  $$AccountsTableProcessedTableManager get accountsRefs {
+    final manager = $$AccountsTableTableManager(
+      $_db,
+      $_db.accounts,
+    ).filter((f) => f.customIconId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_accountsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$CategoriesTable, List<CategoryRow>>
+  _categoriesRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.categories,
+    aliasName: 'custom_icons__id__categories__custom_icon_id',
+  );
+
+  $$CategoriesTableProcessedTableManager get categoriesRefs {
+    final manager = $$CategoriesTableTableManager(
+      $_db,
+      $_db.categories,
+    ).filter((f) => f.customIconId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_categoriesRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
+
+class $$CustomIconsTableFilterComposer
+    extends Composer<_$AppDatabase, $CustomIconsTable> {
+  $$CustomIconsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get createdAtMs => $composableBuilder(
+    column: $table.createdAtMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$MediaFilesTableFilterComposer get mediaFileId {
+    final $$MediaFilesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.mediaFileId,
+      referencedTable: $db.mediaFiles,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$MediaFilesTableFilterComposer(
+            $db: $db,
+            $table: $db.mediaFiles,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<bool> accountGroupsRefs(
+    Expression<bool> Function($$AccountGroupsTableFilterComposer f) f,
+  ) {
+    final $$AccountGroupsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.accountGroups,
+      getReferencedColumn: (t) => t.customIconId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountGroupsTableFilterComposer(
+            $db: $db,
+            $table: $db.accountGroups,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> accountsRefs(
+    Expression<bool> Function($$AccountsTableFilterComposer f) f,
+  ) {
+    final $$AccountsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.accounts,
+      getReferencedColumn: (t) => t.customIconId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountsTableFilterComposer(
+            $db: $db,
+            $table: $db.accounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> categoriesRefs(
+    Expression<bool> Function($$CategoriesTableFilterComposer f) f,
+  ) {
+    final $$CategoriesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.categories,
+      getReferencedColumn: (t) => t.customIconId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CategoriesTableFilterComposer(
+            $db: $db,
+            $table: $db.categories,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$CustomIconsTableOrderingComposer
+    extends Composer<_$AppDatabase, $CustomIconsTable> {
+  $$CustomIconsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get createdAtMs => $composableBuilder(
+    column: $table.createdAtMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$MediaFilesTableOrderingComposer get mediaFileId {
+    final $$MediaFilesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.mediaFileId,
+      referencedTable: $db.mediaFiles,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$MediaFilesTableOrderingComposer(
+            $db: $db,
+            $table: $db.mediaFiles,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$CustomIconsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $CustomIconsTable> {
+  $$CustomIconsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<int> get createdAtMs => $composableBuilder(
+    column: $table.createdAtMs,
+    builder: (column) => column,
+  );
+
+  $$MediaFilesTableAnnotationComposer get mediaFileId {
+    final $$MediaFilesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.mediaFileId,
+      referencedTable: $db.mediaFiles,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$MediaFilesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.mediaFiles,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<T> accountGroupsRefs<T extends Object>(
+    Expression<T> Function($$AccountGroupsTableAnnotationComposer a) f,
+  ) {
+    final $$AccountGroupsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.accountGroups,
+      getReferencedColumn: (t) => t.customIconId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountGroupsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.accountGroups,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<T> accountsRefs<T extends Object>(
+    Expression<T> Function($$AccountsTableAnnotationComposer a) f,
+  ) {
+    final $$AccountsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.accounts,
+      getReferencedColumn: (t) => t.customIconId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.accounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<T> categoriesRefs<T extends Object>(
+    Expression<T> Function($$CategoriesTableAnnotationComposer a) f,
+  ) {
+    final $$CategoriesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.categories,
+      getReferencedColumn: (t) => t.customIconId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CategoriesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.categories,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$CustomIconsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $CustomIconsTable,
+          CustomIconRow,
+          $$CustomIconsTableFilterComposer,
+          $$CustomIconsTableOrderingComposer,
+          $$CustomIconsTableAnnotationComposer,
+          $$CustomIconsTableCreateCompanionBuilder,
+          $$CustomIconsTableUpdateCompanionBuilder,
+          (CustomIconRow, $$CustomIconsTableReferences),
+          CustomIconRow,
+          PrefetchHooks Function({
+            bool mediaFileId,
+            bool accountGroupsRefs,
+            bool accountsRefs,
+            bool categoriesRefs,
+          })
+        > {
+  $$CustomIconsTableTableManager(_$AppDatabase db, $CustomIconsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$CustomIconsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$CustomIconsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$CustomIconsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<int> mediaFileId = const Value.absent(),
+                Value<int> createdAtMs = const Value.absent(),
+              }) => CustomIconsCompanion(
+                id: id,
+                name: name,
+                mediaFileId: mediaFileId,
+                createdAtMs: createdAtMs,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required String name,
+                required int mediaFileId,
+                required int createdAtMs,
+              }) => CustomIconsCompanion.insert(
+                id: id,
+                name: name,
+                mediaFileId: mediaFileId,
+                createdAtMs: createdAtMs,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$CustomIconsTable, CustomIconRow>(table),
+                  $$CustomIconsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback:
+              ({
+                mediaFileId = false,
+                accountGroupsRefs = false,
+                accountsRefs = false,
+                categoriesRefs = false,
+              }) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (accountGroupsRefs) db.accountGroups,
+                    if (accountsRefs) db.accounts,
+                    if (categoriesRefs) db.categories,
+                  ],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (mediaFileId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.mediaFileId,
+                            referencedTable: $$CustomIconsTableReferences
+                                ._mediaFileIdTable(db),
+                            referencedColumn: $$CustomIconsTableReferences
+                                ._mediaFileIdTable(db)
+                                .id,
+                          ) as T;
+                        }
+
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (accountGroupsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          CustomIconRow,
+                          $CustomIconsTable,
+                          AccountGroupRow,
+                          $AccountGroupsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$CustomIconsTableReferences
+                              ._accountGroupsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$CustomIconsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).accountGroupsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'custom_icon_id',
+                          typedResults: items,
+                        ),
+                      if (accountsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          CustomIconRow,
+                          $CustomIconsTable,
+                          AccountRow,
+                          $AccountsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$CustomIconsTableReferences
+                              ._accountsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$CustomIconsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).accountsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'custom_icon_id',
+                          typedResults: items,
+                        ),
+                      if (categoriesRefs)
+                        await $_getPrefetchedDataByColumns<
+                          CustomIconRow,
+                          $CustomIconsTable,
+                          CategoryRow,
+                          $CategoriesTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$CustomIconsTableReferences
+                              ._categoriesRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$CustomIconsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).categoriesRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'custom_icon_id',
+                          typedResults: items,
+                        ),
+                    ];
+                  },
+                );
+              },
+        ),
+      );
+}
+
+typedef $$CustomIconsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $CustomIconsTable,
+      CustomIconRow,
+      $$CustomIconsTableFilterComposer,
+      $$CustomIconsTableOrderingComposer,
+      $$CustomIconsTableAnnotationComposer,
+      $$CustomIconsTableCreateCompanionBuilder,
+      $$CustomIconsTableUpdateCompanionBuilder,
+      (CustomIconRow, $$CustomIconsTableReferences),
+      CustomIconRow,
+      PrefetchHooks Function({
+        bool mediaFileId,
+        bool accountGroupsRefs,
+        bool accountsRefs,
+        bool categoriesRefs,
+      })
+    >;
 typedef $$AccountGroupsTableCreateCompanionBuilder =
     AccountGroupsCompanion Function({
       Value<int> id,
@@ -5562,6 +8603,7 @@ typedef $$AccountGroupsTableCreateCompanionBuilder =
       required int sortOrder,
       Value<bool> hidden,
       Value<String?> builtinIconKey,
+      Value<int?> customIconId,
     });
 typedef $$AccountGroupsTableUpdateCompanionBuilder =
     AccountGroupsCompanion Function({
@@ -5570,6 +8612,7 @@ typedef $$AccountGroupsTableUpdateCompanionBuilder =
       Value<int> sortOrder,
       Value<bool> hidden,
       Value<String?> builtinIconKey,
+      Value<int?> customIconId,
     });
 
 final class $$AccountGroupsTableReferences
@@ -5580,6 +8623,24 @@ final class $$AccountGroupsTableReferences
     super.$_table,
     super.$_typedResult,
   );
+
+  static $CustomIconsTable _customIconIdTable(_$AppDatabase db) => db
+      .customIcons
+      .createAlias('account_groups__custom_icon_id__custom_icons__id');
+
+  $$CustomIconsTableProcessedTableManager? get customIconId {
+    final $_column = $_itemColumn<int>('custom_icon_id');
+    if ($_column == null) return null;
+    final manager = $$CustomIconsTableTableManager(
+      $_db,
+      $_db.customIcons,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_customIconIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
 
   static MultiTypedResultKey<$AccountsTable, List<AccountRow>>
   _accountsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
@@ -5633,6 +8694,29 @@ class $$AccountGroupsTableFilterComposer
     column: $table.builtinIconKey,
     builder: (column) => ColumnFilters(column),
   );
+
+  $$CustomIconsTableFilterComposer get customIconId {
+    final $$CustomIconsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.customIconId,
+      referencedTable: $db.customIcons,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CustomIconsTableFilterComposer(
+            $db: $db,
+            $table: $db.customIcons,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 
   Expression<bool> accountsRefs(
     Expression<bool> Function($$AccountsTableFilterComposer f) f,
@@ -5693,6 +8777,29 @@ class $$AccountGroupsTableOrderingComposer
     column: $table.builtinIconKey,
     builder: (column) => ColumnOrderings(column),
   );
+
+  $$CustomIconsTableOrderingComposer get customIconId {
+    final $$CustomIconsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.customIconId,
+      referencedTable: $db.customIcons,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CustomIconsTableOrderingComposer(
+            $db: $db,
+            $table: $db.customIcons,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 }
 
 class $$AccountGroupsTableAnnotationComposer
@@ -5720,6 +8827,29 @@ class $$AccountGroupsTableAnnotationComposer
     column: $table.builtinIconKey,
     builder: (column) => column,
   );
+
+  $$CustomIconsTableAnnotationComposer get customIconId {
+    final $$CustomIconsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.customIconId,
+      referencedTable: $db.customIcons,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CustomIconsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.customIcons,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 
   Expression<T> accountsRefs<T extends Object>(
     Expression<T> Function($$AccountsTableAnnotationComposer a) f,
@@ -5760,7 +8890,7 @@ class $$AccountGroupsTableTableManager
           $$AccountGroupsTableUpdateCompanionBuilder,
           (AccountGroupRow, $$AccountGroupsTableReferences),
           AccountGroupRow,
-          PrefetchHooks Function({bool accountsRefs})
+          PrefetchHooks Function({bool customIconId, bool accountsRefs})
         > {
   $$AccountGroupsTableTableManager(_$AppDatabase db, $AccountGroupsTable table)
     : super(
@@ -5780,12 +8910,14 @@ class $$AccountGroupsTableTableManager
                 Value<int> sortOrder = const Value.absent(),
                 Value<bool> hidden = const Value.absent(),
                 Value<String?> builtinIconKey = const Value.absent(),
+                Value<int?> customIconId = const Value.absent(),
               }) => AccountGroupsCompanion(
                 id: id,
                 name: name,
                 sortOrder: sortOrder,
                 hidden: hidden,
                 builtinIconKey: builtinIconKey,
+                customIconId: customIconId,
               ),
           createCompanionCallback:
               ({
@@ -5794,12 +8926,14 @@ class $$AccountGroupsTableTableManager
                 required int sortOrder,
                 Value<bool> hidden = const Value.absent(),
                 Value<String?> builtinIconKey = const Value.absent(),
+                Value<int?> customIconId = const Value.absent(),
               }) => AccountGroupsCompanion.insert(
                 id: id,
                 name: name,
                 sortOrder: sortOrder,
                 hidden: hidden,
                 builtinIconKey: builtinIconKey,
+                customIconId: customIconId,
               ),
           withReferenceMapper: (p0) => p0
               .map(
@@ -5809,37 +8943,67 @@ class $$AccountGroupsTableTableManager
                 ),
               )
               .toList(),
-          prefetchHooksCallback: ({accountsRefs = false}) {
-            return PrefetchHooks(
-              db: db,
-              explicitlyWatchedTables: [if (accountsRefs) db.accounts],
-              addJoins: null,
-              getPrefetchedDataCallback: (items) async {
-                return [
-                  if (accountsRefs)
-                    await $_getPrefetchedDataByColumns<
-                      AccountGroupRow,
-                      $AccountGroupsTable,
-                      AccountRow,
-                      $AccountsTable
-                    >(
-                      currentTable: table,
-                      referencedTable: $$AccountGroupsTableReferences
-                          ._accountsRefsTable(db),
-                      managerFromTypedResult: (p0) =>
-                          $$AccountGroupsTableReferences(
-                            db,
-                            table,
-                            p0,
-                          ).accountsRefs,
-                      currentColumn: 'id',
-                      referencedColumn: 'group_id',
-                      typedResults: items,
-                    ),
-                ];
+          prefetchHooksCallback:
+              ({customIconId = false, accountsRefs = false}) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [if (accountsRefs) db.accounts],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (customIconId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.customIconId,
+                            referencedTable: $$AccountGroupsTableReferences
+                                ._customIconIdTable(db),
+                            referencedColumn: $$AccountGroupsTableReferences
+                                ._customIconIdTable(db)
+                                .id,
+                          ) as T;
+                        }
+
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (accountsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          AccountGroupRow,
+                          $AccountGroupsTable,
+                          AccountRow,
+                          $AccountsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$AccountGroupsTableReferences
+                              ._accountsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$AccountGroupsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).accountsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'group_id',
+                          typedResults: items,
+                        ),
+                    ];
+                  },
+                );
               },
-            );
-          },
         ),
       );
 }
@@ -5856,7 +9020,7 @@ typedef $$AccountGroupsTableProcessedTableManager =
       $$AccountGroupsTableUpdateCompanionBuilder,
       (AccountGroupRow, $$AccountGroupsTableReferences),
       AccountGroupRow,
-      PrefetchHooks Function({bool accountsRefs})
+      PrefetchHooks Function({bool customIconId, bool accountsRefs})
     >;
 typedef $$AccountsTableCreateCompanionBuilder = AccountsCompanion Function({
   Value<int> id,
@@ -5867,6 +9031,7 @@ typedef $$AccountsTableCreateCompanionBuilder = AccountsCompanion Function({
   required int sortOrder,
   Value<bool> hidden,
   Value<String?> builtinIconKey,
+  Value<int?> customIconId,
   Value<int?> creditLimitMinor,
   Value<int?> statementDay,
   Value<int> ledgerRevision,
@@ -5880,6 +9045,7 @@ typedef $$AccountsTableUpdateCompanionBuilder = AccountsCompanion Function({
   Value<int> sortOrder,
   Value<bool> hidden,
   Value<String?> builtinIconKey,
+  Value<int?> customIconId,
   Value<int?> creditLimitMinor,
   Value<int?> statementDay,
   Value<int> ledgerRevision,
@@ -5934,6 +9100,23 @@ final class $$AccountsTableReferences
       $_db.currencies,
     ).filter((f) => f.code.sqlEquals($_column));
     final item = $_typedResult.readTableOrNull(_currencyCodeTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $CustomIconsTable _customIconIdTable(_$AppDatabase db) =>
+      db.customIcons.createAlias('accounts__custom_icon_id__custom_icons__id');
+
+  $$CustomIconsTableProcessedTableManager? get customIconId {
+    final $_column = $_itemColumn<int>('custom_icon_id');
+    if ($_column == null) return null;
+    final manager = $$CustomIconsTableTableManager(
+      $_db,
+      $_db.customIcons,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_customIconIdTable($_db));
     if (item == null) return manager;
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: [item]),
@@ -6114,6 +9297,29 @@ class $$AccountsTableFilterComposer
           }) => $$CurrenciesTableFilterComposer(
             $db: $db,
             $table: $db.currencies,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CustomIconsTableFilterComposer get customIconId {
+    final $$CustomIconsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.customIconId,
+      referencedTable: $db.customIcons,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CustomIconsTableFilterComposer(
+            $db: $db,
+            $table: $db.customIcons,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -6317,6 +9523,29 @@ class $$AccountsTableOrderingComposer
     );
     return composer;
   }
+
+  $$CustomIconsTableOrderingComposer get customIconId {
+    final $$CustomIconsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.customIconId,
+      referencedTable: $db.customIcons,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CustomIconsTableOrderingComposer(
+            $db: $db,
+            $table: $db.customIcons,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 }
 
 class $$AccountsTableAnnotationComposer
@@ -6429,6 +9658,29 @@ class $$AccountsTableAnnotationComposer
     return composer;
   }
 
+  $$CustomIconsTableAnnotationComposer get customIconId {
+    final $$CustomIconsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.customIconId,
+      referencedTable: $db.customIcons,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CustomIconsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.customIcons,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
   Expression<T> sourceTransactions<T extends Object>(
     Expression<T> Function($$TransactionsTableAnnotationComposer a) f,
   ) {
@@ -6523,6 +9775,7 @@ class $$AccountsTableTableManager
             bool groupId,
             bool typeCode,
             bool currencyCode,
+            bool customIconId,
             bool sourceTransactions,
             bool destinationTransactions,
             bool accountReconciliationsRefs,
@@ -6549,6 +9802,7 @@ class $$AccountsTableTableManager
                 Value<int> sortOrder = const Value.absent(),
                 Value<bool> hidden = const Value.absent(),
                 Value<String?> builtinIconKey = const Value.absent(),
+                Value<int?> customIconId = const Value.absent(),
                 Value<int?> creditLimitMinor = const Value.absent(),
                 Value<int?> statementDay = const Value.absent(),
                 Value<int> ledgerRevision = const Value.absent(),
@@ -6561,6 +9815,7 @@ class $$AccountsTableTableManager
                 sortOrder: sortOrder,
                 hidden: hidden,
                 builtinIconKey: builtinIconKey,
+                customIconId: customIconId,
                 creditLimitMinor: creditLimitMinor,
                 statementDay: statementDay,
                 ledgerRevision: ledgerRevision,
@@ -6575,6 +9830,7 @@ class $$AccountsTableTableManager
                 required int sortOrder,
                 Value<bool> hidden = const Value.absent(),
                 Value<String?> builtinIconKey = const Value.absent(),
+                Value<int?> customIconId = const Value.absent(),
                 Value<int?> creditLimitMinor = const Value.absent(),
                 Value<int?> statementDay = const Value.absent(),
                 Value<int> ledgerRevision = const Value.absent(),
@@ -6587,6 +9843,7 @@ class $$AccountsTableTableManager
                 sortOrder: sortOrder,
                 hidden: hidden,
                 builtinIconKey: builtinIconKey,
+                customIconId: customIconId,
                 creditLimitMinor: creditLimitMinor,
                 statementDay: statementDay,
                 ledgerRevision: ledgerRevision,
@@ -6604,6 +9861,7 @@ class $$AccountsTableTableManager
                 groupId = false,
                 typeCode = false,
                 currencyCode = false,
+                customIconId = false,
                 sourceTransactions = false,
                 destinationTransactions = false,
                 accountReconciliationsRefs = false,
@@ -6662,6 +9920,17 @@ class $$AccountsTableTableManager
                             referencedColumn: $$AccountsTableReferences
                                 ._currencyCodeTable(db)
                                 .code,
+                          ) as T;
+                        }
+                        if (customIconId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.customIconId,
+                            referencedTable: $$AccountsTableReferences
+                                ._customIconIdTable(db),
+                            referencedColumn: $$AccountsTableReferences
+                                ._customIconIdTable(db)
+                                .id,
                           ) as T;
                         }
 
@@ -6753,6 +10022,7 @@ typedef $$AccountsTableProcessedTableManager =
         bool groupId,
         bool typeCode,
         bool currencyCode,
+        bool customIconId,
         bool sourceTransactions,
         bool destinationTransactions,
         bool accountReconciliationsRefs,
@@ -6768,6 +10038,7 @@ typedef $$CategoriesTableCreateCompanionBuilder = CategoriesCompanion Function({
   required int sortOrder,
   Value<bool> hidden,
   Value<String?> builtinIconKey,
+  Value<int?> customIconId,
 });
 typedef $$CategoriesTableUpdateCompanionBuilder = CategoriesCompanion Function({
   Value<int> id,
@@ -6779,6 +10050,7 @@ typedef $$CategoriesTableUpdateCompanionBuilder = CategoriesCompanion Function({
   Value<int> sortOrder,
   Value<bool> hidden,
   Value<String?> builtinIconKey,
+  Value<int?> customIconId,
 });
 
 final class $$CategoriesTableReferences
@@ -6796,6 +10068,24 @@ final class $$CategoriesTableReferences
       $_db.categories,
     ).filter((f) => f.id.sqlEquals($_column));
     final item = $_typedResult.readTableOrNull(_parentIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $CustomIconsTable _customIconIdTable(_$AppDatabase db) => db
+      .customIcons
+      .createAlias('categories__custom_icon_id__custom_icons__id');
+
+  $$CustomIconsTableProcessedTableManager? get customIconId {
+    final $_column = $_itemColumn<int>('custom_icon_id');
+    if ($_column == null) return null;
+    final manager = $$CustomIconsTableTableManager(
+      $_db,
+      $_db.customIcons,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_customIconIdTable($_db));
     if (item == null) return manager;
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: [item]),
@@ -6884,6 +10174,29 @@ class $$CategoriesTableFilterComposer
           }) => $$CategoriesTableFilterComposer(
             $db: $db,
             $table: $db.categories,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CustomIconsTableFilterComposer get customIconId {
+    final $$CustomIconsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.customIconId,
+      referencedTable: $db.customIcons,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CustomIconsTableFilterComposer(
+            $db: $db,
+            $table: $db.customIcons,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -6990,6 +10303,29 @@ class $$CategoriesTableOrderingComposer
     );
     return composer;
   }
+
+  $$CustomIconsTableOrderingComposer get customIconId {
+    final $$CustomIconsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.customIconId,
+      referencedTable: $db.customIcons,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CustomIconsTableOrderingComposer(
+            $db: $db,
+            $table: $db.customIcons,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 }
 
 class $$CategoriesTableAnnotationComposer
@@ -7050,6 +10386,29 @@ class $$CategoriesTableAnnotationComposer
     return composer;
   }
 
+  $$CustomIconsTableAnnotationComposer get customIconId {
+    final $$CustomIconsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.customIconId,
+      referencedTable: $db.customIcons,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CustomIconsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.customIcons,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
   Expression<T> transactionsRefs<T extends Object>(
     Expression<T> Function($$TransactionsTableAnnotationComposer a) f,
   ) {
@@ -7089,7 +10448,11 @@ class $$CategoriesTableTableManager
           $$CategoriesTableUpdateCompanionBuilder,
           (CategoryRow, $$CategoriesTableReferences),
           CategoryRow,
-          PrefetchHooks Function({bool parentId, bool transactionsRefs})
+          PrefetchHooks Function({
+            bool parentId,
+            bool customIconId,
+            bool transactionsRefs,
+          })
         > {
   $$CategoriesTableTableManager(_$AppDatabase db, $CategoriesTable table)
     : super(
@@ -7113,6 +10476,7 @@ class $$CategoriesTableTableManager
                 Value<int> sortOrder = const Value.absent(),
                 Value<bool> hidden = const Value.absent(),
                 Value<String?> builtinIconKey = const Value.absent(),
+                Value<int?> customIconId = const Value.absent(),
               }) => CategoriesCompanion(
                 id: id,
                 parentId: parentId,
@@ -7123,6 +10487,7 @@ class $$CategoriesTableTableManager
                 sortOrder: sortOrder,
                 hidden: hidden,
                 builtinIconKey: builtinIconKey,
+                customIconId: customIconId,
               ),
           createCompanionCallback:
               ({
@@ -7135,6 +10500,7 @@ class $$CategoriesTableTableManager
                 required int sortOrder,
                 Value<bool> hidden = const Value.absent(),
                 Value<String?> builtinIconKey = const Value.absent(),
+                Value<int?> customIconId = const Value.absent(),
               }) => CategoriesCompanion.insert(
                 id: id,
                 parentId: parentId,
@@ -7145,6 +10511,7 @@ class $$CategoriesTableTableManager
                 sortOrder: sortOrder,
                 hidden: hidden,
                 builtinIconKey: builtinIconKey,
+                customIconId: customIconId,
               ),
           withReferenceMapper: (p0) => p0
               .map(
@@ -7155,7 +10522,11 @@ class $$CategoriesTableTableManager
               )
               .toList(),
           prefetchHooksCallback:
-              ({parentId = false, transactionsRefs = false}) {
+              ({
+                parentId = false,
+                customIconId = false,
+                transactionsRefs = false,
+              }) {
                 return PrefetchHooks(
                   db: db,
                   explicitlyWatchedTables: [
@@ -7185,6 +10556,17 @@ class $$CategoriesTableTableManager
                                 ._parentIdTable(db),
                             referencedColumn: $$CategoriesTableReferences
                                 ._parentIdTable(db)
+                                .id,
+                          ) as T;
+                        }
+                        if (customIconId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.customIconId,
+                            referencedTable: $$CategoriesTableReferences
+                                ._customIconIdTable(db),
+                            referencedColumn: $$CategoriesTableReferences
+                                ._customIconIdTable(db)
                                 .id,
                           ) as T;
                         }
@@ -7233,7 +10615,11 @@ typedef $$CategoriesTableProcessedTableManager =
       $$CategoriesTableUpdateCompanionBuilder,
       (CategoryRow, $$CategoriesTableReferences),
       CategoryRow,
-      PrefetchHooks Function({bool parentId, bool transactionsRefs})
+      PrefetchHooks Function({
+        bool parentId,
+        bool customIconId,
+        bool transactionsRefs,
+      })
     >;
 typedef $$TransactionsTableCreateCompanionBuilder =
     TransactionsCompanion Function({
@@ -7385,6 +10771,31 @@ final class $$TransactionsTableReferences
 
     final cache = $_typedResult.readTableOrNull(
       _transactionTagsRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<
+    $TransactionAttachmentsTable,
+    List<TransactionAttachmentRow>
+  >
+  _transactionAttachmentsRefsTable(_$AppDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.transactionAttachments,
+        aliasName: 'transactions__id__transaction_attachments__transaction_id',
+      );
+
+  $$TransactionAttachmentsTableProcessedTableManager
+  get transactionAttachmentsRefs {
+    final manager = $$TransactionAttachmentsTableTableManager(
+      $_db,
+      $_db.transactionAttachments,
+    ).filter((f) => f.transactionId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _transactionAttachmentsRefsTable($_db),
     );
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: cache),
@@ -7598,6 +11009,32 @@ class $$TransactionsTableFilterComposer
                 $removeJoinBuilderFromRootComposer,
           ),
     );
+    return f(composer);
+  }
+
+  Expression<bool> transactionAttachmentsRefs(
+    Expression<bool> Function($$TransactionAttachmentsTableFilterComposer f) f,
+  ) {
+    final $$TransactionAttachmentsTableFilterComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.transactionAttachments,
+          getReferencedColumn: (t) => t.transactionId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$TransactionAttachmentsTableFilterComposer(
+                $db: $db,
+                $table: $db.transactionAttachments,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
     return f(composer);
   }
 }
@@ -7987,6 +11424,32 @@ class $$TransactionsTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> transactionAttachmentsRefs<T extends Object>(
+    Expression<T> Function($$TransactionAttachmentsTableAnnotationComposer a) f,
+  ) {
+    final $$TransactionAttachmentsTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.transactionAttachments,
+          getReferencedColumn: (t) => t.transactionId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$TransactionAttachmentsTableAnnotationComposer(
+                $db: $db,
+                $table: $db.transactionAttachments,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
 }
 
 class $$TransactionsTableTableManager
@@ -8009,6 +11472,7 @@ class $$TransactionsTableTableManager
             bool destinationCurrencyCode,
             bool categoryId,
             bool transactionTagsRefs,
+            bool transactionAttachmentsRefs,
           })
         > {
   $$TransactionsTableTableManager(_$AppDatabase db, $TransactionsTable table)
@@ -8114,11 +11578,13 @@ class $$TransactionsTableTableManager
                 destinationCurrencyCode = false,
                 categoryId = false,
                 transactionTagsRefs = false,
+                transactionAttachmentsRefs = false,
               }) {
                 return PrefetchHooks(
                   db: db,
                   explicitlyWatchedTables: [
                     if (transactionTagsRefs) db.transactionTags,
+                    if (transactionAttachmentsRefs) db.transactionAttachments,
                   ],
                   addJoins:
                       <
@@ -8216,6 +11682,26 @@ class $$TransactionsTableTableManager
                           referencedColumn: 'transaction_id',
                           typedResults: items,
                         ),
+                      if (transactionAttachmentsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          TransactionRow,
+                          $TransactionsTable,
+                          TransactionAttachmentRow,
+                          $TransactionAttachmentsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$TransactionsTableReferences
+                              ._transactionAttachmentsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$TransactionsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).transactionAttachmentsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'transaction_id',
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -8243,6 +11729,7 @@ typedef $$TransactionsTableProcessedTableManager =
         bool destinationCurrencyCode,
         bool categoryId,
         bool transactionTagsRefs,
+        bool transactionAttachmentsRefs,
       })
     >;
 typedef $$TagGroupsTableCreateCompanionBuilder = TagGroupsCompanion Function({
@@ -9675,11 +13162,13 @@ typedef $$AppSettingsTableCreateCompanionBuilder =
     AppSettingsCompanion Function({
       Value<int> id,
       Value<String> creditCardDisplay,
+      Value<bool> autoSaveDraft,
     });
 typedef $$AppSettingsTableUpdateCompanionBuilder =
     AppSettingsCompanion Function({
       Value<int> id,
       Value<String> creditCardDisplay,
+      Value<bool> autoSaveDraft,
     });
 
 class $$AppSettingsTableFilterComposer
@@ -9698,6 +13187,11 @@ class $$AppSettingsTableFilterComposer
 
   ColumnFilters<String> get creditCardDisplay => $composableBuilder(
     column: $table.creditCardDisplay,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get autoSaveDraft => $composableBuilder(
+    column: $table.autoSaveDraft,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -9720,6 +13214,11 @@ class $$AppSettingsTableOrderingComposer
     column: $table.creditCardDisplay,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<bool> get autoSaveDraft => $composableBuilder(
+    column: $table.autoSaveDraft,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$AppSettingsTableAnnotationComposer
@@ -9736,6 +13235,11 @@ class $$AppSettingsTableAnnotationComposer
 
   GeneratedColumn<String> get creditCardDisplay => $composableBuilder(
     column: $table.creditCardDisplay,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get autoSaveDraft => $composableBuilder(
+    column: $table.autoSaveDraft,
     builder: (column) => column,
   );
 }
@@ -9773,17 +13277,21 @@ class $$AppSettingsTableTableManager
               ({
                 Value<int> id = const Value.absent(),
                 Value<String> creditCardDisplay = const Value.absent(),
+                Value<bool> autoSaveDraft = const Value.absent(),
               }) => AppSettingsCompanion(
                 id: id,
                 creditCardDisplay: creditCardDisplay,
+                autoSaveDraft: autoSaveDraft,
               ),
           createCompanionCallback:
               ({
                 Value<int> id = const Value.absent(),
                 Value<String> creditCardDisplay = const Value.absent(),
+                Value<bool> autoSaveDraft = const Value.absent(),
               }) => AppSettingsCompanion.insert(
                 id: id,
                 creditCardDisplay: creditCardDisplay,
+                autoSaveDraft: autoSaveDraft,
               ),
           withReferenceMapper: (p0) => p0
               .map(
@@ -9819,6 +13327,1115 @@ typedef $$AppSettingsTableProcessedTableManager =
       AppSettingRow,
       PrefetchHooks Function()
     >;
+typedef $$TransactionAttachmentsTableCreateCompanionBuilder =
+    TransactionAttachmentsCompanion Function({
+      required int transactionId,
+      required int mediaFileId,
+      required int sortOrder,
+      Value<int> rowid,
+    });
+typedef $$TransactionAttachmentsTableUpdateCompanionBuilder =
+    TransactionAttachmentsCompanion Function({
+      Value<int> transactionId,
+      Value<int> mediaFileId,
+      Value<int> sortOrder,
+      Value<int> rowid,
+    });
+
+final class $$TransactionAttachmentsTableReferences
+    extends
+        BaseReferences<
+          _$AppDatabase,
+          $TransactionAttachmentsTable,
+          TransactionAttachmentRow
+        > {
+  $$TransactionAttachmentsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $TransactionsTable _transactionIdTable(_$AppDatabase db) => db
+      .transactions
+      .createAlias('transaction_attachments__transaction_id__transactions__id');
+
+  $$TransactionsTableProcessedTableManager get transactionId {
+    final $_column = $_itemColumn<int>('transaction_id')!;
+
+    final manager = $$TransactionsTableTableManager(
+      $_db,
+      $_db.transactions,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_transactionIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $MediaFilesTable _mediaFileIdTable(_$AppDatabase db) => db.mediaFiles
+      .createAlias('transaction_attachments__media_file_id__media_files__id');
+
+  $$MediaFilesTableProcessedTableManager get mediaFileId {
+    final $_column = $_itemColumn<int>('media_file_id')!;
+
+    final manager = $$MediaFilesTableTableManager(
+      $_db,
+      $_db.mediaFiles,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_mediaFileIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$TransactionAttachmentsTableFilterComposer
+    extends Composer<_$AppDatabase, $TransactionAttachmentsTable> {
+  $$TransactionAttachmentsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get sortOrder => $composableBuilder(
+    column: $table.sortOrder,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$TransactionsTableFilterComposer get transactionId {
+    final $$TransactionsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.transactionId,
+      referencedTable: $db.transactions,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TransactionsTableFilterComposer(
+            $db: $db,
+            $table: $db.transactions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$MediaFilesTableFilterComposer get mediaFileId {
+    final $$MediaFilesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.mediaFileId,
+      referencedTable: $db.mediaFiles,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$MediaFilesTableFilterComposer(
+            $db: $db,
+            $table: $db.mediaFiles,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$TransactionAttachmentsTableOrderingComposer
+    extends Composer<_$AppDatabase, $TransactionAttachmentsTable> {
+  $$TransactionAttachmentsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get sortOrder => $composableBuilder(
+    column: $table.sortOrder,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$TransactionsTableOrderingComposer get transactionId {
+    final $$TransactionsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.transactionId,
+      referencedTable: $db.transactions,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TransactionsTableOrderingComposer(
+            $db: $db,
+            $table: $db.transactions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$MediaFilesTableOrderingComposer get mediaFileId {
+    final $$MediaFilesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.mediaFileId,
+      referencedTable: $db.mediaFiles,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$MediaFilesTableOrderingComposer(
+            $db: $db,
+            $table: $db.mediaFiles,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$TransactionAttachmentsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $TransactionAttachmentsTable> {
+  $$TransactionAttachmentsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get sortOrder =>
+      $composableBuilder(column: $table.sortOrder, builder: (column) => column);
+
+  $$TransactionsTableAnnotationComposer get transactionId {
+    final $$TransactionsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.transactionId,
+      referencedTable: $db.transactions,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TransactionsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.transactions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$MediaFilesTableAnnotationComposer get mediaFileId {
+    final $$MediaFilesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.mediaFileId,
+      referencedTable: $db.mediaFiles,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$MediaFilesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.mediaFiles,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$TransactionAttachmentsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $TransactionAttachmentsTable,
+          TransactionAttachmentRow,
+          $$TransactionAttachmentsTableFilterComposer,
+          $$TransactionAttachmentsTableOrderingComposer,
+          $$TransactionAttachmentsTableAnnotationComposer,
+          $$TransactionAttachmentsTableCreateCompanionBuilder,
+          $$TransactionAttachmentsTableUpdateCompanionBuilder,
+          (TransactionAttachmentRow, $$TransactionAttachmentsTableReferences),
+          TransactionAttachmentRow,
+          PrefetchHooks Function({bool transactionId, bool mediaFileId})
+        > {
+  $$TransactionAttachmentsTableTableManager(
+    _$AppDatabase db,
+    $TransactionAttachmentsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$TransactionAttachmentsTableFilterComposer(
+                $db: db,
+                $table: table,
+              ),
+          createOrderingComposer: () =>
+              $$TransactionAttachmentsTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$TransactionAttachmentsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<int> transactionId = const Value.absent(),
+                Value<int> mediaFileId = const Value.absent(),
+                Value<int> sortOrder = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => TransactionAttachmentsCompanion(
+                transactionId: transactionId,
+                mediaFileId: mediaFileId,
+                sortOrder: sortOrder,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required int transactionId,
+                required int mediaFileId,
+                required int sortOrder,
+                Value<int> rowid = const Value.absent(),
+              }) => TransactionAttachmentsCompanion.insert(
+                transactionId: transactionId,
+                mediaFileId: mediaFileId,
+                sortOrder: sortOrder,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<
+                    $TransactionAttachmentsTable,
+                    TransactionAttachmentRow
+                  >(table),
+                  $$TransactionAttachmentsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback:
+              ({transactionId = false, mediaFileId = false}) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (transactionId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.transactionId,
+                            referencedTable:
+                                $$TransactionAttachmentsTableReferences
+                                    ._transactionIdTable(db),
+                            referencedColumn:
+                                $$TransactionAttachmentsTableReferences
+                                    ._transactionIdTable(db)
+                                    .id,
+                          ) as T;
+                        }
+                        if (mediaFileId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.mediaFileId,
+                            referencedTable:
+                                $$TransactionAttachmentsTableReferences
+                                    ._mediaFileIdTable(db),
+                            referencedColumn:
+                                $$TransactionAttachmentsTableReferences
+                                    ._mediaFileIdTable(db)
+                                    .id,
+                          ) as T;
+                        }
+
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [];
+                  },
+                );
+              },
+        ),
+      );
+}
+
+typedef $$TransactionAttachmentsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $TransactionAttachmentsTable,
+      TransactionAttachmentRow,
+      $$TransactionAttachmentsTableFilterComposer,
+      $$TransactionAttachmentsTableOrderingComposer,
+      $$TransactionAttachmentsTableAnnotationComposer,
+      $$TransactionAttachmentsTableCreateCompanionBuilder,
+      $$TransactionAttachmentsTableUpdateCompanionBuilder,
+      (TransactionAttachmentRow, $$TransactionAttachmentsTableReferences),
+      TransactionAttachmentRow,
+      PrefetchHooks Function({bool transactionId, bool mediaFileId})
+    >;
+typedef $$TransactionDraftsTableCreateCompanionBuilder =
+    TransactionDraftsCompanion Function({
+      Value<int> id,
+      required String slotKey,
+      required int payloadVersion,
+      required String payloadJson,
+      required int updatedAtMs,
+    });
+typedef $$TransactionDraftsTableUpdateCompanionBuilder =
+    TransactionDraftsCompanion Function({
+      Value<int> id,
+      Value<String> slotKey,
+      Value<int> payloadVersion,
+      Value<String> payloadJson,
+      Value<int> updatedAtMs,
+    });
+
+final class $$TransactionDraftsTableReferences
+    extends
+        BaseReferences<
+          _$AppDatabase,
+          $TransactionDraftsTable,
+          TransactionDraftRow
+        > {
+  $$TransactionDraftsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static MultiTypedResultKey<$DraftAttachmentsTable, List<DraftAttachmentRow>>
+  _draftAttachmentsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.draftAttachments,
+    aliasName: 'transaction_drafts__id__draft_attachments__draft_id',
+  );
+
+  $$DraftAttachmentsTableProcessedTableManager get draftAttachmentsRefs {
+    final manager = $$DraftAttachmentsTableTableManager(
+      $_db,
+      $_db.draftAttachments,
+    ).filter((f) => f.draftId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _draftAttachmentsRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
+
+class $$TransactionDraftsTableFilterComposer
+    extends Composer<_$AppDatabase, $TransactionDraftsTable> {
+  $$TransactionDraftsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get slotKey => $composableBuilder(
+    column: $table.slotKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get payloadVersion => $composableBuilder(
+    column: $table.payloadVersion,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get payloadJson => $composableBuilder(
+    column: $table.payloadJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get updatedAtMs => $composableBuilder(
+    column: $table.updatedAtMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  Expression<bool> draftAttachmentsRefs(
+    Expression<bool> Function($$DraftAttachmentsTableFilterComposer f) f,
+  ) {
+    final $$DraftAttachmentsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.draftAttachments,
+      getReferencedColumn: (t) => t.draftId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$DraftAttachmentsTableFilterComposer(
+            $db: $db,
+            $table: $db.draftAttachments,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$TransactionDraftsTableOrderingComposer
+    extends Composer<_$AppDatabase, $TransactionDraftsTable> {
+  $$TransactionDraftsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get slotKey => $composableBuilder(
+    column: $table.slotKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get payloadVersion => $composableBuilder(
+    column: $table.payloadVersion,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get payloadJson => $composableBuilder(
+    column: $table.payloadJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get updatedAtMs => $composableBuilder(
+    column: $table.updatedAtMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$TransactionDraftsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $TransactionDraftsTable> {
+  $$TransactionDraftsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get slotKey =>
+      $composableBuilder(column: $table.slotKey, builder: (column) => column);
+
+  GeneratedColumn<int> get payloadVersion => $composableBuilder(
+    column: $table.payloadVersion,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get payloadJson => $composableBuilder(
+    column: $table.payloadJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get updatedAtMs => $composableBuilder(
+    column: $table.updatedAtMs,
+    builder: (column) => column,
+  );
+
+  Expression<T> draftAttachmentsRefs<T extends Object>(
+    Expression<T> Function($$DraftAttachmentsTableAnnotationComposer a) f,
+  ) {
+    final $$DraftAttachmentsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.draftAttachments,
+      getReferencedColumn: (t) => t.draftId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$DraftAttachmentsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.draftAttachments,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$TransactionDraftsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $TransactionDraftsTable,
+          TransactionDraftRow,
+          $$TransactionDraftsTableFilterComposer,
+          $$TransactionDraftsTableOrderingComposer,
+          $$TransactionDraftsTableAnnotationComposer,
+          $$TransactionDraftsTableCreateCompanionBuilder,
+          $$TransactionDraftsTableUpdateCompanionBuilder,
+          (TransactionDraftRow, $$TransactionDraftsTableReferences),
+          TransactionDraftRow,
+          PrefetchHooks Function({bool draftAttachmentsRefs})
+        > {
+  $$TransactionDraftsTableTableManager(
+    _$AppDatabase db,
+    $TransactionDraftsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$TransactionDraftsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$TransactionDraftsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$TransactionDraftsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String> slotKey = const Value.absent(),
+                Value<int> payloadVersion = const Value.absent(),
+                Value<String> payloadJson = const Value.absent(),
+                Value<int> updatedAtMs = const Value.absent(),
+              }) => TransactionDraftsCompanion(
+                id: id,
+                slotKey: slotKey,
+                payloadVersion: payloadVersion,
+                payloadJson: payloadJson,
+                updatedAtMs: updatedAtMs,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required String slotKey,
+                required int payloadVersion,
+                required String payloadJson,
+                required int updatedAtMs,
+              }) => TransactionDraftsCompanion.insert(
+                id: id,
+                slotKey: slotKey,
+                payloadVersion: payloadVersion,
+                payloadJson: payloadJson,
+                updatedAtMs: updatedAtMs,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$TransactionDraftsTable, TransactionDraftRow>(
+                    table,
+                  ),
+                  $$TransactionDraftsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({draftAttachmentsRefs = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [
+                if (draftAttachmentsRefs) db.draftAttachments,
+              ],
+              addJoins: null,
+              getPrefetchedDataCallback: (items) async {
+                return [
+                  if (draftAttachmentsRefs)
+                    await $_getPrefetchedDataByColumns<
+                      TransactionDraftRow,
+                      $TransactionDraftsTable,
+                      DraftAttachmentRow,
+                      $DraftAttachmentsTable
+                    >(
+                      currentTable: table,
+                      referencedTable: $$TransactionDraftsTableReferences
+                          ._draftAttachmentsRefsTable(db),
+                      managerFromTypedResult: (p0) =>
+                          $$TransactionDraftsTableReferences(
+                            db,
+                            table,
+                            p0,
+                          ).draftAttachmentsRefs,
+                      currentColumn: 'id',
+                      referencedColumn: 'draft_id',
+                      typedResults: items,
+                    ),
+                ];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$TransactionDraftsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $TransactionDraftsTable,
+      TransactionDraftRow,
+      $$TransactionDraftsTableFilterComposer,
+      $$TransactionDraftsTableOrderingComposer,
+      $$TransactionDraftsTableAnnotationComposer,
+      $$TransactionDraftsTableCreateCompanionBuilder,
+      $$TransactionDraftsTableUpdateCompanionBuilder,
+      (TransactionDraftRow, $$TransactionDraftsTableReferences),
+      TransactionDraftRow,
+      PrefetchHooks Function({bool draftAttachmentsRefs})
+    >;
+typedef $$DraftAttachmentsTableCreateCompanionBuilder =
+    DraftAttachmentsCompanion Function({
+      required int draftId,
+      Value<String> draftItemKey,
+      required int mediaFileId,
+      required int sortOrder,
+      Value<int> rowid,
+    });
+typedef $$DraftAttachmentsTableUpdateCompanionBuilder =
+    DraftAttachmentsCompanion Function({
+      Value<int> draftId,
+      Value<String> draftItemKey,
+      Value<int> mediaFileId,
+      Value<int> sortOrder,
+      Value<int> rowid,
+    });
+
+final class $$DraftAttachmentsTableReferences
+    extends
+        BaseReferences<
+          _$AppDatabase,
+          $DraftAttachmentsTable,
+          DraftAttachmentRow
+        > {
+  $$DraftAttachmentsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $TransactionDraftsTable _draftIdTable(_$AppDatabase db) => db
+      .transactionDrafts
+      .createAlias('draft_attachments__draft_id__transaction_drafts__id');
+
+  $$TransactionDraftsTableProcessedTableManager get draftId {
+    final $_column = $_itemColumn<int>('draft_id')!;
+
+    final manager = $$TransactionDraftsTableTableManager(
+      $_db,
+      $_db.transactionDrafts,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_draftIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $MediaFilesTable _mediaFileIdTable(_$AppDatabase db) => db.mediaFiles
+      .createAlias('draft_attachments__media_file_id__media_files__id');
+
+  $$MediaFilesTableProcessedTableManager get mediaFileId {
+    final $_column = $_itemColumn<int>('media_file_id')!;
+
+    final manager = $$MediaFilesTableTableManager(
+      $_db,
+      $_db.mediaFiles,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_mediaFileIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$DraftAttachmentsTableFilterComposer
+    extends Composer<_$AppDatabase, $DraftAttachmentsTable> {
+  $$DraftAttachmentsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get draftItemKey => $composableBuilder(
+    column: $table.draftItemKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get sortOrder => $composableBuilder(
+    column: $table.sortOrder,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$TransactionDraftsTableFilterComposer get draftId {
+    final $$TransactionDraftsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.draftId,
+      referencedTable: $db.transactionDrafts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TransactionDraftsTableFilterComposer(
+            $db: $db,
+            $table: $db.transactionDrafts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$MediaFilesTableFilterComposer get mediaFileId {
+    final $$MediaFilesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.mediaFileId,
+      referencedTable: $db.mediaFiles,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$MediaFilesTableFilterComposer(
+            $db: $db,
+            $table: $db.mediaFiles,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$DraftAttachmentsTableOrderingComposer
+    extends Composer<_$AppDatabase, $DraftAttachmentsTable> {
+  $$DraftAttachmentsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get draftItemKey => $composableBuilder(
+    column: $table.draftItemKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get sortOrder => $composableBuilder(
+    column: $table.sortOrder,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$TransactionDraftsTableOrderingComposer get draftId {
+    final $$TransactionDraftsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.draftId,
+      referencedTable: $db.transactionDrafts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TransactionDraftsTableOrderingComposer(
+            $db: $db,
+            $table: $db.transactionDrafts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$MediaFilesTableOrderingComposer get mediaFileId {
+    final $$MediaFilesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.mediaFileId,
+      referencedTable: $db.mediaFiles,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$MediaFilesTableOrderingComposer(
+            $db: $db,
+            $table: $db.mediaFiles,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$DraftAttachmentsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $DraftAttachmentsTable> {
+  $$DraftAttachmentsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get draftItemKey => $composableBuilder(
+    column: $table.draftItemKey,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get sortOrder =>
+      $composableBuilder(column: $table.sortOrder, builder: (column) => column);
+
+  $$TransactionDraftsTableAnnotationComposer get draftId {
+    final $$TransactionDraftsTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.draftId,
+          referencedTable: $db.transactionDrafts,
+          getReferencedColumn: (t) => t.id,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$TransactionDraftsTableAnnotationComposer(
+                $db: $db,
+                $table: $db.transactionDrafts,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return composer;
+  }
+
+  $$MediaFilesTableAnnotationComposer get mediaFileId {
+    final $$MediaFilesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.mediaFileId,
+      referencedTable: $db.mediaFiles,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$MediaFilesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.mediaFiles,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$DraftAttachmentsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $DraftAttachmentsTable,
+          DraftAttachmentRow,
+          $$DraftAttachmentsTableFilterComposer,
+          $$DraftAttachmentsTableOrderingComposer,
+          $$DraftAttachmentsTableAnnotationComposer,
+          $$DraftAttachmentsTableCreateCompanionBuilder,
+          $$DraftAttachmentsTableUpdateCompanionBuilder,
+          (DraftAttachmentRow, $$DraftAttachmentsTableReferences),
+          DraftAttachmentRow,
+          PrefetchHooks Function({bool draftId, bool mediaFileId})
+        > {
+  $$DraftAttachmentsTableTableManager(
+    _$AppDatabase db,
+    $DraftAttachmentsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$DraftAttachmentsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$DraftAttachmentsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$DraftAttachmentsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> draftId = const Value.absent(),
+                Value<String> draftItemKey = const Value.absent(),
+                Value<int> mediaFileId = const Value.absent(),
+                Value<int> sortOrder = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => DraftAttachmentsCompanion(
+                draftId: draftId,
+                draftItemKey: draftItemKey,
+                mediaFileId: mediaFileId,
+                sortOrder: sortOrder,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required int draftId,
+                Value<String> draftItemKey = const Value.absent(),
+                required int mediaFileId,
+                required int sortOrder,
+                Value<int> rowid = const Value.absent(),
+              }) => DraftAttachmentsCompanion.insert(
+                draftId: draftId,
+                draftItemKey: draftItemKey,
+                mediaFileId: mediaFileId,
+                sortOrder: sortOrder,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$DraftAttachmentsTable, DraftAttachmentRow>(
+                    table,
+                  ),
+                  $$DraftAttachmentsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({draftId = false, mediaFileId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (draftId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.draftId,
+                        referencedTable: $$DraftAttachmentsTableReferences
+                            ._draftIdTable(db),
+                        referencedColumn: $$DraftAttachmentsTableReferences
+                            ._draftIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+                    if (mediaFileId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.mediaFileId,
+                        referencedTable: $$DraftAttachmentsTableReferences
+                            ._mediaFileIdTable(db),
+                        referencedColumn: $$DraftAttachmentsTableReferences
+                            ._mediaFileIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$DraftAttachmentsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $DraftAttachmentsTable,
+      DraftAttachmentRow,
+      $$DraftAttachmentsTableFilterComposer,
+      $$DraftAttachmentsTableOrderingComposer,
+      $$DraftAttachmentsTableAnnotationComposer,
+      $$DraftAttachmentsTableCreateCompanionBuilder,
+      $$DraftAttachmentsTableUpdateCompanionBuilder,
+      (DraftAttachmentRow, $$DraftAttachmentsTableReferences),
+      DraftAttachmentRow,
+      PrefetchHooks Function({bool draftId, bool mediaFileId})
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -9827,6 +14444,10 @@ class $AppDatabaseManager {
       $$CurrenciesTableTableManager(_db, _db.currencies);
   $$AccountTypesTableTableManager get accountTypes =>
       $$AccountTypesTableTableManager(_db, _db.accountTypes);
+  $$MediaFilesTableTableManager get mediaFiles =>
+      $$MediaFilesTableTableManager(_db, _db.mediaFiles);
+  $$CustomIconsTableTableManager get customIcons =>
+      $$CustomIconsTableTableManager(_db, _db.customIcons);
   $$AccountGroupsTableTableManager get accountGroups =>
       $$AccountGroupsTableTableManager(_db, _db.accountGroups);
   $$AccountsTableTableManager get accounts =>
@@ -9847,4 +14468,13 @@ class $AppDatabaseManager {
       );
   $$AppSettingsTableTableManager get appSettings =>
       $$AppSettingsTableTableManager(_db, _db.appSettings);
+  $$TransactionAttachmentsTableTableManager get transactionAttachments =>
+      $$TransactionAttachmentsTableTableManager(
+        _db,
+        _db.transactionAttachments,
+      );
+  $$TransactionDraftsTableTableManager get transactionDrafts =>
+      $$TransactionDraftsTableTableManager(_db, _db.transactionDrafts);
+  $$DraftAttachmentsTableTableManager get draftAttachments =>
+      $$DraftAttachmentsTableTableManager(_db, _db.draftAttachments);
 }

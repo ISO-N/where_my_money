@@ -157,18 +157,18 @@ erDiagram
 | 表 | 字段 | 约束和用途 |
 | --- | --- | --- |
 | `app_settings` | `id INTEGER PK CHECK (id = 1)`、`auto_save_draft INTEGER DEFAULT 1`、`scheduled_posting_enabled INTEGER DEFAULT 1`、`credit_card_display TEXT DEFAULT 'debt'` | 单行设置。信用卡列表可显示欠款 `debt` 或可用额度 `available_credit`。 |
-| `transaction_drafts` | `id`、`slot_key TEXT UNIQUE`、`payload_version INTEGER`、`payload_json TEXT`、`updated_at_ms INTEGER` | 对应新建、批量新建或指定流水的编辑槽位。存储尚未完成的表单数据、标签选择以及现有附件去留。保存输入原文以恢复未验证的金额或日期。批量草稿的子行用稳定的本地键。 |
+| `transaction_drafts` | `id`、`slot_key TEXT UNIQUE`、`payload_version INTEGER`、`payload_json TEXT`、`updated_at_ms INTEGER` | 槽位键固定为 `new`、`edit:<transactionId>`、`batch`。`payload_json` 保存尚未完成的表单原文（金额、目标余额、日期与时间原文、类型、账户、分类、标签、备注、时区）及批量草稿各子项的稳定键与加入顺序。`payload_version` 与账本版本独立，未知版本整条忽略而不是猜测解码。 |
 | `media_files` | `id`、`relative_path TEXT UNIQUE`、`mime_type TEXT`、`byte_size INTEGER`、`created_at_ms INTEGER` | 只登记完整可读的私有文件副本。路径为应用生成的不可变标识，正整数文件长度。 |
 | `transaction_attachments` | `transaction_id INTEGER`、`media_file_id INTEGER`、`sort_order INTEGER` | 前两列为组合主键。删除流水时清理关联，文件记录受引用保护。每笔最多十张。 |
-| `draft_attachments` | `draft_id INTEGER`、`draft_item_key TEXT`、`media_file_id INTEGER`、`sort_order INTEGER` | 前三列为组合主键。私有图片与草稿同时恢复，批量草稿能定位到对应子行。删除草稿时清理关联。 |
-| `custom_icons` | `id`、`name TEXT`、`media_file_id INTEGER UNIQUE` | 自定义图标与文件一对一，由账户组、账户和分类共享。三者通用图标字段为 `builtin_icon_key TEXT NULL`、`custom_icon_id INTEGER NULL`，二者有且仅有一项。内置图标键由应用资源维护。 |
+| `draft_attachments` | `draft_id INTEGER`、`draft_item_key TEXT`、`media_file_id INTEGER`、`sort_order INTEGER` | 前三列为组合主键，单笔槽位的 `draft_item_key` 为空串。私有图片与草稿同时恢复，批量草稿能定位到对应子行。删除草稿时级联清理关联，文件保留给清理判断。 |
+| `custom_icons` | `id`、`name TEXT`、`media_file_id INTEGER UNIQUE`、`created_at_ms INTEGER` | 自定义图标与文件一对一，由账户组、账户和分类共享。三者通用图标字段为 `builtin_icon_key TEXT NULL`、`custom_icon_id INTEGER NULL`，二者有且仅有一项。内置图标键由应用资源维护，自定义图标删除前先检查这三处引用。 |
 
 ### 5.1 保存与恢复次序
 
-1. 将选取的文件完整复制到私有存储根目录的临时文件，检查内容可用。持有该文件的编辑会话要登记其临时路径，供清理时识别。同步文件后，在同一文件系统重命名到新路径并持久化目录项，然后才提交媒体记录与引用。文件复制可在事务外进行，文件发布、数据库提交和垃圾清理共用写入互斥。
+1. 将选取的文件完整复制到私有存储根目录的临时文件，检查内容可用。同步文件后，在同一文件系统重命名到新路径并持久化目录项，然后才提交媒体记录与引用。文件复制可在事务外进行；发布、清理与数据库写入互斥串行。发布成功的路径由发布它的编辑会话、草稿列表持有租约，清理跳过仍被租约持有的文件，数据库提交成功后释放租约。
 2. 构造正式流水关联时引用已登记的文件。图片替换使用新路径，保留旧副本直到数据库提交。草稿正式保存时，流水、关联和草稿清理在一个事务内完成。草稿关闭时的编辑临时文件也受同一文件发布规则保护，在会话结束或中断恢复后清理。
 3. 启动或空闲时清理遗留临时文件、无数据库记录的已发布文件，以及无任何流水、草稿或图标引用的媒体。清理跳过活跃编辑会话持有的文件。对无引用记录先提交删除记录，再清理文件。进程中断后可继续清理，已提交引用的文件不参与清理。文件外部损坏时保留流水，标示对应图片不可用。
-4. 编辑草稿的流水已删除时清除编辑槽位。恢复其他草稿时重新校验所选账户、分类和标签，保留可用输入供用户修正。主动丢弃或正式保存后，清理对应草稿与未再引用的文件。 [参考项目图片元数据](../reference/ezbookkeeping/pkg/models/transaction_picture_info.go#L11)
+4. 编辑草稿的流水已删除时清除编辑槽位。恢复其他草稿时重新校验所选账户、分类和标签，保留可用输入供用户修正；已不可用的图片标示后移除。正式提交在同一事务内清除对应槽位并登记最终图片关联，提交失败保留草稿与图片；主动丢弃或确认放弃未保存改动后清除槽位，其专属图片由清理回收。 [参考项目图片元数据](../reference/ezbookkeeping/pkg/models/transaction_picture_info.go#L11)
 
 ## 6. 查询与索引
 
@@ -188,7 +188,11 @@ erDiagram
 
 首次打开在事务内建表、设定 schema 版本并初始化币种、账户类型和设置，之后展示空账本。SQLite 使用 `PRAGMA user_version` 记录账本版本。每次升级以显式的顺序迁移沿用历史数据，并保存版本化 schema 供测试。提交前检查外键与必要的业务不变量，迁移与版本更新一并提交。升级失败时保留数据库并反馈错误，下次可重新尝试。数据库版本高于应用支持版本时提示升级应用。草稿、期次快照格式由各自的版本字段独立迁移或兼容读取。
 
-版本 2 增加标签表及其索引，版本 3 只增加 `account_reconciliations` 表：不回填确认日期，不改写任何流水、标签或账户修订号，因此既有账户全部初始为从未对账。同一原子升级事务内可连续执行 v1→v2→v3。创建对账表或随后的外键检查失败时，结构、数据与 `user_version` 一并回滚，原文件仍可打开并在故障消除后重试；应用不支持更高版本时不修改文件。 [Drift 迁移工作流](where-my-money-technical-architecture.md#34-数据升级与恢复) · [参考项目数据库调查](reference/ezbookkeeping-数据库设计.md) · [SQLite PRAGMA](https://www.sqlite.org/pragma.html)
+版本 2 增加标签表及其索引，版本 3 只增加 `account_reconciliations` 表：不回填确认日期，不改写任何流水、标签或账户修订号，因此既有账户全部初始为从未对账。
+
+版本 4 增加 `media_files`、`transaction_attachments`、`transaction_drafts`、`draft_attachments`、`custom_icons` 及 `app_settings.auto_save_draft`（默认开启）；并为账户组、账户和分类加上 `custom_icon_id` 与“内置或自定义恰好一项”的表级约束。既有行的 `custom_icon_id` 为空、`builtin_icon_key` 为空时回填当前界面已显示的回退键（账户组 `folder`、分类 `label`、账户取类型默认键），因此升级不改变任何既有图标显示，也不会把旧数据误判为自定义图标。加表级约束必须用表重建完成，回填与重建同在一个升级事务内。
+
+外键检查需要临时关闭 `PRAGMA foreign_keys`，且 SQLite 在事务内会忽略该 pragma，所以迁移在打开事务之前关闭、在 `finally` 中恢复。同一原子升级事务内可连续执行 v1→v2→v3→v4。任一步骤失败或迁移后的外键检查失败时，结构、数据与 `user_version` 一并回滚，原文件仍可打开并在故障消除后重试；应用不支持更高版本时不修改文件。 [Drift 迁移工作流](where-my-money-technical-architecture.md#34-数据升级与恢复) · [参考项目数据库调查](reference/ezbookkeeping-数据库设计.md) · [SQLite PRAGMA](https://www.sqlite.org/pragma.html)
 
 | 实现验证 | 检查内容 |
 | --- | --- |

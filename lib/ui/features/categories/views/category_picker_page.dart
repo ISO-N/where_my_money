@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../app/ledger_store.dart';
 import '../../../../domain/models/category.dart';
 import '../../../../domain/models/transaction_kind.dart';
-import '../../../core/builtin_icons.dart';
+import '../../../core/custom_icons.dart';
 import '../../../core/widgets.dart';
 import 'category_form_page.dart';
 
@@ -134,7 +134,12 @@ class _CategoryPickerPageState extends State<CategoryPickerPage> {
               backgroundColor: Color(0xFF000000 | _currentHidden!.colorRgb)
                   .withValues(alpha: 0.15),
               foregroundColor: Color(0xFF000000 | _currentHidden!.colorRgb),
-              child: Icon(iconForKey(_currentHidden!.builtinIconKey)),
+              child: IconSelectionView(
+                store: widget.store,
+                builtinIconKey: _currentHidden!.builtinIconKey,
+                customIconId: _currentHidden!.customIconId,
+                size: 20,
+              ),
             ),
             title: Row(
               children: <Widget>[
@@ -155,7 +160,12 @@ class _CategoryPickerPageState extends State<CategoryPickerPage> {
               backgroundColor: Color(0xFF000000 | tree.root.colorRgb)
                   .withValues(alpha: 0.15),
               foregroundColor: Color(0xFF000000 | tree.root.colorRgb),
-              child: Icon(iconForKey(tree.root.builtinIconKey), size: 18),
+              child: IconSelectionView(
+                store: widget.store,
+                builtinIconKey: tree.root.builtinIconKey,
+                customIconId: tree.root.customIconId,
+                size: 18,
+              ),
             ),
             title: Text(tree.root.name),
             subtitle: tree.children.isEmpty
@@ -174,10 +184,14 @@ class _CategoryPickerPageState extends State<CategoryPickerPage> {
               for (final child in tree.selectableChildren)
                 ListTile(
                   contentPadding: const EdgeInsets.only(left: 72, right: 16),
-                  leading: Icon(
-                    iconForKey(child.builtinIconKey),
-                    size: 18,
-                    color: Color(0xFF000000 | child.colorRgb),
+                  leading: IconTheme(
+                    data: IconThemeData(color: Color(0xFF000000 | child.colorRgb)),
+                    child: IconSelectionView(
+                      store: widget.store,
+                      builtinIconKey: child.builtinIconKey,
+                      customIconId: child.customIconId,
+                      size: 18,
+                    ),
                   ),
                   title: Text(child.name),
                   trailing: widget.selectedId == child.id

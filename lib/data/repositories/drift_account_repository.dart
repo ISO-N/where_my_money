@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 
 import '../../domain/models/account.dart';
+import '../../domain/models/icon_keys.dart';
 import '../../domain/models/account_type.dart';
 import '../../domain/models/currency.dart';
 import '../../domain/models/ledger_failure.dart';
@@ -9,6 +10,7 @@ import '../../domain/models/transaction_kind.dart';
 import '../../domain/money/money.dart';
 import '../../domain/repositories/account_repository.dart';
 import '../../domain/services/account_rules.dart';
+import '../../domain/services/icon_selection.dart';
 import '../../domain/services/balance_rules.dart';
 import '../../domain/time/ledger_time_service.dart';
 import '../database/app_database.dart';
@@ -169,6 +171,11 @@ class DriftAccountRepository implements AccountRepository {
             fieldErrors: <String, String>{'name': '名称不能为空'},
           );
         }
+        final icon = await _resolveIcon(
+          builtinIconKey: draft.builtinIconKey,
+          customIconId: draft.customIconId,
+          fallbackBuiltinIconKey: kFallbackAccountGroupIconKey,
+        );
         final sortOrder = await _nextGroupSortOrder();
         return database
             .into(database.accountGroups)
@@ -176,7 +183,8 @@ class DriftAccountRepository implements AccountRepository {
               AccountGroupsCompanion.insert(
                 name: name,
                 sortOrder: sortOrder,
-                builtinIconKey: Value<String?>(draft.builtinIconKey),
+                builtinIconKey: Value<String?>(icon.builtinIconKey),
+                customIconId: Value<int?>(icon.customIconId),
               ),
             );
       });
@@ -221,6 +229,11 @@ class DriftAccountRepository implements AccountRepository {
           throw LedgerFailure.notFound('账户组不存在');
         }
 
+        final icon = await _resolveIcon(
+          builtinIconKey: draft.builtinIconKey,
+          customIconId: draft.customIconId,
+          fallbackBuiltinIconKey: draft.type.iconKey,
+        );
         final sortOrder = await _nextAccountSortOrder(draft.groupId);
         final id = await database
             .into(database.accounts)
@@ -231,7 +244,8 @@ class DriftAccountRepository implements AccountRepository {
                 currencyCode: draft.currencyCode,
                 name: name,
                 sortOrder: sortOrder,
-                builtinIconKey: Value<String?>(draft.builtinIconKey),
+                builtinIconKey: Value<String?>(icon.builtinIconKey),
+                customIconId: Value<int?>(icon.customIconId),
                 creditLimitMinor: Value<int?>(draft.creditLimitMinor),
                 statementDay: Value<int?>(draft.statementDay),
               ),
@@ -292,12 +306,18 @@ class DriftAccountRepository implements AccountRepository {
             fieldErrors: <String, String>{'name': '名称不能为空'},
           );
         }
+        final icon = await _resolveIcon(
+          builtinIconKey: draft.builtinIconKey,
+          customIconId: draft.customIconId,
+          fallbackBuiltinIconKey: kFallbackAccountGroupIconKey,
+        );
         await (database.update(
           database.accountGroups,
         )..where((table) => table.id.equals(id))).write(
           AccountGroupsCompanion(
             name: Value<String>(name),
-            builtinIconKey: Value<String?>(draft.builtinIconKey),
+            builtinIconKey: Value<String?>(icon.builtinIconKey),
+            customIconId: Value<int?>(icon.customIconId),
           ),
         );
       });
@@ -338,6 +358,11 @@ class DriftAccountRepository implements AccountRepository {
             fieldErrors: <String, String>{'currency': '该账户已被流水引用，无法变更币种'},
           );
         }
+        final icon = await _resolveIcon(
+          builtinIconKey: draft.builtinIconKey,
+          customIconId: draft.customIconId,
+          fallbackBuiltinIconKey: draft.type.iconKey,
+        );
         await (database.update(
           database.accounts,
         )..where((table) => table.id.equals(id))).write(
@@ -346,7 +371,8 @@ class DriftAccountRepository implements AccountRepository {
             typeCode: Value<String>(draft.type.code),
             currencyCode: Value<String>(draft.currencyCode),
             name: Value<String>(name),
-            builtinIconKey: Value<String?>(draft.builtinIconKey),
+            builtinIconKey: Value<String?>(icon.builtinIconKey),
+            customIconId: Value<int?>(icon.customIconId),
             creditLimitMinor: Value<int?>(draft.creditLimitMinor),
             statementDay: Value<int?>(draft.statementDay),
           ),
@@ -665,6 +691,28 @@ SELECT account_id, delta FROM (
         )
         .getSingle();
     return row.read<int>('next');
+  }
+
+  /// Normalises a submitted icon and rejects an unknown custom icon.
+  Future<IconSelection> _resolveIcon({
+    required String? builtinIconKey,
+    required int? customIconId,
+    required String fallbackBuiltinIconKey,
+  }) async {
+    final icon = resolveIconSelection(
+      builtinIconKey: builtinIconKey,
+      customIconId: customIconId,
+      fallbackBuiltinIconKey: fallbackBuiltinIconKey,
+    );
+    if (icon.isCustom) {
+      final exists = await (database.select(
+        database.customIcons,
+      )..where((table) => table.id.equals(icon.customIconId!))).getSingleOrNull();
+      if (exists == null) {
+        throw LedgerFailure.notFound('自定义图标不存在');
+      }
+    }
+    return icon;
   }
 
   Future<AccountRow?> _accountRow(int id) async {

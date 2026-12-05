@@ -1,5 +1,7 @@
 import '../models/batch_transaction.dart';
 import '../models/ledger_time.dart';
+import '../models/transaction_attachment.dart';
+import '../models/transaction_draft.dart';
 import '../models/transaction_filter.dart';
 import '../models/transaction_record.dart';
 import '../services/adjustment_rules.dart';
@@ -21,6 +23,7 @@ class AdjustmentDraft {
     required this.confirmedDifferenceMinor,
     required this.note,
     required this.tagIds,
+    this.attachments = const <AttachmentSelection>[],
   });
 
   final int? transactionId;
@@ -36,6 +39,9 @@ class AdjustmentDraft {
 
   /// The complete final tag set of the saved adjustment.
   final Set<int> tagIds;
+
+  /// The complete final image set of the saved adjustment, in display order.
+  final List<AttachmentSelection> attachments;
 }
 
 /// Result of saving an adjustment.
@@ -62,9 +68,17 @@ abstract interface class TransactionRepository {
 
   Future<TransactionListItem?> findTransaction(int id);
 
-  Future<int> createTransaction(TransactionInput input);
+  /// Creates one transaction.
+  ///
+  /// [clearDraft] removes that draft slot in the same SQLite transaction, so a
+  /// committed transaction never leaves a resumable duplicate behind.
+  Future<int> createTransaction(TransactionInput input, {DraftSlot? clearDraft});
 
-  Future<void> updateTransaction(int id, TransactionInput input);
+  Future<void> updateTransaction(
+    int id,
+    TransactionInput input, {
+    DraftSlot? clearDraft,
+  });
 
   Future<void> deleteTransaction(int id);
 
@@ -75,7 +89,10 @@ abstract interface class TransactionRepository {
     int? editingTransactionId,
   });
 
-  Future<AdjustmentSaveResult> saveAdjustment(AdjustmentDraft draft);
+  Future<AdjustmentSaveResult> saveAdjustment(
+    AdjustmentDraft draft, {
+    DraftSlot? clearDraft,
+  });
 
   /// Signed balance of one account computed from committed transactions.
   Future<BigInt> accountBalance(int accountId);
@@ -101,6 +118,7 @@ abstract interface class TransactionRepository {
   Future<BatchInsertResult> commitBatchInsert(
     BatchInsertRequest request, {
     BatchInsertConfirmation? confirmation,
+    DraftSlot? clearDraft,
   });
 
   /// Applies one typed action to a fixed set of committed transactions.

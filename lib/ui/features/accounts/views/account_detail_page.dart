@@ -8,6 +8,7 @@ import '../../../../domain/models/transaction_kind.dart';
 import '../../../../domain/money/money.dart';
 import '../../../../domain/services/account_rules.dart';
 import '../../../core/builtin_icons.dart';
+import '../../../core/custom_icons.dart';
 import '../../../core/widgets.dart';
 import '../../ledger/views/ledger_page.dart';
 import '../../ledger/views/transaction_form_page.dart';
@@ -346,11 +347,12 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
                   children: <Widget>[
                     CircleAvatar(
                       radius: 24,
-                      child: Icon(
-                        iconForKey(
-                          account.builtinIconKey,
-                          fallback: iconForKey(account.type.iconKey),
-                        ),
+                      child: IconSelectionView(
+                        store: widget.store,
+                        builtinIconKey: account.builtinIconKey,
+                        customIconId: account.customIconId,
+                        size: 24,
+                        fallback: iconForKey(account.type.iconKey),
                       ),
                     ),
                     const SizedBox(width: 12),

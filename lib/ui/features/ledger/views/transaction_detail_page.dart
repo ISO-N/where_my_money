@@ -2,11 +2,14 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../app/ledger_store.dart';
 import '../../../../domain/models/currency.dart';
+import '../../../../domain/models/transaction_attachment.dart';
 import '../../../../domain/models/transaction_kind.dart';
 import '../../../../domain/models/transaction_record.dart';
 import '../../../../domain/money/money.dart';
 import '../../../core/builtin_icons.dart';
+import '../../../core/media_widgets.dart';
 import '../../../core/widgets.dart';
+import 'attachment_manager_page.dart';
 import 'transaction_form_page.dart';
 
 /// Read only transaction detail with edit and delete entry points.
@@ -264,6 +267,50 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
             ),
           ),
         ),
+        if (item.attachments.isNotEmpty) ...<Widget>[
+          const SizedBox(height: 16),
+          Card(
+            key: const Key('transactionDetailAttachments'),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    '图片 ${item.attachments.length}/$kMaxTransactionAttachments',
+                    style: Theme.of(context).textTheme.labelLarge,
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: <Widget>[
+                      for (var index = 0; index < item.attachments.length; index++)
+                        MediaThumbnailTile(
+                          key: Key('detailAttachment_$index'),
+                          store: widget.store.mediaFiles,
+                          relativePath: item.attachments[index].relativePath,
+                          mimeType: item.attachments[index].mimeType,
+                          size: 88,
+                          onTap: () => Navigator.of(context).push<void>(
+                            MaterialPageRoute<void>(
+                              builder: (BuildContext context) =>
+                                  AttachmentPreviewPage(
+                                    store: widget.store,
+                                    relativePath:
+                                        item.attachments[index].relativePath,
+                                    mimeType: item.attachments[index].mimeType,
+                                  ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
       ],
     );
   }

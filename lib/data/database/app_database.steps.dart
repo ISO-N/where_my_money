@@ -1198,9 +1198,710 @@ i1.GeneratedColumn<int> _column_41(String aliasedName) =>
       type: i1.DriftSqlType.int,
       $customConstraints: 'NOT NULL',
     );
+
+final class Schema4 extends i0.VersionedSchema {
+  Schema4({required super.database}) : super(version: 4);
+  @override
+  late final List<i1.DatabaseSchemaEntity> entities = [
+    currencies,
+    accountTypes,
+    mediaFiles,
+    customIcons,
+    accountGroups,
+    accounts,
+    categories,
+    transactions,
+    tagGroups,
+    tags,
+    transactionTags,
+    accountReconciliations,
+    appSettings,
+    transactionAttachments,
+    transactionDrafts,
+    draftAttachments,
+    accountGroupsSort,
+    accountsGroupSort,
+    accountsTypeSort,
+    categoriesParentSort,
+    categoriesKindParent,
+    categoriesRootNameKey,
+    categoriesChildNameKey,
+    transactionsTimeId,
+    transactionsLocalDate,
+    transactionsSourceTime,
+    transactionsDestinationTime,
+    transactionsCategoryTime,
+    tagGroupsSort,
+    tagGroupsNameKey,
+    tagsGroupSort,
+    tagsNameKey,
+    transactionTagsTagTransaction,
+    mediaFilesRelativePath,
+    transactionAttachmentsMedia,
+    transactionDraftsSlotKey,
+    draftAttachmentsMedia,
+  ];
+  late final Shape0 currencies = Shape0(
+    source: i0.VersionedTable(
+      entityName: 'currencies',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'PRIMARY KEY(code)',
+        'CHECK(minor_digits BETWEEN 0 AND 4)',
+      ],
+      columns: [_column_0, _column_1],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape1 accountTypes = Shape1(
+    source: i0.VersionedTable(
+      entityName: 'account_types',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY(code)', 'CHECK(sort_order >= 0)'],
+      columns: [_column_0, _column_2],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape11 mediaFiles = Shape11(
+    source: i0.VersionedTable(
+      entityName: 'media_files',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'CHECK(length(relative_path) > 0)',
+        'CHECK(length(relative_path) < 256)',
+        'CHECK(relative_path NOT LIKE \'/%\')',
+        'CHECK(relative_path NOT LIKE \'%..%\')',
+        'CHECK(mime_type IN (\'image/png\', \'image/jpeg\', \'image/webp\', \'image/svg+xml\'))',
+        'CHECK(byte_size > 0)',
+        'CHECK(created_at_ms >= 0)',
+      ],
+      columns: [_column_3, _column_42, _column_43, _column_44, _column_29],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape12 customIcons = Shape12(
+    source: i0.VersionedTable(
+      entityName: 'custom_icons',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'UNIQUE(media_file_id)',
+        'CHECK(length(trim(name)) > 0)',
+        'CHECK(created_at_ms >= 0)',
+      ],
+      columns: [_column_3, _column_4, _column_45, _column_29],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape13 accountGroups = Shape13(
+    source: i0.VersionedTable(
+      entityName: 'account_groups',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'CHECK(length(trim(name)) > 0)',
+        'CHECK(sort_order >= 0)',
+        'CHECK(hidden IN (0, 1))',
+        'CHECK((builtin_icon_key IS NULL)=(custom_icon_id IS NOT NULL))',
+      ],
+      columns: [
+        _column_3,
+        _column_4,
+        _column_2,
+        _column_5,
+        _column_6,
+        _column_46,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape14 accounts = Shape14(
+    source: i0.VersionedTable(
+      entityName: 'accounts',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'CHECK(length(trim(name)) > 0)',
+        'CHECK(sort_order >= 0)',
+        'CHECK(hidden IN (0, 1))',
+        'CHECK(ledger_revision >= 0)',
+        'CHECK(credit_limit_minor IS NULL OR(credit_limit_minor >= 0 AND credit_limit_minor <= 999999999999999))',
+        'CHECK(statement_day IS NULL OR statement_day BETWEEN 1 AND 31)',
+        'CHECK((credit_limit_minor IS NULL AND statement_day IS NULL)OR type_code = \'credit_card\')',
+        'CHECK((builtin_icon_key IS NULL)=(custom_icon_id IS NOT NULL))',
+      ],
+      columns: [
+        _column_3,
+        _column_7,
+        _column_8,
+        _column_9,
+        _column_4,
+        _column_2,
+        _column_5,
+        _column_6,
+        _column_46,
+        _column_10,
+        _column_11,
+        _column_12,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape15 categories = Shape15(
+    source: i0.VersionedTable(
+      entityName: 'categories',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'CHECK(kind IN (\'income\', \'expense\', \'transfer\'))',
+        'CHECK(length(trim(name)) > 0)',
+        'CHECK(length(name_key) > 0)',
+        'CHECK(color_rgb BETWEEN 0 AND 16777215)',
+        'CHECK(sort_order >= 0)',
+        'CHECK(hidden IN (0, 1))',
+        'CHECK(parent_id IS NULL OR parent_id <> id)',
+        'CHECK((builtin_icon_key IS NULL)=(custom_icon_id IS NOT NULL))',
+      ],
+      columns: [
+        _column_3,
+        _column_13,
+        _column_14,
+        _column_4,
+        _column_15,
+        _column_16,
+        _column_2,
+        _column_5,
+        _column_6,
+        _column_46,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape5 transactions = Shape5(
+    source: i0.VersionedTable(
+      entityName: 'transactions',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'CHECK(kind IN (\'income\', \'expense\', \'transfer\', \'adjustment\'))',
+        'CHECK(typeof(amount_minor) = \'integer\')',
+        'CHECK(amount_minor BETWEEN -999999999999999 AND 999999999999999)',
+        'CHECK(kind = \'adjustment\' OR amount_minor > 0)',
+        'CHECK(kind <> \'adjustment\' OR category_id IS NULL)',
+        'CHECK(kind = \'adjustment\' OR category_id IS NOT NULL)',
+        'CHECK(destination_account_id IS NULL OR(destination_currency_code IS NOT NULL AND destination_amount_minor IS NOT NULL))',
+        'CHECK(destination_account_id IS NOT NULL OR(destination_currency_code IS NULL AND destination_amount_minor IS NULL))',
+        'CHECK((kind = \'transfer\')=(destination_account_id IS NOT NULL))',
+        'CHECK(destination_account_id IS NULL OR destination_account_id <> source_account_id)',
+        'CHECK(destination_amount_minor IS NULL OR destination_amount_minor BETWEEN 1 AND 999999999999999)',
+        'CHECK(destination_currency_code IS NULL OR destination_currency_code <> currency_code OR destination_amount_minor = amount_minor)',
+        'CHECK(is_opening_balance IN (0, 1))',
+        'CHECK(is_opening_balance = 0 OR kind = \'adjustment\')',
+        'CHECK(local_date GLOB \'[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]\')',
+        'CHECK(utc_offset_minutes BETWEEN -720 AND 840)',
+        'CHECK(occurred_at_ms >= 0)',
+        'CHECK(length(timezone_id) > 0)',
+        'CHECK(created_at_ms >= 0)',
+        'CHECK(updated_at_ms >= 0)',
+      ],
+      columns: [
+        _column_3,
+        _column_14,
+        _column_17,
+        _column_9,
+        _column_18,
+        _column_19,
+        _column_20,
+        _column_21,
+        _column_22,
+        _column_23,
+        _column_24,
+        _column_25,
+        _column_26,
+        _column_27,
+        _column_28,
+        _column_29,
+        _column_30,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape6 tagGroups = Shape6(
+    source: i0.VersionedTable(
+      entityName: 'tag_groups',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'CHECK(length(trim(name)) > 0)',
+        'CHECK(length(name_key) > 0)',
+        'CHECK(sort_order >= 0)',
+      ],
+      columns: [_column_3, _column_4, _column_15, _column_2],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape7 tags = Shape7(
+    source: i0.VersionedTable(
+      entityName: 'tags',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'CHECK(length(trim(name)) > 0)',
+        'CHECK(length(name_key) > 0)',
+        'CHECK(sort_order >= 0)',
+        'CHECK(hidden IN (0, 1))',
+      ],
+      columns: [
+        _column_3,
+        _column_31,
+        _column_4,
+        _column_15,
+        _column_2,
+        _column_5,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape8 transactionTags = Shape8(
+    source: i0.VersionedTable(
+      entityName: 'transaction_tags',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY(transaction_id, tag_id)'],
+      columns: [_column_32, _column_33],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape10 accountReconciliations = Shape10(
+    source: i0.VersionedTable(
+      entityName: 'account_reconciliations',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'PRIMARY KEY(account_id)',
+        'CHECK(confirmed_local_date GLOB \'[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]\')',
+        'CHECK(length(timezone_id) > 0)',
+        'CHECK(typeof(cutoff_at_ms) = \'integer\')',
+        'CHECK(cutoff_at_ms >= 0)',
+        'CHECK(confirmed_at_ms >= 0)',
+        'CHECK(review_from_ms IS NULL OR(review_from_ms >= 0 AND review_from_ms < cutoff_at_ms))',
+        'CHECK(state_revision > 0)',
+      ],
+      columns: [
+        _column_36,
+        _column_37,
+        _column_25,
+        _column_38,
+        _column_39,
+        _column_40,
+        _column_41,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape16 appSettings = Shape16(
+    source: i0.VersionedTable(
+      entityName: 'app_settings',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'PRIMARY KEY(id)',
+        'CHECK(id = 1)',
+        'CHECK(credit_card_display IN (\'debt\', \'available_credit\'))',
+        'CHECK(auto_save_draft IN (0, 1))',
+      ],
+      columns: [_column_34, _column_35, _column_47],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape17 transactionAttachments = Shape17(
+    source: i0.VersionedTable(
+      entityName: 'transaction_attachments',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'PRIMARY KEY(transaction_id, media_file_id)',
+        'CHECK(sort_order BETWEEN 0 AND 9)',
+      ],
+      columns: [_column_32, _column_45, _column_2],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape18 transactionDrafts = Shape18(
+    source: i0.VersionedTable(
+      entityName: 'transaction_drafts',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'CHECK(length(slot_key) > 0)',
+        'CHECK(payload_version > 0)',
+        'CHECK(length(payload_json) > 0)',
+        'CHECK(updated_at_ms >= 0)',
+      ],
+      columns: [_column_3, _column_48, _column_49, _column_50, _column_30],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape19 draftAttachments = Shape19(
+    source: i0.VersionedTable(
+      entityName: 'draft_attachments',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'PRIMARY KEY(draft_id, draft_item_key, media_file_id)',
+        'CHECK(sort_order BETWEEN 0 AND 9)',
+      ],
+      columns: [_column_51, _column_52, _column_45, _column_2],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index accountGroupsSort = i1.Index(
+    'account_groups_sort',
+    'CREATE INDEX account_groups_sort ON account_groups (sort_order, id)',
+  );
+  final i1.Index accountsGroupSort = i1.Index(
+    'accounts_group_sort',
+    'CREATE INDEX accounts_group_sort ON accounts (group_id, sort_order, id)',
+  );
+  final i1.Index accountsTypeSort = i1.Index(
+    'accounts_type_sort',
+    'CREATE INDEX accounts_type_sort ON accounts (type_code, sort_order, id)',
+  );
+  final i1.Index categoriesParentSort = i1.Index(
+    'categories_parent_sort',
+    'CREATE INDEX categories_parent_sort ON categories (parent_id, sort_order, id)',
+  );
+  final i1.Index categoriesKindParent = i1.Index(
+    'categories_kind_parent',
+    'CREATE INDEX categories_kind_parent ON categories (kind, parent_id, sort_order)',
+  );
+  final i1.Index categoriesRootNameKey = i1.Index(
+    'categories_root_name_key',
+    'CREATE UNIQUE INDEX categories_root_name_key ON categories (kind, name_key) WHERE parent_id IS NULL',
+  );
+  final i1.Index categoriesChildNameKey = i1.Index(
+    'categories_child_name_key',
+    'CREATE UNIQUE INDEX categories_child_name_key ON categories (kind, parent_id, name_key) WHERE parent_id IS NOT NULL',
+  );
+  final i1.Index transactionsTimeId = i1.Index(
+    'transactions_time_id',
+    'CREATE INDEX transactions_time_id ON transactions (occurred_at_ms DESC, id DESC)',
+  );
+  final i1.Index transactionsLocalDate = i1.Index(
+    'transactions_local_date',
+    'CREATE INDEX transactions_local_date ON transactions (local_date)',
+  );
+  final i1.Index transactionsSourceTime = i1.Index(
+    'transactions_source_time',
+    'CREATE INDEX transactions_source_time ON transactions (source_account_id, occurred_at_ms, id)',
+  );
+  final i1.Index transactionsDestinationTime = i1.Index(
+    'transactions_destination_time',
+    'CREATE INDEX transactions_destination_time ON transactions (destination_account_id, occurred_at_ms, id) WHERE destination_account_id IS NOT NULL',
+  );
+  final i1.Index transactionsCategoryTime = i1.Index(
+    'transactions_category_time',
+    'CREATE INDEX transactions_category_time ON transactions (category_id, occurred_at_ms, id)',
+  );
+  final i1.Index tagGroupsSort = i1.Index(
+    'tag_groups_sort',
+    'CREATE INDEX tag_groups_sort ON tag_groups (sort_order, id)',
+  );
+  final i1.Index tagGroupsNameKey = i1.Index(
+    'tag_groups_name_key',
+    'CREATE UNIQUE INDEX tag_groups_name_key ON tag_groups (name_key)',
+  );
+  final i1.Index tagsGroupSort = i1.Index(
+    'tags_group_sort',
+    'CREATE INDEX tags_group_sort ON tags (group_id, sort_order, id)',
+  );
+  final i1.Index tagsNameKey = i1.Index(
+    'tags_name_key',
+    'CREATE UNIQUE INDEX tags_name_key ON tags (name_key)',
+  );
+  final i1.Index transactionTagsTagTransaction = i1.Index(
+    'transaction_tags_tag_transaction',
+    'CREATE INDEX transaction_tags_tag_transaction ON transaction_tags (tag_id, transaction_id)',
+  );
+  final i1.Index mediaFilesRelativePath = i1.Index(
+    'media_files_relative_path',
+    'CREATE UNIQUE INDEX media_files_relative_path ON media_files (relative_path)',
+  );
+  final i1.Index transactionAttachmentsMedia = i1.Index(
+    'transaction_attachments_media',
+    'CREATE INDEX transaction_attachments_media ON transaction_attachments (media_file_id)',
+  );
+  final i1.Index transactionDraftsSlotKey = i1.Index(
+    'transaction_drafts_slot_key',
+    'CREATE UNIQUE INDEX transaction_drafts_slot_key ON transaction_drafts (slot_key)',
+  );
+  final i1.Index draftAttachmentsMedia = i1.Index(
+    'draft_attachments_media',
+    'CREATE INDEX draft_attachments_media ON draft_attachments (media_file_id)',
+  );
+}
+
+class Shape11 extends i0.VersionedTable {
+  Shape11({required super.source, required super.alias}) : super.aliased();
+  i1.GeneratedColumn<int> get id =>
+      columnsByName['id']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<String> get relativePath =>
+      columnsByName['relative_path']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<String> get mimeType =>
+      columnsByName['mime_type']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<int> get byteSize =>
+      columnsByName['byte_size']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<int> get createdAtMs =>
+      columnsByName['created_at_ms']! as i1.GeneratedColumn<int>;
+}
+
+i1.GeneratedColumn<String> _column_42(String aliasedName) =>
+    i1.GeneratedColumn<String>(
+      'relative_path',
+      aliasedName,
+      false,
+      type: i1.DriftSqlType.string,
+      $customConstraints: 'NOT NULL',
+    );
+i1.GeneratedColumn<String> _column_43(String aliasedName) =>
+    i1.GeneratedColumn<String>(
+      'mime_type',
+      aliasedName,
+      false,
+      type: i1.DriftSqlType.string,
+      $customConstraints: 'NOT NULL',
+    );
+i1.GeneratedColumn<int> _column_44(String aliasedName) =>
+    i1.GeneratedColumn<int>(
+      'byte_size',
+      aliasedName,
+      false,
+      type: i1.DriftSqlType.int,
+      $customConstraints: 'NOT NULL',
+    );
+
+class Shape12 extends i0.VersionedTable {
+  Shape12({required super.source, required super.alias}) : super.aliased();
+  i1.GeneratedColumn<int> get id =>
+      columnsByName['id']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<String> get name =>
+      columnsByName['name']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<int> get mediaFileId =>
+      columnsByName['media_file_id']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<int> get createdAtMs =>
+      columnsByName['created_at_ms']! as i1.GeneratedColumn<int>;
+}
+
+i1.GeneratedColumn<int> _column_45(String aliasedName) =>
+    i1.GeneratedColumn<int>(
+      'media_file_id',
+      aliasedName,
+      false,
+      type: i1.DriftSqlType.int,
+      $customConstraints:
+          'NOT NULL REFERENCES media_files(id)ON DELETE RESTRICT',
+    );
+
+class Shape13 extends i0.VersionedTable {
+  Shape13({required super.source, required super.alias}) : super.aliased();
+  i1.GeneratedColumn<int> get id =>
+      columnsByName['id']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<String> get name =>
+      columnsByName['name']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<int> get sortOrder =>
+      columnsByName['sort_order']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<int> get hidden =>
+      columnsByName['hidden']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<String> get builtinIconKey =>
+      columnsByName['builtin_icon_key']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<int> get customIconId =>
+      columnsByName['custom_icon_id']! as i1.GeneratedColumn<int>;
+}
+
+i1.GeneratedColumn<int> _column_46(String aliasedName) =>
+    i1.GeneratedColumn<int>(
+      'custom_icon_id',
+      aliasedName,
+      true,
+      type: i1.DriftSqlType.int,
+      $customConstraints: 'NULL REFERENCES custom_icons(id)',
+    );
+
+class Shape14 extends i0.VersionedTable {
+  Shape14({required super.source, required super.alias}) : super.aliased();
+  i1.GeneratedColumn<int> get id =>
+      columnsByName['id']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<int> get groupId =>
+      columnsByName['group_id']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<String> get typeCode =>
+      columnsByName['type_code']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<String> get currencyCode =>
+      columnsByName['currency_code']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<String> get name =>
+      columnsByName['name']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<int> get sortOrder =>
+      columnsByName['sort_order']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<int> get hidden =>
+      columnsByName['hidden']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<String> get builtinIconKey =>
+      columnsByName['builtin_icon_key']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<int> get customIconId =>
+      columnsByName['custom_icon_id']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<int> get creditLimitMinor =>
+      columnsByName['credit_limit_minor']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<int> get statementDay =>
+      columnsByName['statement_day']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<int> get ledgerRevision =>
+      columnsByName['ledger_revision']! as i1.GeneratedColumn<int>;
+}
+
+class Shape15 extends i0.VersionedTable {
+  Shape15({required super.source, required super.alias}) : super.aliased();
+  i1.GeneratedColumn<int> get id =>
+      columnsByName['id']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<int> get parentId =>
+      columnsByName['parent_id']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<String> get kind =>
+      columnsByName['kind']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<String> get name =>
+      columnsByName['name']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<String> get nameKey =>
+      columnsByName['name_key']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<int> get colorRgb =>
+      columnsByName['color_rgb']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<int> get sortOrder =>
+      columnsByName['sort_order']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<int> get hidden =>
+      columnsByName['hidden']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<String> get builtinIconKey =>
+      columnsByName['builtin_icon_key']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<int> get customIconId =>
+      columnsByName['custom_icon_id']! as i1.GeneratedColumn<int>;
+}
+
+class Shape16 extends i0.VersionedTable {
+  Shape16({required super.source, required super.alias}) : super.aliased();
+  i1.GeneratedColumn<int> get id =>
+      columnsByName['id']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<String> get creditCardDisplay =>
+      columnsByName['credit_card_display']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<int> get autoSaveDraft =>
+      columnsByName['auto_save_draft']! as i1.GeneratedColumn<int>;
+}
+
+i1.GeneratedColumn<int> _column_47(String aliasedName) =>
+    i1.GeneratedColumn<int>(
+      'auto_save_draft',
+      aliasedName,
+      false,
+      type: i1.DriftSqlType.int,
+      $customConstraints:
+          'NOT NULL DEFAULT 1 CHECK (auto_save_draft IN (0, 1))',
+      defaultValue: const i1.CustomExpression('1'),
+    );
+
+class Shape17 extends i0.VersionedTable {
+  Shape17({required super.source, required super.alias}) : super.aliased();
+  i1.GeneratedColumn<int> get transactionId =>
+      columnsByName['transaction_id']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<int> get mediaFileId =>
+      columnsByName['media_file_id']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<int> get sortOrder =>
+      columnsByName['sort_order']! as i1.GeneratedColumn<int>;
+}
+
+class Shape18 extends i0.VersionedTable {
+  Shape18({required super.source, required super.alias}) : super.aliased();
+  i1.GeneratedColumn<int> get id =>
+      columnsByName['id']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<String> get slotKey =>
+      columnsByName['slot_key']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<int> get payloadVersion =>
+      columnsByName['payload_version']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<String> get payloadJson =>
+      columnsByName['payload_json']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<int> get updatedAtMs =>
+      columnsByName['updated_at_ms']! as i1.GeneratedColumn<int>;
+}
+
+i1.GeneratedColumn<String> _column_48(String aliasedName) =>
+    i1.GeneratedColumn<String>(
+      'slot_key',
+      aliasedName,
+      false,
+      type: i1.DriftSqlType.string,
+      $customConstraints: 'NOT NULL',
+    );
+i1.GeneratedColumn<int> _column_49(String aliasedName) =>
+    i1.GeneratedColumn<int>(
+      'payload_version',
+      aliasedName,
+      false,
+      type: i1.DriftSqlType.int,
+      $customConstraints: 'NOT NULL',
+    );
+i1.GeneratedColumn<String> _column_50(String aliasedName) =>
+    i1.GeneratedColumn<String>(
+      'payload_json',
+      aliasedName,
+      false,
+      type: i1.DriftSqlType.string,
+      $customConstraints: 'NOT NULL',
+    );
+
+class Shape19 extends i0.VersionedTable {
+  Shape19({required super.source, required super.alias}) : super.aliased();
+  i1.GeneratedColumn<int> get draftId =>
+      columnsByName['draft_id']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<String> get draftItemKey =>
+      columnsByName['draft_item_key']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<int> get mediaFileId =>
+      columnsByName['media_file_id']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<int> get sortOrder =>
+      columnsByName['sort_order']! as i1.GeneratedColumn<int>;
+}
+
+i1.GeneratedColumn<int> _column_51(String aliasedName) =>
+    i1.GeneratedColumn<int>(
+      'draft_id',
+      aliasedName,
+      false,
+      type: i1.DriftSqlType.int,
+      $customConstraints:
+          'NOT NULL REFERENCES transaction_drafts(id)ON DELETE CASCADE',
+    );
+i1.GeneratedColumn<String> _column_52(String aliasedName) =>
+    i1.GeneratedColumn<String>(
+      'draft_item_key',
+      aliasedName,
+      false,
+      type: i1.DriftSqlType.string,
+      $customConstraints: 'NOT NULL DEFAULT \'\'',
+      defaultValue: const i1.CustomExpression('\'\''),
+    );
 i0.MigrationStepWithVersion migrationSteps({
   required Future<void> Function(i1.Migrator m, Schema2 schema) from1To2,
   required Future<void> Function(i1.Migrator m, Schema3 schema) from2To3,
+  required Future<void> Function(i1.Migrator m, Schema4 schema) from3To4,
 }) {
   return (currentVersion, database) async {
     switch (currentVersion) {
@@ -1214,6 +1915,11 @@ i0.MigrationStepWithVersion migrationSteps({
         final migrator = i1.Migrator(database, schema);
         await from2To3(migrator, schema);
         return 3;
+      case 3:
+        final schema = Schema4(database: database);
+        final migrator = i1.Migrator(database, schema);
+        await from3To4(migrator, schema);
+        return 4;
       default:
         throw ArgumentError.value('Unknown migration from $currentVersion');
     }
@@ -1223,6 +1929,11 @@ i0.MigrationStepWithVersion migrationSteps({
 i1.OnUpgrade stepByStep({
   required Future<void> Function(i1.Migrator m, Schema2 schema) from1To2,
   required Future<void> Function(i1.Migrator m, Schema3 schema) from2To3,
+  required Future<void> Function(i1.Migrator m, Schema4 schema) from3To4,
 }) => i0.VersionedSchema.stepByStepHelper(
-  step: migrationSteps(from1To2: from1To2, from2To3: from2To3),
+  step: migrationSteps(
+    from1To2: from1To2,
+    from2To3: from2To3,
+    from3To4: from3To4,
+  ),
 );

@@ -18,13 +18,13 @@ import 'package:where_my_money/domain/repositories/category_repository.dart';
 import '../support/test_ledger.dart';
 import '../support/v1_fixture.dart';
 
-/// Test only version 4: adds a column and backfills it, standing in for an
-/// application newer than the current production build (now version 3).
+/// Test only version 5: adds a column and backfills it, standing in for an
+/// application newer than the current production build (now version 4).
 class FutureVersionDatabase extends AppDatabase {
   FutureVersionDatabase(super.executor);
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   Future<void> runVersionedMigrations(
@@ -32,8 +32,8 @@ class FutureVersionDatabase extends AppDatabase {
     required int from,
     required int to,
   }) async {
-    if (from < 3) {
-      await super.runVersionedMigrations(migrator, from: from, to: 3);
+    if (from < 4) {
+      await super.runVersionedMigrations(migrator, from: from, to: 4);
     }
     await customStatement(
       'ALTER TABLE accounts ADD COLUMN migration_note TEXT',
@@ -42,13 +42,13 @@ class FutureVersionDatabase extends AppDatabase {
   }
 }
 
-/// Version 4 without a migration step: the generated helper must reject the
+/// Version 5 without a migration step: the generated helper must reject the
 /// unknown jump instead of silently opening a partially migrated ledger.
-class UnimplementedV4Database extends AppDatabase {
-  UnimplementedV4Database(super.executor);
+class UnimplementedV5Database extends AppDatabase {
+  UnimplementedV5Database(super.executor);
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 }
 
 /// Injects failures into the real version 1 to version 2 migration.
@@ -186,7 +186,7 @@ void main() {
       final version = await ledger.database
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(version.data.values.first, 3);
+      expect(version.data.values.first, 4);
 
       final foreignKeys = await ledger.database
           .customSelect('PRAGMA foreign_keys')
@@ -314,7 +314,7 @@ void main() {
       final version = await ledger.database
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(version.data.values.first, 3);
+      expect(version.data.values.first, 4);
 
       final tables = await ledger.database
           .customSelect(
@@ -446,7 +446,7 @@ void main() {
       final reopenedVersion = await reopened.database
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(reopenedVersion.data.values.first, 3);
+      expect(reopenedVersion.data.values.first, 4);
       await reopened.close();
     },
   );
@@ -471,7 +471,7 @@ void main() {
       );
       await first.close();
 
-      final failing = UnimplementedV4Database(fileExecutor(file));
+      final failing = UnimplementedV5Database(fileExecutor(file));
       await expectLater(
         failing.customSelect('SELECT 1').get(),
         throwsA(anything),
@@ -479,7 +479,7 @@ void main() {
       await failing.close();
 
       final raw = sqlite3.open(file.path);
-      expect(raw.select('PRAGMA user_version').first['user_version'], 3);
+      expect(raw.select('PRAGMA user_version').first['user_version'], 4);
       expect(raw.select('SELECT COUNT(*) AS c FROM accounts').first['c'], 1);
       raw.close();
 
@@ -531,7 +531,7 @@ void main() {
       final version = await reopened.database
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(version.data.values.first, 3);
+      expect(version.data.values.first, 4);
       expect(await readTransactionRows(reopened.database), before);
       final tagTables = await reopened.database
           .customSelect(
@@ -588,8 +588,9 @@ void main() {
       // Seed one account while the file is at v4.
       await newer.customSelect('SELECT 1').get();
       await newer.customStatement(
-        "INSERT INTO accounts (type_code, currency_code, name, sort_order) "
-        "SELECT code, 'CNY', '现金', 0 FROM account_types LIMIT 1",
+        "INSERT INTO accounts (type_code, currency_code, name, sort_order, "
+        "builtin_icon_key) "
+        "SELECT code, 'CNY', '现金', 0, 'wallet' FROM account_types LIMIT 1",
       );
       final accountId = await newer
           .customSelect('SELECT id FROM accounts LIMIT 1')

@@ -1,0 +1,488 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../app/ledger_store.dart';
+import '../../data/platform/media_picker.dart';
+import '../../domain/models/ledger_failure.dart';
+import '../../domain/models/media_file.dart';
+import '../../domain/repositories/custom_icon_repository.dart';
+import '../../domain/services/icon_selection.dart';
+import '../../domain/services/media_rules.dart';
+import 'builtin_icons.dart';
+import 'media_widgets.dart';
+import 'widgets.dart';
+
+/// Renders the single icon of a group, account or category.
+///
+/// A builtin key renders its bundled glyph; a custom icon renders the private
+/// copy of the shared library, so every object shows the same library item.
+class IconSelectionView extends StatefulWidget {
+  const IconSelectionView({
+    super.key,
+    required this.store,
+    this.builtinIconKey,
+    this.customIconId,
+    this.size = 22,
+    this.fallback = Icons.label_outline,
+  });
+
+  final LedgerStore store;
+  final String? builtinIconKey;
+  final int? customIconId;
+  final double size;
+  final IconData fallback;
+
+  @override
+  State<IconSelectionView> createState() => _IconSelectionViewState();
+}
+
+class _IconSelectionViewState extends State<IconSelectionView> {
+  late Future<CustomIcon?> _icon;
+
+  @override
+  void initState() {
+    super.initState();
+    _icon = _load();
+  }
+
+  @override
+  void didUpdateWidget(IconSelectionView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.customIconId != widget.customIconId ||
+        !identical(oldWidget.store, widget.store)) {
+      _icon = _load();
+    }
+  }
+
+  Future<CustomIcon?> _load() {
+    final id = widget.customIconId;
+    if (id == null) {
+      return Future<CustomIcon?>.value();
+    }
+    return widget.store.icons.find(id);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final builtin = Icon(
+      iconForKey(widget.builtinIconKey, fallback: widget.fallback),
+      size: widget.size,
+    );
+    if (widget.customIconId == null) {
+      return builtin;
+    }
+    return FutureBuilder<CustomIcon?>(
+      future: _icon,
+      builder: (BuildContext context, AsyncSnapshot<CustomIcon?> snapshot) {
+        final icon = snapshot.data;
+        if (snapshot.connectionState != ConnectionState.done) {
+          return SizedBox(
+            width: widget.size,
+            height: widget.size,
+          );
+        }
+        if (icon == null) {
+          return builtin;
+        }
+        return SizedBox(
+          width: widget.size,
+          height: widget.size,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: StoredMediaImage(
+              store: widget.store.mediaFiles,
+              relativePath: icon.relativePath,
+              mimeType: icon.mimeType,
+              fit: BoxFit.contain,
+              thumbnailWidth: widget.size * 2,
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// The shared icon library: bundled glyphs plus the imported custom icons.
+///
+/// Returns the chosen [IconSelection]; the caller stores exactly one icon. The
+/// library never changes an object itself, so a failed import keeps the form
+/// input and the previous icon.
+class IconLibraryPage extends StatefulWidget {
+  const IconLibraryPage({
+    super.key,
+    required this.store,
+    this.selected,
+    this.fallbackBuiltinIconKey,
+  });
+
+  final LedgerStore store;
+
+  /// Current selection of the editing object, if any.
+  final IconSelection? selected;
+
+  /// Icon shown when nothing was chosen yet.
+  final String? fallbackBuiltinIconKey;
+
+  @override
+  State<IconLibraryPage> createState() => _IconLibraryPageState();
+}
+
+class _IconLibraryPageState extends State<IconLibraryPage> {
+  List<CustomIcon> _icons = const <CustomIcon>[];
+  bool _loading = true;
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final icons = await widget.store.icons.loadIcons();
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _icons = icons;
+      _loading = false;
+    });
+  }
+
+  Future<void> _import() async {
+    final name = await showDialog<String>(
+      context: context,
+      builder: (BuildContext context) => const _IconNameDialog(),
+    );
+    if (name == null || !mounted) {
+      return;
+    }
+    final picked = await widget.store.picker.pickFile(
+      extensions: kIconFileExtensions,
+      source: MediaPickSource.files,
+    );
+    if (!mounted) {
+      return;
+    }
+    if (picked.error != null) {
+      setState(() => _error = picked.error);
+      return;
+    }
+    final file = picked.files.firstOrNull;
+    if (file == null) {
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final icon = await widget.store.icons.importIcon(name: name, file: file);
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _busy = false;
+        _icons = <CustomIcon>[..._icons, icon];
+      });
+      if (mounted) {
+        Navigator.of(context).pop(IconSelection.custom(icon.id));
+      }
+    } on MediaFailure catch (failure) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _busy = false;
+        _error = failure.fileName == null
+            ? failure.message
+            : '${failure.fileName}：${failure.message}';
+      });
+    } on LedgerFailure catch (failure) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _busy = false;
+        _error = failure.message;
+      });
+    } on Object {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _busy = false;
+        _error = '无法导入图标';
+      });
+    }
+  }
+
+  Future<void> _delete(CustomIcon icon) async {
+    final confirmed = await confirmDestructive(
+      context,
+      title: '删除自定义图标',
+      message: '确定删除「${icon.name}」吗？',
+      confirmLabel: '删除',
+    );
+    if (!confirmed || !mounted) {
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.store.icons.deleteIcon(icon.id);
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _busy = false;
+        _icons = <CustomIcon>[
+          for (final item in _icons)
+            if (item.id != icon.id) item,
+        ];
+      });
+    } on LedgerFailure catch (failure) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _busy = false;
+        _error = failure.message;
+      });
+    } on Object {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _busy = false;
+        _error = '无法删除图标';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final selected = widget.selected;
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('选择图标'),
+        actions: <Widget>[
+          TextButton(
+            key: const Key('iconLibraryImport'),
+            onPressed: _busy ? null : _import,
+            child: const Text('导入'),
+          ),
+        ],
+      ),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : ListView(
+              padding: const EdgeInsets.all(16),
+              children: <Widget>[
+                if (_error != null) ...<Widget>[
+                  Card(
+                    key: const Key('iconLibraryError'),
+                    color: Theme.of(context).colorScheme.errorContainer,
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Text(
+                        _error!,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onErrorContainer,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                if (_busy) const LinearProgressIndicator(),
+                Text('内置图标', style: Theme.of(context).textTheme.titleSmall),
+                const SizedBox(height: 8),
+                GridView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: kBuiltinIconKeys.length,
+                  gridDelegate:
+                      const SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: 6,
+                        mainAxisSpacing: 8,
+                        crossAxisSpacing: 8,
+                      ),
+                  itemBuilder: (BuildContext context, int index) {
+                    final key = kBuiltinIconKeys[index];
+                    final isSelected =
+                        !(selected?.isCustom ?? false) &&
+                        selected?.builtinIconKey == key;
+                    return _IconTile(
+                      key: Key('iconLibraryBuiltin_$key'),
+                      selected: isSelected,
+                      onTap: () =>
+                          Navigator.of(context).pop(IconSelection.builtin(key)),
+                      child: Icon(iconForKey(key), size: 22),
+                    );
+                  },
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  '自定义图标',
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+                const SizedBox(height: 8),
+                if (_icons.isEmpty)
+                  Text(
+                    '还没有自定义图标，点右上角「导入」添加 PNG 或 SVG',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  )
+                else
+                  GridView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: _icons.length,
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 6,
+                          mainAxisSpacing: 8,
+                          crossAxisSpacing: 8,
+                        ),
+                    itemBuilder: (BuildContext context, int index) {
+                      final icon = _icons[index];
+                      return Stack(
+                        children: <Widget>[
+                          Positioned.fill(
+                            child: _IconTile(
+                              key: Key('iconLibraryCustom_${icon.id}'),
+                              selected: selected?.customIconId == icon.id,
+                              onTap: () => Navigator.of(
+                                context,
+                              ).pop(IconSelection.custom(icon.id)),
+                              child: IconSelectionView(
+                                store: widget.store,
+                                customIconId: icon.id,
+                                size: 22,
+                              ),
+                            ),
+                          ),
+                          Positioned(
+                            top: 0,
+                            right: 0,
+                            child: IconButton(
+                              key: Key('iconLibraryDelete_${icon.id}'),
+                              visualDensity: VisualDensity.compact,
+                              iconSize: 14,
+                              tooltip: '删除「${icon.name}」',
+                              onPressed: _busy ? null : () => _delete(icon),
+                              icon: const Icon(Icons.close),
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                const SizedBox(height: 24),
+                Text(
+                  '图标来自本地图标库，可离线显示；删除仍被使用的图标会被拒绝。',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+            ),
+    );
+  }
+}
+
+class _IconTile extends StatelessWidget {
+  const _IconTile({
+    super.key,
+    required this.selected,
+    required this.onTap,
+    required this.child,
+  });
+
+  final bool selected;
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: onTap,
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(12),
+          color: selected
+              ? Theme.of(context).colorScheme.secondaryContainer
+              : null,
+          border: Border.all(
+            color: selected
+                ? Theme.of(context).colorScheme.primary
+                : Theme.of(context).colorScheme.outlineVariant,
+          ),
+        ),
+        child: Center(child: child),
+      ),
+    );
+  }
+}
+
+/// Asks for the display name of a new icon.
+class _IconNameDialog extends StatefulWidget {
+  const _IconNameDialog();
+
+  @override
+  State<_IconNameDialog> createState() => _IconNameDialogState();
+}
+
+class _IconNameDialogState extends State<_IconNameDialog> {
+  final TextEditingController _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('导入图标'),
+      content: TextField(
+        key: const Key('iconImportName'),
+        controller: _controller,
+        autofocus: true,
+        decoration: const InputDecoration(labelText: '图标名称'),
+      ),
+      actions: <Widget>[
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          key: const Key('iconImportConfirm'),
+          onPressed: () => Navigator.of(context).pop(_controller.text.trim()),
+          child: const Text('选择文件'),
+        ),
+      ],
+    );
+  }
+}
+
+/// Opens the shared icon library and returns the chosen selection.
+Future<IconSelection?> pickIconSelection(
+  BuildContext context, {
+  required LedgerStore store,
+  IconSelection? selected,
+  String? fallbackBuiltinIconKey,
+}) {
+  return Navigator.of(context).push<IconSelection>(
+    MaterialPageRoute<IconSelection>(
+      builder: (BuildContext context) => IconLibraryPage(
+        store: store,
+        selected: selected,
+        fallbackBuiltinIconKey: fallbackBuiltinIconKey,
+      ),
+    ),
+  );
+}

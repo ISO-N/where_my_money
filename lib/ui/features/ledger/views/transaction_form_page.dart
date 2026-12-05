@@ -10,11 +10,15 @@ import '../../../../domain/models/transaction_kind.dart';
 import '../../../../domain/services/adjustment_rules.dart';
 import '../../../../domain/models/currency.dart';
 import '../../../../domain/money/money.dart';
+import '../../../../domain/models/transaction_attachment.dart';
+import '../../../../domain/models/transaction_draft.dart';
 import '../../../core/builtin_icons.dart';
+import '../../../core/media_widgets.dart';
 import '../../../core/pickers.dart';
 import '../../../core/widgets.dart';
 import '../../categories/views/category_picker_page.dart';
 import '../../tags/views/tag_picker_page.dart';
+import 'attachment_manager_page.dart';
 import '../view_models/transaction_form_controller.dart';
 
 /// Create or edit one transaction of any kind.
@@ -82,7 +86,71 @@ class _TransactionFormPageState extends State<TransactionFormPage> {
     _controller.destinationAmountController.addListener(_onAmountChanged);
     _controller.targetController.addListener(_onTargetChanged);
     _controller.noteController.addListener(_onAmountChanged);
-    _controller.load();
+    _loadForm();
+  }
+
+  Future<void> _loadForm() async {
+    await _controller.load();
+    if (!mounted || widget.collectOnly) {
+      return;
+    }
+    final draft = _controller.recoverableDraft;
+    if (draft == null) {
+      await _adoptRecoveredImages();
+      return;
+    }
+    final restore = await _askResumeDraft(draft);
+    if (!mounted) {
+      return;
+    }
+    if (restore) {
+      final report = await _controller.restoreDraft(draft);
+      if (!mounted) {
+        return;
+      }
+      if (report.hasProblems) {
+        showMessage(context, report.problems.first);
+      }
+    } else {
+      await _controller.discardDraft();
+    }
+    await _adoptRecoveredImages();
+  }
+
+  /// Adopts picker results recovered after an interrupted session.
+  Future<void> _adoptRecoveredImages() async {
+    final accepted = await _controller.recoverLostImages();
+    if (accepted > 0 && mounted) {
+      showMessage(context, '已恢复上次选择的 $accepted 张图片');
+    }
+  }
+
+  /// Asks whether the stored snapshot of this slot should be resumed.
+  Future<bool> _askResumeDraft(TransactionDraft draft) async {
+    final resume = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext context) => AlertDialog(
+        title: const Text('继续上次的输入'),
+        content: Text(
+          draft.slot.kind == DraftSlotKind.edit
+              ? '这笔流水上次编辑的内容已自动保存，是否继续？'
+              : '上次未保存的输入已自动保存，是否继续？',
+        ),
+        actions: <Widget>[
+          TextButton(
+            key: const Key('draftDiscard'),
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('丢弃'),
+          ),
+          FilledButton(
+            key: const Key('draftResume'),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('继续'),
+          ),
+        ],
+      ),
+    );
+    return resume ?? false;
   }
 
   @override
@@ -276,10 +344,20 @@ class _TransactionFormPageState extends State<TransactionFormPage> {
               message: '表单还有未保存的内容，离开后将丢失。',
               confirmLabel: '放弃',
             );
-            if (discard && context.mounted) {
-              setState(() => _allowPop = true);
-              Navigator.of(context).pop();
+            if (!discard || !context.mounted) {
+              return;
             }
+            // With automatic saving on, the abandoned edits are the kept
+            // snapshot, so discarding them means dropping the slot. With it
+            // off the stored snapshot predates this form and stays resumable.
+            if (_controller.autoSaveDraft) {
+              await _controller.discardDraft();
+            }
+            if (!context.mounted) {
+              return;
+            }
+            setState(() => _allowPop = true);
+            Navigator.of(context).pop();
           },
           child: Scaffold(
             appBar: AppBar(
@@ -530,12 +608,93 @@ class _TransactionFormPageState extends State<TransactionFormPage> {
           decoration: const InputDecoration(labelText: '备注（可选）'),
           maxLines: 2,
         ),
+        const SizedBox(height: 16),
+        _attachmentField(context),
         if (_controller.formError != null) ...<Widget>[
           const SizedBox(height: 16),
           Text(_controller.formError!, style: TextStyle(color: scheme.error)),
         ],
       ],
     );
+  }
+
+  /// Shows the selected image count and thumbnails, and opens the manager.
+  Widget _attachmentField(BuildContext context) {
+    final attachments = _controller.attachments;
+    final scheme = Theme.of(context).colorScheme;
+    return InkWell(
+      key: const Key('transactionAttachments'),
+      borderRadius: BorderRadius.circular(8),
+      onTap: _controller.isSubmitting ? null : () => _openAttachments(context),
+      child: InputDecorator(
+        decoration: InputDecoration(
+          labelText: '图片',
+          suffixIcon: const Icon(Icons.chevron_right),
+          errorText: _controller.attachmentError,
+          helperText: '可选，最多 $kMaxTransactionAttachments 张',
+        ),
+        child: attachments.isEmpty
+            ? Text(
+                '添加图片',
+                style: TextStyle(color: scheme.onSurfaceVariant),
+              )
+            : Row(
+                children: <Widget>[
+                  Expanded(
+                    child: SizedBox(
+                      height: 56,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: attachments.length,
+                        separatorBuilder:
+                            (BuildContext context, int index) =>
+                                const SizedBox(width: 8),
+                        itemBuilder: (BuildContext context, int index) {
+                          return MediaThumbnailTile(
+                            key: Key('formAttachment_$index'),
+                            store: widget.store.mediaFiles,
+                            relativePath: attachments[index].relativePath,
+                            mimeType: attachments[index].mimeType,
+                            size: 56,
+                            onTap: () => Navigator.of(context).push<void>(
+                              MaterialPageRoute<void>(
+                                builder: (BuildContext context) =>
+                                    AttachmentPreviewPage(
+                                      store: widget.store,
+                                      relativePath:
+                                          attachments[index].relativePath,
+                                      mimeType: attachments[index].mimeType,
+                                    ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    '${attachments.length}/$kMaxTransactionAttachments',
+                    style: Theme.of(context).textTheme.labelMedium,
+                  ),
+                ],
+              ),
+      ),
+    );
+  }
+
+  Future<void> _openAttachments(BuildContext context) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (BuildContext context) => AttachmentManagerPage(
+          store: widget.store,
+          controller: _controller,
+        ),
+      ),
+    );
+    if (mounted) {
+      setState(() {});
+    }
   }
 
   Widget _tagField(BuildContext context) {

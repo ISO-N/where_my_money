@@ -6,8 +6,10 @@ import '../../domain/models/ledger_failure.dart';
 import '../../domain/models/ledger_time.dart';
 import '../../domain/models/transaction_filter.dart';
 import '../../domain/models/tag.dart';
+import '../../domain/models/transaction_attachment.dart';
 import '../../domain/models/transaction_change.dart';
 import '../../domain/models/transaction_kind.dart';
+import '../../domain/models/transaction_draft.dart';
 import '../../domain/models/transaction_record.dart';
 import '../../domain/money/money.dart';
 import '../../domain/repositories/transaction_repository.dart';
@@ -17,6 +19,7 @@ import '../database/app_database.dart';
 import '../database/ledger_write_queue.dart';
 import 'batch_transaction_writer.dart';
 import 'row_mappers.dart';
+import 'transaction_attachment_store.dart';
 import 'transaction_write_store.dart';
 
 /// SQLite backed transaction repository.
@@ -34,10 +37,12 @@ class DriftTransactionRepository implements TransactionRepository {
   }) : _writeStore = TransactionWriteStore(
          database: database,
          currencies: currencies,
-       ) {
+       ),
+       _attachments = TransactionAttachmentStore(database: database) {
     _batchWriter = BatchTransactionWriter(
       database: database,
       writeStore: _writeStore,
+      attachments: _attachments,
       timeSource: timeSource,
     );
   }
@@ -47,7 +52,11 @@ class DriftTransactionRepository implements TransactionRepository {
   final TimeSource timeSource;
   final CurrencyLookup currencies;
   final TransactionWriteStore _writeStore;
+  final TransactionAttachmentStore _attachments;
   late final BatchTransactionWriter _batchWriter;
+
+  /// Attachment reads and writes shared with the batch writer.
+  TransactionAttachmentStore get attachmentStore => _attachments;
 
   @override
   Future<TransactionPage> loadPage({
@@ -109,14 +118,18 @@ LIMIT ?
       final rows = await database
           .customSelect(sql, variables: pageVariables)
           .get();
+      final ids = <int>[for (final row in rows) row.read<int>('id')];
       final tagsByTransaction = await _writeStore.tagStore.tagsByTransaction(
-        <int>[for (final row in rows) row.read<int>('id')],
+        ids,
       );
+      final attachmentsByTransaction = await _attachments.byTransaction(ids);
       final items = <TransactionListItem>[
         for (final row in rows)
           _mapItem(
             row,
             tagsByTransaction[row.read<int>('id')] ?? const <TransactionTag>[],
+            attachmentsByTransaction[row.read<int>('id')] ??
+                const <TransactionAttachment>[],
           ),
       ];
       final hasMore = items.length > limit;
@@ -166,18 +179,27 @@ WHERE t.id = ?
         return null;
       }
       final tags = await _writeStore.tagStore.tagsByTransaction(<int>[id]);
-      return _mapItem(rows.single, tags[id] ?? const <TransactionTag>[]);
+      final attachments = await _attachments.byTransaction(<int>[id]);
+      return _mapItem(
+        rows.single,
+        tags[id] ?? const <TransactionTag>[],
+        attachments[id] ?? const <TransactionAttachment>[],
+      );
     });
   }
 
   @override
-  Future<int> createTransaction(TransactionInput input) {
+  Future<int> createTransaction(
+    TransactionInput input, {
+    DraftSlot? clearDraft,
+  }) {
     return writeQueue.run(() {
       return database.transaction(() async {
         final now = timeSource.nowUtc().millisecondsSinceEpoch;
         final preparation = await _writeStore.prepareCreate(input, now: now);
         final id = await _writeStore.insertPrepared(preparation);
         await _writeStore.replaceLinks(id, preparation.tagIds);
+        await _attachments.replace(id, input.attachments, now: now);
         final after = await _writeStore.requireRecord(id);
         await _writeStore.applyWriteEffects(
           changes: <TransactionWriteChange>[
@@ -185,13 +207,28 @@ WHERE t.id = ?
           ],
           revisionAccountIds: preparation.affectedAccountIds,
         );
+        await _clearDraft(clearDraft);
         return id;
       });
     });
   }
 
+  /// Deletes one draft slot inside the caller's transaction.
+  Future<void> _clearDraft(DraftSlot? slot) async {
+    if (slot == null) {
+      return;
+    }
+    await (database.delete(
+      database.transactionDrafts,
+    )..where((table) => table.slotKey.equals(slot.key))).go();
+  }
+
   @override
-  Future<void> updateTransaction(int id, TransactionInput input) {
+  Future<void> updateTransaction(
+    int id,
+    TransactionInput input, {
+    DraftSlot? clearDraft,
+  }) {
     return writeQueue.run(() {
       return database.transaction(() async {
         final now = timeSource.nowUtc().millisecondsSinceEpoch;
@@ -202,6 +239,7 @@ WHERE t.id = ?
         );
         await _writeStore.writePrepared(id, preparation);
         await _writeStore.replaceLinks(id, preparation.tagIds);
+        await _attachments.replace(id, input.attachments, now: now);
         final after = await _writeStore.requireRecord(id);
         await _writeStore.applyWriteEffects(
           changes: <TransactionWriteChange>[
@@ -209,6 +247,7 @@ WHERE t.id = ?
           ],
           revisionAccountIds: preparation.affectedAccountIds,
         );
+        await _clearDraft(clearDraft);
       });
     });
   }
@@ -265,7 +304,10 @@ WHERE t.id = ?
   }
 
   @override
-  Future<AdjustmentSaveResult> saveAdjustment(AdjustmentDraft draft) {
+  Future<AdjustmentSaveResult> saveAdjustment(
+    AdjustmentDraft draft, {
+    DraftSlot? clearDraft,
+  }) {
     return writeQueue.run(() {
       return database.transaction(() async {
         final account = await _writeStore.requireAccount(draft.accountId);
@@ -331,6 +373,11 @@ WHERE t.id = ?
             ),
           );
           await _writeStore.replaceLinks(existing.id, draft.tagIds);
+          await _attachments.replace(
+            existing.id,
+            draft.attachments,
+            now: now,
+          );
           final after = await _writeStore.requireRecord(existing.id);
           await _writeStore.applyWriteEffects(
             changes: <TransactionWriteChange>[
@@ -343,6 +390,7 @@ WHERE t.id = ?
             ],
             revisionAccountIds: <int>[account.id],
           );
+          await _clearDraft(clearDraft);
           final balanceBefore = await _writeStore.balanceBefore(
             accountId: account.id,
             occurredAt: draft.occurredAt,
@@ -424,6 +472,7 @@ WHERE t.id = ?
           );
         }
         await _writeStore.replaceLinks(savedId, draft.tagIds);
+        await _attachments.replace(savedId, draft.attachments, now: now);
         final after = await _writeStore.requireRecord(savedId);
         await _writeStore.applyWriteEffects(
           changes: <TransactionWriteChange>[
@@ -436,6 +485,7 @@ WHERE t.id = ?
           ],
           revisionAccountIds: <int>[account.id],
         );
+        await _clearDraft(clearDraft);
         return AdjustmentSaveResult(
           transactionId: savedId,
           preview: preview,
@@ -504,14 +554,21 @@ WHERE t.id = ?
   Future<BatchInsertResult> commitBatchInsert(
     BatchInsertRequest request, {
     BatchInsertConfirmation? confirmation,
+    DraftSlot? clearDraft,
   }) {
     return writeQueue.run(
-      () => database.transaction(
-        () => _batchWriter.commitInsert(
+      () => database.transaction(() async {
+        final result = await _batchWriter.commitInsert(
           request,
           confirmation: confirmation,
-        ),
-      ),
+        );
+        // Only a committed batch clears its draft; a rejected one must stay
+        // resumable.
+        if (result.committed) {
+          await _clearDraft(clearDraft);
+        }
+        return result;
+      }),
     );
   }
 
@@ -678,7 +735,11 @@ SELECT t.id, t.kind, t.source_account_id, t.currency_code, t.amount_minor,
     return (clauses: clauses, variables: variables);
   }
 
-  TransactionListItem _mapItem(QueryRow row, List<TransactionTag> tags) {
+  TransactionListItem _mapItem(
+    QueryRow row,
+    List<TransactionTag> tags,
+    List<TransactionAttachment> attachments,
+  ) {
     final kind = TransactionKind.fromCode(row.read<String>('kind'));
     final occurredAt = ledgerTimeFromValues(
       occurredAtMs: row.read<int>('occurred_at_ms'),
@@ -715,6 +776,7 @@ SELECT t.id, t.kind, t.source_account_id, t.currency_code, t.amount_minor,
       categoryIconKey: row.readNullable<String>('category_icon'),
       categoryHidden: (row.readNullable<int>('category_hidden') ?? 0) == 1,
       tags: tags,
+      attachments: attachments,
     );
   }
 }

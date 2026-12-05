@@ -408,10 +408,12 @@ void main() {
       await tester.tap(find.byKey(const Key('reconcileAdjust')));
       await tester.pumpAndSettle();
 
-      // The target is the balance at the selected minute of the cutoff day.
+      // The target field is prefilled and the time is the last representable
+      // minute of the cutoff day. The field is checked before scrolling: the
+      // long form may move it offstage later.
+      expect(find.text('目标余额'), findsWidgets);
       await scrollTo(tester, find.text('发生时间'));
       expect(find.text('2026-06-30 23:59'), findsOne);
-      expect(find.text('目标余额'), findsWidgets);
 
       // Cancelling returns to the same range without writing.
       await tester.pageBack();

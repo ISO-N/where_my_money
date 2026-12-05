@@ -58,3 +58,20 @@ class MethodChannelLedgerPlatform implements LedgerPlatform {
     return '${Directory.systemTemp.path}/where_my_money';
   }
 }
+
+/// Platform used when no Android host or test root is available.
+///
+/// Media operations fail with a storage error instead of writing somewhere
+/// unexpected; the ledger itself still opens because it only needs the time
+/// zone.
+class UnavailableLedgerPlatform implements LedgerPlatform {
+  const UnavailableLedgerPlatform();
+
+  @override
+  Future<String> privateRootPath() async {
+    throw StateError('当前运行环境没有可用的应用私有存储目录');
+  }
+
+  @override
+  Future<String> systemTimeZoneId() async => 'UTC';
+}

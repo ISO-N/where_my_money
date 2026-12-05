@@ -52,7 +52,11 @@ SQLite 使用 WAL、`synchronous=FULL`、外键和有限忙等待。首期使用
 
 ### 3.3 媒体与草稿
 
-打开 Android 选择器前，启用草稿时先保存当前编辑槽位。冷启动时用 `retrieveLostData()` 获取可恢复的相册选择结果，并与已有编辑槽位匹配。文件选择中断或结果无法匹配时可重新选取，已保存的表单可继续编辑。文件服务将选取的内容复制到私有目录，验证实际格式，再将文件同步、重命名并同步父目录。文件准备完成后提交元数据及关联。替换时旧文件在提交前仍可读，提交后清理未被正式记录、草稿或活跃编辑会话引用的文件。 [image_picker 的 Android 恢复机制](https://pub.dev/packages/image_picker#handling-mainactivity-destruction) · [Android 文件同步接口](https://developer.android.com/reference/android/system/Os#fsync(java.io.FileDescriptor))
+打开 Android 选择器前，启用草稿时先补写当前编辑槽位。冷启动时用 `retrieveLostData()` 获取可恢复的相册选择结果，并归入对应槽位（尚无槽位时直接作为表单图片），随后由自动保存写入草稿。文件选择中断或结果无法匹配时可重新选取，已保存的表单可继续编辑。
+
+数据层分成四件互相配合的组件：`MediaFileStore` 负责复制、实际格式校验、`flush`、原子重命名与目录同步，并可按协议步骤注入故障；`MediaLeaseRegistry` 按路径引用计数，保护编辑会话已发布但尚未提交的文件；`MediaCoordinator` 串行化发布与清理，返回的批次在提交或放弃后释放租约；`MediaReferenceStore` 只在调用方事务内登记 `media_files` 行，并按路径幂等登记（草稿先登记、提交再引用的同一文件不会重复插入或触发唯一约束）。清理先删登记行再删文件，可重复执行；仍被流水、草稿、图标或租约引用的文件不参与清理。
+
+`TransactionDraftRepository` 以 `new`、`edit:<transactionId>`、`batch` 三个槽位保存未完成的表单，payload 带独立版本号，图片引用放在 `draft_attachments` 以便按子项恢复。Form 控制器在输入停顿后防抖写入、写成功后才会把快照视为可恢复，并在打开选择器前、提交前各补写一次；提交成功时流水、关联与草稿清理在同一个 SQLite 事务内完成。`CustomIconRepository` 通过同一媒体协议导入 PNG 与内容自包含 SVG，图标登记与文件发布同样先文件后引用，删除前检查账户组、账户与分类的引用。 [image_picker 的 Android 恢复机制](https://pub.dev/packages/image_picker#handling-mainactivity-destruction) · [Android 文件同步接口](https://developer.android.com/reference/android/system/Os#fsync(java.io.FileDescriptor))
 
 ### 3.4 数据升级与恢复
 
@@ -60,7 +64,9 @@ SQLite 使用 WAL、`synchronous=FULL`、外键和有限忙等待。首期使用
 
 在 `build.yaml` 登记账本数据库，用 `dart run drift_dev make-migrations` 生成并提交版本 1 的 schema 快照。后续修改数据库结构时提高 `schemaVersion` 并重新运行命令，提交新快照、生成的逐版迁移助手和测试。每一步填写相邻版本之间的结构变更与数据回填，并用旧版账本数据验证迁移后的结构和数据。 [Drift 迁移流程](https://drift.simonbinder.eu/migrations/) · [Drift 迁移测试](https://drift.simonbinder.eu/migrations/tests/)
 
-升级时，`onUpgrade` 在同一个 SQLite 事务内通过 `Migrator.runMigrationSteps` 执行所需步骤，并在提交前运行 `PRAGMA foreign_key_check`。结构变更、数据转换和版本更新一并提交，任一步失败即整体回滚。数据库服务保留原账本及文件，界面显示失败原因并提供重试入口。账本版本高于当前应用支持版本时提示升级应用。草稿和期次快照按各自版本解码。 [数据库设计 §7](where-my-money-database-design.md#7-初始化迁移与实现验证) · [Drift 逐版迁移](https://drift.simonbinder.eu/migrations/step_by_step/)
+升级时，`onUpgrade` 在同一个 SQLite 事务内通过 `Migrator.runMigrationSteps` 执行所需步骤，并在提交前运行 `PRAGMA foreign_key_check`。结构变更、数据转换和版本更新一并提交，任一步失败即整体回滚。数据库服务保留原账本及文件，界面显示失败原因并提供重试入口。账本版本高于当前应用支持版本时提示升级应用。草稿和期次快照按各自版本解码。
+
+版本 4 需要重建 `app_settings`、`account_groups`、`accounts` 与 `categories`（新增 `custom_icon_id` 与“恰好一项图标”的表级约束），因此迁移在事务外关闭 `PRAGMA foreign_keys`——SQLite 在事务内会忽略该 pragma——事务内再执行建表、重建与创建索引，并在 `finally` 中恢复外键。图标回填使用 `coalesce(builtin_icon_key, <当前显示的回退键>)`，`make-migrations` 生成的步骤与快照必须与迁移助手一并提交。测试覆盖 v3→v4、v1→v4、各阶段故障注入与回滚后重开。 [数据库设计 §7](where-my-money-database-design.md#7-初始化迁移与实现验证) · [Drift 逐版迁移](https://drift.simonbinder.eu/migrations/step_by_step/)
 
 ## 4. 实现顺序与验证
 

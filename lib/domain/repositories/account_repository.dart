@@ -10,6 +10,7 @@ class AccountDraft {
     required this.currencyCode,
     required this.groupId,
     required this.builtinIconKey,
+    this.customIconId,
     required this.creditLimitMinor,
     required this.statementDay,
     required this.initialBalanceMinor,
@@ -21,6 +22,10 @@ class AccountDraft {
   final String currencyCode;
   final int? groupId;
   final String? builtinIconKey;
+
+  /// Shared custom icon of the local icon library; mutually exclusive with
+  /// [builtinIconKey].
+  final int? customIconId;
   final int? creditLimitMinor;
   final int? statementDay;
 
@@ -34,10 +39,18 @@ class AccountDraft {
 
 /// Input for creating or editing an account group.
 class AccountGroupDraft {
-  const AccountGroupDraft({required this.name, required this.builtinIconKey});
+  const AccountGroupDraft({
+    required this.name,
+    required this.builtinIconKey,
+    this.customIconId,
+  });
 
   final String name;
   final String? builtinIconKey;
+
+  /// Shared custom icon of the local icon library; mutually exclusive with
+  /// [builtinIconKey].
+  final int? customIconId;
 }
 
 /// Account read and write operations.

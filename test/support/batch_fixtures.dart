@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 import 'package:where_my_money/data/database/app_database.dart';
 import 'package:where_my_money/domain/models/batch_transaction.dart';
+import 'package:where_my_money/domain/models/transaction_attachment.dart';
 import 'package:where_my_money/domain/models/ledger_time.dart';
 import 'package:where_my_money/domain/models/transaction_kind.dart';
 import 'package:where_my_money/domain/models/transaction_record.dart';
@@ -26,6 +27,7 @@ Future<BatchPendingItem> pendingItemFor(
   String amountText = '',
   String destinationAmountText = '',
   String targetText = '',
+  List<AttachmentSelection> attachments = const <AttachmentSelection>[],
 }) async {
   final source = await ledger.store.accounts.findAccount(accountId);
   if (source == null) {
@@ -56,6 +58,7 @@ Future<BatchPendingItem> pendingItemFor(
     destinationAmountText: destinationAmountText,
     targetText: targetText,
     tagIds: tagIds,
+    attachments: attachments,
   );
 }
 

@@ -5,7 +5,7 @@ import '../../../../domain/models/category.dart';
 import '../../../../domain/models/transaction_filter.dart';
 import '../../../../domain/models/transaction_kind.dart';
 import '../../../../domain/models/ledger_failure.dart';
-import '../../../core/builtin_icons.dart';
+import '../../../core/custom_icons.dart';
 import '../../../core/sortable_list_page.dart';
 import '../../../core/widgets.dart';
 import '../../ledger/views/ledger_page.dart';
@@ -301,6 +301,7 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
       children: <Widget>[
         for (final tree in _viewModel.trees)
           _CategoryRootTile(
+            store: widget.store,
             tree: tree,
             onEdit: () => _edit(tree.root),
             onAddChild: () => _create(parentId: tree.root.id),
@@ -319,6 +320,7 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
 
 class _CategoryRootTile extends StatelessWidget {
   const _CategoryRootTile({
+    required this.store,
     required this.tree,
     required this.onEdit,
     required this.onAddChild,
@@ -330,6 +332,7 @@ class _CategoryRootTile extends StatelessWidget {
     required this.onDeleteChild,
   });
 
+  final LedgerStore store;
   final CategoryTree tree;
   final VoidCallback onEdit;
   final VoidCallback onAddChild;
@@ -344,7 +347,7 @@ class _CategoryRootTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final root = tree.root;
     return ExpansionTile(
-      leading: _CategoryAvatar(category: root),
+      leading: _CategoryAvatar(category: root, store: store),
       title: Row(
         children: <Widget>[
           Flexible(child: Text(root.name)),
@@ -384,7 +387,7 @@ class _CategoryRootTile extends StatelessWidget {
       children: <Widget>[
         for (final child in tree.children)
           ListTile(
-            leading: _CategoryAvatar(category: child),
+            leading: _CategoryAvatar(category: child, store: store),
             title: Row(
               children: <Widget>[
                 Flexible(child: Text(child.name)),
@@ -424,9 +427,10 @@ class _CategoryRootTile extends StatelessWidget {
 }
 
 class _CategoryAvatar extends StatelessWidget {
-  const _CategoryAvatar({required this.category});
+  const _CategoryAvatar({required this.category, required this.store});
 
   final Category category;
+  final LedgerStore store;
 
   @override
   Widget build(BuildContext context) {
@@ -435,7 +439,12 @@ class _CategoryAvatar extends StatelessWidget {
       radius: 18,
       backgroundColor: color.withValues(alpha: 0.15),
       foregroundColor: color,
-      child: Icon(iconForKey(category.builtinIconKey), size: 18),
+      child: IconSelectionView(
+        store: store,
+        builtinIconKey: category.builtinIconKey,
+        customIconId: category.customIconId,
+        size: 18,
+      ),
     );
   }
 }

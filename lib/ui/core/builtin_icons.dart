@@ -1,10 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../domain/models/icon_keys.dart';
+
 /// Icons bundled with the application. The stored keys are stable: changing a
 /// key would break existing accounts and categories.
 const Map<String, IconData> kBuiltinIcons = <String, IconData>{
   'wallet': Icons.account_balance_wallet,
   'bank': Icons.account_balance,
+  kFallbackAccountGroupIconKey: Icons.folder,
+  kFallbackCategoryIconKey: Icons.label_outline,
   'credit_card': Icons.credit_card,
   'cash': Icons.payments,
   'virtual': Icons.cloud_outlined,

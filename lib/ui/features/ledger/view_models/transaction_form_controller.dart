@@ -1,19 +1,28 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart'
     show ChangeNotifier, TextEditingController, TimeOfDay;
 
 import '../../../../app/ledger_store.dart';
+import '../../../../data/media/media_coordinator.dart';
+import '../../../../data/platform/media_picker.dart';
 import '../../../../domain/models/account.dart';
 import '../../../../domain/models/batch_transaction.dart';
 import '../../../../domain/models/category.dart';
 import '../../../../domain/models/currency.dart';
 import '../../../../domain/models/ledger_failure.dart';
 import '../../../../domain/models/ledger_time.dart';
+import '../../../../domain/models/media_file.dart';
 import '../../../../domain/models/tag.dart';
+import '../../../../domain/models/transaction_attachment.dart';
+import '../../../../domain/models/transaction_draft.dart';
 import '../../../../domain/models/transaction_kind.dart';
 import '../../../../domain/models/transaction_record.dart';
 import '../../../../domain/money/money.dart';
 import '../../../../domain/repositories/transaction_repository.dart';
 import '../../../../domain/services/adjustment_rules.dart';
+import '../../../../domain/services/debouncer.dart';
+import '../../../../domain/services/media_rules.dart';
 
 /// Outcome of attempting to save the form.
 class TransactionSaveResult {
@@ -42,6 +51,64 @@ class TransactionSaveResult {
   final BatchPendingItem? pendingItem;
 }
 
+/// What restoring a draft had to repair.
+class DraftRestoreReport {
+  const DraftRestoreReport({
+    this.problems = const <String>[],
+    this.originalMissing = false,
+  });
+
+  /// Human readable repairs, e.g. a deleted account or a missing image.
+  final List<String> problems;
+
+  /// True when the edited transaction no longer exists and the slot was
+  /// dropped instead of restored.
+  final bool originalMissing;
+
+  bool get hasProblems => problems.isNotEmpty;
+}
+
+/// One image of the form.
+///
+/// A saved image keeps its registry id; a new one keeps the published file the
+/// edit session leased so the write path can register and link it.
+class FormAttachment {
+  FormAttachment.saved(TransactionAttachment attachment)
+    : mediaId = attachment.mediaId,
+      published = null,
+      relativePath = attachment.relativePath,
+      mimeType = attachment.mimeType;
+
+  FormAttachment.published(PublishedMediaFile file)
+    : mediaId = null,
+      published = file,
+      relativePath = file.relativePath,
+      mimeType = file.mimeType;
+
+  FormAttachment.fromSelection(AttachmentSelection selection)
+    : mediaId = selection.mediaId,
+      published = selection.published,
+      relativePath = selection.relativePath,
+      mimeType = selection.mimeType;
+
+  final int? mediaId;
+  final PublishedMediaFile? published;
+  final String relativePath;
+  final String mimeType;
+
+  bool get isNew => published != null;
+
+  bool get isSvg => mimeType == MediaFormat.svg.mimeType;
+
+  AttachmentSelection toSelection() => mediaId != null
+      ? AttachmentSelection.existing(
+          mediaId!,
+          relativePath: relativePath,
+          mimeType: mimeType,
+        )
+      : AttachmentSelection.published(published!);
+}
+
 /// State and behaviour behind the transaction form.
 class TransactionFormController extends ChangeNotifier {
   TransactionFormController({
@@ -52,7 +119,16 @@ class TransactionFormController extends ChangeNotifier {
     this.initialOccurredAt,
     this.pendingItem,
     this.collectOnly = false,
-  }) : _kind = initialKind ?? pendingItem?.kind ?? TransactionKind.expense;
+  }) : _kind = initialKind ?? pendingItem?.kind ?? TransactionKind.expense {
+    for (final controller in <TextEditingController>[
+      amountController,
+      destinationAmountController,
+      targetController,
+      noteController,
+    ]) {
+      controller.addListener(_onTextChanged);
+    }
+  }
 
   final LedgerStore store;
   final int? transactionId;
@@ -105,6 +181,17 @@ class TransactionFormController extends ChangeNotifier {
   String? _formError;
   Map<String, String> _fieldErrors = const <String, String>{};
   String? _currencyReviewMessage;
+  final List<FormAttachment> _attachments = <FormAttachment>[];
+  final List<MediaPublishBatch> _mediaBatches = <MediaPublishBatch>[];
+  String? _attachmentError;
+  bool _pickingMedia = false;
+  final Debouncer _draftDebouncer = Debouncer(window: kDraftAutoSaveDelay);
+  bool _autoSaveDraft = true;
+  bool _draftReady = false;
+  bool _draftSaved = false;
+  bool _committed = false;
+  TransactionDraft? _recoverableDraft;
+  String? _draftError;
 
   TransactionKind get kind => _kind;
 
@@ -132,6 +219,40 @@ class TransactionFormController extends ChangeNotifier {
   bool get isLoading => _loading;
 
   bool get isSubmitting => _submitting;
+
+  /// Images of this form in display order.
+  List<FormAttachment> get attachments =>
+      List<FormAttachment>.unmodifiable(_attachments);
+
+  int get attachmentCount => _attachments.length;
+
+  bool get canAddAttachment => _attachments.length < kMaxTransactionAttachments;
+
+  /// File level reason the last image action failed, if any.
+  String? get attachmentError => _attachmentError;
+
+  bool get isPickingMedia => _pickingMedia;
+
+  /// Draft slot of this form, or null when the batch list owns the input.
+  DraftSlot? get draftSlot {
+    if (collectOnly) {
+      return null;
+    }
+    final id = transactionId;
+    return id == null ? DraftSlot.newTransaction : DraftSlot.edit(id);
+  }
+
+  /// Whether the settings currently allow automatic snapshots.
+  bool get autoSaveDraft => _autoSaveDraft;
+
+  /// Snapshot offered for continue/discard after [load].
+  TransactionDraft? get recoverableDraft => _recoverableDraft;
+
+  /// Whether the last snapshot attempt succeeded.
+  bool get draftSaved => _draftSaved;
+
+  /// Why the last snapshot attempt failed, if it did.
+  String? get draftError => _draftError;
 
   int? get sourceId => _sourceId;
 
@@ -189,6 +310,7 @@ class TransactionFormController extends ChangeNotifier {
   );
 
   Future<void> load() async {
+    _autoSaveDraft = await store.settings.loadAutoSaveDraft();
     final allAccounts = await store.accounts.loadAccounts();
     final item = transactionId == null
         ? null
@@ -208,6 +330,9 @@ class TransactionFormController extends ChangeNotifier {
       _sourceId = pending.sourceAccountId;
       _destinationId = pending.destinationAccountId;
       _tagIds = <int>{...pending.tagIds};
+      _attachments
+        ..clear()
+        ..addAll(pending.attachments.map(FormAttachment.fromSelection));
       noteController.text = pending.note;
       amountController.text = pending.amountText;
       destinationAmountController.text = pending.destinationAmountText;
@@ -230,6 +355,7 @@ class TransactionFormController extends ChangeNotifier {
       _initialSnapshot = _snapshot();
       _notify();
       await refreshAdjustmentPreview();
+      _draftReady = true;
       return;
     }
 
@@ -263,6 +389,13 @@ class TransactionFormController extends ChangeNotifier {
     if (existing != null) {
       _tagIds = <int>{for (final tag in item!.tags) tag.id};
     }
+    _attachments
+      ..clear()
+      ..addAll(
+        (item?.attachments ?? const <TransactionAttachment>[]).map(
+          FormAttachment.saved,
+        ),
+      );
     if (existing != null) {
       final currency = _currencyFor(existing.currencyCode);
       amountController.text = _plainAmount(
@@ -292,6 +425,223 @@ class TransactionFormController extends ChangeNotifier {
     _initialSnapshot = _snapshot();
     _notify();
     await refreshAdjustmentPreview();
+    await _readRecoverableDraft();
+    _draftReady = true;
+  }
+
+  /// Reads the stored snapshot of this form's slot, if it can still be used.
+  ///
+  /// An edit slot whose transaction disappeared is deleted instead of offered,
+  /// because resuming it could only create a replacement transaction.
+  Future<void> _readRecoverableDraft() async {
+    final slot = draftSlot;
+    if (slot == null) {
+      _recoverableDraft = null;
+      return;
+    }
+    final draft = await store.drafts.find(slot);
+    if (draft == null) {
+      _recoverableDraft = null;
+      return;
+    }
+    if (slot.kind == DraftSlotKind.edit && _existingItem == null) {
+      await store.drafts.delete(slot);
+      _recoverableDraft = null;
+      return;
+    }
+    _recoverableDraft = draft;
+  }
+
+  /// Schedules one snapshot after the configured quiet period.
+  void _scheduleDraftSave() {
+    if (!_draftReady || _committed || _disposed || !_autoSaveDraft) {
+      return;
+    }
+    if (draftSlot == null) {
+      return;
+    }
+    _draftDebouncer.schedule(_persistDraft);
+  }
+
+  void _onTextChanged() {
+    if (_disposed || !_draftReady) {
+      return;
+    }
+    _scheduleDraftSave();
+  }
+
+  /// Writes the latest snapshot of this slot.
+  Future<void> _persistDraft() async {
+    final slot = draftSlot;
+    if (slot == null || _committed || !_autoSaveDraft) {
+      return;
+    }
+    try {
+      await store.drafts.save(
+        slot,
+        _draftPayload(),
+        images: <DraftImages>[
+          DraftImages(selections: attachmentSelections),
+        ],
+      );
+      _draftSaved = true;
+      _draftError = null;
+      // The draft rows reference the published files from now on, so this edit
+      // session does not have to keep protecting them.
+      releaseMediaLeases();
+    } on Object {
+      _draftSaved = false;
+      _draftError = '草稿未能保存，离开后可能无法恢复';
+    }
+  }
+
+  TransactionDraftPayload _draftPayload() {
+    String two(int value) => value.toString().padLeft(2, '0');
+    return TransactionDraftPayload.single(
+      DraftFormPayload(
+        kind: _kind,
+        amountText: amountController.text,
+        destinationAmountText: destinationAmountController.text,
+        targetText: targetController.text,
+        sourceAccountId: _sourceId,
+        destinationAccountId: _destinationId,
+        categoryId: _category?.id,
+        tagIds: <int>{..._tagIds},
+        note: noteController.text,
+        dateText: formatLocalDate(_date),
+        timeText: '${two(_time.hour)}:${two(_time.minute)}',
+        timezoneId: _timezoneId,
+      ),
+    );
+  }
+
+  /// Runs a waiting snapshot now, e.g. before committing or leaving.
+  Future<void> flushDraft() async {
+    await _draftDebouncer.flush();
+  }
+
+  /// Deletes this slot's snapshot; its exclusive images become collectable.
+  Future<void> discardDraft() async {
+    final slot = draftSlot;
+    if (slot == null) {
+      return;
+    }
+    _draftDebouncer.cancel();
+    await store.drafts.delete(slot);
+    _draftSaved = false;
+    _draftError = null;
+    _recoverableDraft = null;
+  }
+
+  /// Restores [draft] into this form, repairing stale references.
+  ///
+  /// Everything that can be kept stays; a missing account, category, tag or
+  /// file is named so the user can repair it before submitting.
+  Future<DraftRestoreReport> restoreDraft(TransactionDraft draft) async {
+    final form = draft.payload.form;
+    if (form == null) {
+      return const DraftRestoreReport(problems: <String>['草稿格式不受支持']);
+    }
+    final problems = <String>[];
+    final errors = <String, String>{};
+
+    _kind = form.kind;
+    amountController.text = form.amountText;
+    destinationAmountController.text = form.destinationAmountText;
+    targetController.text = form.targetText;
+    noteController.text = form.note;
+
+    if (form.dateText.isNotEmpty) {
+      try {
+        final date = parseLocalDate(form.dateText);
+        _date = DateTime(date.year, date.month, date.day);
+        final parts = form.timeText.split(':');
+        if (parts.length == 2) {
+          final hour = int.tryParse(parts[0]);
+          final minute = int.tryParse(parts[1]);
+          if (hour != null && minute != null) {
+            _time = TimeOfDay(hour: hour, minute: minute);
+          }
+        }
+      } on Object {
+        problems.add('草稿中的日期已损坏');
+        errors['occurredAt'] = '草稿中的日期已损坏';
+      }
+    }
+    final zone = form.timezoneId;
+    if (zone != null && zone.isNotEmpty) {
+      _timezoneId = zone;
+    }
+
+    final sourceId = form.sourceAccountId;
+    if (sourceId != null && _accounts.every((a) => a.id != sourceId)) {
+      _sourceId = null;
+      problems.add('原账户已不存在，请重新选择');
+      errors['sourceAccountId'] = '原账户已不存在';
+    } else {
+      _sourceId = sourceId;
+    }
+    final destinationId = form.destinationAccountId;
+    if (destinationId != null &&
+        _accounts.every((a) => a.id != destinationId)) {
+      _destinationId = null;
+      problems.add('原转入账户已不存在，请重新选择');
+      errors['destinationAccountId'] = '原转入账户已不存在';
+    } else {
+      _destinationId = destinationId;
+    }
+
+    _category = form.categoryId == null
+        ? null
+        : await store.categories.findCategory(form.categoryId!);
+    if (form.categoryId != null && _category == null) {
+      problems.add('原分类已不存在，请重新选择');
+      errors['categoryId'] = '原分类已不存在';
+    }
+
+    _allTags = await store.tags.loadTags();
+    final availableTagIds = <int>{for (final tag in _allTags) tag.id};
+    final missingTags = form.tagIds.difference(availableTagIds);
+    _tagIds = form.tagIds.intersection(availableTagIds);
+    if (missingTags.isNotEmpty) {
+      problems.add('部分标签已不存在，已移除');
+      errors['tagIds'] = '部分标签已不存在';
+    }
+
+    final images = <FormAttachment>[];
+    for (final image in draft.imagesFor('')) {
+      if (await store.mediaFiles.exists(image.relativePath)) {
+        images.add(
+          FormAttachment.fromSelection(
+            AttachmentSelection.existing(
+              image.mediaId,
+              relativePath: image.relativePath,
+              mimeType: image.mimeType,
+            ),
+          ),
+        );
+      } else {
+        problems.add('有一张图片已不可用，请重新选择');
+      }
+    }
+    if (images.length != draft.imagesFor('').length) {
+      _attachmentError = '有一张图片已不可用，请重新选择';
+    }
+    _attachments
+      ..clear()
+      ..addAll(images);
+
+    await _loadCategories();
+    _fieldErrors = errors;
+    _formError = problems.isEmpty ? null : '草稿中的部分内容需要修正';
+    _recoverableDraft = null;
+    _draftSaved = true;
+    _initialSnapshot = _snapshot();
+    _notify();
+    if (_kind == TransactionKind.adjustment) {
+      await refreshAdjustmentPreview();
+    }
+    return DraftRestoreReport(problems: problems);
   }
 
   /// Compares the frozen currency snapshot with the account row read now.
@@ -348,6 +698,8 @@ class TransactionFormController extends ChangeNotifier {
       _time.minute,
       _timezoneId,
       (finalTagIds..sort()).join(','),
+      for (final attachment in _attachments)
+        '${attachment.mediaId ?? attachment.relativePath}',
     ].join('|');
   }
 
@@ -616,6 +968,224 @@ class TransactionFormController extends ChangeNotifier {
     );
   }
 
+  /// Picks images through the platform picker and publishes each valid file.
+  ///
+  /// Every selected file is validated and published on its own, so one invalid
+  /// file never discards the others. A failed file is reported with its name
+  /// and nothing is linked.
+  Future<void> addImages({
+    MediaPickSource source = MediaPickSource.gallery,
+  }) async {
+    if (_pickingMedia || _submitting) {
+      return;
+    }
+    final remaining = kMaxTransactionAttachments - _attachments.length;
+    if (remaining <= 0) {
+      _attachmentError = '每笔流水最多 $kMaxTransactionAttachments 张图片';
+      _notify();
+      return;
+    }
+    _pickingMedia = true;
+    _attachmentError = null;
+    _notify();
+
+    // Persist the form before the platform picker may terminate the process, so
+    // a recovered selection can be matched to a complete snapshot.
+    await flushDraft();
+    final result = await _pick(source, remaining: remaining);
+    final failures = <String>[];
+    if (result.error != null) {
+      failures.add(result.error!);
+    }
+    var accepted = 0;
+    for (final file in result.files) {
+      if (_attachments.length >= kMaxTransactionAttachments) {
+        failures.add('已达到 $kMaxTransactionAttachments 张上限，仅保留前面的图片');
+        break;
+      }
+      try {
+        final prepared = await store.mediaFiles.stage(
+          file,
+          kind: MediaKind.receipt,
+        );
+        final batch = await store.media.publish(<PreparedMediaFile>[prepared]);
+        _mediaBatches.add(batch);
+        _attachments.add(FormAttachment.published(batch.files.single));
+        accepted++;
+      } on MediaFailure catch (failure) {
+        failures.add(
+          failure.fileName == null
+              ? failure.message
+              : '${failure.fileName}：${failure.message}',
+        );
+      } on Object {
+        failures.add('${file.name}：无法保存图片');
+      }
+    }
+    _attachmentError = failures.isEmpty ? null : failures.join('；');
+    _pickingMedia = false;
+    _notify();
+    if (accepted > 0) {
+      await _refreshUnsavedState();
+    }
+  }
+
+  /// Adopts files the Android picker recovered after an interrupted session.
+  ///
+  /// Only non-collect forms own a draft, so only they can promise the user that
+  /// the recovered images end up in a durable, resumable snapshot.
+  Future<int> recoverLostImages() async {
+    if (collectOnly) {
+      return 0;
+    }
+    final List<PickedMediaFile> recovered;
+    try {
+      recovered = await store.picker.recoverLostImages();
+    } on Object {
+      return 0;
+    }
+    if (recovered.isEmpty) {
+      return 0;
+    }
+    final failures = <String>[];
+    var accepted = 0;
+    for (final file in recovered) {
+      if (_attachments.length >= kMaxTransactionAttachments) {
+        failures.add('已达到 $kMaxTransactionAttachments 张上限，仅保留前面的图片');
+        break;
+      }
+      try {
+        final prepared = await store.mediaFiles.stage(
+          file,
+          kind: MediaKind.receipt,
+        );
+        final batch = await store.media.publish(<PreparedMediaFile>[prepared]);
+        _mediaBatches.add(batch);
+        _attachments.add(FormAttachment.published(batch.files.single));
+        accepted++;
+      } on MediaFailure catch (failure) {
+        failures.add(
+          failure.fileName == null
+              ? failure.message
+              : '${failure.fileName}：${failure.message}',
+        );
+      } on Object {
+        failures.add('${file.name}：无法保存图片');
+      }
+    }
+    if (accepted > 0) {
+      _attachmentError = failures.isEmpty ? null : failures.join('；');
+      await _refreshUnsavedState();
+      _scheduleDraftSave();
+    }
+    return accepted;
+  }
+
+  /// Replaces one image with a newly picked file.
+  Future<void> replaceAttachment(
+    int index, {
+    MediaPickSource source = MediaPickSource.gallery,
+  }) async {
+    if (index < 0 || index >= _attachments.length || _pickingMedia) {
+      return;
+    }
+    _pickingMedia = true;
+    _attachmentError = null;
+    _notify();
+    await flushDraft();
+    final result = await _pick(source, remaining: 1);
+    _pickingMedia = false;
+    if (result.error != null) {
+      _attachmentError = result.error;
+      _notify();
+      return;
+    }
+    final file = result.files.firstOrNull;
+    if (file == null) {
+      _notify();
+      return;
+    }
+    try {
+      final prepared = await store.mediaFiles.stage(
+        file,
+        kind: MediaKind.receipt,
+      );
+      final batch = await store.media.publish(<PreparedMediaFile>[prepared]);
+      _mediaBatches.add(batch);
+      // The old image is dropped from the final set; its file stays until the
+      // commit succeeds and cleanup proves nothing else needs it.
+      _attachments[index] = FormAttachment.published(batch.files.single);
+    } on MediaFailure catch (failure) {
+      _attachmentError = failure.fileName == null
+          ? failure.message
+          : '${failure.fileName}：${failure.message}';
+    } on Object {
+      _attachmentError = '${file.name}：无法保存图片';
+    }
+    _notify();
+    await _refreshUnsavedState();
+  }
+
+  /// Removes one image from the final set.
+  void removeAttachment(int index) {
+    if (index < 0 || index >= _attachments.length) {
+      return;
+    }
+    _attachments.removeAt(index);
+    _attachmentError = null;
+    _notify();
+    _refreshUnsavedState();
+  }
+
+  /// Moves one image by [delta] positions, clamped to the list.
+  void moveAttachment(int index, int delta) {
+    final target = index + delta;
+    if (index < 0 ||
+        index >= _attachments.length ||
+        target < 0 ||
+        target >= _attachments.length) {
+      return;
+    }
+    final attachment = _attachments.removeAt(index);
+    _attachments.insert(target, attachment);
+    _notify();
+    _refreshUnsavedState();
+  }
+
+  Future<MediaPickResult> _pick(
+    MediaPickSource source, {
+    required int remaining,
+  }) {
+    if (source == MediaPickSource.gallery) {
+      return store.picker.pickImages(limit: remaining);
+    }
+    return store.picker.pickFile(
+      extensions: kReceiptImageExtensions,
+      source: MediaPickSource.files,
+    );
+  }
+
+  Future<void> _refreshUnsavedState() async {
+    _refreshPreviewQuietly();
+    await Future<void>.value();
+  }
+
+  /// Releases every lease this form holds.
+  ///
+  /// Called after a successful commit (the files are then referenced) and on
+  /// dispose; files of a collected batch item keep their lease because the
+  /// batch list takes it over.
+  void releaseMediaLeases() {
+    for (final batch in _mediaBatches) {
+      batch.release();
+    }
+    _mediaBatches.clear();
+  }
+
+  List<AttachmentSelection> get attachmentSelections => <AttachmentSelection>[
+    for (final attachment in _attachments) attachment.toSelection(),
+  ];
+
   /// Builds the pending snapshot for the batch list.
   ///
   /// Nothing is written; the returned item keeps the batch local identity, the
@@ -657,6 +1227,7 @@ class TransactionFormController extends ChangeNotifier {
       destinationAmountText: destinationAmountController.text,
       targetText: targetController.text,
       tagIds: <int>{..._tagIds},
+      attachments: attachmentSelections,
     );
     return TransactionSaveResult.collected(item);
   }
@@ -674,6 +1245,8 @@ class TransactionFormController extends ChangeNotifier {
       if (sourceAccount != null && parsed.errors.isEmpty) {
         setSubmitting(true);
         try {
+          // Land the last snapshot first: the commit clears the slot itself.
+          await flushDraft();
           final rawTarget = _keepDifference
               ? null
               : Money.parse(
@@ -696,12 +1269,18 @@ class TransactionFormController extends ChangeNotifier {
               confirmedDifferenceMinor: confirmedDifference,
               note: noteController.text,
               tagIds: <int>{..._tagIds},
+              attachments: attachmentSelections,
             ),
+            clearDraft: draftSlot,
           );
           setSubmitting(false);
           if (result.needsConfirmation) {
             return TransactionSaveResult.confirmDifference(result.preview);
           }
+          _committed = true;
+          _draftDebouncer.cancel();
+          _draftSaved = false;
+          releaseMediaLeases();
           return const TransactionSaveResult.success();
         } on LedgerFailure catch (failure) {
           setSubmitting(false);
@@ -735,14 +1314,27 @@ class TransactionFormController extends ChangeNotifier {
       note: noteController.text,
       isOpeningBalance: false,
       tagIds: <int>{..._tagIds},
+      attachments: attachmentSelections,
     );
     setSubmitting(true);
     try {
+      await flushDraft();
       if (transactionId == null) {
-        await store.transactions.createTransaction(input);
+        await store.transactions.createTransaction(
+          input,
+          clearDraft: draftSlot,
+        );
       } else {
-        await store.transactions.updateTransaction(transactionId!, input);
+        await store.transactions.updateTransaction(
+          transactionId!,
+          input,
+          clearDraft: draftSlot,
+        );
       }
+      _committed = true;
+      _draftDebouncer.cancel();
+      _draftSaved = false;
+      releaseMediaLeases();
       setSubmitting(false);
       return const TransactionSaveResult.success();
     } on LedgerFailure catch (failure) {
@@ -790,14 +1382,29 @@ class TransactionFormController extends ChangeNotifier {
   Currency _currencyFor(String code) => store.currencies.require(code);
 
   void _notify() {
-    if (!_disposed) {
-      notifyListeners();
+    if (_disposed) {
+      return;
     }
+    notifyListeners();
+    _scheduleDraftSave();
   }
 
   @override
   void dispose() {
+    final hasPendingSnapshot =
+        _draftDebouncer.isPending &&
+        _autoSaveDraft &&
+        !_committed &&
+        draftSlot != null;
     _disposed = true;
+    _draftDebouncer.cancel();
+    if (hasPendingSnapshot) {
+      // The last edits never reached the debounce window; write them once and
+      // let that write release the leases after the draft references the files.
+      unawaited(_persistDraft());
+    } else {
+      releaseMediaLeases();
+    }
     amountController.dispose();
     destinationAmountController.dispose();
     targetController.dispose();

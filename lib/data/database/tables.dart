@@ -44,11 +44,16 @@ class AccountGroups extends Table {
 
   TextColumn get builtinIconKey => text().nullable()();
 
+  /// Shared custom icon of the local icon library; exactly one icon is set.
+  IntColumn get customIconId =>
+      integer().nullable().references(CustomIcons, #id)();
+
   @override
   List<String> get customConstraints => <String>[
     "CHECK (length(trim(name)) > 0)",
     'CHECK (sort_order >= 0)',
     'CHECK (hidden IN (0, 1))',
+    'CHECK ((builtin_icon_key IS NULL) = (custom_icon_id IS NOT NULL))',
   ];
 }
 
@@ -80,6 +85,10 @@ class Accounts extends Table {
 
   TextColumn get builtinIconKey => text().nullable()();
 
+  /// Shared custom icon of the local icon library; exactly one icon is set.
+  IntColumn get customIconId =>
+      integer().nullable().references(CustomIcons, #id)();
+
   /// Non negative credit limit in minor units, credit cards only.
   IntColumn get creditLimitMinor => integer().nullable()();
 
@@ -100,6 +109,7 @@ class Accounts extends Table {
     'CHECK (statement_day IS NULL OR statement_day BETWEEN 1 AND 31)',
     "CHECK ((credit_limit_minor IS NULL AND statement_day IS NULL) OR "
         "type_code = 'credit_card')",
+    'CHECK ((builtin_icon_key IS NULL) = (custom_icon_id IS NOT NULL))',
   ];
 }
 
@@ -190,6 +200,10 @@ class Categories extends Table {
 
   TextColumn get builtinIconKey => text().nullable()();
 
+  /// Shared custom icon of the local icon library; exactly one icon is set.
+  IntColumn get customIconId =>
+      integer().nullable().references(CustomIcons, #id)();
+
   @override
   List<String> get customConstraints => <String>[
     "CHECK (kind IN ('income', 'expense', 'transfer'))",
@@ -199,6 +213,7 @@ class Categories extends Table {
     'CHECK (sort_order >= 0)',
     'CHECK (hidden IN (0, 1))',
     'CHECK (parent_id IS NULL OR parent_id <> id)',
+    'CHECK ((builtin_icon_key IS NULL) = (custom_icon_id IS NOT NULL))',
   ];
 }
 
@@ -390,6 +405,9 @@ class AppSettings extends Table {
   TextColumn get creditCardDisplay =>
       text().withDefault(const Constant('debt'))();
 
+  /// Whether form input is snapshotted to `transaction_drafts` automatically.
+  BoolColumn get autoSaveDraft => boolean().withDefault(const Constant(true))();
+
   @override
   Set<Column<Object>> get primaryKey => <Column<Object>>{id};
 
@@ -397,5 +415,161 @@ class AppSettings extends Table {
   List<String> get customConstraints => <String>[
     'CHECK (id = 1)',
     "CHECK (credit_card_display IN ('debt', 'available_credit'))",
+    'CHECK (auto_save_draft IN (0, 1))',
+  ];
+}
+
+/// Registry of complete, readable files in the private no-backup media root.
+///
+/// Only relative, application generated paths are stored. A row exists only
+/// after its file has been fully published, so a committed reference always
+/// points at a complete file. Receipt images and imported icons share this
+/// registry so reference and cleanup checks stay uniform.
+@DataClassName('MediaFileRow')
+@TableIndex.sql(
+  'CREATE UNIQUE INDEX media_files_relative_path '
+  'ON media_files (relative_path)',
+)
+class MediaFiles extends Table {
+  IntColumn get id => integer().autoIncrement()();
+
+  /// Path relative to the media root, e.g. `receipt/2026/…png`.
+  TextColumn get relativePath => text()();
+
+  TextColumn get mimeType => text()();
+
+  IntColumn get byteSize => integer()();
+
+  IntColumn get createdAtMs => integer()();
+
+  @override
+  List<String> get customConstraints => <String>[
+    'CHECK (length(relative_path) > 0)',
+    'CHECK (length(relative_path) < 256)',
+    "CHECK (relative_path NOT LIKE '/%')",
+    "CHECK (relative_path NOT LIKE '%..%')",
+    "CHECK (mime_type IN ('image/png', 'image/jpeg', 'image/webp', "
+        "'image/svg+xml'))",
+    'CHECK (byte_size > 0)',
+    'CHECK (created_at_ms >= 0)',
+  ];
+}
+
+/// Ordered receipt images of one committed transaction.
+///
+/// A transaction keeps at most ten images; the limit is enforced by the
+/// attachment rules before the reference rows are written.
+@DataClassName('TransactionAttachmentRow')
+@TableIndex(
+  name: 'transaction_attachments_media',
+  columns: <Symbol>{#mediaFileId},
+)
+class TransactionAttachments extends Table {
+  IntColumn get transactionId =>
+      integer().references(Transactions, #id, onDelete: KeyAction.cascade)();
+
+  IntColumn get mediaFileId =>
+      integer().references(MediaFiles, #id, onDelete: KeyAction.restrict)();
+
+  IntColumn get sortOrder => integer()();
+
+  @override
+  Set<Column<Object>> get primaryKey => <Column<Object>>{
+    transactionId,
+    mediaFileId,
+  };
+
+  @override
+  List<String> get customConstraints => <String>[
+    'CHECK (sort_order BETWEEN 0 AND 9)',
+  ];
+}
+
+/// Persisted, unfinished form input of one logical editing slot.
+///
+/// [slotKey] is either `new`, `edit:<transactionId>` or `batch`. The payload is
+/// versioned independently of the ledger schema so old input can be decoded or
+/// rejected without guessing. A draft is not ledger data: it never affects
+/// balances and is revalidated before it can be submitted.
+@DataClassName('TransactionDraftRow')
+@TableIndex.sql(
+  'CREATE UNIQUE INDEX transaction_drafts_slot_key '
+  'ON transaction_drafts (slot_key)',
+)
+class TransactionDrafts extends Table {
+  IntColumn get id => integer().autoIncrement()();
+
+  TextColumn get slotKey => text()();
+
+  IntColumn get payloadVersion => integer()();
+
+  TextColumn get payloadJson => text()();
+
+  IntColumn get updatedAtMs => integer()();
+
+  @override
+  List<String> get customConstraints => <String>[
+    'CHECK (length(slot_key) > 0)',
+    'CHECK (payload_version > 0)',
+    'CHECK (length(payload_json) > 0)',
+    'CHECK (updated_at_ms >= 0)',
+  ];
+}
+
+/// Media decisions of a draft, keyed by draft and stable batch item key.
+///
+/// Keeping image links relational means a draft can restore retained images
+/// without decoding an old payload format. [draftItemKey] is empty for single
+/// entry and the stable local batch identity otherwise.
+@DataClassName('DraftAttachmentRow')
+@TableIndex(name: 'draft_attachments_media', columns: <Symbol>{#mediaFileId})
+class DraftAttachments extends Table {
+  IntColumn get draftId =>
+      integer().references(TransactionDrafts, #id, onDelete: KeyAction.cascade)();
+
+  TextColumn get draftItemKey => text().withDefault(const Constant(''))();
+
+  IntColumn get mediaFileId =>
+      integer().references(MediaFiles, #id, onDelete: KeyAction.restrict)();
+
+  IntColumn get sortOrder => integer()();
+
+  @override
+  Set<Column<Object>> get primaryKey => <Column<Object>>{
+    draftId,
+    draftItemKey,
+    mediaFileId,
+  };
+
+  @override
+  List<String> get customConstraints => <String>[
+    'CHECK (sort_order BETWEEN 0 AND 9)',
+  ];
+}
+
+/// One imported icon shared by account groups, accounts and categories.
+///
+/// Each custom icon owns exactly one media row. Deletion is rejected while an
+/// account group, account or category still references the icon.
+@DataClassName('CustomIconRow')
+class CustomIcons extends Table {
+  IntColumn get id => integer().autoIncrement()();
+
+  TextColumn get name => text()();
+
+  IntColumn get mediaFileId =>
+      integer().references(MediaFiles, #id, onDelete: KeyAction.restrict)();
+
+  IntColumn get createdAtMs => integer()();
+
+  @override
+  List<String> get customConstraints => <String>[
+    "CHECK (length(trim(name)) > 0)",
+    'CHECK (created_at_ms >= 0)',
+  ];
+
+  @override
+  List<Set<Column<Object>>> get uniqueKeys => <Set<Column<Object>>>[
+    <Column<Object>>{mediaFileId},
   ];
 }

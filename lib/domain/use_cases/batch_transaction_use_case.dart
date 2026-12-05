@@ -1,6 +1,7 @@
 import '../models/batch_item_issue.dart';
 import '../models/batch_transaction.dart';
 import '../models/ledger_failure.dart';
+import '../models/transaction_draft.dart';
 import '../repositories/transaction_repository.dart';
 
 /// Domain entry point for batch entry and history batch actions.
@@ -26,11 +27,13 @@ class BatchTransactionUseCase {
   Future<BatchInsertResult> commitInsert(
     BatchInsertRequest request, {
     BatchInsertConfirmation? confirmation,
+    DraftSlot? clearDraft,
   }) async {
     _requireValidInsert(request);
     return transactions.commitBatchInsert(
       request,
       confirmation: confirmation,
+      clearDraft: clearDraft,
     );
   }
 

@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 
 import '../../domain/models/account_type.dart';
+import '../../domain/models/icon_keys.dart';
 import '../resources/currencies.dart';
 import 'app_database.steps.dart';
 import 'ledger_database_exceptions.dart';
@@ -8,7 +9,7 @@ import 'tables.dart';
 
 part 'app_database.g.dart';
 
-/// The version 3 ledger database.
+/// The version 4 ledger database.
 ///
 /// One instance owns a single SQLite connection (opened on a background
 /// isolate by [LedgerDatabaseOpener]). Every business write goes through
@@ -26,13 +27,18 @@ part 'app_database.g.dart';
     TransactionTags,
     AccountReconciliations,
     AppSettings,
+    MediaFiles,
+    TransactionAttachments,
+    TransactionDrafts,
+    DraftAttachments,
+    CustomIcons,
   ],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -53,11 +59,26 @@ class AppDatabase extends _$AppDatabase {
           supportedVersion: to,
         );
       }
-      await transaction(() async {
-        await runVersionedMigrations(m, from: from, to: to);
-        await assertForeignKeyIntegrity();
-        await customStatement('PRAGMA user_version = $to');
-      });
+      // The version 3 to 4 step adds a table level icon constraint, which in
+      // SQLite requires rebuilding the affected tables. SQLite ignores
+      // `PRAGMA foreign_keys` inside a transaction, so enforcement is switched
+      // off around the atomic upgrade and the same transaction re-checks every
+      // reference with `assertForeignKeyIntegrity` before committing.
+      final foreignKeysEnforced = await _foreignKeysEnforced();
+      if (foreignKeysEnforced) {
+        await customStatement('PRAGMA foreign_keys = OFF');
+      }
+      try {
+        await transaction(() async {
+          await runVersionedMigrations(m, from: from, to: to);
+          await assertForeignKeyIntegrity();
+          await customStatement('PRAGMA user_version = $to');
+        });
+      } finally {
+        if (foreignKeysEnforced) {
+          await customStatement('PRAGMA foreign_keys = ON');
+        }
+      }
     },
     beforeOpen: (OpeningDetails details) async {
       // Enforce foreign keys for every connection, including executors built
@@ -80,6 +101,16 @@ class AppDatabase extends _$AppDatabase {
   /// reconciliation table only: no confirmation is backfilled, no transaction,
   /// tag or revision value is rewritten, so every existing account starts as
   /// never reconciled.
+  ///
+  /// Version 4 adds the media registry, transaction attachments, drafts, draft
+  /// attachments and shared custom icons. Account groups, accounts and
+  /// categories gain a nullable custom icon reference and an exactly-one icon
+  /// constraint, so those tables are rebuilt while copying every row. Rows
+  /// without an icon key are backfilled with the bundled key the current UI
+  /// already renders as a fallback: the account type icon for accounts, a
+  /// folder for groups and a label for categories. No transaction, tag,
+  /// reconciliation or settings value is rewritten, so old ledgers gain no
+  /// attachments, drafts or custom icons.
   Future<void> runVersionedMigrations(
     Migrator migrator, {
     required int from,
@@ -105,8 +136,89 @@ class AppDatabase extends _$AppDatabase {
         from2To3: (Migrator m, Schema3 schema) async {
           await m.createTable(schema.accountReconciliations);
         },
+        from3To4: (Migrator m, Schema4 schema) async {
+          await m.createTable(schema.mediaFiles);
+          await m.createTable(schema.customIcons);
+          await m.createTable(schema.transactionDrafts);
+          await m.createTable(schema.transactionAttachments);
+          await m.createTable(schema.draftAttachments);
+          await m.createIndex(schema.mediaFilesRelativePath);
+          await m.createIndex(schema.transactionAttachmentsMedia);
+          await m.createIndex(schema.transactionDraftsSlotKey);
+          await m.createIndex(schema.draftAttachmentsMedia);
+          await m.alterTable(
+            TableMigration(
+              schema.appSettings,
+              newColumns: <GeneratedColumn<Object>>[
+                schema.appSettings.autoSaveDraft,
+              ],
+            ),
+          );
+          await m.alterTable(
+            TableMigration(
+              schema.accountGroups,
+              newColumns: <GeneratedColumn<Object>>[
+                schema.accountGroups.customIconId,
+              ],
+              columnTransformer: <GeneratedColumn<Object>, Expression<Object>>{
+                schema.accountGroups.builtinIconKey: coalesce<String>(
+                  <Expression<String>>[
+                    schema.accountGroups.builtinIconKey,
+                    const Constant<String>(kFallbackAccountGroupIconKey),
+                  ],
+                ),
+              },
+            ),
+          );
+          await m.alterTable(
+            TableMigration(
+              schema.accounts,
+              newColumns: <GeneratedColumn<Object>>[
+                schema.accounts.customIconId,
+              ],
+              columnTransformer: <GeneratedColumn<Object>, Expression<Object>>{
+                schema.accounts.builtinIconKey: coalesce<String>(
+                  <Expression<String>>[
+                    schema.accounts.builtinIconKey,
+                    schema.accounts.typeCode.caseMatch<String>(
+                      when: <Expression<String>, Expression<String>>{
+                        for (final type in AccountType.values)
+                          Constant<String>(type.code): Constant<String>(
+                            type.iconKey,
+                          ),
+                      },
+                      orElse: const Constant<String>(kFallbackAccountIconKey),
+                    ),
+                  ],
+                ),
+              },
+            ),
+          );
+          await m.alterTable(
+            TableMigration(
+              schema.categories,
+              newColumns: <GeneratedColumn<Object>>[
+                schema.categories.customIconId,
+              ],
+              columnTransformer: <GeneratedColumn<Object>, Expression<Object>>{
+                schema.categories.builtinIconKey: coalesce<String>(
+                  <Expression<String>>[
+                    schema.categories.builtinIconKey,
+                    const Constant<String>(kFallbackCategoryIconKey),
+                  ],
+                ),
+              },
+            ),
+          );
+        },
       ),
     );
+  }
+
+  /// Whether this connection currently enforces foreign keys.
+  Future<bool> _foreignKeysEnforced() async {
+    final row = await customSelect('PRAGMA foreign_keys').getSingle();
+    return row.data.values.firstOrNull == 1;
   }
 
   /// Inserts currencies, account types and the single settings row.

@@ -9,6 +9,9 @@ import '../../../../domain/models/ledger_time.dart';
 import '../../../../domain/repositories/account_repository.dart';
 import '../../../../domain/money/money.dart';
 import '../../../core/builtin_icons.dart';
+import '../../../core/custom_icons.dart';
+import '../../../../domain/models/icon_keys.dart';
+import '../../../../domain/services/icon_selection.dart';
 import '../../../core/pickers.dart';
 
 /// Creates or edits a funding account.
@@ -44,6 +47,7 @@ class _AccountFormPageState extends State<AccountFormPage> {
   String _currencyCode = 'CNY';
   int? _groupId;
   String? _iconKey;
+  int? _customIconId;
   DateTime _openingDate = DateTime.now();
   bool _loading = true;
   bool _submitting = false;
@@ -92,6 +96,7 @@ class _AccountFormPageState extends State<AccountFormPage> {
         _currencyCode = account.currency.code;
         _groupId = account.groupId;
         _iconKey = account.builtinIconKey;
+        _customIconId = account.customIconId;
         _creditLimitController.text = account.creditLimitMinor == null
             ? ''
             : Money.format(
@@ -139,11 +144,30 @@ class _AccountFormPageState extends State<AccountFormPage> {
     }
   }
 
-  Future<void> _pickIcon() async {
-    final key = await pickBuiltinIcon(context, currentKey: _iconKey);
-    if (key != null) {
-      setState(() => _iconKey = key);
+  /// Short description of the current account icon.
+  String _iconLabel() {
+    if (_customIconId != null) {
+      return '自定义图标';
     }
+    return _iconKey == null ? '使用账户类型默认图标' : _iconKey!;
+  }
+
+  Future<void> _pickIcon() async {
+    final selection = await pickIconSelection(
+      context,
+      store: widget.store,
+      selected: _customIconId != null
+          ? IconSelection.custom(_customIconId!)
+          : (_iconKey == null ? null : IconSelection.builtin(_iconKey!)),
+      fallbackBuiltinIconKey: _type.iconKey,
+    );
+    if (selection == null || !mounted) {
+      return;
+    }
+    setState(() {
+      _iconKey = selection.builtinIconKey;
+      _customIconId = selection.customIconId;
+    });
   }
 
   Future<void> _pickOpeningDate() async {
@@ -210,6 +234,7 @@ class _AccountFormPageState extends State<AccountFormPage> {
       currencyCode: _currencyCode,
       groupId: _groupId,
       builtinIconKey: _iconKey,
+      customIconId: _customIconId,
       creditLimitMinor: _type.isCreditCard ? creditLimitMinor : null,
       statementDay: _type.isCreditCard ? statementDay : null,
       initialBalanceMinor: initialBalance,
@@ -375,23 +400,24 @@ class _AccountFormPageState extends State<AccountFormPage> {
           ),
           const SizedBox(height: 16),
           InkWell(
+            key: const Key('accountFormIcon'),
             onTap: _submitting ? null : _pickIcon,
             borderRadius: BorderRadius.circular(8),
             child: InputDecorator(
               decoration: const InputDecoration(
-                labelText: '内置图标',
+                labelText: '图标',
                 suffixIcon: Icon(Icons.chevron_right),
               ),
               child: Row(
                 children: <Widget>[
-                  Icon(
-                    iconForKey(
-                      _iconKey,
-                      fallback: iconForKey(selectedType.iconKey),
-                    ),
+                  IconSelectionView(
+                    store: widget.store,
+                    builtinIconKey: _iconKey,
+                    customIconId: _customIconId,
+                    fallback: iconForKey(selectedType.iconKey),
                   ),
                   const SizedBox(width: 8),
-                  Text(_iconKey == null ? '使用账户类型默认图标' : _iconKey!),
+                  Text(_iconLabel()),
                 ],
               ),
             ),
@@ -492,6 +518,7 @@ class AccountGroupFormPage extends StatefulWidget {
 class _AccountGroupFormPageState extends State<AccountGroupFormPage> {
   final TextEditingController _nameController = TextEditingController();
   String? _iconKey;
+  int? _customIconId;
   String? _formError;
   bool _loading = true;
   bool _submitting = false;
@@ -514,6 +541,7 @@ class _AccountGroupFormPageState extends State<AccountGroupFormPage> {
       if (group != null) {
         _nameController.text = group.name;
         _iconKey = group.builtinIconKey;
+        _customIconId = group.customIconId;
       }
     }
     if (mounted) {
@@ -530,6 +558,7 @@ class _AccountGroupFormPageState extends State<AccountGroupFormPage> {
       final draft = AccountGroupDraft(
         name: _nameController.text,
         builtinIconKey: _iconKey,
+        customIconId: _customIconId,
       );
       if (widget.isEditing) {
         await widget.store.accounts.updateGroup(widget.groupId!, draft);
@@ -567,26 +596,42 @@ class _AccountGroupFormPageState extends State<AccountGroupFormPage> {
                 ),
                 const SizedBox(height: 16),
                 InkWell(
+                  key: const Key('groupFormIcon'),
                   borderRadius: BorderRadius.circular(8),
                   onTap: () async {
-                    final key = await pickBuiltinIcon(
+                    final selection = await pickIconSelection(
                       context,
-                      currentKey: _iconKey,
+                      store: widget.store,
+                      selected: _customIconId != null
+                          ? IconSelection.custom(_customIconId!)
+                          : (_iconKey == null
+                                ? null
+                                : IconSelection.builtin(_iconKey!)),
+                      fallbackBuiltinIconKey: kFallbackAccountGroupIconKey,
                     );
-                    if (key != null) {
-                      setState(() => _iconKey = key);
+                    if (selection == null || !mounted) {
+                      return;
                     }
+                    setState(() {
+                      _iconKey = selection.builtinIconKey;
+                      _customIconId = selection.customIconId;
+                    });
                   },
                   child: InputDecorator(
                     decoration: const InputDecoration(
-                      labelText: '内置图标',
+                      labelText: '图标',
                       suffixIcon: Icon(Icons.chevron_right),
                     ),
                     child: Row(
                       children: <Widget>[
-                        Icon(iconForKey(_iconKey, fallback: Icons.folder)),
+                        IconSelectionView(
+                          store: widget.store,
+                          builtinIconKey: _iconKey,
+                          customIconId: _customIconId,
+                          fallback: Icons.folder,
+                        ),
                         const SizedBox(width: 8),
-                        Text(_iconKey ?? '选择图标'),
+                        Text(_customIconId != null ? '自定义图标' : (_iconKey ?? '选择图标')),
                       ],
                     ),
                   ),

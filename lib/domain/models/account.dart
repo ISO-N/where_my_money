@@ -13,6 +13,7 @@ class Account {
     required this.sortOrder,
     required this.hidden,
     required this.builtinIconKey,
+    this.customIconId,
     required this.creditLimitMinor,
     required this.statementDay,
     required this.ledgerRevision,
@@ -29,6 +30,9 @@ class Account {
   final int sortOrder;
   final bool hidden;
   final String? builtinIconKey;
+
+  /// Shared custom icon of the local icon library; exactly one icon is set.
+  final int? customIconId;
   final int? creditLimitMinor;
   final int? statementDay;
   final int ledgerRevision;
@@ -73,6 +77,7 @@ class AccountGroup {
     required this.sortOrder,
     required this.hidden,
     required this.builtinIconKey,
+    this.customIconId,
   });
 
   final int id;
@@ -80,6 +85,9 @@ class AccountGroup {
   final int sortOrder;
   final bool hidden;
   final String? builtinIconKey;
+
+  /// Shared custom icon of the local icon library; exactly one icon is set.
+  final int? customIconId;
 }
 
 /// A group with its children and the per-currency balance totals.

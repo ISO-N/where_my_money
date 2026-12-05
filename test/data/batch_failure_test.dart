@@ -355,7 +355,7 @@ void main() {
       final version = await ledger.database
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(version.read<int>('user_version'), 3);
+      expect(version.read<int>('user_version'), 4);
       expect(await committedRows(ledger.database), hasLength(1));
 
       final history = await ledger.store.batch.applyHistory(

@@ -10,10 +10,14 @@ class SettingsViewModel extends ChangeNotifier {
   final LedgerStore store;
 
   CreditCardDisplay _display = CreditCardDisplay.debt;
+  bool _autoSaveDraft = true;
   bool _loading = true;
   String? _message;
 
   CreditCardDisplay get display => _display;
+
+  /// Whether form input is snapshotted automatically.
+  bool get autoSaveDraft => _autoSaveDraft;
 
   bool get isLoading => _loading;
 
@@ -23,7 +27,20 @@ class SettingsViewModel extends ChangeNotifier {
     _loading = true;
     notifyListeners();
     _display = await store.settings.loadCreditCardDisplay();
+    _autoSaveDraft = await store.settings.loadAutoSaveDraft();
     _loading = false;
+    notifyListeners();
+  }
+
+  Future<void> setAutoSaveDraft(bool enabled) async {
+    if (_autoSaveDraft == enabled) {
+      return;
+    }
+    await store.settings.saveAutoSaveDraft(enabled);
+    _autoSaveDraft = enabled;
+    // Previously saved drafts stay available: only future automatic snapshots
+    // stop, so the user can still continue or discard them explicitly.
+    _message = enabled ? '已开启自动保存草稿' : '已关闭自动保存，已有草稿仍可继续或丢弃';
     notifyListeners();
   }
 

@@ -5,12 +5,14 @@ import '../../domain/models/batch_item_issue.dart';
 import '../../domain/models/batch_transaction.dart';
 import '../../domain/models/category.dart';
 import '../../domain/models/tag.dart';
+import '../../domain/models/transaction_attachment.dart';
 import '../../domain/models/transaction_change.dart';
 import '../../domain/models/transaction_kind.dart';
 import '../../domain/models/transaction_record.dart';
 import '../../domain/services/batch_balance_planner.dart';
 import '../../domain/time/ledger_time_service.dart';
 import '../database/app_database.dart';
+import 'transaction_attachment_store.dart';
 import 'transaction_write_store.dart';
 
 /// One pending item that passed the preflight.
@@ -38,6 +40,7 @@ class _InsertPreflight {
   _InsertPreflight({
     required this.issues,
     required this.preparations,
+    required this.attachments,
     required this.adjustments,
     required this.insertOrder,
     required this.inputVersion,
@@ -47,6 +50,9 @@ class _InsertPreflight {
 
   /// Ready to insert writes keyed by stable item key.
   final Map<String, TransactionWritePreparation> preparations;
+
+  /// Final image set of every prepared item, keyed by stable item key.
+  final Map<String, List<AttachmentSelection>> attachments;
 
   final List<BatchAdjustmentPlan> adjustments;
 
@@ -79,11 +85,13 @@ class BatchTransactionWriter {
   BatchTransactionWriter({
     required this.database,
     required this.writeStore,
+    required this.attachments,
     required this.timeSource,
   });
 
   final AppDatabase database;
   final TransactionWriteStore writeStore;
+  final TransactionAttachmentStore attachments;
   final TimeSource timeSource;
 
   // ---------------------------------------------------------------------------
@@ -118,10 +126,18 @@ class BatchTransactionWriter {
 
     final idsByKey = <String, int>{};
     final tagIdsByKey = <String, Set<int>>{};
+    final now = timeSource.nowUtc().millisecondsSinceEpoch;
     for (final key in preflight.insertOrder) {
       final preparation = preflight.preparations[key]!;
       final id = await writeStore.insertPrepared(preparation);
       await writeStore.replaceLinks(id, preparation.tagIds);
+      // Images are registered and linked per item inside the same transaction,
+      // so a failure on one item leaves no partial batch behind.
+      await attachments.replace(
+        id,
+        preflight.attachments[key] ?? const <AttachmentSelection>[],
+        now: now,
+      );
       idsByKey[key] = id;
       tagIdsByKey[key] = preparation.tagIds;
     }
@@ -341,6 +357,18 @@ class BatchTransactionWriter {
         }
       }
 
+      if (item.attachments.length > kMaxTransactionAttachments) {
+        itemIssues.add(
+          BatchItemIssue.validation(
+            message: '每笔流水最多 $kMaxTransactionAttachments 张图片',
+            itemKey: item.itemKey,
+            fieldErrors: const <String, String>{
+              'attachments': '最多 $kMaxTransactionAttachments 张图片',
+            },
+          ),
+        );
+      }
+
       if (itemIssues.isNotEmpty) {
         issues.addAll(itemIssues);
         blockedKeys.add(item.itemKey);
@@ -448,6 +476,10 @@ class BatchTransactionWriter {
     return _InsertPreflight(
       issues: issues,
       preparations: preparations,
+      attachments: <String, List<AttachmentSelection>>{
+        for (final entry in prepared.entries)
+          entry.key: entry.value.item.attachments,
+      },
       adjustments: adjustments,
       insertOrder: <String>[
         for (final key in plan.insertOrder)
