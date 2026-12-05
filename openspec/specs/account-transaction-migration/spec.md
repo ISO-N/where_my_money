@@ -1,10 +1,10 @@
-# Spec Delta
+# account-transaction-migration Specification
 
 ## Purpose
 
 让用户把一个资金账户的全部流水一次迁入另一个同币种资金账户，覆盖转入、转出及余额调整，保留原流水身份和关联。通过明确的预览、冲突定位及整次提交，使来源、目标和转账对侧余额与对账复核状态始终一致。
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: 全部流水迁移的账户范围
 

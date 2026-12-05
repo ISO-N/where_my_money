@@ -1,10 +1,10 @@
-# Spec Delta
+# account-reconciliation Specification
 
 ## Purpose
 
 让用户在本地账本中按资金账户、日期区间和所选时区核对期初、逐笔及期末余额，并记录最近确认的截止边界。历史流水变化后保留可追溯的复核起点，使未对账计数、再次确认和独立余额调整始终对应实际保存的账本。
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: 对账日期区间与时区
 
