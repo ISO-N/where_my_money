@@ -5,6 +5,7 @@ import '../../domain/models/batch_item_issue.dart';
 import '../../domain/models/batch_transaction.dart';
 import '../../domain/models/category.dart';
 import '../../domain/models/tag.dart';
+import '../../domain/models/transaction_change.dart';
 import '../../domain/models/transaction_kind.dart';
 import '../../domain/models/transaction_record.dart';
 import '../../domain/services/batch_balance_planner.dart';
@@ -68,41 +69,6 @@ class _InsertPreflight {
   final int inputVersion;
 }
 
-/// One history row as it changes, including the accounts it moves between.
-class _HistoryChange {
-  const _HistoryChange({
-    required this.before,
-    required this.after,
-    required this.tagIdsBefore,
-    required this.tagIdsAfter,
-  });
-
-  final TransactionRecord before;
-
-  /// Null for the delete action.
-  final TransactionRecord? after;
-
-  final Set<int> tagIdsBefore;
-  final Set<int> tagIdsAfter;
-
-  bool get changesRow {
-    final updated = after;
-    if (updated == null) {
-      return true;
-    }
-    return updated.sourceAccountId != before.sourceAccountId ||
-        updated.categoryId != before.categoryId ||
-        !sameIntSet(tagIdsBefore, tagIdsAfter);
-  }
-
-  Set<int> get affectedAccountIds => <int>{
-    before.sourceAccountId,
-    if (before.destinationAccountId != null) before.destinationAccountId!,
-    if (after != null) after!.sourceAccountId,
-    if (after?.destinationAccountId != null) after!.destinationAccountId!,
-  };
-}
-
 /// Batch insert and history action implementation.
 ///
 /// The writer never enters the write queue or opens a transaction itself: the
@@ -151,14 +117,30 @@ class BatchTransactionWriter {
     }
 
     final idsByKey = <String, int>{};
+    final tagIdsByKey = <String, Set<int>>{};
     for (final key in preflight.insertOrder) {
       final preparation = preflight.preparations[key]!;
       final id = await writeStore.insertPrepared(preparation);
       await writeStore.replaceLinks(id, preparation.tagIds);
       idsByKey[key] = id;
+      tagIdsByKey[key] = preparation.tagIds;
     }
-    // Every actually affected account is bumped exactly once for this batch.
-    await writeStore.bumpRevisions(preflight.affectedAccountIds);
+    // The whole batch reaches the shared effect helper once: every actually
+    // affected account is bumped exactly once and the reconciliation review
+    // markers are derived from the same inserted rows in the same transaction.
+    final records = await writeStore.recordsByIds(idsByKey.values);
+    await writeStore.applyWriteEffects(
+      changes: <TransactionWriteChange>[
+        for (final entry in idsByKey.entries)
+          TransactionWriteChange(
+            before: null,
+            after: records[entry.value],
+            tagIdsBefore: const <int>{},
+            tagIdsAfter: tagIdsByKey[entry.key] ?? const <int>{},
+          ),
+      ],
+      revisionAccountIds: preflight.affectedAccountIds,
+    );
     return BatchInsertResult(
       committed: true,
       preview: preview,
@@ -458,6 +440,7 @@ class BatchTransactionWriter {
         ),
         existing: null,
         tagIds: item.item.tagIds,
+        tagIdsBefore: const <int>{},
         affectedAccountIds: item.accountIds,
       );
     }
@@ -546,7 +529,7 @@ class BatchTransactionWriter {
         break;
     }
 
-    final changes = <_HistoryChange>[];
+    final changes = <TransactionWriteChange>[];
     if (issues.isEmpty) {
       for (final id in ids) {
         final record = records[id];
@@ -583,22 +566,24 @@ class BatchTransactionWriter {
 
     final now = timeSource.nowUtc().millisecondsSinceEpoch;
     final affectedAccounts = <int>{};
+    final actualChanges = <TransactionWriteChange>[];
     var changedCount = 0;
     for (final change in changes) {
-      if (!change.changesRow) {
+      if (!change.changesStoredRow) {
         // A no-op item succeeds without touching the row or its revision.
         continue;
       }
       changedCount++;
       affectedAccounts.addAll(change.affectedAccountIds);
+      actualChanges.add(change);
       final after = change.after;
       if (after == null) {
-        await writeStore.deleteRow(change.before.id);
+        await writeStore.deleteRow(change.before!.id);
         continue;
       }
       await (database.update(
         database.transactions,
-      )..where((table) => table.id.equals(change.before.id))).write(
+      )..where((table) => table.id.equals(change.before!.id))).write(
         TransactionsCompanion(
           sourceAccountId: Value<int>(after.sourceAccountId),
           categoryId: Value<int?>(after.categoryId),
@@ -606,10 +591,13 @@ class BatchTransactionWriter {
         ),
       );
       if (!sameIntSet(change.tagIdsBefore, change.tagIdsAfter)) {
-        await writeStore.replaceLinks(change.before.id, change.tagIdsAfter);
+        await writeStore.replaceLinks(change.before!.id, change.tagIdsAfter);
       }
     }
-    await writeStore.bumpRevisions(affectedAccounts);
+    await writeStore.applyWriteEffects(
+      changes: actualChanges,
+      revisionAccountIds: affectedAccounts,
+    );
     return BatchHistoryResult(
       committed: true,
       processedCount: ids.length,
@@ -627,7 +615,7 @@ class BatchTransactionWriter {
     required Account? targetAccount,
     required Category? targetCategory,
     required Map<int, TagIdentity> targetTags,
-    required List<_HistoryChange> changes,
+    required List<TransactionWriteChange> changes,
   }) {
     switch (action) {
       case BatchChangeCategory(:final categoryId):
@@ -651,7 +639,7 @@ class BatchTransactionWriter {
           );
         }
         changes.add(
-          _HistoryChange(
+          TransactionWriteChange(
             before: record,
             after: record.copyWith(categoryId: categoryId),
             tagIdsBefore: tagsBefore,
@@ -682,7 +670,7 @@ class BatchTransactionWriter {
           );
         }
         changes.add(
-          _HistoryChange(
+          TransactionWriteChange(
             before: record,
             after: record.copyWith(sourceAccountId: accountId),
             tagIdsBefore: tagsBefore,
@@ -721,7 +709,7 @@ class BatchTransactionWriter {
           }
         }
         changes.add(
-          _HistoryChange(
+          TransactionWriteChange(
             before: record,
             after: record,
             tagIdsBefore: tagsBefore,
@@ -731,7 +719,7 @@ class BatchTransactionWriter {
         return null;
       case BatchDeleteTransactions():
         changes.add(
-          _HistoryChange(
+          TransactionWriteChange(
             before: record,
             after: null,
             tagIdsBefore: tagsBefore,
@@ -771,15 +759,3 @@ class BatchTransactionWriter {
 /// Minimal tag identity needed while applying a history action.
 typedef TagIdentity = ({String name, bool hidden});
 
-/// Value equality for int sets, used by confirmations and change detection.
-bool sameIntSet<T>(Set<T> a, Set<T> b) {
-  if (a.length != b.length) {
-    return false;
-  }
-  for (final value in a) {
-    if (!b.contains(value)) {
-      return false;
-    }
-  }
-  return true;
-}

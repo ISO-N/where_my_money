@@ -49,6 +49,9 @@ class TransactionRecord {
     int? sourceAccountId,
     int? categoryId,
     bool clearCategory = false,
+    int? destinationAccountId,
+    bool clearDestination = false,
+    int? updatedAtMs,
   }) {
     return TransactionRecord(
       id: id,
@@ -56,7 +59,9 @@ class TransactionRecord {
       sourceAccountId: sourceAccountId ?? this.sourceAccountId,
       currencyCode: currencyCode,
       amountMinor: amountMinor,
-      destinationAccountId: destinationAccountId,
+      destinationAccountId: clearDestination
+          ? null
+          : (destinationAccountId ?? this.destinationAccountId),
       destinationCurrencyCode: destinationCurrencyCode,
       destinationAmountMinor: destinationAmountMinor,
       categoryId: clearCategory ? null : (categoryId ?? this.categoryId),
@@ -64,7 +69,7 @@ class TransactionRecord {
       note: note,
       isOpeningBalance: isOpeningBalance,
       createdAtMs: createdAtMs,
-      updatedAtMs: updatedAtMs,
+      updatedAtMs: updatedAtMs ?? this.updatedAtMs,
     );
   }
 }

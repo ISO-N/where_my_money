@@ -107,14 +107,14 @@ class _TagManagementPageState extends State<TagManagementPage> {
     TagGroupSummary summary,
     TagDependency dependencies,
   ) async {
-    final open = await showBlockersDialog(
+    final action = await showBlockersDialog(
       context,
       title: '无法删除标签组',
       message: '该标签组仍有标签，请先在组内移走或删除这些标签。',
       blockers: dependencies.blockers,
       actionLabel: '查看组内标签',
     );
-    if (open && mounted) {
+    if (action == BlockerAction.openTransactions && mounted) {
       await _openGroup(summary);
     }
   }

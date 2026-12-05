@@ -346,7 +346,7 @@ void main() {
       expect(await committedRows(ledger.database), hasLength(4));
     });
 
-    test('an existing v2 file opens without upgrading and batches normally',
+    test('an existing v3 file opens without upgrading and batches normally',
         () async {
       final first = await createExpense(amount: 500, day: 5);
       await ledger.close();
@@ -355,7 +355,7 @@ void main() {
       final version = await ledger.database
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(version.read<int>('user_version'), 2);
+      expect(version.read<int>('user_version'), 3);
       expect(await committedRows(ledger.database), hasLength(1));
 
       final history = await ledger.store.batch.applyHistory(

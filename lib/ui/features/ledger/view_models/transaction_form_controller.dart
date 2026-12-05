@@ -49,6 +49,7 @@ class TransactionFormController extends ChangeNotifier {
     this.transactionId,
     TransactionKind? initialKind,
     this.initialAccountId,
+    this.initialOccurredAt,
     this.pendingItem,
     this.collectOnly = false,
   }) : _kind = initialKind ?? pendingItem?.kind ?? TransactionKind.expense;
@@ -56,6 +57,12 @@ class TransactionFormController extends ChangeNotifier {
   final LedgerStore store;
   final int? transactionId;
   final int? initialAccountId;
+
+  /// Optional date, time and zone used only when creating a new transaction.
+  ///
+  /// Editing a saved record and re-editing a pending batch item both keep their
+  /// own stored instant, so this never overwrites history or a batch snapshot.
+  final LedgerTime? initialOccurredAt;
 
   /// Snapshot this form was opened from when editing a pending batch item.
   ///
@@ -193,7 +200,8 @@ class TransactionFormController extends ChangeNotifier {
 
     if (pending != null) {
       _timezoneId = pending.occurredAt.timezoneId;
-      final wall = pending.occurredAt.localWall.toLocal();
+      // `localWall` already carries the recorded zone's wall clock components.
+      final wall = pending.occurredAt.localWall;
       _date = DateTime(wall.year, wall.month, wall.day);
       _time = TimeOfDay(hour: wall.hour, minute: wall.minute);
       _kind = pending.kind;
@@ -225,15 +233,12 @@ class TransactionFormController extends ChangeNotifier {
       return;
     }
 
-    _timezoneId = existing?.occurredAt.timezoneId ?? now.timezoneId;
-    _date = existing?.occurredAt.localWall.toLocal() ?? now.localWall.toLocal();
-    _date = DateTime(_date.year, _date.month, _date.day);
-    _time = existing == null
-        ? TimeOfDay(hour: now.localWall.hour, minute: now.localWall.minute)
-        : TimeOfDay(
-            hour: existing.occurredAt.localWall.hour,
-            minute: existing.occurredAt.localWall.minute,
-          );
+    final initial = existing?.occurredAt ?? initialOccurredAt;
+    _timezoneId = initial?.timezoneId ?? now.timezoneId;
+    // `localWall` already carries the recorded zone's wall clock components.
+    final wall = initial?.localWall ?? now.localWall;
+    _date = DateTime(wall.year, wall.month, wall.day);
+    _time = TimeOfDay(hour: wall.hour, minute: wall.minute);
     _kind = existing?.kind ?? _kind;
     _sourceId =
         existing?.sourceAccountId ??

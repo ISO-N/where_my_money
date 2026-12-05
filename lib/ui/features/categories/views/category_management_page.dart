@@ -111,13 +111,13 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
       return;
     }
     if (blockers.isNotEmpty) {
-      final open = await showBlockersDialog(
+      final action = await showBlockersDialog(
         context,
         title: '无法删除分类',
         message: '该分类仍被子分类或流水引用，请先处理下列内容。',
         blockers: blockers,
       );
-      if (open && mounted) {
+      if (action == BlockerAction.openTransactions && mounted) {
         await Navigator.of(context).push<void>(
           MaterialPageRoute<void>(
             builder: (BuildContext context) => LedgerPage(

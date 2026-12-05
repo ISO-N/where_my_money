@@ -6,6 +6,7 @@ import '../../domain/models/ledger_failure.dart';
 import '../../domain/models/ledger_time.dart';
 import '../../domain/models/transaction_filter.dart';
 import '../../domain/models/tag.dart';
+import '../../domain/models/transaction_change.dart';
 import '../../domain/models/transaction_kind.dart';
 import '../../domain/models/transaction_record.dart';
 import '../../domain/money/money.dart';
@@ -177,7 +178,13 @@ WHERE t.id = ?
         final preparation = await _writeStore.prepareCreate(input, now: now);
         final id = await _writeStore.insertPrepared(preparation);
         await _writeStore.replaceLinks(id, preparation.tagIds);
-        await _writeStore.bumpRevisions(preparation.affectedAccountIds);
+        final after = await _writeStore.requireRecord(id);
+        await _writeStore.applyWriteEffects(
+          changes: <TransactionWriteChange>[
+            _writeStore.changeOf(preparation, after: after),
+          ],
+          revisionAccountIds: preparation.affectedAccountIds,
+        );
         return id;
       });
     });
@@ -195,7 +202,13 @@ WHERE t.id = ?
         );
         await _writeStore.writePrepared(id, preparation);
         await _writeStore.replaceLinks(id, preparation.tagIds);
-        await _writeStore.bumpRevisions(preparation.affectedAccountIds);
+        final after = await _writeStore.requireRecord(id);
+        await _writeStore.applyWriteEffects(
+          changes: <TransactionWriteChange>[
+            _writeStore.changeOf(preparation, after: after),
+          ],
+          revisionAccountIds: preparation.affectedAccountIds,
+        );
       });
     });
   }
@@ -208,12 +221,24 @@ WHERE t.id = ?
         if (existing == null) {
           throw LedgerFailure.notFound('流水不存在');
         }
+        // The original tags and instant must be read before the row is gone.
+        final tagIdsBefore = await _writeStore.savedTagIds(id);
         await _writeStore.deleteRow(id);
-        await _writeStore.bumpRevisions(<int>{
-          existing.sourceAccountId,
-          if (existing.destinationAccountId != null)
-            existing.destinationAccountId!,
-        });
+        await _writeStore.applyWriteEffects(
+          changes: <TransactionWriteChange>[
+            TransactionWriteChange(
+              before: existing,
+              after: null,
+              tagIdsBefore: tagIdsBefore,
+              tagIdsAfter: const <int>{},
+            ),
+          ],
+          revisionAccountIds: <int>{
+            existing.sourceAccountId,
+            if (existing.destinationAccountId != null)
+              existing.destinationAccountId!,
+          },
+        );
       });
     });
   }
@@ -269,11 +294,12 @@ WHERE t.id = ?
           }
         }
 
+        final tagIdsBefore = existing == null
+            ? const <int>{}
+            : await _writeStore.savedTagIds(existing.id);
         await _writeStore.validateTags(
           tagIds: draft.tagIds,
-          savedTagIds: existing == null
-              ? const <int>{}
-              : await _writeStore.savedTagIds(existing.id),
+          savedTagIds: tagIdsBefore,
         );
 
         final now = timeSource.nowUtc().millisecondsSinceEpoch;
@@ -305,7 +331,18 @@ WHERE t.id = ?
             ),
           );
           await _writeStore.replaceLinks(existing.id, draft.tagIds);
-          await _writeStore.bumpRevisions(<int>[account.id]);
+          final after = await _writeStore.requireRecord(existing.id);
+          await _writeStore.applyWriteEffects(
+            changes: <TransactionWriteChange>[
+              TransactionWriteChange(
+                before: existing,
+                after: after,
+                tagIdsBefore: tagIdsBefore,
+                tagIdsAfter: draft.tagIds,
+              ),
+            ],
+            revisionAccountIds: <int>[account.id],
+          );
           final balanceBefore = await _writeStore.balanceBefore(
             accountId: account.id,
             occurredAt: draft.occurredAt,
@@ -387,7 +424,18 @@ WHERE t.id = ?
           );
         }
         await _writeStore.replaceLinks(savedId, draft.tagIds);
-        await _writeStore.bumpRevisions(<int>[account.id]);
+        final after = await _writeStore.requireRecord(savedId);
+        await _writeStore.applyWriteEffects(
+          changes: <TransactionWriteChange>[
+            TransactionWriteChange(
+              before: existing,
+              after: after,
+              tagIdsBefore: tagIdsBefore,
+              tagIdsAfter: draft.tagIds,
+            ),
+          ],
+          revisionAccountIds: <int>[account.id],
+        );
         return AdjustmentSaveResult(
           transactionId: savedId,
           preview: preview,

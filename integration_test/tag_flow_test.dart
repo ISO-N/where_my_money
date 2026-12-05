@@ -586,11 +586,11 @@ void main() {
 
     final platform = _TempLedgerPlatform(directory.path);
     final store = await LedgerStore.open(platform: platform);
-    expect(store.database.schemaVersion, 2);
+    expect(store.database.schemaVersion, 3);
     final version = await store.database
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.data.values.first, 2);
+    expect(version.data.values.first, 3);
     final tables = await store.database
         .customSelect(
           "SELECT name FROM sqlite_master WHERE type = 'table' "

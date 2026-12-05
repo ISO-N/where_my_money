@@ -4,6 +4,7 @@ import '../../domain/models/account.dart';
 import '../../domain/models/account_type.dart';
 import '../../domain/models/currency.dart';
 import '../../domain/models/ledger_failure.dart';
+import '../../domain/models/transaction_change.dart';
 import '../../domain/models/transaction_kind.dart';
 import '../../domain/money/money.dart';
 import '../../domain/repositories/account_repository.dart';
@@ -13,6 +14,7 @@ import '../../domain/time/ledger_time_service.dart';
 import '../database/app_database.dart';
 import '../database/ledger_write_queue.dart';
 import 'row_mappers.dart';
+import 'transaction_write_store.dart';
 
 /// SQLite backed account repository.
 class DriftAccountRepository implements AccountRepository {
@@ -21,12 +23,16 @@ class DriftAccountRepository implements AccountRepository {
     required this.writeQueue,
     required this.timeSource,
     required this.currencies,
-  });
+  }) : _writeStore = TransactionWriteStore(
+         database: database,
+         currencies: currencies,
+       );
 
   final AppDatabase database;
   final LedgerWriteQueue writeQueue;
   final TimeSource timeSource;
   final CurrencyLookup currencies;
+  final TransactionWriteStore _writeStore;
 
   @override
   Future<List<AccountType>> loadTypeOrder() async {
@@ -234,7 +240,7 @@ class DriftAccountRepository implements AccountRepository {
         if (draft.initialBalanceMinor != 0) {
           final opening = draft.openingBalanceTime!;
           final now = timeSource.nowUtc().millisecondsSinceEpoch;
-          await database
+          final openingId = await database
               .into(database.transactions)
               .insert(
                 TransactionsCompanion.insert(
@@ -251,7 +257,20 @@ class DriftAccountRepository implements AccountRepository {
                   updatedAtMs: now,
                 ),
               );
-          await _bumpRevisions(<int>[id]);
+          // The account is new, so it has no reconciliation row yet: the shared
+          // helper only bumps the revision. Going through the same boundary
+          // keeps the opening write from silently skipping later effects.
+          await _writeStore.applyWriteEffects(
+            changes: <TransactionWriteChange>[
+              TransactionWriteChange(
+                before: null,
+                after: await _writeStore.requireRecord(openingId),
+                tagIdsBefore: const <int>{},
+                tagIdsAfter: const <int>{},
+              ),
+            ],
+            revisionAccountIds: <int>[id],
+          );
         }
         return id;
       });
@@ -646,19 +665,6 @@ SELECT account_id, delta FROM (
         )
         .getSingle();
     return row.read<int>('next');
-  }
-
-  Future<void> _bumpRevisions(List<int> accountIds) async {
-    if (accountIds.isEmpty) {
-      return;
-    }
-    final unique = accountIds.toSet().toList();
-    final placeholders = List<String>.filled(unique.length, '?').join(', ');
-    await database.customStatement(
-      'UPDATE accounts SET ledger_revision = ledger_revision + 1 '
-      'WHERE id IN ($placeholders)',
-      <Object?>[for (final id in unique) id],
-    );
   }
 
   Future<AccountRow?> _accountRow(int id) async {

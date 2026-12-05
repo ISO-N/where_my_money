@@ -314,6 +314,7 @@ class _AccountsPageState extends State<AccountsPage> {
 
     final overview = _viewModel.overview!;
     return ListView(
+      key: const Key('accountsList'),
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 96),
       children: <Widget>[
         for (final section in overview.sections)

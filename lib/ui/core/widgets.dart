@@ -150,18 +150,33 @@ class FieldErrorText extends StatelessWidget {
   }
 }
 
+/// Which follow-up the user picked in the blocker dialog.
+enum BlockerAction {
+  /// The dialog was dismissed.
+  closed,
+
+  /// Open the transactions that still reference the object.
+  openTransactions,
+
+  /// Open the migration entry of the blocked funding account.
+  migrate,
+}
+
 /// Shows the reasons an object cannot be deleted.
 ///
-/// Returns true when the user asked to open the related transactions.
-Future<bool> showBlockersDialog(
+/// Returns the follow-up the user picked, so an account can offer its migration
+/// entry next to the transaction list and a group only offers the list.
+Future<BlockerAction> showBlockersDialog(
   BuildContext context, {
   required String title,
   required String message,
   required List<String> blockers,
   bool offerTransactionEntry = true,
   String actionLabel = '查看相关流水',
+  bool offerMigration = false,
+  String migrationLabel = '迁移全部流水',
 }) async {
-  final result = await showDialog<bool>(
+  final result = await showDialog<BlockerAction>(
     context: context,
     builder: (BuildContext context) {
       return AlertDialog(
@@ -183,19 +198,25 @@ Future<bool> showBlockersDialog(
         ),
         actions: <Widget>[
           TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
+            onPressed: () => Navigator.of(context).pop(BlockerAction.closed),
             child: const Text('关闭'),
           ),
+          if (offerMigration)
+            OutlinedButton(
+              onPressed: () => Navigator.of(context).pop(BlockerAction.migrate),
+              child: Text(migrationLabel),
+            ),
           if (offerTransactionEntry)
             FilledButton(
-              onPressed: () => Navigator.of(context).pop(true),
+              onPressed: () =>
+                  Navigator.of(context).pop(BlockerAction.openTransactions),
               child: Text(actionLabel),
             ),
         ],
       );
     },
   );
-  return result ?? false;
+  return result ?? BlockerAction.closed;
 }
 
 /// Standard destructive confirmation.

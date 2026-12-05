@@ -3,6 +3,8 @@ import '../data/database/app_database.dart';
 import '../data/database/ledger_database_opener.dart';
 import '../data/database/ledger_write_queue.dart';
 import '../data/platform/ledger_platform.dart';
+import '../data/repositories/drift_account_reconciliation_repository.dart';
+import '../data/repositories/drift_account_transaction_migration_repository.dart';
 import '../data/repositories/drift_account_repository.dart';
 import '../data/repositories/drift_category_repository.dart';
 import '../data/repositories/drift_settings_repository.dart';
@@ -17,6 +19,8 @@ import '../domain/repositories/tag_repository.dart';
 import '../domain/repositories/transaction_repository.dart';
 import '../domain/time/ledger_time_service.dart';
 import '../domain/use_cases/batch_transaction_use_case.dart';
+import '../domain/use_cases/migrate_account_transactions_use_case.dart';
+import '../domain/use_cases/reconcile_account_use_case.dart';
 
 /// The system clock plus the platform time zone, cached for synchronous use.
 ///
@@ -57,6 +61,8 @@ class LedgerStore {
     required this.transactions,
     required this.settings,
     required this.batch,
+    required this.reconcile,
+    required this.migration,
   });
 
   final AppDatabase database;
@@ -72,6 +78,12 @@ class LedgerStore {
 
   /// Batch entry and history batch actions over [transactions].
   final BatchTransactionUseCase batch;
+
+  /// Account reconciliation previews, summaries and confirmations.
+  final ReconcileAccountUseCase reconcile;
+
+  /// Moving every transaction of one account into another.
+  final MigrateAccountTransactionsUseCase migration;
 
   /// Opens the ledger and assembles repositories.
   static Future<LedgerStore> open({required LedgerPlatform platform}) async {
@@ -112,6 +124,18 @@ class LedgerStore {
       timeSource: timeSource,
       currencies: currencies,
     );
+    final reconciliation = DriftAccountReconciliationRepository(
+      database: database,
+      writeQueue: writeQueue,
+      timeSource: timeSource,
+      timeService: timeService,
+    );
+    final migration = DriftAccountTransactionMigrationRepository(
+      database: database,
+      writeQueue: writeQueue,
+      timeSource: timeSource,
+      currencies: currencies,
+    );
     return LedgerStore(
       database: database,
       writeQueue: writeQueue,
@@ -135,6 +159,11 @@ class LedgerStore {
         writeQueue: writeQueue,
       ),
       batch: BatchTransactionUseCase(transactions: transactions),
+      reconcile: ReconcileAccountUseCase(
+        repository: reconciliation,
+        timeService: timeService,
+      ),
+      migration: MigrateAccountTransactionsUseCase(repository: migration),
     );
   }
 

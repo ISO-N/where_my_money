@@ -5,12 +5,15 @@ import '../../domain/models/category.dart';
 import '../../domain/models/currency.dart';
 import '../../domain/models/ledger_failure.dart';
 import '../../domain/models/ledger_time.dart';
+import '../../domain/models/transaction_change.dart';
 import '../../domain/models/transaction_kind.dart';
 import '../../domain/models/transaction_record.dart';
 import '../../domain/money/money.dart';
 import '../../domain/services/adjustment_rules.dart';
+import '../../domain/services/reconciliation_rules.dart';
 import '../../domain/services/transaction_rules.dart';
 import '../database/app_database.dart';
+import 'account_reconciliation_store.dart';
 import 'row_mappers.dart';
 import 'transaction_tag_store.dart';
 
@@ -40,6 +43,7 @@ class TransactionWritePreparation {
     required this.companion,
     required this.existing,
     required this.tagIds,
+    required this.tagIdsBefore,
     required this.affectedAccountIds,
   });
 
@@ -49,7 +53,11 @@ class TransactionWritePreparation {
   /// The saved row being edited, null when creating.
   final TransactionRecord? existing;
 
+  /// The complete final tag set of this write.
   final Set<int> tagIds;
+
+  /// Saved tag set before this write, empty when creating.
+  final Set<int> tagIdsBefore;
 
   /// Old and new accounts of this write, source and destination sides.
   final Set<int> affectedAccountIds;
@@ -75,27 +83,36 @@ class AdjustmentBalanceSnapshot {
 /// so reference reads, validation, tag verification and revision bumps stay
 /// identical for one transaction and for a whole batch.
 ///
+/// [applyWriteEffects] is the one place that turns actual old/new rows into
+/// account revisions and reconciliation review markers. Every existing write
+/// path (single create/edit/delete, both adjustment branches, the opening
+/// balance, batch inserts and the six history actions) and the later account
+/// migration call it inside their own transaction, so the transaction rows, the
+/// tag links, the account revisions and the reconciliation state always commit
+/// or roll back together.
+///
 /// Integration points for the later changes:
-/// - reconciliation (change 4) extends [TransactionWriteChange] handling in the
-///   same write helper and the same transaction, writing its review markers
-///   from the explicit old/new row pair; no reconciliation table is written
-///   here yet;
 /// - attachments and persisted drafts (change 5) extend the same write helper
 ///   for transaction link rows and draft cleanup instead of deleting files from
 ///   a page.
 ///
-/// Neither is allowed to bypass this boundary: a page level loop over the single
+/// Nothing is allowed to bypass this boundary: a page level loop over the single
 /// transaction methods would commit one item at a time.
 class TransactionWriteStore {
   TransactionWriteStore({
     required this.database,
     required this.currencies,
     this.queryChunkSize = kTransactionQueryChunkSize,
-  }) : tagStore = TransactionTagStore(database);
+  }) : tagStore = TransactionTagStore(database),
+       reconciliationStore = AccountReconciliationStore(
+         database: database,
+         queryChunkSize: queryChunkSize,
+       );
 
   final AppDatabase database;
   final CurrencyLookup currencies;
   final TransactionTagStore tagStore;
+  final AccountReconciliationStore reconciliationStore;
 
   /// Maximum ids per `IN (...)` list; overridable so tests can exercise the
   /// chunking path with a small ledger.
@@ -471,6 +488,7 @@ class TransactionWriteStore {
       ),
       existing: null,
       tagIds: input.tagIds,
+      tagIdsBefore: const <int>{},
       affectedAccountIds: <int>{
         references.source.id,
         if (references.destination != null) references.destination!.id,
@@ -504,10 +522,8 @@ class TransactionWriteStore {
     if (errors.isNotEmpty) {
       throw LedgerFailure.validation('请检查表单', fieldErrors: errors);
     }
-    await validateTags(
-      tagIds: input.tagIds,
-      savedTagIds: await savedTagIds(id),
-    );
+    final savedTagIds = await this.savedTagIds(id);
+    await validateTags(tagIds: input.tagIds, savedTagIds: savedTagIds);
     final normalized = normalizeForTransfer(
       input,
       source: references.source,
@@ -524,6 +540,7 @@ class TransactionWriteStore {
       ),
       existing: existing,
       tagIds: input.tagIds,
+      tagIdsBefore: savedTagIds,
       affectedAccountIds: <int>{
         existing.sourceAccountId,
         if (existing.destinationAccountId != null)
@@ -604,17 +621,72 @@ class TransactionWriteStore {
   }
 
   /// Bumps every actually affected account exactly once per commit.
+  ///
+  /// Ids are chunked by [queryChunkSize] so a batch touching more accounts than
+  /// the bound parameter limit still commits as one transaction.
   Future<void> bumpRevisions(Iterable<int> accountIds) async {
     final unique = <int>{...accountIds.where((id) => id > 0)}.toList();
     if (unique.isEmpty) {
       return;
     }
-    await database.customStatement(
-      'UPDATE accounts SET ledger_revision = ledger_revision + 1 '
-      'WHERE id IN (${_placeholders(unique.length)})',
-      <Object?>[for (final id in unique) id],
+    for (final chunk in _chunks(unique)) {
+      await database.customStatement(
+        'UPDATE accounts SET ledger_revision = ledger_revision + 1 '
+        'WHERE id IN (${_placeholders(chunk.length)})',
+        <Object?>[for (final id in chunk) id],
+      );
+    }
+  }
+
+  /// Applies the actual old/new rows of one commit to account revisions and
+  /// reconciliation review markers.
+  ///
+  /// The caller already owns the queue slot and the transaction: this helper
+  /// never queues, never opens a transaction and never commits. Only actually
+  /// changed rows create review markers, so a no-op batch item changes neither
+  /// its revision nor the reconciliation state. Revision ids stay explicit
+  /// because a single edit keeps the conservative "save always bumps" rule.
+  Future<void> applyWriteEffects({
+    required Iterable<TransactionWriteChange> changes,
+    required Iterable<int> revisionAccountIds,
+  }) async {
+    final changeList = changes.toList();
+    final revisionIds = <int>{
+      ...revisionAccountIds.where((id) => id > 0),
+    };
+    final actualChanges = <TransactionWriteChange>[
+      for (final change in changeList)
+        if (change.changesStoredRow) change,
+    ];
+    if (actualChanges.isNotEmpty) {
+      final states = await reconciliationStore.statesByIds(revisionIds);
+      final starts = ReconciliationRules.reviewStarts(
+        changes: actualChanges,
+        states: states,
+      );
+      if (starts.isNotEmpty) {
+        await reconciliationStore.applyReviewStarts(starts);
+      }
+    }
+    await bumpRevisions(revisionIds);
+  }
+
+  /// Builds the shared change model of one prepared write.
+  TransactionWriteChange changeOf(
+    TransactionWritePreparation preparation, {
+    required TransactionRecord? after,
+  }) {
+    return TransactionWriteChange(
+      before: preparation.existing,
+      after: after,
+      tagIdsBefore: preparation.tagIdsBefore,
+      tagIdsAfter: preparation.tagIds,
     );
   }
+
+  /// Reads one committed row or throws when it disappeared.
+  Future<TransactionRecord> requireRecord(int id) async =>
+      _requireRecord(id);
 
   // ---------------------------------------------------------------------------
   // Row mapping
@@ -758,81 +830,6 @@ class TransactionWriteStore {
       createdAtMs: row.createdAtMs,
       updatedAtMs: row.updatedAtMs,
     );
-  }
-}
-
-/// Rows touched by one batch write, expressed as before/after state.
-///
-/// The batch writer uses it to collect every affected account once and to hand
-/// the reconciliation work of the next change an explicit old/new pair without
-/// adding any table now. Reconciliation reads [before] and [after] to derive the
-/// earliest affected instant per account, and attachment handling reuses the
-/// same [before] identity to find the file rows of the replaced transaction.
-class TransactionWriteChange {
-  const TransactionWriteChange({
-    required this.before,
-    required this.after,
-    required this.tagIdsBefore,
-    required this.tagIdsAfter,
-  });
-
-  /// The saved row before this write, null when creating.
-  final TransactionRecord? before;
-
-  /// The row as it will be stored, null when deleting.
-  final TransactionRecord? after;
-
-  final Set<int> tagIdsBefore;
-  final Set<int> tagIdsAfter;
-
-  bool get createsRow => before == null && after != null;
-
-  bool get deletesRow => before != null && after == null;
-
-  bool get replacesRow => before != null && after != null;
-
-  /// Accounts whose balance and revision are affected by this change.
-  Set<int> get affectedAccountIds => <int>{
-    if (before != null) before!.sourceAccountId,
-    if (before?.destinationAccountId != null) before!.destinationAccountId!,
-    if (after != null) after!.sourceAccountId,
-    if (after?.destinationAccountId != null) after!.destinationAccountId!,
-  };
-
-  /// Whether a stored field or a tag link actually changes.
-  bool get changesStoredRow {
-    if (before == null || after == null) {
-      return true;
-    }
-    final old = before!;
-    final updated = after!;
-    return old.kind != updated.kind ||
-        old.sourceAccountId != updated.sourceAccountId ||
-        old.currencyCode != updated.currencyCode ||
-        old.amountMinor != updated.amountMinor ||
-        old.destinationAccountId != updated.destinationAccountId ||
-        old.destinationCurrencyCode != updated.destinationCurrencyCode ||
-        old.destinationAmountMinor != updated.destinationAmountMinor ||
-        old.categoryId != updated.categoryId ||
-        old.occurredAt.occurredAtMs != updated.occurredAt.occurredAtMs ||
-        old.occurredAt.timezoneId != updated.occurredAt.timezoneId ||
-        old.occurredAt.utcOffsetMinutes !=
-            updated.occurredAt.utcOffsetMinutes ||
-        old.note != updated.note ||
-        old.isOpeningBalance != updated.isOpeningBalance ||
-        !_sameTags(tagIdsBefore, tagIdsAfter);
-  }
-
-  static bool _sameTags(Set<int> a, Set<int> b) {
-    if (a.length != b.length) {
-      return false;
-    }
-    for (final id in a) {
-      if (!b.contains(id)) {
-        return false;
-      }
-    }
-    return true;
   }
 }
 

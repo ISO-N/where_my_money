@@ -18,13 +18,13 @@ import 'package:where_my_money/domain/repositories/category_repository.dart';
 import '../support/test_ledger.dart';
 import '../support/v1_fixture.dart';
 
-/// Test only version 3: adds a column and backfills it, standing in for an
-/// application newer than the current production build.
+/// Test only version 4: adds a column and backfills it, standing in for an
+/// application newer than the current production build (now version 3).
 class FutureVersionDatabase extends AppDatabase {
   FutureVersionDatabase(super.executor);
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   Future<void> runVersionedMigrations(
@@ -32,8 +32,8 @@ class FutureVersionDatabase extends AppDatabase {
     required int from,
     required int to,
   }) async {
-    if (from < 2) {
-      await super.runVersionedMigrations(migrator, from: from, to: 2);
+    if (from < 3) {
+      await super.runVersionedMigrations(migrator, from: from, to: 3);
     }
     await customStatement(
       'ALTER TABLE accounts ADD COLUMN migration_note TEXT',
@@ -42,13 +42,13 @@ class FutureVersionDatabase extends AppDatabase {
   }
 }
 
-/// Version 3 without a migration step: the generated helper must reject the
+/// Version 4 without a migration step: the generated helper must reject the
 /// unknown jump instead of silently opening a partially migrated ledger.
-class UnimplementedV3Database extends AppDatabase {
-  UnimplementedV3Database(super.executor);
+class UnimplementedV4Database extends AppDatabase {
+  UnimplementedV4Database(super.executor);
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 }
 
 /// Injects failures into the real version 1 to version 2 migration.
@@ -133,7 +133,7 @@ void main() {
   File databaseFile(String name) => File(p.join(tempDir.path, '$name.sqlite'));
 
   test(
-    'first open creates the version 2 schema, seed data and settings',
+    'first open creates the version 3 schema, seed data and settings',
     () async {
       final ledger = await openTestLedger();
       final tables = await ledger.database
@@ -154,6 +154,7 @@ void main() {
           'tag_groups',
           'tags',
           'transaction_tags',
+          'account_reconciliations',
           'app_settings',
         ]),
       );
@@ -173,17 +174,19 @@ void main() {
           .customSelect(
             'SELECT (SELECT COUNT(*) FROM tag_groups) AS g, '
             '(SELECT COUNT(*) FROM tags) AS t, '
-            '(SELECT COUNT(*) FROM transaction_tags) AS l',
+            '(SELECT COUNT(*) FROM transaction_tags) AS l, '
+            '(SELECT COUNT(*) FROM account_reconciliations) AS r',
           )
           .getSingle();
       expect(tagCounts.read<int>('g'), 0);
       expect(tagCounts.read<int>('t'), 0);
       expect(tagCounts.read<int>('l'), 0);
+      expect(tagCounts.read<int>('r'), 0);
 
       final version = await ledger.database
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(version.data.values.first, 2);
+      expect(version.data.values.first, 3);
 
       final foreignKeys = await ledger.database
           .customSelect('PRAGMA foreign_keys')
@@ -297,7 +300,7 @@ void main() {
   });
 
   test(
-    'upgrades a real version 1 ledger to version 2 without rewriting history',
+    'upgrades a real version 1 ledger to version 3 without rewriting history',
     () async {
       final file = databaseFile('upgrade_tags');
       await createV1Ledger(file);
@@ -311,16 +314,17 @@ void main() {
       final version = await ledger.database
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(version.data.values.first, 2);
+      expect(version.data.values.first, 3);
 
       final tables = await ledger.database
           .customSelect(
             "SELECT name FROM sqlite_master WHERE type = 'table' "
-            "AND name IN ('tag_groups', 'tags', 'transaction_tags') "
-            'ORDER BY name',
+            "AND name IN ('tag_groups', 'tags', 'transaction_tags', "
+            "'account_reconciliations') ORDER BY name",
           )
           .get();
       expect(tables.map((row) => row.read<String>('name')), <String>[
+        'account_reconciliations',
         'tag_groups',
         'tags',
         'transaction_tags',
@@ -442,7 +446,7 @@ void main() {
       final reopenedVersion = await reopened.database
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(reopenedVersion.data.values.first, 2);
+      expect(reopenedVersion.data.values.first, 3);
       await reopened.close();
     },
   );
@@ -467,7 +471,7 @@ void main() {
       );
       await first.close();
 
-      final failing = UnimplementedV3Database(fileExecutor(file));
+      final failing = UnimplementedV4Database(fileExecutor(file));
       await expectLater(
         failing.customSelect('SELECT 1').get(),
         throwsA(anything),
@@ -475,7 +479,7 @@ void main() {
       await failing.close();
 
       final raw = sqlite3.open(file.path);
-      expect(raw.select('PRAGMA user_version').first['user_version'], 2);
+      expect(raw.select('PRAGMA user_version').first['user_version'], 3);
       expect(raw.select('SELECT COUNT(*) AS c FROM accounts').first['c'], 1);
       raw.close();
 
@@ -527,7 +531,7 @@ void main() {
       final version = await reopened.database
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(version.data.values.first, 2);
+      expect(version.data.values.first, 3);
       expect(await readTransactionRows(reopened.database), before);
       final tagTables = await reopened.database
           .customSelect(
@@ -581,7 +585,7 @@ void main() {
     () async {
       final file = databaseFile('too_new');
       final newer = FutureVersionDatabase(fileExecutor(file));
-      // Seed one account while the file is at v3.
+      // Seed one account while the file is at v4.
       await newer.customSelect('SELECT 1').get();
       await newer.customStatement(
         "INSERT INTO accounts (type_code, currency_code, name, sort_order) "

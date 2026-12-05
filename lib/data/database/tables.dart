@@ -103,6 +103,55 @@ class Accounts extends Table {
   ];
 }
 
+/// Latest reconciliation state of one funding account.
+///
+/// A missing row means "never reconciled": no invented date and no half filled
+/// row is stored. The row keeps the last confirmed cutoff boundary together
+/// with the earliest instant still needing a review, so deleting every
+/// transaction of an account cannot erase the "needs review" reminder.
+@DataClassName('AccountReconciliationRow')
+class AccountReconciliations extends Table {
+  IntColumn get accountId =>
+      integer().references(Accounts, #id, onDelete: KeyAction.cascade)();
+
+  /// Fixed width `YYYY-MM-DD` of the last confirmed cutoff day.
+  TextColumn get confirmedLocalDate => text()();
+
+  /// Zone the user confirmed the cutoff in; offline IANA identifier.
+  TextColumn get timezoneId => text()();
+
+  /// Exclusive cutoff instant: the first valid moment after the confirmed day.
+  IntColumn get cutoffAtMs => integer()();
+
+  /// When the confirmation was actually saved.
+  IntColumn get confirmedAtMs => integer()();
+
+  /// Earliest instant that invalidated this confirmation, null when clean.
+  IntColumn get reviewFromMs => integer().nullable()();
+
+  /// Monotonic state version, 1 on the first confirmation.
+  ///
+  /// Comparing instants alone cannot detect a second confirmation within the
+  /// same millisecond or a clock rollback, so previews carry this version.
+  IntColumn get stateRevision => integer()();
+
+  @override
+  Set<Column<Object>> get primaryKey => <Column<Object>>{accountId};
+
+  @override
+  List<String> get customConstraints => <String>[
+    "CHECK (confirmed_local_date GLOB "
+        "'[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]')",
+    'CHECK (length(timezone_id) > 0)',
+    'CHECK (typeof(cutoff_at_ms) = \'integer\')',
+    'CHECK (cutoff_at_ms >= 0)',
+    'CHECK (confirmed_at_ms >= 0)',
+    'CHECK (review_from_ms IS NULL OR '
+        '(review_from_ms >= 0 AND review_from_ms < cutoff_at_ms))',
+    'CHECK (state_revision > 0)',
+  ];
+}
+
 /// Two level transaction categories.
 @DataClassName('CategoryRow')
 @TableIndex(

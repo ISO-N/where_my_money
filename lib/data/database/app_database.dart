@@ -8,7 +8,7 @@ import 'tables.dart';
 
 part 'app_database.g.dart';
 
-/// The version 2 ledger database.
+/// The version 3 ledger database.
 ///
 /// One instance owns a single SQLite connection (opened on a background
 /// isolate by [LedgerDatabaseOpener]). Every business write goes through
@@ -24,6 +24,7 @@ part 'app_database.g.dart';
     TagGroups,
     Tags,
     TransactionTags,
+    AccountReconciliations,
     AppSettings,
   ],
 )
@@ -31,7 +32,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -75,7 +76,10 @@ class AppDatabase extends _$AppDatabase {
   /// The steps are generated from the committed schema snapshots by
   /// `drift_dev make-migrations`. Version 2 adds the tag tables, their indexes
   /// and the transaction association table; existing rows are left untouched so
-  /// older transactions simply have no tags.
+  /// older transactions simply have no tags. Version 3 adds the per account
+  /// reconciliation table only: no confirmation is backfilled, no transaction,
+  /// tag or revision value is rewritten, so every existing account starts as
+  /// never reconciled.
   Future<void> runVersionedMigrations(
     Migrator migrator, {
     required int from,
@@ -97,6 +101,9 @@ class AppDatabase extends _$AppDatabase {
           await m.createIndex(schema.tagsGroupSort);
           await m.createIndex(schema.tagsNameKey);
           await m.createIndex(schema.transactionTagsTagTransaction);
+        },
+        from2To3: (Migrator m, Schema3 schema) async {
+          await m.createTable(schema.accountReconciliations);
         },
       ),
     );

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../app/ledger_store.dart';
 import '../../../../domain/models/account.dart';
+import '../../../../domain/models/ledger_time.dart';
 import '../../../../domain/models/category.dart';
 import '../../../../domain/models/batch_transaction.dart';
 import '../../../../domain/models/tag.dart';
@@ -28,6 +29,7 @@ class TransactionFormPage extends StatefulWidget {
     this.transactionId,
     this.initialKind,
     this.initialAccountId,
+    this.initialOccurredAt,
     this.pendingItem,
     this.collectItemKey,
     this.collectJoinSequence,
@@ -37,6 +39,13 @@ class TransactionFormPage extends StatefulWidget {
   final int? transactionId;
   final TransactionKind? initialKind;
   final int? initialAccountId;
+
+  /// Optional date, time and zone prefill for a brand new transaction.
+  ///
+  /// Used by the reconciliation page so an adjustment targets the balance at
+  /// the minute the user is checking. It never overrides an edited record or a
+  /// pending batch snapshot.
+  final LedgerTime? initialOccurredAt;
 
   /// Pending snapshot to edit when opened from the batch list.
   final BatchPendingItem? pendingItem;
@@ -65,6 +74,7 @@ class _TransactionFormPageState extends State<TransactionFormPage> {
       transactionId: widget.transactionId,
       initialKind: widget.initialKind,
       initialAccountId: widget.initialAccountId,
+      initialOccurredAt: widget.initialOccurredAt,
       pendingItem: widget.pendingItem,
       collectOnly: widget.collectOnly,
     );
@@ -323,7 +333,8 @@ class _TransactionFormPageState extends State<TransactionFormPage> {
     final source = _controller.source;
     final currency = source?.currency;
     final occurred = _controller.occurredTime;
-    final selectedWall = DateTime(
+    // `localWall` is UTC tagged wall clock components; compare like with like.
+    final selectedWall = DateTime.utc(
       _controller.date.year,
       _controller.date.month,
       _controller.date.day,
@@ -333,6 +344,7 @@ class _TransactionFormPageState extends State<TransactionFormPage> {
     final normalizedNote = !occurred.localWall.isAtSameMomentAs(selectedWall);
 
     return ListView(
+      key: const Key('transactionFormList'),
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
       children: <Widget>[
         if (_controller.currencyReviewMessage != null)

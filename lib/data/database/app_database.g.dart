@@ -4016,6 +4016,517 @@ class TransactionTagsCompanion extends UpdateCompanion<TransactionTagRow> {
   }
 }
 
+class $AccountReconciliationsTable extends AccountReconciliations
+    with TableInfo<$AccountReconciliationsTable, AccountReconciliationRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $AccountReconciliationsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _accountIdMeta = const VerificationMeta(
+    'accountId',
+  );
+  @override
+  late final GeneratedColumn<int> accountId = GeneratedColumn<int>(
+    'account_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES accounts (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _confirmedLocalDateMeta =
+      const VerificationMeta('confirmedLocalDate');
+  @override
+  late final GeneratedColumn<String> confirmedLocalDate =
+      GeneratedColumn<String>(
+        'confirmed_local_date',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: true,
+      );
+  static const VerificationMeta _timezoneIdMeta = const VerificationMeta(
+    'timezoneId',
+  );
+  @override
+  late final GeneratedColumn<String> timezoneId = GeneratedColumn<String>(
+    'timezone_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _cutoffAtMsMeta = const VerificationMeta(
+    'cutoffAtMs',
+  );
+  @override
+  late final GeneratedColumn<int> cutoffAtMs = GeneratedColumn<int>(
+    'cutoff_at_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _confirmedAtMsMeta = const VerificationMeta(
+    'confirmedAtMs',
+  );
+  @override
+  late final GeneratedColumn<int> confirmedAtMs = GeneratedColumn<int>(
+    'confirmed_at_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _reviewFromMsMeta = const VerificationMeta(
+    'reviewFromMs',
+  );
+  @override
+  late final GeneratedColumn<int> reviewFromMs = GeneratedColumn<int>(
+    'review_from_ms',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _stateRevisionMeta = const VerificationMeta(
+    'stateRevision',
+  );
+  @override
+  late final GeneratedColumn<int> stateRevision = GeneratedColumn<int>(
+    'state_revision',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    accountId,
+    confirmedLocalDate,
+    timezoneId,
+    cutoffAtMs,
+    confirmedAtMs,
+    reviewFromMs,
+    stateRevision,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'account_reconciliations';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<AccountReconciliationRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('account_id')) {
+      context.handle(
+        _accountIdMeta,
+        accountId.isAcceptableOrUnknown(data['account_id']!, _accountIdMeta),
+      );
+    }
+    if (data.containsKey('confirmed_local_date')) {
+      context.handle(
+        _confirmedLocalDateMeta,
+        confirmedLocalDate.isAcceptableOrUnknown(
+          data['confirmed_local_date']!,
+          _confirmedLocalDateMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_confirmedLocalDateMeta);
+    }
+    if (data.containsKey('timezone_id')) {
+      context.handle(
+        _timezoneIdMeta,
+        timezoneId.isAcceptableOrUnknown(data['timezone_id']!, _timezoneIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_timezoneIdMeta);
+    }
+    if (data.containsKey('cutoff_at_ms')) {
+      context.handle(
+        _cutoffAtMsMeta,
+        cutoffAtMs.isAcceptableOrUnknown(
+          data['cutoff_at_ms']!,
+          _cutoffAtMsMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_cutoffAtMsMeta);
+    }
+    if (data.containsKey('confirmed_at_ms')) {
+      context.handle(
+        _confirmedAtMsMeta,
+        confirmedAtMs.isAcceptableOrUnknown(
+          data['confirmed_at_ms']!,
+          _confirmedAtMsMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_confirmedAtMsMeta);
+    }
+    if (data.containsKey('review_from_ms')) {
+      context.handle(
+        _reviewFromMsMeta,
+        reviewFromMs.isAcceptableOrUnknown(
+          data['review_from_ms']!,
+          _reviewFromMsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('state_revision')) {
+      context.handle(
+        _stateRevisionMeta,
+        stateRevision.isAcceptableOrUnknown(
+          data['state_revision']!,
+          _stateRevisionMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_stateRevisionMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {accountId};
+  @override
+  AccountReconciliationRow map(
+    Map<String, dynamic> data, {
+    String? tablePrefix,
+  }) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return AccountReconciliationRow(
+      accountId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}account_id'],
+      )!,
+      confirmedLocalDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}confirmed_local_date'],
+      )!,
+      timezoneId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}timezone_id'],
+      )!,
+      cutoffAtMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}cutoff_at_ms'],
+      )!,
+      confirmedAtMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}confirmed_at_ms'],
+      )!,
+      reviewFromMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}review_from_ms'],
+      ),
+      stateRevision: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}state_revision'],
+      )!,
+    );
+  }
+
+  @override
+  $AccountReconciliationsTable createAlias(String alias) {
+    return $AccountReconciliationsTable(attachedDatabase, alias);
+  }
+}
+
+class AccountReconciliationRow extends DataClass
+    implements Insertable<AccountReconciliationRow> {
+  final int accountId;
+
+  /// Fixed width `YYYY-MM-DD` of the last confirmed cutoff day.
+  final String confirmedLocalDate;
+
+  /// Zone the user confirmed the cutoff in; offline IANA identifier.
+  final String timezoneId;
+
+  /// Exclusive cutoff instant: the first valid moment after the confirmed day.
+  final int cutoffAtMs;
+
+  /// When the confirmation was actually saved.
+  final int confirmedAtMs;
+
+  /// Earliest instant that invalidated this confirmation, null when clean.
+  final int? reviewFromMs;
+
+  /// Monotonic state version, 1 on the first confirmation.
+  ///
+  /// Comparing instants alone cannot detect a second confirmation within the
+  /// same millisecond or a clock rollback, so previews carry this version.
+  final int stateRevision;
+  const AccountReconciliationRow({
+    required this.accountId,
+    required this.confirmedLocalDate,
+    required this.timezoneId,
+    required this.cutoffAtMs,
+    required this.confirmedAtMs,
+    this.reviewFromMs,
+    required this.stateRevision,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['account_id'] = Variable<int>(accountId);
+    map['confirmed_local_date'] = Variable<String>(confirmedLocalDate);
+    map['timezone_id'] = Variable<String>(timezoneId);
+    map['cutoff_at_ms'] = Variable<int>(cutoffAtMs);
+    map['confirmed_at_ms'] = Variable<int>(confirmedAtMs);
+    if (!nullToAbsent || reviewFromMs != null) {
+      map['review_from_ms'] = Variable<int>(reviewFromMs);
+    }
+    map['state_revision'] = Variable<int>(stateRevision);
+    return map;
+  }
+
+  AccountReconciliationsCompanion toCompanion(bool nullToAbsent) {
+    return AccountReconciliationsCompanion(
+      accountId: Value(accountId),
+      confirmedLocalDate: Value(confirmedLocalDate),
+      timezoneId: Value(timezoneId),
+      cutoffAtMs: Value(cutoffAtMs),
+      confirmedAtMs: Value(confirmedAtMs),
+      reviewFromMs: reviewFromMs == null && nullToAbsent
+          ? const Value.absent()
+          : Value(reviewFromMs),
+      stateRevision: Value(stateRevision),
+    );
+  }
+
+  factory AccountReconciliationRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return AccountReconciliationRow(
+      accountId: serializer.fromJson<int>(json['accountId']),
+      confirmedLocalDate: serializer.fromJson<String>(
+        json['confirmedLocalDate'],
+      ),
+      timezoneId: serializer.fromJson<String>(json['timezoneId']),
+      cutoffAtMs: serializer.fromJson<int>(json['cutoffAtMs']),
+      confirmedAtMs: serializer.fromJson<int>(json['confirmedAtMs']),
+      reviewFromMs: serializer.fromJson<int?>(json['reviewFromMs']),
+      stateRevision: serializer.fromJson<int>(json['stateRevision']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'accountId': serializer.toJson<int>(accountId),
+      'confirmedLocalDate': serializer.toJson<String>(confirmedLocalDate),
+      'timezoneId': serializer.toJson<String>(timezoneId),
+      'cutoffAtMs': serializer.toJson<int>(cutoffAtMs),
+      'confirmedAtMs': serializer.toJson<int>(confirmedAtMs),
+      'reviewFromMs': serializer.toJson<int?>(reviewFromMs),
+      'stateRevision': serializer.toJson<int>(stateRevision),
+    };
+  }
+
+  AccountReconciliationRow copyWith({
+    int? accountId,
+    String? confirmedLocalDate,
+    String? timezoneId,
+    int? cutoffAtMs,
+    int? confirmedAtMs,
+    Value<int?> reviewFromMs = const Value.absent(),
+    int? stateRevision,
+  }) => AccountReconciliationRow(
+    accountId: accountId ?? this.accountId,
+    confirmedLocalDate: confirmedLocalDate ?? this.confirmedLocalDate,
+    timezoneId: timezoneId ?? this.timezoneId,
+    cutoffAtMs: cutoffAtMs ?? this.cutoffAtMs,
+    confirmedAtMs: confirmedAtMs ?? this.confirmedAtMs,
+    reviewFromMs: reviewFromMs.present ? reviewFromMs.value : this.reviewFromMs,
+    stateRevision: stateRevision ?? this.stateRevision,
+  );
+  AccountReconciliationRow copyWithCompanion(
+    AccountReconciliationsCompanion data,
+  ) {
+    return AccountReconciliationRow(
+      accountId: data.accountId.present ? data.accountId.value : this.accountId,
+      confirmedLocalDate: data.confirmedLocalDate.present
+          ? data.confirmedLocalDate.value
+          : this.confirmedLocalDate,
+      timezoneId: data.timezoneId.present
+          ? data.timezoneId.value
+          : this.timezoneId,
+      cutoffAtMs: data.cutoffAtMs.present
+          ? data.cutoffAtMs.value
+          : this.cutoffAtMs,
+      confirmedAtMs: data.confirmedAtMs.present
+          ? data.confirmedAtMs.value
+          : this.confirmedAtMs,
+      reviewFromMs: data.reviewFromMs.present
+          ? data.reviewFromMs.value
+          : this.reviewFromMs,
+      stateRevision: data.stateRevision.present
+          ? data.stateRevision.value
+          : this.stateRevision,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AccountReconciliationRow(')
+          ..write('accountId: $accountId, ')
+          ..write('confirmedLocalDate: $confirmedLocalDate, ')
+          ..write('timezoneId: $timezoneId, ')
+          ..write('cutoffAtMs: $cutoffAtMs, ')
+          ..write('confirmedAtMs: $confirmedAtMs, ')
+          ..write('reviewFromMs: $reviewFromMs, ')
+          ..write('stateRevision: $stateRevision')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    accountId,
+    confirmedLocalDate,
+    timezoneId,
+    cutoffAtMs,
+    confirmedAtMs,
+    reviewFromMs,
+    stateRevision,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is AccountReconciliationRow &&
+          other.accountId == this.accountId &&
+          other.confirmedLocalDate == this.confirmedLocalDate &&
+          other.timezoneId == this.timezoneId &&
+          other.cutoffAtMs == this.cutoffAtMs &&
+          other.confirmedAtMs == this.confirmedAtMs &&
+          other.reviewFromMs == this.reviewFromMs &&
+          other.stateRevision == this.stateRevision);
+}
+
+class AccountReconciliationsCompanion
+    extends UpdateCompanion<AccountReconciliationRow> {
+  final Value<int> accountId;
+  final Value<String> confirmedLocalDate;
+  final Value<String> timezoneId;
+  final Value<int> cutoffAtMs;
+  final Value<int> confirmedAtMs;
+  final Value<int?> reviewFromMs;
+  final Value<int> stateRevision;
+  const AccountReconciliationsCompanion({
+    this.accountId = const Value.absent(),
+    this.confirmedLocalDate = const Value.absent(),
+    this.timezoneId = const Value.absent(),
+    this.cutoffAtMs = const Value.absent(),
+    this.confirmedAtMs = const Value.absent(),
+    this.reviewFromMs = const Value.absent(),
+    this.stateRevision = const Value.absent(),
+  });
+  AccountReconciliationsCompanion.insert({
+    this.accountId = const Value.absent(),
+    required String confirmedLocalDate,
+    required String timezoneId,
+    required int cutoffAtMs,
+    required int confirmedAtMs,
+    this.reviewFromMs = const Value.absent(),
+    required int stateRevision,
+  }) : confirmedLocalDate = Value(confirmedLocalDate),
+       timezoneId = Value(timezoneId),
+       cutoffAtMs = Value(cutoffAtMs),
+       confirmedAtMs = Value(confirmedAtMs),
+       stateRevision = Value(stateRevision);
+  static Insertable<AccountReconciliationRow> custom({
+    Expression<int>? accountId,
+    Expression<String>? confirmedLocalDate,
+    Expression<String>? timezoneId,
+    Expression<int>? cutoffAtMs,
+    Expression<int>? confirmedAtMs,
+    Expression<int>? reviewFromMs,
+    Expression<int>? stateRevision,
+  }) {
+    return RawValuesInsertable({
+      if (accountId != null) 'account_id': accountId,
+      if (confirmedLocalDate != null)
+        'confirmed_local_date': confirmedLocalDate,
+      if (timezoneId != null) 'timezone_id': timezoneId,
+      if (cutoffAtMs != null) 'cutoff_at_ms': cutoffAtMs,
+      if (confirmedAtMs != null) 'confirmed_at_ms': confirmedAtMs,
+      if (reviewFromMs != null) 'review_from_ms': reviewFromMs,
+      if (stateRevision != null) 'state_revision': stateRevision,
+    });
+  }
+
+  AccountReconciliationsCompanion copyWith({
+    Value<int>? accountId,
+    Value<String>? confirmedLocalDate,
+    Value<String>? timezoneId,
+    Value<int>? cutoffAtMs,
+    Value<int>? confirmedAtMs,
+    Value<int?>? reviewFromMs,
+    Value<int>? stateRevision,
+  }) {
+    return AccountReconciliationsCompanion(
+      accountId: accountId ?? this.accountId,
+      confirmedLocalDate: confirmedLocalDate ?? this.confirmedLocalDate,
+      timezoneId: timezoneId ?? this.timezoneId,
+      cutoffAtMs: cutoffAtMs ?? this.cutoffAtMs,
+      confirmedAtMs: confirmedAtMs ?? this.confirmedAtMs,
+      reviewFromMs: reviewFromMs ?? this.reviewFromMs,
+      stateRevision: stateRevision ?? this.stateRevision,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (accountId.present) {
+      map['account_id'] = Variable<int>(accountId.value);
+    }
+    if (confirmedLocalDate.present) {
+      map['confirmed_local_date'] = Variable<String>(confirmedLocalDate.value);
+    }
+    if (timezoneId.present) {
+      map['timezone_id'] = Variable<String>(timezoneId.value);
+    }
+    if (cutoffAtMs.present) {
+      map['cutoff_at_ms'] = Variable<int>(cutoffAtMs.value);
+    }
+    if (confirmedAtMs.present) {
+      map['confirmed_at_ms'] = Variable<int>(confirmedAtMs.value);
+    }
+    if (reviewFromMs.present) {
+      map['review_from_ms'] = Variable<int>(reviewFromMs.value);
+    }
+    if (stateRevision.present) {
+      map['state_revision'] = Variable<int>(stateRevision.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AccountReconciliationsCompanion(')
+          ..write('accountId: $accountId, ')
+          ..write('confirmedLocalDate: $confirmedLocalDate, ')
+          ..write('timezoneId: $timezoneId, ')
+          ..write('cutoffAtMs: $cutoffAtMs, ')
+          ..write('confirmedAtMs: $confirmedAtMs, ')
+          ..write('reviewFromMs: $reviewFromMs, ')
+          ..write('stateRevision: $stateRevision')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $AppSettingsTable extends AppSettings
     with TableInfo<$AppSettingsTable, AppSettingRow> {
   @override
@@ -4233,6 +4744,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $TransactionTagsTable transactionTags = $TransactionTagsTable(
     this,
   );
+  late final $AccountReconciliationsTable accountReconciliations =
+      $AccountReconciliationsTable(this);
   late final $AppSettingsTable appSettings = $AppSettingsTable(this);
   late final Index accountGroupsSort = Index(
     'account_groups_sort',
@@ -4316,6 +4829,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     tagGroups,
     tags,
     transactionTags,
+    accountReconciliations,
     appSettings,
     accountGroupsSort,
     accountsGroupSort,
@@ -4343,6 +4857,13 @@ abstract class _$AppDatabase extends GeneratedDatabase {
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('transaction_tags', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'accounts',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('account_reconciliations', kind: UpdateKind.delete)],
     ),
   ]);
 }
@@ -5457,6 +5978,31 @@ final class $$AccountsTableReferences
       manager.$state.copyWith(prefetchedData: cache),
     );
   }
+
+  static MultiTypedResultKey<
+    $AccountReconciliationsTable,
+    List<AccountReconciliationRow>
+  >
+  _accountReconciliationsRefsTable(_$AppDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.accountReconciliations,
+        aliasName: 'accounts__id__account_reconciliations__account_id',
+      );
+
+  $$AccountReconciliationsTableProcessedTableManager
+  get accountReconciliationsRefs {
+    final manager = $$AccountReconciliationsTableTableManager(
+      $_db,
+      $_db.accountReconciliations,
+    ).filter((f) => f.accountId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _accountReconciliationsRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
 }
 
 class $$AccountsTableFilterComposer
@@ -5624,6 +6170,32 @@ class $$AccountsTableFilterComposer
                 $removeJoinBuilderFromRootComposer,
           ),
     );
+    return f(composer);
+  }
+
+  Expression<bool> accountReconciliationsRefs(
+    Expression<bool> Function($$AccountReconciliationsTableFilterComposer f) f,
+  ) {
+    final $$AccountReconciliationsTableFilterComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.accountReconciliations,
+          getReferencedColumn: (t) => t.accountId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$AccountReconciliationsTableFilterComposer(
+                $db: $db,
+                $table: $db.accountReconciliations,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
     return f(composer);
   }
 }
@@ -5906,6 +6478,32 @@ class $$AccountsTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> accountReconciliationsRefs<T extends Object>(
+    Expression<T> Function($$AccountReconciliationsTableAnnotationComposer a) f,
+  ) {
+    final $$AccountReconciliationsTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.accountReconciliations,
+          getReferencedColumn: (t) => t.accountId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$AccountReconciliationsTableAnnotationComposer(
+                $db: $db,
+                $table: $db.accountReconciliations,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
 }
 
 class $$AccountsTableTableManager
@@ -5927,6 +6525,7 @@ class $$AccountsTableTableManager
             bool currencyCode,
             bool sourceTransactions,
             bool destinationTransactions,
+            bool accountReconciliationsRefs,
           })
         > {
   $$AccountsTableTableManager(_$AppDatabase db, $AccountsTable table)
@@ -6007,12 +6606,14 @@ class $$AccountsTableTableManager
                 currencyCode = false,
                 sourceTransactions = false,
                 destinationTransactions = false,
+                accountReconciliationsRefs = false,
               }) {
                 return PrefetchHooks(
                   db: db,
                   explicitlyWatchedTables: [
                     if (sourceTransactions) db.transactions,
                     if (destinationTransactions) db.transactions,
+                    if (accountReconciliationsRefs) db.accountReconciliations,
                   ],
                   addJoins:
                       <
@@ -6108,6 +6709,26 @@ class $$AccountsTableTableManager
                           referencedColumn: 'destination_account_id',
                           typedResults: items,
                         ),
+                      if (accountReconciliationsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          AccountRow,
+                          $AccountsTable,
+                          AccountReconciliationRow,
+                          $AccountReconciliationsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$AccountsTableReferences
+                              ._accountReconciliationsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$AccountsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).accountReconciliationsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'account_id',
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -6134,6 +6755,7 @@ typedef $$AccountsTableProcessedTableManager =
         bool currencyCode,
         bool sourceTransactions,
         bool destinationTransactions,
+        bool accountReconciliationsRefs,
       })
     >;
 typedef $$CategoriesTableCreateCompanionBuilder = CategoriesCompanion Function({
@@ -8666,6 +9288,389 @@ typedef $$TransactionTagsTableProcessedTableManager =
       TransactionTagRow,
       PrefetchHooks Function({bool transactionId, bool tagId})
     >;
+typedef $$AccountReconciliationsTableCreateCompanionBuilder =
+    AccountReconciliationsCompanion Function({
+      Value<int> accountId,
+      required String confirmedLocalDate,
+      required String timezoneId,
+      required int cutoffAtMs,
+      required int confirmedAtMs,
+      Value<int?> reviewFromMs,
+      required int stateRevision,
+    });
+typedef $$AccountReconciliationsTableUpdateCompanionBuilder =
+    AccountReconciliationsCompanion Function({
+      Value<int> accountId,
+      Value<String> confirmedLocalDate,
+      Value<String> timezoneId,
+      Value<int> cutoffAtMs,
+      Value<int> confirmedAtMs,
+      Value<int?> reviewFromMs,
+      Value<int> stateRevision,
+    });
+
+final class $$AccountReconciliationsTableReferences
+    extends
+        BaseReferences<
+          _$AppDatabase,
+          $AccountReconciliationsTable,
+          AccountReconciliationRow
+        > {
+  $$AccountReconciliationsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $AccountsTable _accountIdTable(_$AppDatabase db) => db.accounts
+      .createAlias('account_reconciliations__account_id__accounts__id');
+
+  $$AccountsTableProcessedTableManager get accountId {
+    final $_column = $_itemColumn<int>('account_id')!;
+
+    final manager = $$AccountsTableTableManager(
+      $_db,
+      $_db.accounts,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_accountIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$AccountReconciliationsTableFilterComposer
+    extends Composer<_$AppDatabase, $AccountReconciliationsTable> {
+  $$AccountReconciliationsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get confirmedLocalDate => $composableBuilder(
+    column: $table.confirmedLocalDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get timezoneId => $composableBuilder(
+    column: $table.timezoneId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get cutoffAtMs => $composableBuilder(
+    column: $table.cutoffAtMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get confirmedAtMs => $composableBuilder(
+    column: $table.confirmedAtMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get reviewFromMs => $composableBuilder(
+    column: $table.reviewFromMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get stateRevision => $composableBuilder(
+    column: $table.stateRevision,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$AccountsTableFilterComposer get accountId {
+    final $$AccountsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.accountId,
+      referencedTable: $db.accounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountsTableFilterComposer(
+            $db: $db,
+            $table: $db.accounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$AccountReconciliationsTableOrderingComposer
+    extends Composer<_$AppDatabase, $AccountReconciliationsTable> {
+  $$AccountReconciliationsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get confirmedLocalDate => $composableBuilder(
+    column: $table.confirmedLocalDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get timezoneId => $composableBuilder(
+    column: $table.timezoneId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get cutoffAtMs => $composableBuilder(
+    column: $table.cutoffAtMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get confirmedAtMs => $composableBuilder(
+    column: $table.confirmedAtMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get reviewFromMs => $composableBuilder(
+    column: $table.reviewFromMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get stateRevision => $composableBuilder(
+    column: $table.stateRevision,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$AccountsTableOrderingComposer get accountId {
+    final $$AccountsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.accountId,
+      referencedTable: $db.accounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountsTableOrderingComposer(
+            $db: $db,
+            $table: $db.accounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$AccountReconciliationsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $AccountReconciliationsTable> {
+  $$AccountReconciliationsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get confirmedLocalDate => $composableBuilder(
+    column: $table.confirmedLocalDate,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get timezoneId => $composableBuilder(
+    column: $table.timezoneId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get cutoffAtMs => $composableBuilder(
+    column: $table.cutoffAtMs,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get confirmedAtMs => $composableBuilder(
+    column: $table.confirmedAtMs,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get reviewFromMs => $composableBuilder(
+    column: $table.reviewFromMs,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get stateRevision => $composableBuilder(
+    column: $table.stateRevision,
+    builder: (column) => column,
+  );
+
+  $$AccountsTableAnnotationComposer get accountId {
+    final $$AccountsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.accountId,
+      referencedTable: $db.accounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.accounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$AccountReconciliationsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $AccountReconciliationsTable,
+          AccountReconciliationRow,
+          $$AccountReconciliationsTableFilterComposer,
+          $$AccountReconciliationsTableOrderingComposer,
+          $$AccountReconciliationsTableAnnotationComposer,
+          $$AccountReconciliationsTableCreateCompanionBuilder,
+          $$AccountReconciliationsTableUpdateCompanionBuilder,
+          (AccountReconciliationRow, $$AccountReconciliationsTableReferences),
+          AccountReconciliationRow,
+          PrefetchHooks Function({bool accountId})
+        > {
+  $$AccountReconciliationsTableTableManager(
+    _$AppDatabase db,
+    $AccountReconciliationsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$AccountReconciliationsTableFilterComposer(
+                $db: db,
+                $table: table,
+              ),
+          createOrderingComposer: () =>
+              $$AccountReconciliationsTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$AccountReconciliationsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<int> accountId = const Value.absent(),
+                Value<String> confirmedLocalDate = const Value.absent(),
+                Value<String> timezoneId = const Value.absent(),
+                Value<int> cutoffAtMs = const Value.absent(),
+                Value<int> confirmedAtMs = const Value.absent(),
+                Value<int?> reviewFromMs = const Value.absent(),
+                Value<int> stateRevision = const Value.absent(),
+              }) => AccountReconciliationsCompanion(
+                accountId: accountId,
+                confirmedLocalDate: confirmedLocalDate,
+                timezoneId: timezoneId,
+                cutoffAtMs: cutoffAtMs,
+                confirmedAtMs: confirmedAtMs,
+                reviewFromMs: reviewFromMs,
+                stateRevision: stateRevision,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> accountId = const Value.absent(),
+                required String confirmedLocalDate,
+                required String timezoneId,
+                required int cutoffAtMs,
+                required int confirmedAtMs,
+                Value<int?> reviewFromMs = const Value.absent(),
+                required int stateRevision,
+              }) => AccountReconciliationsCompanion.insert(
+                accountId: accountId,
+                confirmedLocalDate: confirmedLocalDate,
+                timezoneId: timezoneId,
+                cutoffAtMs: cutoffAtMs,
+                confirmedAtMs: confirmedAtMs,
+                reviewFromMs: reviewFromMs,
+                stateRevision: stateRevision,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<
+                    $AccountReconciliationsTable,
+                    AccountReconciliationRow
+                  >(table),
+                  $$AccountReconciliationsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({accountId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (accountId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.accountId,
+                        referencedTable: $$AccountReconciliationsTableReferences
+                            ._accountIdTable(db),
+                        referencedColumn:
+                            $$AccountReconciliationsTableReferences
+                                ._accountIdTable(db)
+                                .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$AccountReconciliationsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $AccountReconciliationsTable,
+      AccountReconciliationRow,
+      $$AccountReconciliationsTableFilterComposer,
+      $$AccountReconciliationsTableOrderingComposer,
+      $$AccountReconciliationsTableAnnotationComposer,
+      $$AccountReconciliationsTableCreateCompanionBuilder,
+      $$AccountReconciliationsTableUpdateCompanionBuilder,
+      (AccountReconciliationRow, $$AccountReconciliationsTableReferences),
+      AccountReconciliationRow,
+      PrefetchHooks Function({bool accountId})
+    >;
 typedef $$AppSettingsTableCreateCompanionBuilder =
     AppSettingsCompanion Function({
       Value<int> id,
@@ -8835,6 +9840,11 @@ class $AppDatabaseManager {
   $$TagsTableTableManager get tags => $$TagsTableTableManager(_db, _db.tags);
   $$TransactionTagsTableTableManager get transactionTags =>
       $$TransactionTagsTableTableManager(_db, _db.transactionTags);
+  $$AccountReconciliationsTableTableManager get accountReconciliations =>
+      $$AccountReconciliationsTableTableManager(
+        _db,
+        _db.accountReconciliations,
+      );
   $$AppSettingsTableTableManager get appSettings =>
       $$AppSettingsTableTableManager(_db, _db.appSettings);
 }

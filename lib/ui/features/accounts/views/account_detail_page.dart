@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../app/ledger_store.dart';
 import '../../../../domain/models/account.dart';
+import '../../../../domain/models/account_reconciliation.dart';
 import '../../../../domain/models/transaction_filter.dart';
 import '../../../../domain/models/transaction_kind.dart';
 import '../../../../domain/money/money.dart';
@@ -11,6 +12,8 @@ import '../../../core/widgets.dart';
 import '../../ledger/views/ledger_page.dart';
 import '../../ledger/views/transaction_form_page.dart';
 import 'account_form_page.dart';
+import 'account_migration_page.dart';
+import 'account_reconciliation_page.dart';
 
 /// Account summary with balance, credit card details and actions.
 class AccountDetailPage extends StatefulWidget {
@@ -29,6 +32,7 @@ class AccountDetailPage extends StatefulWidget {
 
 class _AccountDetailPageState extends State<AccountDetailPage> {
   Account? _account;
+  AccountReconciliationSummary? _reconciliation;
   CreditCardDisplay _display = CreditCardDisplay.debt;
   bool _loading = true;
   bool _changed = false;
@@ -41,13 +45,50 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
 
   Future<void> _load() async {
     final account = await widget.store.accounts.findAccount(widget.accountId);
+    AccountReconciliationSummary? reconciliation;
+    if (account != null) {
+      // The summary is read from one snapshot so the balance, the last
+      // confirmation and the unreconciled count always describe the same ledger.
+      reconciliation = await widget.store.reconcile.loadSummary(account.id);
+    }
     final display = await widget.store.settings.loadCreditCardDisplay();
     if (mounted) {
       setState(() {
         _account = account;
+        _reconciliation = reconciliation;
         _display = display;
         _loading = false;
       });
+    }
+  }
+
+  Future<void> _openReconciliation() async {
+    final changed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (BuildContext context) => AccountReconciliationPage(
+          store: widget.store,
+          accountId: widget.accountId,
+        ),
+      ),
+    );
+    if (changed == true) {
+      _changed = true;
+      await _load();
+    }
+  }
+
+  Future<void> _openMigration() async {
+    final migrated = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (BuildContext context) => AccountMigrationPage(
+          store: widget.store,
+          sourceAccountId: widget.accountId,
+        ),
+      ),
+    );
+    if (migrated == true) {
+      _changed = true;
+      await _load();
     }
   }
 
@@ -138,15 +179,30 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
       return;
     }
     if (blockers.isNotEmpty) {
-      final open = await showBlockersDialog(
+      final action = await showBlockersDialog(
         context,
         title: '无法删除账户',
-        message: '该账户仍被下列流水引用，请先处理后再删除。',
+        message: '该账户仍被下列流水引用，请先迁移或处理后再删除。',
         blockers: blockers,
+        offerMigration: true,
       );
-      if (open && mounted) {
-        await _openLedger(title: account.name);
+      if (!mounted) {
+        return;
       }
+      switch (action) {
+        case BlockerAction.openTransactions:
+          await _openLedger(title: account.name);
+        case BlockerAction.migrate:
+          // Migration is a separate action from deletion: after it returns the
+          // dependencies are read again and the user must confirm deleting.
+          await _openMigration();
+        case BlockerAction.closed:
+          return;
+      }
+      if (!mounted) {
+        return;
+      }
+      await _delete();
       return;
     }
     final confirmed = await confirmDestructive(
@@ -190,6 +246,77 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
     );
   }
 
+  String _reconciliationSubtitle() {
+    final summary = _reconciliation;
+    if (summary == null) {
+      return '查看期初、逐笔与期末余额';
+    }
+    final state = summary.state;
+    final base = state == null
+        ? '从未对账'
+        : '最近确认 ${state.confirmedLocalDate} · ${state.timezoneId}';
+    final review = (state?.needsReview ?? false) ? ' · 需要复核' : '';
+    return '$base · 未对账 ${summary.unreconciledCount} 笔$review';
+  }
+
+  Widget _buildReconciliationCard(BuildContext context, Account account) {
+    final summary = _reconciliation;
+    if (summary == null) {
+      return const SizedBox.shrink();
+    }
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final state = summary.state;
+    return Card(
+      key: const Key('accountReconciliationSummary'),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text('对账', style: theme.textTheme.titleSmall),
+            const SizedBox(height: 8),
+            InfoRow(
+              label: '账面余额',
+              value: Money.formatWithSymbol(
+                summary.balanceMinor,
+                account.currency,
+              ),
+            ),
+            InfoRow(
+              label: '未对账',
+              value: '${summary.unreconciledCount} 笔',
+            ),
+            InfoRow(
+              label: '最近确认',
+              value: state == null
+                  ? '从未对账'
+                  : '${state.confirmedLocalDate} · ${state.timezoneId}',
+            ),
+            if (state?.needsReview ?? false)
+              Container(
+                key: const Key('accountNeedsReview'),
+                margin: const EdgeInsets.only(top: 8),
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: scheme.errorContainer,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  '需要复核：最早 '
+                  '${widget.store.timeService.wallClockAt(
+                    instantMs: state!.reviewFromMs!,
+                    timezoneId: state.timezoneId,
+                  ).localDateTimeLabel}',
+                  style: TextStyle(color: scheme.onErrorContainer),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildBody(BuildContext context) {
     if (_loading) {
       return const Center(child: CircularProgressIndicator());
@@ -206,6 +333,7 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
       format: (BigInt minor) => Money.formatWithSymbol(minor, currency),
     );
     return ListView(
+      key: const Key('accountDetailList'),
       padding: const EdgeInsets.all(16),
       children: <Widget>[
         Card(
@@ -323,6 +451,8 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
           ),
         ),
         const SizedBox(height: 16),
+        _buildReconciliationCard(context, account),
+        const SizedBox(height: 16),
         Card(
           child: Column(
             children: <Widget>[
@@ -331,6 +461,22 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
                 title: const Text('查看流水'),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: _openLedger,
+              ),
+              ListTile(
+                key: const Key('accountReconcileEntry'),
+                leading: const Icon(Icons.fact_check_outlined),
+                title: const Text('账户对账'),
+                subtitle: Text(_reconciliationSubtitle()),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: _openReconciliation,
+              ),
+              ListTile(
+                key: const Key('accountMigrationEntry'),
+                leading: const Icon(Icons.move_up),
+                title: const Text('迁移全部流水'),
+                subtitle: const Text('把该账户的全部流水迁入另一个同币种账户'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: _openMigration,
               ),
               ListTile(
                 leading: const Icon(Icons.tune),
