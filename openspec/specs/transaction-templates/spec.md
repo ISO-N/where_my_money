@@ -1,10 +1,10 @@
-# Spec Delta
+# transaction-templates Specification
 
 ## Purpose
 
 让用户离线保存收入、支出和转账的常用交易字段，维护模板的展示顺序与可见状态，并在核对预填表单后独立保存普通流水。模板管理和套用本身不产生账面影响，引用变化和写入失败时仍保留可处理的内容。
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: 普通模板交易字段和金额校验
 
