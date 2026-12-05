@@ -1,5 +1,6 @@
 import '../models/category.dart';
 import '../models/category_preset.dart';
+import '../models/template_dependency.dart';
 import '../models/transaction_kind.dart';
 
 /// Input for creating a category.
@@ -71,6 +72,9 @@ abstract interface class CategoryRepository {
   Future<void> setCategoryHidden(int id, bool hidden);
 
   Future<List<String>> categoryDeleteBlockers(int id);
+
+  /// Templates classifying with this category, hidden ones included.
+  Future<TemplateDependency> categoryTemplateDependencies(int id);
 
   Future<void> deleteCategory(int id);
 

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../app/ledger_store.dart';
 import '../../../../domain/models/account.dart';
+import '../../../../domain/models/ledger_failure.dart';
 import '../../../../domain/models/ledger_time.dart';
 import '../../../../domain/models/category.dart';
 import '../../../../domain/models/batch_transaction.dart';
@@ -17,6 +18,8 @@ import '../../../core/media_widgets.dart';
 import '../../../core/pickers.dart';
 import '../../../core/widgets.dart';
 import '../../categories/views/category_picker_page.dart';
+import '../../plans/views/template_picker_page.dart';
+import '../view_models/template_application_controller.dart';
 import '../../tags/views/tag_picker_page.dart';
 import 'attachment_manager_page.dart';
 import '../view_models/transaction_form_controller.dart';
@@ -37,6 +40,7 @@ class TransactionFormPage extends StatefulWidget {
     this.pendingItem,
     this.collectItemKey,
     this.collectJoinSequence,
+    this.templateApplicationId,
   });
 
   final LedgerStore store;
@@ -59,6 +63,12 @@ class TransactionFormPage extends StatefulWidget {
 
   /// Join sequence reserved for this pending item in collect mode.
   final int? collectJoinSequence;
+
+  /// Visible template to apply when opened from its detail page.
+  ///
+  /// The application reads the copy first, resolves the stored new draft before
+  /// prefilling and never writes a transaction by itself.
+  final int? templateApplicationId;
 
   bool get collectOnly => collectItemKey != null;
 
@@ -94,6 +104,11 @@ class _TransactionFormPageState extends State<TransactionFormPage> {
     if (!mounted || widget.collectOnly) {
       return;
     }
+    final templateId = widget.templateApplicationId;
+    if (templateId != null) {
+      await _applyTemplateById(templateId, fromTemplateEntry: true);
+      return;
+    }
     final draft = _controller.recoverableDraft;
     if (draft == null) {
       await _adoptRecoveredImages();
@@ -123,6 +138,148 @@ class _TransactionFormPageState extends State<TransactionFormPage> {
     if (accepted > 0 && mounted) {
       showMessage(context, '已恢复上次选择的 $accepted 张图片');
     }
+  }
+
+  /// Opens the template picker of an already open new entry form.
+  Future<void> _pickTemplate() async {
+    final templateId = await Navigator.of(context).push<int>(
+      MaterialPageRoute<int>(
+        builder: (BuildContext context) =>
+            TemplatePickerPage(store: widget.store),
+      ),
+    );
+    if (!mounted || templateId == null) {
+      return;
+    }
+    await _applyTemplateById(templateId, fromTemplateEntry: false);
+  }
+
+  /// Reads one template copy and settles the stored new draft first.
+  ///
+  /// Nothing is overwritten before the user answered: the draft choice, then
+  /// (for an already filled form) the field replacement confirmation.
+  Future<void> _applyTemplateById(
+    int templateId, {
+    required bool fromTemplateEntry,
+  }) async {
+    final application = TemplateApplicationController(store: widget.store);
+    final TemplateApplicationStart start;
+    try {
+      start = await application.start(templateId);
+    } on LedgerFailure catch (failure) {
+      if (mounted) {
+        showMessage(context, failure.message);
+        if (fromTemplateEntry) {
+          Navigator.of(context).pop();
+        }
+      }
+      return;
+    }
+    if (!mounted) {
+      return;
+    }
+
+    TemplateApplicationResult? result;
+    if (start.requiresDraftChoice) {
+      final choice = await _askDraftChoice(start.draft!);
+      if (!mounted) {
+        return;
+      }
+      if (choice == null || choice == TemplateDraftChoice.cancel) {
+        // Closing the dialog or cancelling keeps every stored value; a form
+        // opened for this template has nothing to keep alive.
+        if (fromTemplateEntry) {
+          Navigator.of(context).pop();
+        }
+        return;
+      }
+      result = await application.choose(start, choice);
+      if (!mounted) {
+        return;
+      }
+      if (result.isFailed) {
+        showMessage(context, result.error!);
+        return;
+      }
+      if (result.isResumeDraft) {
+        final report = await _controller.restoreDraft(result.draft!);
+        if (!mounted) {
+          return;
+        }
+        if (report.hasProblems) {
+          showMessage(context, report.problems.first);
+        }
+        await _adoptRecoveredImages();
+        return;
+      }
+    } else {
+      result = application.readyWithoutDraft(start);
+    }
+
+    final seed = result.seed;
+    final occurredAt = result.occurredAt;
+    if (seed == null || occurredAt == null) {
+      return;
+    }
+    // Selecting another template over current input must be confirmed; images
+    // already chosen stay with the form.
+    if (!fromTemplateEntry && _controller.isDirty) {
+      final replace = await confirmDestructive(
+        context,
+        title: '替换当前输入',
+        message: '将用「${seed.templateName}」替换已填写的交易字段和发生时间，'
+            '已选图片会保留。',
+        confirmLabel: '替换',
+      );
+      if (!replace || !mounted) {
+        return;
+      }
+    }
+    await _controller.applyTemplateSeed(seed, occurredAt: occurredAt);
+    if (!mounted) {
+      return;
+    }
+    if (seed.hasIssues) {
+      showMessage(context, '模板中的部分引用已隐藏，保存流水前请修正');
+    }
+    await _adoptRecoveredImages();
+  }
+
+  /// Asks the explicit three way question about the stored new draft.
+  ///
+  /// A dismissed dialog returns null, which the caller treats exactly like
+  /// cancel: nothing is deleted, overwritten or prefilled.
+  Future<TemplateDraftChoice?> _askDraftChoice(TransactionDraft draft) {
+    return showDialog<TemplateDraftChoice>(
+      context: context,
+      barrierDismissible: false,
+      builder: (BuildContext context) => AlertDialog(
+        title: const Text('已有未完成的记账草稿'),
+        content: const Text(
+          '新建流水已保存过草稿。请选择继续旧草稿、丢弃后套用模板，或取消本次套用。',
+        ),
+        actions: <Widget>[
+          TextButton(
+            key: const Key('templateDraftCancel'),
+            onPressed: () =>
+                Navigator.of(context).pop(TemplateDraftChoice.cancel),
+            child: const Text('取消'),
+          ),
+          TextButton(
+            key: const Key('templateDraftContinue'),
+            onPressed: () => Navigator.of(context)
+                .pop(TemplateDraftChoice.continueOldDraft),
+            child: const Text('继续旧草稿'),
+          ),
+          FilledButton(
+            key: const Key('templateDraftDiscard'),
+            onPressed: () => Navigator.of(context)
+                .pop(TemplateDraftChoice.discardAndApply),
+            child: const Text('丢弃后套用'),
+          ),
+        ],
+      ),
+    );
   }
 
   /// Asks whether the stored snapshot of this slot should be resumed.
@@ -368,6 +525,17 @@ class _TransactionFormPageState extends State<TransactionFormPage> {
                           : '添加待提交项')
                     : (_controller.isEditing ? '编辑流水' : '记一笔'),
               ),
+              actions: <Widget>[
+                if (!widget.collectOnly &&
+                    !_controller.isEditing &&
+                    widget.templateApplicationId == null)
+                  IconButton(
+                    key: const Key('transactionUseTemplate'),
+                    onPressed: _controller.isSubmitting ? null : _pickTemplate,
+                    icon: const Icon(Icons.bookmarks_outlined),
+                    tooltip: '使用模板',
+                  ),
+              ],
             ),
             body: _controller.isLoading
                 ? const Center(child: CircularProgressIndicator())
@@ -425,6 +593,30 @@ class _TransactionFormPageState extends State<TransactionFormPage> {
       key: const Key('transactionFormList'),
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
       children: <Widget>[
+        if (_controller.templateIssueMessage != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Card(
+              key: const Key('transactionTemplateIssues'),
+              color: scheme.errorContainer,
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Icon(Icons.info_outline, color: scheme.onErrorContainer),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        _controller.templateIssueMessage!,
+                        style: TextStyle(color: scheme.onErrorContainer),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
         if (_controller.currencyReviewMessage != null)
           Padding(
             padding: const EdgeInsets.only(bottom: 12),

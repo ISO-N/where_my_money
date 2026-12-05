@@ -1,6 +1,7 @@
 import '../models/account.dart';
 import '../models/account_type.dart';
 import '../models/ledger_time.dart';
+import '../models/template_dependency.dart';
 
 /// Input for creating or editing a funding account.
 class AccountDraft {
@@ -83,6 +84,12 @@ abstract interface class AccountRepository {
 
   /// Human readable references that prevent deleting the account.
   Future<List<String>> accountDeleteBlockers(int id);
+
+  /// Templates referencing this account on either side, hidden ones included.
+  Future<TemplateDependency> accountTemplateDependencies(int id);
+
+  /// Templates referencing any account of the group.
+  Future<TemplateDependency> groupTemplateDependencies(int id);
 
   /// Human readable references that prevent deleting the group.
   Future<List<String>> groupDeleteBlockers(int id);

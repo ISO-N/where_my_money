@@ -1,3 +1,4 @@
+import 'currency_review.dart';
 import 'ledger_time.dart';
 import 'tag.dart';
 import 'transaction_attachment.dart';
@@ -130,6 +131,8 @@ class TransactionInput {
     required this.isOpeningBalance,
     required this.tagIds,
     this.attachments = const <AttachmentSelection>[],
+    this.sourceCurrencyReview,
+    this.destinationCurrencyReview,
   });
 
   final TransactionKind kind;
@@ -154,6 +157,15 @@ class TransactionInput {
   /// value can never silently clear saved images.
   final List<AttachmentSelection> attachments;
 
+  /// Currency identity each amount side was reviewed with, when the form came
+  /// from a template or a restored draft.
+  ///
+  /// The write transaction compares these with the latest accounts before
+  /// creating the row. Callers that do not carry a snapshot stay compatible and
+  /// keep the previous behaviour.
+  final CurrencyReview? sourceCurrencyReview;
+  final CurrencyReview? destinationCurrencyReview;
+
   TransactionInput copyWith({
     TransactionKind? kind,
     int? sourceAccountId,
@@ -166,6 +178,8 @@ class TransactionInput {
     bool? isOpeningBalance,
     Set<int>? tagIds,
     List<AttachmentSelection>? attachments,
+    CurrencyReview? sourceCurrencyReview,
+    CurrencyReview? destinationCurrencyReview,
     bool clearDestination = false,
     bool clearCategory = false,
   }) {
@@ -185,6 +199,9 @@ class TransactionInput {
       isOpeningBalance: isOpeningBalance ?? this.isOpeningBalance,
       tagIds: tagIds ?? this.tagIds,
       attachments: attachments ?? this.attachments,
+      sourceCurrencyReview: sourceCurrencyReview ?? this.sourceCurrencyReview,
+      destinationCurrencyReview:
+          destinationCurrencyReview ?? this.destinationCurrencyReview,
     );
   }
 }

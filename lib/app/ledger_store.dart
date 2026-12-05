@@ -15,6 +15,7 @@ import '../data/repositories/drift_settings_repository.dart';
 import '../data/repositories/drift_tag_repository.dart';
 import '../data/repositories/drift_transaction_draft_repository.dart';
 import '../data/repositories/drift_transaction_repository.dart';
+import '../data/repositories/drift_transaction_template_repository.dart';
 import '../data/resources/currencies.dart';
 import '../data/resources/currency_lookup.dart';
 import '../domain/repositories/account_repository.dart';
@@ -24,6 +25,7 @@ import '../domain/repositories/settings_repository.dart';
 import '../domain/repositories/transaction_draft_repository.dart';
 import '../domain/repositories/tag_repository.dart';
 import '../domain/repositories/transaction_repository.dart';
+import '../domain/repositories/transaction_template_repository.dart';
 import '../domain/time/ledger_time_service.dart';
 import '../domain/use_cases/batch_transaction_use_case.dart';
 import '../domain/use_cases/migrate_account_transactions_use_case.dart';
@@ -75,6 +77,8 @@ class LedgerStore {
     required this.picker,
     required this.drafts,
     required this.icons,
+    required this.templates,
+    required this.templateApplication,
   });
 
   final AppDatabase database;
@@ -111,6 +115,12 @@ class LedgerStore {
 
   /// Shared local icon library of groups, accounts and categories.
   final CustomIconRepository icons;
+
+  /// Ordinary template maintenance, independent of transaction writes.
+  final TransactionTemplateRepository templates;
+
+  /// Read only copies of templates prepared for a new entry.
+  final TemplateApplicationRepository templateApplication;
 
   /// Opens the ledger and assembles repositories.
   ///
@@ -181,6 +191,11 @@ class LedgerStore {
       timeSource: timeSource,
       timeService: timeService,
     );
+    final templates = DriftTransactionTemplateRepository(
+      database: database,
+      writeQueue: writeQueue,
+      currencies: currencies,
+    );
     final migration = DriftAccountTransactionMigrationRepository(
       database: database,
       writeQueue: writeQueue,
@@ -230,6 +245,8 @@ class LedgerStore {
         mediaFiles: resolvedMediaFiles,
         media: media,
       ),
+      templates: templates,
+      templateApplication: templates,
     );
   }
 

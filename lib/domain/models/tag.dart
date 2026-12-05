@@ -1,3 +1,5 @@
+import 'template_dependency.dart';
+
 /// Maximum number of distinct tags one transaction may reference.
 const int kMaxTransactionTags = 10;
 
@@ -92,13 +94,14 @@ class TransactionTag {
 ///
 /// Tag groups report their tags; tags report the number of referencing
 /// transactions plus sample ids that pages can open through the existing
-/// transaction list.
+/// transaction list, and the referencing templates as structured identities.
 class TagDependency {
   const TagDependency({
     this.tagIds = const <int>[],
     this.tagNames = const <String>[],
     this.transactionCount = 0,
     this.transactionIds = const <int>[],
+    this.templates = const TemplateDependency(),
   });
 
   final List<int> tagIds;
@@ -106,7 +109,13 @@ class TagDependency {
   final int transactionCount;
   final List<int> transactionIds;
 
-  bool get isEmpty => tagIds.isEmpty && transactionCount == 0;
+  /// Templates whose final tag set still contains this tag.
+  final TemplateDependency templates;
+
+  bool get isEmpty =>
+      tagIds.isEmpty && transactionCount == 0 && templates.isEmpty;
+
+  bool get isReferenced => transactionCount > 0 || !templates.isEmpty;
 
   /// Human readable blockers for the delete confirmation.
   List<String> get blockers => <String>[
@@ -114,5 +123,6 @@ class TagDependency {
     for (final id in transactionIds) '流水 #$id',
     if (transactionCount > transactionIds.length)
       '另有 ${transactionCount - transactionIds.length} 笔引用流水',
+    ...templates.blockers,
   ];
 }

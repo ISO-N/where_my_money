@@ -44,6 +44,12 @@ flowchart LR
 
 SQLite 使用 WAL、`synchronous=FULL`、外键和有限忙等待。首期使用单个数据库执行 isolate 和一个写入队列。按数据库设计为流水使用稳定的游标分页，按资金账户查询转账两侧并以流水 ID 去重。余额由流水变动汇总计算，界面只在读取到已提交的结果后更新。账户余额与对账读取使用同一快照，金额聚合保持整数精度。 [数据库设计 §2 与 §6](where-my-money-database-design.md#2-账户流水与对账) · [Native Drift](https://drift.simonbinder.eu/platforms/vm)
 
+字段校验拆成无副作用的 `TransactionFieldRules`，由 `TransactionRules` 适配单笔、批量与调整入口，`TemplateRules` 复用同一套账户、分类、金额与转账规则。两个入口只在两条职责上不同：`TransactionRules` 从已保存的 `TransactionRecord` 得到“按角色保留的旧引用”，模板从该模板自身的来源账户、目标账户、分类与 `template_tags` 得到同一结构。保留只对同一角色生效，父账户组或父分类隐藏仍计入有效可用性，新流水永远不享有历史豁免。标签最终集合的可用性校验同样抽成不绑定关联表的辅助逻辑，流水关联与模板关联各自传入自己的已保存集合。
+
+保存模板与保存流水是两条独立的写入路径。模板维护只写模板字段和最终标签集合，不调用流水写入的账户修订与对账复核逻辑，不改余额、流水笔数或对账状态；模板也不保存发生时间、附件、余额调整目标和周期规则，模板表单不占用交易草稿槽。切换交易类型时清除不适用的目标侧字段并重新要求同类型分类，标签与备注保留。套用模板是只读准备：`TemplateApplicationSeed` 复制字段、各侧币种审阅值和全部标签，不保存模板外键，发生时间取套用时的设备当前值。用户在普通新建流水表单中确认保存后，仍走单笔事务，在写事务内按最新账户、分类与标签重新校验并比较币种审阅值，失败整笔回滚并保留可编辑输入。预填只把副本放进表单；恢复草稿只解码快照，不重新套用模板也不改写发生时间。提交入口用同一个 `TransactionSaveResult` 锁定一次进行中的写入，成功后在同一事务清理新建草稿，失败不产生流水、余额或复核变化，也不显示成功。
+
+模板 Repository 的每次新建、编辑、删除、排序和隐藏各占一次写队列与一条写事务：事务内先重读模板、被引用行及 `template_tags`，再写字段并替换最终标签集合，任一步失败整体回滚。列表和详情在同一读取快照内装配模板与账户、分类、标签的当前名称、归属和隐藏状态，因此不会读到新字段与旧关联的组合。错误保持结构化：目标不存在返回未找到而不转成新建，引用不可用或币种审阅过期返回定位到字段的校验错误，表单保留原文；成功反馈只在事务提交后发出，提交已成功而刷新失败时提示已保存并只重试读取，重启不自动重放结果未知的新建。
+
 ### 3.2 计划交易
 
 启动时打开并迁移数据库，再启动补记。回到前台时重新读取系统时间，扫描到期项，并根据下次到期时间重新布置单次计时器。手工修改计划或全局开关后也刷新计时器。前台计时器定期校正系统时间，触发时重新核对期次是否已到期。扫描请求合并执行，进程重新启动时按数据库中的游标续跑。
@@ -56,7 +62,9 @@ SQLite 使用 WAL、`synchronous=FULL`、外键和有限忙等待。首期使用
 
 数据层分成四件互相配合的组件：`MediaFileStore` 负责复制、实际格式校验、`flush`、原子重命名与目录同步，并可按协议步骤注入故障；`MediaLeaseRegistry` 按路径引用计数，保护编辑会话已发布但尚未提交的文件；`MediaCoordinator` 串行化发布与清理，返回的批次在提交或放弃后释放租约；`MediaReferenceStore` 只在调用方事务内登记 `media_files` 行，并按路径幂等登记（草稿先登记、提交再引用的同一文件不会重复插入或触发唯一约束）。清理先删登记行再删文件，可重复执行；仍被流水、草稿、图标或租约引用的文件不参与清理。
 
-`TransactionDraftRepository` 以 `new`、`edit:<transactionId>`、`batch` 三个槽位保存未完成的表单，payload 带独立版本号，图片引用放在 `draft_attachments` 以便按子项恢复。Form 控制器在输入停顿后防抖写入、写成功后才会把快照视为可恢复，并在打开选择器前、提交前各补写一次；提交成功时流水、关联与草稿清理在同一个 SQLite 事务内完成。`CustomIconRepository` 通过同一媒体协议导入 PNG 与内容自包含 SVG，图标登记与文件发布同样先文件后引用，删除前检查账户组、账户与分类的引用。 [image_picker 的 Android 恢复机制](https://pub.dev/packages/image_picker#handling-mainactivity-destruction) · [Android 文件同步接口](https://developer.android.com/reference/android/system/Os#fsync(java.io.FileDescriptor))
+`TransactionDraftRepository` 以 `new`、`edit:<transactionId>`、`batch` 三个槽位保存未完成的表单，payload 带独立版本号，图片引用放在 `draft_attachments` 以便按子项恢复。Form 控制器在输入停顿后防抖写入、写成功后才会把快照视为可恢复，并在打开选择器前、提交前各补写一次；提交成功时流水、关联与草稿清理在同一个 SQLite 事务内完成。
+
+从模板入口进入新建流水时，顺序固定为先只读加载可用模板与 `new` 槽、再解决旧草稿三选一、然后才预填或恢复，最后才安排自动保存。自动保存开启时仅预填也会安排首次快照；恢复草稿保留草稿内的币种审阅值，v4 及更早的草稿没有该字段时沿用原有恢复口径。选择「继续旧草稿」只恢复旧字段、原时间与图片，不混入模板；选择「丢弃后套用」在同一队列事务内重读模板、核对用户确认的草稿版本并删除该槽，模板失效、草稿已变化或删除失败都保留旧槽且不预填；取消或关闭对话框等同取消，不删除也不覆盖。协调层用不自行排队的辅助逻辑读写模板和草稿，不在队列内调用会再次排队的公开方法。`CustomIconRepository` 通过同一媒体协议导入 PNG 与内容自包含 SVG，图标登记与文件发布同样先文件后引用，删除前检查账户组、账户与分类的引用。 [image_picker 的 Android 恢复机制](https://pub.dev/packages/image_picker#handling-mainactivity-destruction) · [Android 文件同步接口](https://developer.android.com/reference/android/system/Os#fsync(java.io.FileDescriptor))
 
 ### 3.4 数据升级与恢复
 

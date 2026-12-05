@@ -8,6 +8,8 @@ import '../../../../data/media/media_coordinator.dart';
 import '../../../../data/platform/media_picker.dart';
 import '../../../../domain/models/account.dart';
 import '../../../../domain/models/batch_transaction.dart';
+import '../../../../domain/models/currency_review.dart';
+import '../../../../domain/models/transaction_template.dart';
 import '../../../../domain/models/category.dart';
 import '../../../../domain/models/currency.dart';
 import '../../../../domain/models/ledger_failure.dart';
@@ -23,6 +25,7 @@ import '../../../../domain/repositories/transaction_repository.dart';
 import '../../../../domain/services/adjustment_rules.dart';
 import '../../../../domain/services/debouncer.dart';
 import '../../../../domain/services/media_rules.dart';
+import '../../../../domain/services/transaction_field_rules.dart';
 
 /// Outcome of attempting to save the form.
 class TransactionSaveResult {
@@ -128,6 +131,8 @@ class TransactionFormController extends ChangeNotifier {
     ]) {
       controller.addListener(_onTextChanged);
     }
+    amountController.addListener(_onAmountTextChanged);
+    destinationAmountController.addListener(_onAmountTextChanged);
   }
 
   final LedgerStore store;
@@ -181,6 +186,11 @@ class TransactionFormController extends ChangeNotifier {
   String? _formError;
   Map<String, String> _fieldErrors = const <String, String>{};
   String? _currencyReviewMessage;
+  CurrencyReview? _sourceReview;
+  CurrencyReview? _destinationReview;
+  bool _fillingFields = false;
+  bool _prefilled = false;
+  String? _templateIssueMessage;
   final List<FormAttachment> _attachments = <FormAttachment>[];
   final List<MediaPublishBatch> _mediaBatches = <MediaPublishBatch>[];
   String? _attachmentError;
@@ -215,6 +225,16 @@ class TransactionFormController extends ChangeNotifier {
 
   /// Explains why the stored currency snapshot no longer matches the account.
   String? get currencyReviewMessage => _currencyReviewMessage;
+
+  /// Currency each amount side was reviewed with; null for a plain form.
+  CurrencyReview? get sourceCurrencyReview => _sourceReview;
+  CurrencyReview? get destinationCurrencyReview => _destinationReview;
+
+  /// Whether this form already received a template copy.
+  bool get isTemplatePrefilled => _prefilled;
+
+  /// Unavailable references copied from the template, shown until repaired.
+  String? get templateIssueMessage => _templateIssueMessage;
 
   bool get isLoading => _loading;
 
@@ -470,6 +490,30 @@ class TransactionFormController extends ChangeNotifier {
     _scheduleDraftSave();
   }
 
+  /// Typing an amount after the account currency changed is the re-review.
+  ///
+  /// The user sees the currency suffix of the current account and the amount
+  /// text they now wrote; the stored review follows it, so a deliberate edit is
+  /// not blocked by an old snapshot. Values written programmatically keep their
+  /// own snapshot instead.
+  void _onAmountTextChanged() {
+    if (_disposed || _fillingFields) {
+      return;
+    }
+    final sourceAccount = source;
+    if (_sourceReview != null &&
+        sourceAccount != null &&
+        !_sourceReview!.matches(sourceAccount.currency)) {
+      _sourceReview = CurrencyReview.of(sourceAccount.currency);
+    }
+    final destinationAccount = destination;
+    if (_destinationReview != null &&
+        destinationAccount != null &&
+        !_destinationReview!.matches(destinationAccount.currency)) {
+      _destinationReview = CurrencyReview.of(destinationAccount.currency);
+    }
+  }
+
   /// Writes the latest snapshot of this slot.
   Future<void> _persistDraft() async {
     final slot = draftSlot;
@@ -511,6 +555,10 @@ class TransactionFormController extends ChangeNotifier {
         dateText: formatLocalDate(_date),
         timeText: '${two(_time.hour)}:${two(_time.minute)}',
         timezoneId: _timezoneId,
+        sourceCurrencyCode: _sourceReview?.code,
+        sourceCurrencyMinorDigits: _sourceReview?.minorDigits,
+        destinationCurrencyCode: _destinationReview?.code,
+        destinationCurrencyMinorDigits: _destinationReview?.minorDigits,
       ),
     );
   }
@@ -533,6 +581,69 @@ class TransactionFormController extends ChangeNotifier {
     _recoverableDraft = null;
   }
 
+  /// Copies [seed] into this brand new form.
+  ///
+  /// The copy carries every saved field, the reviewed currencies of both amount
+  /// sides and the occurrence instant taken from the clock service at the
+  /// moment of application. Images already in the form are kept and nothing is
+  /// written to the ledger; a visible template that later changes or disappears
+  /// cannot alter this form.
+  Future<void> applyTemplateSeed(
+    TemplateApplicationSeed seed, {
+    required LedgerTime occurredAt,
+  }) async {
+    _fillingFields = true;
+    try {
+      _kind = seed.kind;
+      _sourceId = seed.sourceAccountId;
+      _destinationId = seed.destinationAccountId;
+      _sourceReview = seed.sourceCurrency;
+      _destinationReview = seed.destinationCurrency;
+      // Hidden saved references must stay displayable; the write still refuses
+      // a new transaction that keeps them without repair.
+      _accounts = await store.accounts.loadAccounts();
+      _allTags = await store.tags.loadTags();
+      _category = seed.categoryId == null
+          ? null
+          : await store.categories.findCategory(seed.categoryId!);
+      _tagIds = <int>{...seed.tagIds};
+      noteController.text = seed.note;
+      final sourceAccount = source;
+      if (sourceAccount != null) {
+        amountController.text = _plainAmount(
+          BigInt.from(seed.amountMinor),
+          sourceAccount.currency,
+        );
+      }
+      final destinationAccount = destination;
+      if (destinationAccount != null && seed.destinationAmountMinor != null) {
+        destinationAmountController.text = _plainAmount(
+          BigInt.from(seed.destinationAmountMinor!),
+          destinationAccount.currency,
+        );
+      } else {
+        destinationAmountController.clear();
+      }
+      _timezoneId = occurredAt.timezoneId;
+      final wall = occurredAt.localWall;
+      _date = DateTime(wall.year, wall.month, wall.day);
+      _time = TimeOfDay(hour: wall.hour, minute: wall.minute);
+      _fieldErrors = const <String, String>{};
+      _formError = null;
+      _templateIssueMessage = seed.issues.isEmpty
+          ? null
+          : seed.issues.map((issue) => issue.message).join('；');
+      await _loadCategories();
+    } finally {
+      _fillingFields = false;
+    }
+    _prefilled = true;
+    // Prefilled content is pending input: it is dirty against the blank form
+    // and, with auto save on, schedules its first snapshot right away.
+    _notify();
+    _scheduleDraftSave();
+  }
+
   /// Restores [draft] into this form, repairing stale references.
   ///
   /// Everything that can be kept stays; a missing account, category, tag or
@@ -545,6 +656,7 @@ class TransactionFormController extends ChangeNotifier {
     final problems = <String>[];
     final errors = <String, String>{};
 
+    _fillingFields = true;
     _kind = form.kind;
     amountController.text = form.amountText;
     destinationAmountController.text = form.destinationAmountText;
@@ -630,6 +742,21 @@ class TransactionFormController extends ChangeNotifier {
     _attachments
       ..clear()
       ..addAll(images);
+
+    // The payload carries the currency the stored amount was reviewed with.
+    // Older payloads without the fields keep the previous restore behaviour.
+    final sourceCode = form.sourceCurrencyCode;
+    final sourceDigits = form.sourceCurrencyMinorDigits;
+    _sourceReview = sourceCode == null || sourceDigits == null
+        ? null
+        : CurrencyReview(code: sourceCode, minorDigits: sourceDigits);
+    final destinationCode = form.destinationCurrencyCode;
+    final destinationDigits = form.destinationCurrencyMinorDigits;
+    _destinationReview = destinationCode == null || destinationDigits == null
+        ? null
+        : CurrencyReview(code: destinationCode, minorDigits: destinationDigits);
+    _fillingFields = false;
+    _prefilled = true;
 
     await _loadCategories();
     _fieldErrors = errors;
@@ -739,6 +866,7 @@ class TransactionFormController extends ChangeNotifier {
     }
     if (kind != TransactionKind.transfer) {
       _destinationId = null;
+      _destinationReview = null;
       destinationAmountController.clear();
     }
     _fieldErrors = const <String, String>{};
@@ -755,13 +883,23 @@ class TransactionFormController extends ChangeNotifier {
     _sourceId = id;
     if (_destinationId == id) {
       _destinationId = null;
+      _destinationReview = null;
     }
+    // An explicit choice is the re-review of this side.
+    final account = source;
+    _sourceReview = account == null
+        ? null
+        : CurrencyReview.of(account.currency);
     _notify();
     _refreshPreviewQuietly();
   }
 
   void setDestination(int? id) {
     _destinationId = id;
+    final account = destination;
+    _destinationReview = account == null
+        ? null
+        : CurrencyReview.of(account.currency);
     _notify();
   }
 
@@ -883,6 +1021,28 @@ class TransactionFormController extends ChangeNotifier {
     }
     if (_currencyReviewMessage != null) {
       errors['sourceAccountId'] = _currencyReviewMessage!;
+    }
+    if (sourceAccount != null) {
+      final reviewError = TransactionFieldRules.currencyReviewError(
+        reviewed: _sourceReview,
+        current: sourceAccount.currency,
+      );
+      if (reviewError != null) {
+        errors['amount'] = reviewError;
+      }
+    }
+    if (_kind == TransactionKind.transfer) {
+      final destinationAccount = destination;
+      final reviewError = destinationAccount == null
+          ? null
+          : TransactionFieldRules.currencyReviewError(
+              reviewed: _destinationReview,
+              current: destinationAccount.currency,
+              field: 'destinationAmount',
+            );
+      if (reviewError != null) {
+        errors['destinationAmount'] = reviewError;
+      }
     }
     if (_tagIds.length > kMaxTransactionTags) {
       errors['tagIds'] = '最多选择 $kMaxTransactionTags 个标签';
@@ -1233,6 +1393,11 @@ class TransactionFormController extends ChangeNotifier {
   }
 
   Future<TransactionSaveResult> save({int? confirmedDifference}) async {
+    // One submission at a time: a second tap while the first is in flight must
+    // not create a second transaction.
+    if (_submitting) {
+      return const TransactionSaveResult._(succeeded: false);
+    }
     _formError = null;
     if (collectOnly) {
       return const TransactionSaveResult._(
@@ -1315,6 +1480,8 @@ class TransactionFormController extends ChangeNotifier {
       isOpeningBalance: false,
       tagIds: <int>{..._tagIds},
       attachments: attachmentSelections,
+      sourceCurrencyReview: _sourceReview,
+      destinationCurrencyReview: _destinationReview,
     );
     setSubmitting(true);
     try {

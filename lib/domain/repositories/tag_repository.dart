@@ -1,4 +1,5 @@
 import '../models/tag.dart';
+import '../models/template_dependency.dart';
 
 /// Input for creating a tag group.
 class TagGroupDraft {
@@ -63,8 +64,11 @@ abstract interface class TagRepository {
   /// Tags still inside the group, checked against the latest ledger state.
   Future<TagDependency> groupDependencies(int id);
 
-  /// Transactions still referencing the tag.
+  /// Transactions and templates still referencing the tag.
   Future<TagDependency> tagDependencies(int id);
+
+  /// Only the template references of the tag, for direct navigation.
+  Future<TemplateDependency> tagTemplateDependencies(int id);
 
   Future<void> deleteGroup(int id);
 

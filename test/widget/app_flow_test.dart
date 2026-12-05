@@ -50,7 +50,8 @@ void main() {
 
     await tester.tap(find.byKey(const Key('navPlans')));
     await tester.pumpAndSettle();
-    expect(find.text('暂无模板与计划'), findsOneWidget);
+    expect(find.text('还没有普通模板'), findsOneWidget);
+    expect(find.textContaining('周期计划'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('navAccounts')));
     await tester.pumpAndSettle();

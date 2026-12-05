@@ -547,6 +547,101 @@ class DraftAttachments extends Table {
   ];
 }
 
+/// One ordinary (income, expense or transfer) transaction template.
+///
+/// A template stores the fields a new entry needs and nothing that belongs to a
+/// single occurrence: no occurrence time, no attachment, no adjustment target
+/// and no schedule. Amounts are interpreted by the referenced accounts, so no
+/// redundant currency column is stored and a template reference locks the
+/// account currency exactly like a transaction reference does.
+///
+/// Names are not unique: duplicate names stay separate identities chosen by
+/// stable id and order.
+@DataClassName('TransactionTemplateRow')
+@TableIndex(
+  name: 'transaction_templates_sort',
+  columns: <Symbol>{#sortOrder, #id},
+)
+@TableIndex(
+  name: 'transaction_templates_source',
+  columns: <Symbol>{#sourceAccountId},
+)
+@TableIndex.sql(
+  'CREATE INDEX transaction_templates_destination '
+  'ON transaction_templates (destination_account_id) '
+  'WHERE destination_account_id IS NOT NULL',
+)
+@TableIndex(
+  name: 'transaction_templates_category',
+  columns: <Symbol>{#categoryId},
+)
+class TransactionTemplates extends Table {
+  IntColumn get id => integer().autoIncrement()();
+
+  TextColumn get name => text()();
+
+  TextColumn get kind => text()();
+
+  @ReferenceName('sourceTemplates')
+  IntColumn get sourceAccountId =>
+      integer().references(Accounts, #id, onDelete: KeyAction.restrict)();
+
+  IntColumn get amountMinor => integer()();
+
+  @ReferenceName('destinationTemplates')
+  IntColumn get destinationAccountId => integer()
+      .nullable()
+      .references(Accounts, #id, onDelete: KeyAction.restrict)();
+
+  IntColumn get destinationAmountMinor => integer().nullable()();
+
+  @ReferenceName('categoryTemplates')
+  IntColumn get categoryId =>
+      integer().references(Categories, #id, onDelete: KeyAction.restrict)();
+
+  TextColumn get note => text().withDefault(const Constant(''))();
+
+  BoolColumn get hidden => boolean().withDefault(const Constant(false))();
+
+  IntColumn get sortOrder => integer()();
+
+  @override
+  List<String> get customConstraints => <String>[
+    "CHECK (kind IN ('income', 'expense', 'transfer'))",
+    "CHECK (length(trim(name)) > 0)",
+    'CHECK (amount_minor BETWEEN 1 AND 999999999999999)',
+    'CHECK (destination_account_id IS NULL OR '
+        '(destination_amount_minor BETWEEN 1 AND 999999999999999))',
+    'CHECK ((destination_account_id IS NULL) = '
+        '(destination_amount_minor IS NULL))',
+    'CHECK (destination_account_id IS NULL OR '
+        'destination_account_id <> source_account_id)',
+    "CHECK ((kind = 'transfer') = (destination_account_id IS NOT NULL))",
+    'CHECK (hidden IN (0, 1))',
+    'CHECK (sort_order >= 0)',
+  ];
+}
+
+/// Many to many association between templates and their final tag set.
+///
+/// Deleting a template clears its own tag links; deleting a tag that a template
+/// still uses is rejected.
+@DataClassName('TemplateTagRow')
+@TableIndex(
+  name: 'template_tags_tag_template',
+  columns: <Symbol>{#tagId, #templateId},
+)
+class TemplateTags extends Table {
+  IntColumn get templateId => integer()
+      .references(TransactionTemplates, #id, onDelete: KeyAction.cascade)();
+
+  IntColumn get tagId =>
+      integer().references(Tags, #id, onDelete: KeyAction.restrict)();
+
+  @override
+  Set<Column<Object>> get primaryKey => <Column<Object>>{templateId, tagId};
+}
+
 /// One imported icon shared by account groups, accounts and categories.
 ///
 /// Each custom icon owns exactly one media row. Deletion is rejected while an

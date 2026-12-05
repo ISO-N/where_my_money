@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../domain/models/template_dependency.dart';
+
 /// Centered placeholder used by empty lists.
 class EmptyState extends StatelessWidget {
   const EmptyState({
@@ -160,6 +162,9 @@ enum BlockerAction {
 
   /// Open the migration entry of the blocked funding account.
   migrate,
+
+  /// Open the templates that still reference the object.
+  openTemplates,
 }
 
 /// Shows the reasons an object cannot be deleted.
@@ -175,6 +180,7 @@ Future<BlockerAction> showBlockersDialog(
   String actionLabel = '查看相关流水',
   bool offerMigration = false,
   String migrationLabel = '迁移全部流水',
+  TemplateDependency templates = const TemplateDependency(),
 }) async {
   final result = await showDialog<BlockerAction>(
     context: context,
@@ -201,6 +207,13 @@ Future<BlockerAction> showBlockersDialog(
             onPressed: () => Navigator.of(context).pop(BlockerAction.closed),
             child: const Text('关闭'),
           ),
+          if (!templates.isEmpty)
+            OutlinedButton(
+              key: const Key('blockerOpenTemplates'),
+              onPressed: () =>
+                  Navigator.of(context).pop(BlockerAction.openTemplates),
+              child: Text('查看相关模板（${templates.totalCount}）'),
+            ),
           if (offerMigration)
             OutlinedButton(
               onPressed: () => Navigator.of(context).pop(BlockerAction.migrate),

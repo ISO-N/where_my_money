@@ -4,6 +4,7 @@ import '../../domain/models/category.dart';
 import '../../domain/models/icon_keys.dart';
 import '../../domain/models/category_preset.dart';
 import '../../domain/models/ledger_failure.dart';
+import '../../domain/models/template_dependency.dart';
 import '../../domain/models/transaction_kind.dart';
 import '../../domain/repositories/category_repository.dart';
 import '../../domain/services/category_name.dart';
@@ -13,13 +14,16 @@ import '../database/app_database.dart';
 import '../database/ledger_write_queue.dart';
 import '../resources/category_presets.dart';
 import 'row_mappers.dart';
+import 'template_reference_store.dart';
 
 /// SQLite backed category repository.
 class DriftCategoryRepository implements CategoryRepository {
-  DriftCategoryRepository({required this.database, required this.writeQueue});
+  DriftCategoryRepository({required this.database, required this.writeQueue})
+    : _templateReferences = TemplateReferenceStore(database);
 
   final AppDatabase database;
   final LedgerWriteQueue writeQueue;
+  final TemplateReferenceStore _templateReferences;
 
   @override
   Future<List<Category>> loadCategories({TransactionKind? kind}) async {
@@ -242,7 +246,15 @@ class DriftCategoryRepository implements CategoryRepository {
         '流水 #${row.read<int>('id')} ${row.read<String>('local_date')}',
       );
     }
+    // Direct template references block deletion too; child categories keep
+    // their own existing rule and are listed above.
+    blockers.addAll((await _templateReferences.forCategory(id)).blockers);
     return blockers;
+  }
+
+  @override
+  Future<TemplateDependency> categoryTemplateDependencies(int id) {
+    return database.transaction(() => _templateReferences.forCategory(id));
   }
 
   @override
@@ -252,7 +264,7 @@ class DriftCategoryRepository implements CategoryRepository {
         final blockers = await categoryDeleteBlockers(id);
         if (blockers.isNotEmpty) {
           throw LedgerFailure.referenceInUse(
-            '分类仍被子分类或流水引用，无法删除',
+            '分类仍被子分类、流水或模板引用，无法删除',
             blockingItems: blockers,
           );
         }

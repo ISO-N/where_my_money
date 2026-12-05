@@ -2,17 +2,21 @@ import 'package:drift/drift.dart';
 
 import '../../domain/models/ledger_failure.dart';
 import '../../domain/models/tag.dart';
+import '../../domain/models/template_dependency.dart';
 import '../../domain/repositories/tag_repository.dart';
 import '../../domain/services/tag_name.dart';
 import '../database/app_database.dart';
 import '../database/ledger_write_queue.dart';
+import 'template_reference_store.dart';
 
 /// SQLite backed tag repository.
 class DriftTagRepository implements TagRepository {
-  DriftTagRepository({required this.database, required this.writeQueue});
+  DriftTagRepository({required this.database, required this.writeQueue})
+    : _templateReferences = TemplateReferenceStore(database);
 
   final AppDatabase database;
   final LedgerWriteQueue writeQueue;
+  final TemplateReferenceStore _templateReferences;
 
   @override
   Future<List<TagGroupSummary>> loadGroups() async {
@@ -358,7 +362,13 @@ class DriftTagRepository implements TagRepository {
       transactionIds: <int>[
         for (final row in sampleRows) row.read<int>('transaction_id'),
       ],
+      templates: await _templateReferences.forTag(id),
     );
+  }
+
+  @override
+  Future<TemplateDependency> tagTemplateDependencies(int id) {
+    return database.transaction(() => _templateReferences.forTag(id));
   }
 
   @override
@@ -395,9 +405,9 @@ class DriftTagRepository implements TagRepository {
           throw LedgerFailure.notFound('标签不存在');
         }
         final dependencies = await tagDependencies(id);
-        if (dependencies.transactionCount > 0) {
+        if (dependencies.isReferenced) {
           throw LedgerFailure.referenceInUse(
-            '标签仍被流水引用，无法删除',
+            '标签仍被流水或模板引用，无法删除',
             blockingItems: dependencies.blockers,
           );
         }

@@ -1,8 +1,8 @@
 import 'package:drift/drift.dart';
 
-import '../../domain/models/ledger_failure.dart';
 import '../../domain/models/tag.dart';
 import '../database/app_database.dart';
+import 'tag_selection_validator.dart';
 
 /// Transaction tag link reads and writes shared by the data layer.
 ///
@@ -10,9 +10,13 @@ import '../database/app_database.dart';
 /// that already own the write or read transaction use them to keep the
 /// transaction row, its tag links and related account revisions atomic.
 class TransactionTagStore {
-  TransactionTagStore(this.database);
+  TransactionTagStore(this.database)
+    : selectionValidator = TagSelectionValidator(database);
 
   final AppDatabase database;
+
+  /// Shared final set validation; templates call the same helper.
+  final TagSelectionValidator selectionValidator;
 
   /// Tag ids currently stored for [transactionId].
   Future<Set<int>> savedTagIds(int transactionId) async {
@@ -27,57 +31,16 @@ class TransactionTagStore {
 
   /// Validates the final tag set within the caller's transaction.
   ///
-  /// Every tag must still exist. Tags that are not already saved on this
-  /// transaction must be available; a saved hidden tag may stay selected.
+  /// Delegates to [TagSelectionValidator] so templates apply exactly the same
+  /// rule without depending on `transaction_tags`.
   Future<void> validateSelection({
     required Set<int> tagIds,
     required Set<int> savedTagIds,
-  }) async {
-    if (tagIds.length > kMaxTransactionTags) {
-      throw LedgerFailure.validation(
-        '最多选择 $kMaxTransactionTags 个标签',
-        fieldErrors: <String, String>{
-          'tagIds': '最多选择 $kMaxTransactionTags 个标签',
-        },
-      );
-    }
-    if (tagIds.isEmpty) {
-      return;
-    }
-    final placeholders = List<String>.filled(tagIds.length, '?').join(', ');
-    final rows = await database
-        .customSelect(
-          'SELECT id, name, hidden FROM tags WHERE id IN ($placeholders)',
-          variables: <Variable<Object>>[
-            for (final id in tagIds) Variable<int>(id),
-          ],
-        )
-        .get();
-    final known = <int, ({String name, bool hidden})>{
-      for (final row in rows)
-        row.read<int>('id'): (
-          name: row.read<String>('name'),
-          hidden: row.read<int>('hidden') == 1,
-        ),
-    };
-    final missing = tagIds.where((id) => !known.containsKey(id)).toList();
-    if (missing.isNotEmpty) {
-      throw LedgerFailure.validation(
-        '所选标签已不存在，请重新选择',
-        fieldErrors: <String, String>{'tagIds': '所选标签已不存在，请重新选择'},
-      );
-    }
-    final unavailable = <String>[
-      for (final id in tagIds)
-        if (!savedTagIds.contains(id) && known[id]!.hidden) known[id]!.name,
-    ];
-    if (unavailable.isNotEmpty) {
-      final names = unavailable.join('、');
-      throw LedgerFailure.validation(
-        '标签已隐藏，不能新增：$names',
-        fieldErrors: <String, String>{'tagIds': '标签已隐藏，不能新增：$names'},
-      );
-    }
+  }) {
+    return selectionValidator.validateSelection(
+      tagIds: tagIds,
+      savedTagIds: savedTagIds,
+    );
   }
 
   /// Replaces every tag link of [transactionId] with [tagIds].

@@ -10,6 +10,7 @@ import '../../../../domain/services/account_rules.dart';
 import '../../../core/builtin_icons.dart';
 import '../../../core/custom_icons.dart';
 import '../../../core/widgets.dart';
+import '../../plans/views/template_dependency_page.dart';
 import '../../ledger/views/ledger_page.dart';
 import '../../ledger/views/transaction_form_page.dart';
 import 'account_form_page.dart';
@@ -176,6 +177,8 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
     final blockers = await widget.store.accounts.accountDeleteBlockers(
       account.id,
     );
+    final templates = await widget.store.accounts
+        .accountTemplateDependencies(account.id);
     if (!mounted) {
       return;
     }
@@ -183,9 +186,10 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
       final action = await showBlockersDialog(
         context,
         title: '无法删除账户',
-        message: '该账户仍被下列流水引用，请先迁移或处理后再删除。',
+        message: '该账户仍被下列流水或模板引用，请先迁移或处理后再删除。',
         blockers: blockers,
         offerMigration: true,
+        templates: templates,
       );
       if (!mounted) {
         return;
@@ -197,6 +201,14 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
           // Migration is a separate action from deletion: after it returns the
           // dependencies are read again and the user must confirm deleting.
           await _openMigration();
+        case BlockerAction.openTemplates:
+          // Editing or deleting one template here returns to this account with
+          // every dependency read again.
+          await openTemplateDependency(
+            context,
+            store: widget.store,
+            dependency: templates,
+          );
         case BlockerAction.closed:
           return;
       }

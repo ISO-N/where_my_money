@@ -9,7 +9,7 @@ import 'tables.dart';
 
 part 'app_database.g.dart';
 
-/// The version 4 ledger database.
+/// The version 5 ledger database.
 ///
 /// One instance owns a single SQLite connection (opened on a background
 /// isolate by [LedgerDatabaseOpener]). Every business write goes through
@@ -32,13 +32,15 @@ part 'app_database.g.dart';
     TransactionDrafts,
     DraftAttachments,
     CustomIcons,
+    TransactionTemplates,
+    TemplateTags,
   ],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -102,6 +104,11 @@ class AppDatabase extends _$AppDatabase {
   /// tag or revision value is rewritten, so every existing account starts as
   /// never reconciled.
   ///
+  /// Version 5 adds ordinary transaction templates and their tag links only:
+  /// existing transactions, tags, drafts, media, icons, settings and
+  /// reconciliation state are left untouched, so an upgraded ledger starts with
+  /// an empty template collection and no inferred template.
+  ///
   /// Version 4 adds the media registry, transaction attachments, drafts, draft
   /// attachments and shared custom icons. Account groups, accounts and
   /// categories gain a nullable custom icon reference and an exactly-one icon
@@ -135,6 +142,15 @@ class AppDatabase extends _$AppDatabase {
         },
         from2To3: (Migrator m, Schema3 schema) async {
           await m.createTable(schema.accountReconciliations);
+        },
+        from4To5: (Migrator m, Schema5 schema) async {
+          await m.createTable(schema.transactionTemplates);
+          await m.createTable(schema.templateTags);
+          await m.createIndex(schema.transactionTemplatesSort);
+          await m.createIndex(schema.transactionTemplatesSource);
+          await m.createIndex(schema.transactionTemplatesDestination);
+          await m.createIndex(schema.transactionTemplatesCategory);
+          await m.createIndex(schema.templateTagsTagTemplate);
         },
         from3To4: (Migrator m, Schema4 schema) async {
           await m.createTable(schema.mediaFiles);

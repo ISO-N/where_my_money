@@ -5,6 +5,7 @@ import '../../domain/models/icon_keys.dart';
 import '../../domain/models/account_type.dart';
 import '../../domain/models/currency.dart';
 import '../../domain/models/ledger_failure.dart';
+import '../../domain/models/template_dependency.dart';
 import '../../domain/models/transaction_change.dart';
 import '../../domain/models/transaction_kind.dart';
 import '../../domain/money/money.dart';
@@ -16,6 +17,7 @@ import '../../domain/time/ledger_time_service.dart';
 import '../database/app_database.dart';
 import '../database/ledger_write_queue.dart';
 import 'row_mappers.dart';
+import 'template_reference_store.dart';
 import 'transaction_write_store.dart';
 
 /// SQLite backed account repository.
@@ -28,13 +30,15 @@ class DriftAccountRepository implements AccountRepository {
   }) : _writeStore = TransactionWriteStore(
          database: database,
          currencies: currencies,
-       );
+       ),
+       _templateReferences = TemplateReferenceStore(database);
 
   final AppDatabase database;
   final LedgerWriteQueue writeQueue;
   final TimeSource timeSource;
   final CurrencyLookup currencies;
   final TransactionWriteStore _writeStore;
+  final TemplateReferenceStore _templateReferences;
 
   @override
   Future<List<AccountType>> loadTypeOrder() async {
@@ -354,8 +358,8 @@ class DriftAccountRepository implements AccountRepository {
         if (draft.currencyCode != row.currencyCode &&
             await isCurrencyLocked(id)) {
           throw LedgerFailure.validation(
-            '账户已有流水，币种已锁定',
-            fieldErrors: <String, String>{'currency': '该账户已被流水引用，无法变更币种'},
+            '账户已有流水或模板，币种已锁定',
+            fieldErrors: <String, String>{'currency': '该账户已被流水或模板引用，无法变更币种'},
           );
         }
         final icon = await _resolveIcon(
@@ -417,6 +421,23 @@ class DriftAccountRepository implements AccountRepository {
   }
 
   @override
+  Future<TemplateDependency> accountTemplateDependencies(int id) {
+    return database.transaction(
+      () => _templateReferences.forAccounts(<int>[id]),
+    );
+  }
+
+  @override
+  Future<TemplateDependency> groupTemplateDependencies(int id) async {
+    final children = await _accountRowsInGroup(id);
+    return database.transaction(
+      () => _templateReferences.forAccounts(
+        <int>[for (final child in children) child.id],
+      ),
+    );
+  }
+
+  @override
   Future<List<String>> groupDeleteBlockers(int id) async {
     final children = await _accountRowsInGroup(id);
     final blockers = <String>[];
@@ -436,7 +457,7 @@ class DriftAccountRepository implements AccountRepository {
         final blockers = await _referenceLines(<int>[id]);
         if (blockers.isNotEmpty) {
           throw LedgerFailure.referenceInUse(
-            '账户仍被流水引用，无法删除',
+            '账户仍被流水或模板引用，无法删除',
             blockingItems: blockers,
           );
         }
@@ -468,7 +489,7 @@ class DriftAccountRepository implements AccountRepository {
         }
         if (blockers.isNotEmpty) {
           throw LedgerFailure.referenceInUse(
-            '账户组内仍有被流水引用的账户，无法删除',
+            '账户组内仍有被流水或模板引用的账户，无法删除',
             blockingItems: blockers,
           );
         }
@@ -573,11 +594,22 @@ class DriftAccountRepository implements AccountRepository {
 
   @override
   Future<bool> isCurrencyLocked(int id) async {
+    // A template reference locks the currency exactly like a transaction one,
+    // on either side and including hidden templates.
     final row = await database
         .customSelect(
-          'SELECT 1 AS used FROM transactions '
-          'WHERE source_account_id = ? OR destination_account_id = ? LIMIT 1',
-          variables: <Variable<int>>[Variable<int>(id), Variable<int>(id)],
+          'SELECT 1 AS used FROM ('
+          'SELECT source_account_id AS account_id FROM transactions '
+          'UNION ALL '
+          'SELECT destination_account_id FROM transactions '
+          'WHERE destination_account_id IS NOT NULL '
+          'UNION ALL '
+          'SELECT source_account_id FROM transaction_templates '
+          'UNION ALL '
+          'SELECT destination_account_id FROM transaction_templates '
+          'WHERE destination_account_id IS NOT NULL'
+          ') WHERE account_id = ? LIMIT 1',
+          variables: <Variable<int>>[Variable<int>(id)],
         )
         .getSingleOrNull();
     return row != null;
@@ -639,6 +671,9 @@ SELECT account_id, delta FROM (
         '${row.read<String>('local_date')}',
       );
     }
+    // Templates reference accounts on either side and keep blocking deletion
+    // even when hidden; a migration never removes these references.
+    lines.addAll((await _templateReferences.forAccounts(accountIds)).blockers);
     return lines;
   }
 

@@ -6644,6 +6644,912 @@ class DraftAttachmentsCompanion extends UpdateCompanion<DraftAttachmentRow> {
   }
 }
 
+class $TransactionTemplatesTable extends TransactionTemplates
+    with TableInfo<$TransactionTemplatesTable, TransactionTemplateRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $TransactionTemplatesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _kindMeta = const VerificationMeta('kind');
+  @override
+  late final GeneratedColumn<String> kind = GeneratedColumn<String>(
+    'kind',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _sourceAccountIdMeta = const VerificationMeta(
+    'sourceAccountId',
+  );
+  @override
+  late final GeneratedColumn<int> sourceAccountId = GeneratedColumn<int>(
+    'source_account_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES accounts (id) ON DELETE RESTRICT',
+    ),
+  );
+  static const VerificationMeta _amountMinorMeta = const VerificationMeta(
+    'amountMinor',
+  );
+  @override
+  late final GeneratedColumn<int> amountMinor = GeneratedColumn<int>(
+    'amount_minor',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _destinationAccountIdMeta =
+      const VerificationMeta('destinationAccountId');
+  @override
+  late final GeneratedColumn<int> destinationAccountId = GeneratedColumn<int>(
+    'destination_account_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES accounts (id) ON DELETE RESTRICT',
+    ),
+  );
+  static const VerificationMeta _destinationAmountMinorMeta =
+      const VerificationMeta('destinationAmountMinor');
+  @override
+  late final GeneratedColumn<int> destinationAmountMinor = GeneratedColumn<int>(
+    'destination_amount_minor',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _categoryIdMeta = const VerificationMeta(
+    'categoryId',
+  );
+  @override
+  late final GeneratedColumn<int> categoryId = GeneratedColumn<int>(
+    'category_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES categories (id) ON DELETE RESTRICT',
+    ),
+  );
+  static const VerificationMeta _noteMeta = const VerificationMeta('note');
+  @override
+  late final GeneratedColumn<String> note = GeneratedColumn<String>(
+    'note',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _hiddenMeta = const VerificationMeta('hidden');
+  @override
+  late final GeneratedColumn<bool> hidden = GeneratedColumn<bool>(
+    'hidden',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("hidden" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _sortOrderMeta = const VerificationMeta(
+    'sortOrder',
+  );
+  @override
+  late final GeneratedColumn<int> sortOrder = GeneratedColumn<int>(
+    'sort_order',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    name,
+    kind,
+    sourceAccountId,
+    amountMinor,
+    destinationAccountId,
+    destinationAmountMinor,
+    categoryId,
+    note,
+    hidden,
+    sortOrder,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'transaction_templates';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<TransactionTemplateRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('kind')) {
+      context.handle(
+        _kindMeta,
+        kind.isAcceptableOrUnknown(data['kind']!, _kindMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_kindMeta);
+    }
+    if (data.containsKey('source_account_id')) {
+      context.handle(
+        _sourceAccountIdMeta,
+        sourceAccountId.isAcceptableOrUnknown(
+          data['source_account_id']!,
+          _sourceAccountIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_sourceAccountIdMeta);
+    }
+    if (data.containsKey('amount_minor')) {
+      context.handle(
+        _amountMinorMeta,
+        amountMinor.isAcceptableOrUnknown(
+          data['amount_minor']!,
+          _amountMinorMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_amountMinorMeta);
+    }
+    if (data.containsKey('destination_account_id')) {
+      context.handle(
+        _destinationAccountIdMeta,
+        destinationAccountId.isAcceptableOrUnknown(
+          data['destination_account_id']!,
+          _destinationAccountIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('destination_amount_minor')) {
+      context.handle(
+        _destinationAmountMinorMeta,
+        destinationAmountMinor.isAcceptableOrUnknown(
+          data['destination_amount_minor']!,
+          _destinationAmountMinorMeta,
+        ),
+      );
+    }
+    if (data.containsKey('category_id')) {
+      context.handle(
+        _categoryIdMeta,
+        categoryId.isAcceptableOrUnknown(data['category_id']!, _categoryIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_categoryIdMeta);
+    }
+    if (data.containsKey('note')) {
+      context.handle(
+        _noteMeta,
+        note.isAcceptableOrUnknown(data['note']!, _noteMeta),
+      );
+    }
+    if (data.containsKey('hidden')) {
+      context.handle(
+        _hiddenMeta,
+        hidden.isAcceptableOrUnknown(data['hidden']!, _hiddenMeta),
+      );
+    }
+    if (data.containsKey('sort_order')) {
+      context.handle(
+        _sortOrderMeta,
+        sortOrder.isAcceptableOrUnknown(data['sort_order']!, _sortOrderMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_sortOrderMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  TransactionTemplateRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return TransactionTemplateRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      kind: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}kind'],
+      )!,
+      sourceAccountId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}source_account_id'],
+      )!,
+      amountMinor: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}amount_minor'],
+      )!,
+      destinationAccountId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}destination_account_id'],
+      ),
+      destinationAmountMinor: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}destination_amount_minor'],
+      ),
+      categoryId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}category_id'],
+      )!,
+      note: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}note'],
+      )!,
+      hidden: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}hidden'],
+      )!,
+      sortOrder: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}sort_order'],
+      )!,
+    );
+  }
+
+  @override
+  $TransactionTemplatesTable createAlias(String alias) {
+    return $TransactionTemplatesTable(attachedDatabase, alias);
+  }
+}
+
+class TransactionTemplateRow extends DataClass
+    implements Insertable<TransactionTemplateRow> {
+  final int id;
+  final String name;
+  final String kind;
+  final int sourceAccountId;
+  final int amountMinor;
+  final int? destinationAccountId;
+  final int? destinationAmountMinor;
+  final int categoryId;
+  final String note;
+  final bool hidden;
+  final int sortOrder;
+  const TransactionTemplateRow({
+    required this.id,
+    required this.name,
+    required this.kind,
+    required this.sourceAccountId,
+    required this.amountMinor,
+    this.destinationAccountId,
+    this.destinationAmountMinor,
+    required this.categoryId,
+    required this.note,
+    required this.hidden,
+    required this.sortOrder,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['name'] = Variable<String>(name);
+    map['kind'] = Variable<String>(kind);
+    map['source_account_id'] = Variable<int>(sourceAccountId);
+    map['amount_minor'] = Variable<int>(amountMinor);
+    if (!nullToAbsent || destinationAccountId != null) {
+      map['destination_account_id'] = Variable<int>(destinationAccountId);
+    }
+    if (!nullToAbsent || destinationAmountMinor != null) {
+      map['destination_amount_minor'] = Variable<int>(destinationAmountMinor);
+    }
+    map['category_id'] = Variable<int>(categoryId);
+    map['note'] = Variable<String>(note);
+    map['hidden'] = Variable<bool>(hidden);
+    map['sort_order'] = Variable<int>(sortOrder);
+    return map;
+  }
+
+  TransactionTemplatesCompanion toCompanion(bool nullToAbsent) {
+    return TransactionTemplatesCompanion(
+      id: Value(id),
+      name: Value(name),
+      kind: Value(kind),
+      sourceAccountId: Value(sourceAccountId),
+      amountMinor: Value(amountMinor),
+      destinationAccountId: destinationAccountId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(destinationAccountId),
+      destinationAmountMinor: destinationAmountMinor == null && nullToAbsent
+          ? const Value.absent()
+          : Value(destinationAmountMinor),
+      categoryId: Value(categoryId),
+      note: Value(note),
+      hidden: Value(hidden),
+      sortOrder: Value(sortOrder),
+    );
+  }
+
+  factory TransactionTemplateRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return TransactionTemplateRow(
+      id: serializer.fromJson<int>(json['id']),
+      name: serializer.fromJson<String>(json['name']),
+      kind: serializer.fromJson<String>(json['kind']),
+      sourceAccountId: serializer.fromJson<int>(json['sourceAccountId']),
+      amountMinor: serializer.fromJson<int>(json['amountMinor']),
+      destinationAccountId: serializer.fromJson<int?>(
+        json['destinationAccountId'],
+      ),
+      destinationAmountMinor: serializer.fromJson<int?>(
+        json['destinationAmountMinor'],
+      ),
+      categoryId: serializer.fromJson<int>(json['categoryId']),
+      note: serializer.fromJson<String>(json['note']),
+      hidden: serializer.fromJson<bool>(json['hidden']),
+      sortOrder: serializer.fromJson<int>(json['sortOrder']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'name': serializer.toJson<String>(name),
+      'kind': serializer.toJson<String>(kind),
+      'sourceAccountId': serializer.toJson<int>(sourceAccountId),
+      'amountMinor': serializer.toJson<int>(amountMinor),
+      'destinationAccountId': serializer.toJson<int?>(destinationAccountId),
+      'destinationAmountMinor': serializer.toJson<int?>(destinationAmountMinor),
+      'categoryId': serializer.toJson<int>(categoryId),
+      'note': serializer.toJson<String>(note),
+      'hidden': serializer.toJson<bool>(hidden),
+      'sortOrder': serializer.toJson<int>(sortOrder),
+    };
+  }
+
+  TransactionTemplateRow copyWith({
+    int? id,
+    String? name,
+    String? kind,
+    int? sourceAccountId,
+    int? amountMinor,
+    Value<int?> destinationAccountId = const Value.absent(),
+    Value<int?> destinationAmountMinor = const Value.absent(),
+    int? categoryId,
+    String? note,
+    bool? hidden,
+    int? sortOrder,
+  }) => TransactionTemplateRow(
+    id: id ?? this.id,
+    name: name ?? this.name,
+    kind: kind ?? this.kind,
+    sourceAccountId: sourceAccountId ?? this.sourceAccountId,
+    amountMinor: amountMinor ?? this.amountMinor,
+    destinationAccountId: destinationAccountId.present
+        ? destinationAccountId.value
+        : this.destinationAccountId,
+    destinationAmountMinor: destinationAmountMinor.present
+        ? destinationAmountMinor.value
+        : this.destinationAmountMinor,
+    categoryId: categoryId ?? this.categoryId,
+    note: note ?? this.note,
+    hidden: hidden ?? this.hidden,
+    sortOrder: sortOrder ?? this.sortOrder,
+  );
+  TransactionTemplateRow copyWithCompanion(TransactionTemplatesCompanion data) {
+    return TransactionTemplateRow(
+      id: data.id.present ? data.id.value : this.id,
+      name: data.name.present ? data.name.value : this.name,
+      kind: data.kind.present ? data.kind.value : this.kind,
+      sourceAccountId: data.sourceAccountId.present
+          ? data.sourceAccountId.value
+          : this.sourceAccountId,
+      amountMinor: data.amountMinor.present
+          ? data.amountMinor.value
+          : this.amountMinor,
+      destinationAccountId: data.destinationAccountId.present
+          ? data.destinationAccountId.value
+          : this.destinationAccountId,
+      destinationAmountMinor: data.destinationAmountMinor.present
+          ? data.destinationAmountMinor.value
+          : this.destinationAmountMinor,
+      categoryId: data.categoryId.present
+          ? data.categoryId.value
+          : this.categoryId,
+      note: data.note.present ? data.note.value : this.note,
+      hidden: data.hidden.present ? data.hidden.value : this.hidden,
+      sortOrder: data.sortOrder.present ? data.sortOrder.value : this.sortOrder,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TransactionTemplateRow(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('kind: $kind, ')
+          ..write('sourceAccountId: $sourceAccountId, ')
+          ..write('amountMinor: $amountMinor, ')
+          ..write('destinationAccountId: $destinationAccountId, ')
+          ..write('destinationAmountMinor: $destinationAmountMinor, ')
+          ..write('categoryId: $categoryId, ')
+          ..write('note: $note, ')
+          ..write('hidden: $hidden, ')
+          ..write('sortOrder: $sortOrder')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    name,
+    kind,
+    sourceAccountId,
+    amountMinor,
+    destinationAccountId,
+    destinationAmountMinor,
+    categoryId,
+    note,
+    hidden,
+    sortOrder,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is TransactionTemplateRow &&
+          other.id == this.id &&
+          other.name == this.name &&
+          other.kind == this.kind &&
+          other.sourceAccountId == this.sourceAccountId &&
+          other.amountMinor == this.amountMinor &&
+          other.destinationAccountId == this.destinationAccountId &&
+          other.destinationAmountMinor == this.destinationAmountMinor &&
+          other.categoryId == this.categoryId &&
+          other.note == this.note &&
+          other.hidden == this.hidden &&
+          other.sortOrder == this.sortOrder);
+}
+
+class TransactionTemplatesCompanion
+    extends UpdateCompanion<TransactionTemplateRow> {
+  final Value<int> id;
+  final Value<String> name;
+  final Value<String> kind;
+  final Value<int> sourceAccountId;
+  final Value<int> amountMinor;
+  final Value<int?> destinationAccountId;
+  final Value<int?> destinationAmountMinor;
+  final Value<int> categoryId;
+  final Value<String> note;
+  final Value<bool> hidden;
+  final Value<int> sortOrder;
+  const TransactionTemplatesCompanion({
+    this.id = const Value.absent(),
+    this.name = const Value.absent(),
+    this.kind = const Value.absent(),
+    this.sourceAccountId = const Value.absent(),
+    this.amountMinor = const Value.absent(),
+    this.destinationAccountId = const Value.absent(),
+    this.destinationAmountMinor = const Value.absent(),
+    this.categoryId = const Value.absent(),
+    this.note = const Value.absent(),
+    this.hidden = const Value.absent(),
+    this.sortOrder = const Value.absent(),
+  });
+  TransactionTemplatesCompanion.insert({
+    this.id = const Value.absent(),
+    required String name,
+    required String kind,
+    required int sourceAccountId,
+    required int amountMinor,
+    this.destinationAccountId = const Value.absent(),
+    this.destinationAmountMinor = const Value.absent(),
+    required int categoryId,
+    this.note = const Value.absent(),
+    this.hidden = const Value.absent(),
+    required int sortOrder,
+  }) : name = Value(name),
+       kind = Value(kind),
+       sourceAccountId = Value(sourceAccountId),
+       amountMinor = Value(amountMinor),
+       categoryId = Value(categoryId),
+       sortOrder = Value(sortOrder);
+  static Insertable<TransactionTemplateRow> custom({
+    Expression<int>? id,
+    Expression<String>? name,
+    Expression<String>? kind,
+    Expression<int>? sourceAccountId,
+    Expression<int>? amountMinor,
+    Expression<int>? destinationAccountId,
+    Expression<int>? destinationAmountMinor,
+    Expression<int>? categoryId,
+    Expression<String>? note,
+    Expression<bool>? hidden,
+    Expression<int>? sortOrder,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (name != null) 'name': name,
+      if (kind != null) 'kind': kind,
+      if (sourceAccountId != null) 'source_account_id': sourceAccountId,
+      if (amountMinor != null) 'amount_minor': amountMinor,
+      if (destinationAccountId != null)
+        'destination_account_id': destinationAccountId,
+      if (destinationAmountMinor != null)
+        'destination_amount_minor': destinationAmountMinor,
+      if (categoryId != null) 'category_id': categoryId,
+      if (note != null) 'note': note,
+      if (hidden != null) 'hidden': hidden,
+      if (sortOrder != null) 'sort_order': sortOrder,
+    });
+  }
+
+  TransactionTemplatesCompanion copyWith({
+    Value<int>? id,
+    Value<String>? name,
+    Value<String>? kind,
+    Value<int>? sourceAccountId,
+    Value<int>? amountMinor,
+    Value<int?>? destinationAccountId,
+    Value<int?>? destinationAmountMinor,
+    Value<int>? categoryId,
+    Value<String>? note,
+    Value<bool>? hidden,
+    Value<int>? sortOrder,
+  }) {
+    return TransactionTemplatesCompanion(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      kind: kind ?? this.kind,
+      sourceAccountId: sourceAccountId ?? this.sourceAccountId,
+      amountMinor: amountMinor ?? this.amountMinor,
+      destinationAccountId: destinationAccountId ?? this.destinationAccountId,
+      destinationAmountMinor:
+          destinationAmountMinor ?? this.destinationAmountMinor,
+      categoryId: categoryId ?? this.categoryId,
+      note: note ?? this.note,
+      hidden: hidden ?? this.hidden,
+      sortOrder: sortOrder ?? this.sortOrder,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (kind.present) {
+      map['kind'] = Variable<String>(kind.value);
+    }
+    if (sourceAccountId.present) {
+      map['source_account_id'] = Variable<int>(sourceAccountId.value);
+    }
+    if (amountMinor.present) {
+      map['amount_minor'] = Variable<int>(amountMinor.value);
+    }
+    if (destinationAccountId.present) {
+      map['destination_account_id'] = Variable<int>(destinationAccountId.value);
+    }
+    if (destinationAmountMinor.present) {
+      map['destination_amount_minor'] = Variable<int>(
+        destinationAmountMinor.value,
+      );
+    }
+    if (categoryId.present) {
+      map['category_id'] = Variable<int>(categoryId.value);
+    }
+    if (note.present) {
+      map['note'] = Variable<String>(note.value);
+    }
+    if (hidden.present) {
+      map['hidden'] = Variable<bool>(hidden.value);
+    }
+    if (sortOrder.present) {
+      map['sort_order'] = Variable<int>(sortOrder.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TransactionTemplatesCompanion(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('kind: $kind, ')
+          ..write('sourceAccountId: $sourceAccountId, ')
+          ..write('amountMinor: $amountMinor, ')
+          ..write('destinationAccountId: $destinationAccountId, ')
+          ..write('destinationAmountMinor: $destinationAmountMinor, ')
+          ..write('categoryId: $categoryId, ')
+          ..write('note: $note, ')
+          ..write('hidden: $hidden, ')
+          ..write('sortOrder: $sortOrder')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $TemplateTagsTable extends TemplateTags
+    with TableInfo<$TemplateTagsTable, TemplateTagRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $TemplateTagsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _templateIdMeta = const VerificationMeta(
+    'templateId',
+  );
+  @override
+  late final GeneratedColumn<int> templateId = GeneratedColumn<int>(
+    'template_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES transaction_templates (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _tagIdMeta = const VerificationMeta('tagId');
+  @override
+  late final GeneratedColumn<int> tagId = GeneratedColumn<int>(
+    'tag_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES tags (id) ON DELETE RESTRICT',
+    ),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [templateId, tagId];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'template_tags';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<TemplateTagRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('template_id')) {
+      context.handle(
+        _templateIdMeta,
+        templateId.isAcceptableOrUnknown(data['template_id']!, _templateIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_templateIdMeta);
+    }
+    if (data.containsKey('tag_id')) {
+      context.handle(
+        _tagIdMeta,
+        tagId.isAcceptableOrUnknown(data['tag_id']!, _tagIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_tagIdMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {templateId, tagId};
+  @override
+  TemplateTagRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return TemplateTagRow(
+      templateId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}template_id'],
+      )!,
+      tagId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}tag_id'],
+      )!,
+    );
+  }
+
+  @override
+  $TemplateTagsTable createAlias(String alias) {
+    return $TemplateTagsTable(attachedDatabase, alias);
+  }
+}
+
+class TemplateTagRow extends DataClass implements Insertable<TemplateTagRow> {
+  final int templateId;
+  final int tagId;
+  const TemplateTagRow({required this.templateId, required this.tagId});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['template_id'] = Variable<int>(templateId);
+    map['tag_id'] = Variable<int>(tagId);
+    return map;
+  }
+
+  TemplateTagsCompanion toCompanion(bool nullToAbsent) {
+    return TemplateTagsCompanion(
+      templateId: Value(templateId),
+      tagId: Value(tagId),
+    );
+  }
+
+  factory TemplateTagRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return TemplateTagRow(
+      templateId: serializer.fromJson<int>(json['templateId']),
+      tagId: serializer.fromJson<int>(json['tagId']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'templateId': serializer.toJson<int>(templateId),
+      'tagId': serializer.toJson<int>(tagId),
+    };
+  }
+
+  TemplateTagRow copyWith({int? templateId, int? tagId}) => TemplateTagRow(
+    templateId: templateId ?? this.templateId,
+    tagId: tagId ?? this.tagId,
+  );
+  TemplateTagRow copyWithCompanion(TemplateTagsCompanion data) {
+    return TemplateTagRow(
+      templateId: data.templateId.present
+          ? data.templateId.value
+          : this.templateId,
+      tagId: data.tagId.present ? data.tagId.value : this.tagId,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TemplateTagRow(')
+          ..write('templateId: $templateId, ')
+          ..write('tagId: $tagId')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(templateId, tagId);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is TemplateTagRow &&
+          other.templateId == this.templateId &&
+          other.tagId == this.tagId);
+}
+
+class TemplateTagsCompanion extends UpdateCompanion<TemplateTagRow> {
+  final Value<int> templateId;
+  final Value<int> tagId;
+  final Value<int> rowid;
+  const TemplateTagsCompanion({
+    this.templateId = const Value.absent(),
+    this.tagId = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  TemplateTagsCompanion.insert({
+    required int templateId,
+    required int tagId,
+    this.rowid = const Value.absent(),
+  }) : templateId = Value(templateId),
+       tagId = Value(tagId);
+  static Insertable<TemplateTagRow> custom({
+    Expression<int>? templateId,
+    Expression<int>? tagId,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (templateId != null) 'template_id': templateId,
+      if (tagId != null) 'tag_id': tagId,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  TemplateTagsCompanion copyWith({
+    Value<int>? templateId,
+    Value<int>? tagId,
+    Value<int>? rowid,
+  }) {
+    return TemplateTagsCompanion(
+      templateId: templateId ?? this.templateId,
+      tagId: tagId ?? this.tagId,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (templateId.present) {
+      map['template_id'] = Variable<int>(templateId.value);
+    }
+    if (tagId.present) {
+      map['tag_id'] = Variable<int>(tagId.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TemplateTagsCompanion(')
+          ..write('templateId: $templateId, ')
+          ..write('tagId: $tagId, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -6670,6 +7576,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $DraftAttachmentsTable draftAttachments = $DraftAttachmentsTable(
     this,
   );
+  late final $TransactionTemplatesTable transactionTemplates =
+      $TransactionTemplatesTable(this);
+  late final $TemplateTagsTable templateTags = $TemplateTagsTable(this);
   late final Index accountGroupsSort = Index(
     'account_groups_sort',
     'CREATE INDEX account_groups_sort ON account_groups (sort_order, id)',
@@ -6754,6 +7663,26 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     'draft_attachments_media',
     'CREATE INDEX draft_attachments_media ON draft_attachments (media_file_id)',
   );
+  late final Index transactionTemplatesSort = Index(
+    'transaction_templates_sort',
+    'CREATE INDEX transaction_templates_sort ON transaction_templates (sort_order, id)',
+  );
+  late final Index transactionTemplatesSource = Index(
+    'transaction_templates_source',
+    'CREATE INDEX transaction_templates_source ON transaction_templates (source_account_id)',
+  );
+  late final Index transactionTemplatesDestination = Index(
+    'transaction_templates_destination',
+    'CREATE INDEX transaction_templates_destination ON transaction_templates (destination_account_id) WHERE destination_account_id IS NOT NULL',
+  );
+  late final Index transactionTemplatesCategory = Index(
+    'transaction_templates_category',
+    'CREATE INDEX transaction_templates_category ON transaction_templates (category_id)',
+  );
+  late final Index templateTagsTagTemplate = Index(
+    'template_tags_tag_template',
+    'CREATE INDEX template_tags_tag_template ON template_tags (tag_id, template_id)',
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -6775,6 +7704,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     transactionAttachments,
     transactionDrafts,
     draftAttachments,
+    transactionTemplates,
+    templateTags,
     accountGroupsSort,
     accountsGroupSort,
     accountsTypeSort,
@@ -6796,6 +7727,11 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     transactionAttachmentsMedia,
     transactionDraftsSlotKey,
     draftAttachmentsMedia,
+    transactionTemplatesSort,
+    transactionTemplatesSource,
+    transactionTemplatesDestination,
+    transactionTemplatesCategory,
+    templateTagsTagTemplate,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -6826,6 +7762,13 @@ abstract class _$AppDatabase extends GeneratedDatabase {
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('draft_attachments', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'transaction_templates',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('template_tags', kind: UpdateKind.delete)],
     ),
   ]);
 }
@@ -9186,6 +10129,53 @@ final class $$AccountsTableReferences
       manager.$state.copyWith(prefetchedData: cache),
     );
   }
+
+  static MultiTypedResultKey<
+    $TransactionTemplatesTable,
+    List<TransactionTemplateRow>
+  >
+  _sourceTemplatesTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.transactionTemplates,
+    aliasName: 'accounts__id__transaction_templates__source_account_id',
+  );
+
+  $$TransactionTemplatesTableProcessedTableManager get sourceTemplates {
+    final manager = $$TransactionTemplatesTableTableManager(
+      $_db,
+      $_db.transactionTemplates,
+    ).filter((f) => f.sourceAccountId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_sourceTemplatesTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<
+    $TransactionTemplatesTable,
+    List<TransactionTemplateRow>
+  >
+  _destinationTemplatesTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.transactionTemplates,
+    aliasName: 'accounts__id__transaction_templates__destination_account_id',
+  );
+
+  $$TransactionTemplatesTableProcessedTableManager get destinationTemplates {
+    final manager =
+        $$TransactionTemplatesTableTableManager(
+          $_db,
+          $_db.transactionTemplates,
+        ).filter(
+          (f) => f.destinationAccountId.id.sqlEquals($_itemColumn<int>('id')!),
+        );
+
+    final cache = $_typedResult.readTableOrNull(
+      _destinationTemplatesTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
 }
 
 class $$AccountsTableFilterComposer
@@ -9402,6 +10392,56 @@ class $$AccountsTableFilterComposer
                     $removeJoinBuilderFromRootComposer,
               ),
         );
+    return f(composer);
+  }
+
+  Expression<bool> sourceTemplates(
+    Expression<bool> Function($$TransactionTemplatesTableFilterComposer f) f,
+  ) {
+    final $$TransactionTemplatesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.transactionTemplates,
+      getReferencedColumn: (t) => t.sourceAccountId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TransactionTemplatesTableFilterComposer(
+            $db: $db,
+            $table: $db.transactionTemplates,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> destinationTemplates(
+    Expression<bool> Function($$TransactionTemplatesTableFilterComposer f) f,
+  ) {
+    final $$TransactionTemplatesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.transactionTemplates,
+      getReferencedColumn: (t) => t.destinationAccountId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TransactionTemplatesTableFilterComposer(
+            $db: $db,
+            $table: $db.transactionTemplates,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
     return f(composer);
   }
 }
@@ -9756,6 +10796,58 @@ class $$AccountsTableAnnotationComposer
         );
     return f(composer);
   }
+
+  Expression<T> sourceTemplates<T extends Object>(
+    Expression<T> Function($$TransactionTemplatesTableAnnotationComposer a) f,
+  ) {
+    final $$TransactionTemplatesTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.transactionTemplates,
+          getReferencedColumn: (t) => t.sourceAccountId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$TransactionTemplatesTableAnnotationComposer(
+                $db: $db,
+                $table: $db.transactionTemplates,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
+
+  Expression<T> destinationTemplates<T extends Object>(
+    Expression<T> Function($$TransactionTemplatesTableAnnotationComposer a) f,
+  ) {
+    final $$TransactionTemplatesTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.transactionTemplates,
+          getReferencedColumn: (t) => t.destinationAccountId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$TransactionTemplatesTableAnnotationComposer(
+                $db: $db,
+                $table: $db.transactionTemplates,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
 }
 
 class $$AccountsTableTableManager
@@ -9779,6 +10871,8 @@ class $$AccountsTableTableManager
             bool sourceTransactions,
             bool destinationTransactions,
             bool accountReconciliationsRefs,
+            bool sourceTemplates,
+            bool destinationTemplates,
           })
         > {
   $$AccountsTableTableManager(_$AppDatabase db, $AccountsTable table)
@@ -9865,6 +10959,8 @@ class $$AccountsTableTableManager
                 sourceTransactions = false,
                 destinationTransactions = false,
                 accountReconciliationsRefs = false,
+                sourceTemplates = false,
+                destinationTemplates = false,
               }) {
                 return PrefetchHooks(
                   db: db,
@@ -9872,6 +10968,8 @@ class $$AccountsTableTableManager
                     if (sourceTransactions) db.transactions,
                     if (destinationTransactions) db.transactions,
                     if (accountReconciliationsRefs) db.accountReconciliations,
+                    if (sourceTemplates) db.transactionTemplates,
+                    if (destinationTemplates) db.transactionTemplates,
                   ],
                   addJoins:
                       <
@@ -9998,6 +11096,46 @@ class $$AccountsTableTableManager
                           referencedColumn: 'account_id',
                           typedResults: items,
                         ),
+                      if (sourceTemplates)
+                        await $_getPrefetchedDataByColumns<
+                          AccountRow,
+                          $AccountsTable,
+                          TransactionTemplateRow,
+                          $TransactionTemplatesTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$AccountsTableReferences
+                              ._sourceTemplatesTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$AccountsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).sourceTemplates,
+                          currentColumn: 'id',
+                          referencedColumn: 'source_account_id',
+                          typedResults: items,
+                        ),
+                      if (destinationTemplates)
+                        await $_getPrefetchedDataByColumns<
+                          AccountRow,
+                          $AccountsTable,
+                          TransactionTemplateRow,
+                          $TransactionTemplatesTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$AccountsTableReferences
+                              ._destinationTemplatesTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$AccountsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).destinationTemplates,
+                          currentColumn: 'id',
+                          referencedColumn: 'destination_account_id',
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -10026,6 +11164,8 @@ typedef $$AccountsTableProcessedTableManager =
         bool sourceTransactions,
         bool destinationTransactions,
         bool accountReconciliationsRefs,
+        bool sourceTemplates,
+        bool destinationTemplates,
       })
     >;
 typedef $$CategoriesTableCreateCompanionBuilder = CategoriesCompanion Function({
@@ -10105,6 +11245,27 @@ final class $$CategoriesTableReferences
     ).filter((f) => f.categoryId.id.sqlEquals($_itemColumn<int>('id')!));
 
     final cache = $_typedResult.readTableOrNull(_transactionsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<
+    $TransactionTemplatesTable,
+    List<TransactionTemplateRow>
+  >
+  _categoryTemplatesTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.transactionTemplates,
+    aliasName: 'categories__id__transaction_templates__category_id',
+  );
+
+  $$TransactionTemplatesTableProcessedTableManager get categoryTemplates {
+    final manager = $$TransactionTemplatesTableTableManager(
+      $_db,
+      $_db.transactionTemplates,
+    ).filter((f) => f.categoryId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_categoryTemplatesTable($_db));
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: cache),
     );
@@ -10222,6 +11383,31 @@ class $$CategoriesTableFilterComposer
           }) => $$TransactionsTableFilterComposer(
             $db: $db,
             $table: $db.transactions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> categoryTemplates(
+    Expression<bool> Function($$TransactionTemplatesTableFilterComposer f) f,
+  ) {
+    final $$TransactionTemplatesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.transactionTemplates,
+      getReferencedColumn: (t) => t.categoryId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TransactionTemplatesTableFilterComposer(
+            $db: $db,
+            $table: $db.transactionTemplates,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -10433,6 +11619,32 @@ class $$CategoriesTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> categoryTemplates<T extends Object>(
+    Expression<T> Function($$TransactionTemplatesTableAnnotationComposer a) f,
+  ) {
+    final $$TransactionTemplatesTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.transactionTemplates,
+          getReferencedColumn: (t) => t.categoryId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$TransactionTemplatesTableAnnotationComposer(
+                $db: $db,
+                $table: $db.transactionTemplates,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
 }
 
 class $$CategoriesTableTableManager
@@ -10452,6 +11664,7 @@ class $$CategoriesTableTableManager
             bool parentId,
             bool customIconId,
             bool transactionsRefs,
+            bool categoryTemplates,
           })
         > {
   $$CategoriesTableTableManager(_$AppDatabase db, $CategoriesTable table)
@@ -10526,11 +11739,13 @@ class $$CategoriesTableTableManager
                 parentId = false,
                 customIconId = false,
                 transactionsRefs = false,
+                categoryTemplates = false,
               }) {
                 return PrefetchHooks(
                   db: db,
                   explicitlyWatchedTables: [
                     if (transactionsRefs) db.transactions,
+                    if (categoryTemplates) db.transactionTemplates,
                   ],
                   addJoins:
                       <
@@ -10595,6 +11810,26 @@ class $$CategoriesTableTableManager
                           referencedColumn: 'category_id',
                           typedResults: items,
                         ),
+                      if (categoryTemplates)
+                        await $_getPrefetchedDataByColumns<
+                          CategoryRow,
+                          $CategoriesTable,
+                          TransactionTemplateRow,
+                          $TransactionTemplatesTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$CategoriesTableReferences
+                              ._categoryTemplatesTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$CategoriesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).categoryTemplates,
+                          currentColumn: 'id',
+                          referencedColumn: 'category_id',
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -10619,6 +11854,7 @@ typedef $$CategoriesTableProcessedTableManager =
         bool parentId,
         bool customIconId,
         bool transactionsRefs,
+        bool categoryTemplates,
       })
     >;
 typedef $$TransactionsTableCreateCompanionBuilder =
@@ -12061,6 +13297,24 @@ final class $$TagsTableReferences
       manager.$state.copyWith(prefetchedData: cache),
     );
   }
+
+  static MultiTypedResultKey<$TemplateTagsTable, List<TemplateTagRow>>
+  _templateTagsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.templateTags,
+    aliasName: 'tags__id__template_tags__tag_id',
+  );
+
+  $$TemplateTagsTableProcessedTableManager get templateTagsRefs {
+    final manager = $$TemplateTagsTableTableManager(
+      $_db,
+      $_db.templateTags,
+    ).filter((f) => f.tagId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_templateTagsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
 }
 
 class $$TagsTableFilterComposer extends Composer<_$AppDatabase, $TagsTable> {
@@ -12135,6 +13389,31 @@ class $$TagsTableFilterComposer extends Composer<_$AppDatabase, $TagsTable> {
           }) => $$TransactionTagsTableFilterComposer(
             $db: $db,
             $table: $db.transactionTags,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> templateTagsRefs(
+    Expression<bool> Function($$TemplateTagsTableFilterComposer f) f,
+  ) {
+    final $$TemplateTagsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.templateTags,
+      getReferencedColumn: (t) => t.tagId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TemplateTagsTableFilterComposer(
+            $db: $db,
+            $table: $db.templateTags,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -12273,6 +13552,31 @@ class $$TagsTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> templateTagsRefs<T extends Object>(
+    Expression<T> Function($$TemplateTagsTableAnnotationComposer a) f,
+  ) {
+    final $$TemplateTagsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.templateTags,
+      getReferencedColumn: (t) => t.tagId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TemplateTagsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.templateTags,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$TagsTableTableManager
@@ -12288,7 +13592,11 @@ class $$TagsTableTableManager
           $$TagsTableUpdateCompanionBuilder,
           (TagRow, $$TagsTableReferences),
           TagRow,
-          PrefetchHooks Function({bool groupId, bool transactionTagsRefs})
+          PrefetchHooks Function({
+            bool groupId,
+            bool transactionTagsRefs,
+            bool templateTagsRefs,
+          })
         > {
   $$TagsTableTableManager(_$AppDatabase db, $TagsTable table)
     : super(
@@ -12342,11 +13650,16 @@ class $$TagsTableTableManager
               )
               .toList(),
           prefetchHooksCallback:
-              ({groupId = false, transactionTagsRefs = false}) {
+              ({
+                groupId = false,
+                transactionTagsRefs = false,
+                templateTagsRefs = false,
+              }) {
                 return PrefetchHooks(
                   db: db,
                   explicitlyWatchedTables: [
                     if (transactionTagsRefs) db.transactionTags,
+                    if (templateTagsRefs) db.templateTags,
                   ],
                   addJoins:
                       <
@@ -12399,6 +13712,25 @@ class $$TagsTableTableManager
                           referencedColumn: 'tag_id',
                           typedResults: items,
                         ),
+                      if (templateTagsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          TagRow,
+                          $TagsTable,
+                          TemplateTagRow,
+                          $TemplateTagsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$TagsTableReferences
+                              ._templateTagsRefsTable(db),
+                          managerFromTypedResult: (p0) => $$TagsTableReferences(
+                            db,
+                            table,
+                            p0,
+                          ).templateTagsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'tag_id',
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -12419,7 +13751,11 @@ typedef $$TagsTableProcessedTableManager =
       $$TagsTableUpdateCompanionBuilder,
       (TagRow, $$TagsTableReferences),
       TagRow,
-      PrefetchHooks Function({bool groupId, bool transactionTagsRefs})
+      PrefetchHooks Function({
+        bool groupId,
+        bool transactionTagsRefs,
+        bool templateTagsRefs,
+      })
     >;
 typedef $$TransactionTagsTableCreateCompanionBuilder =
     TransactionTagsCompanion Function({
@@ -14436,6 +15772,1083 @@ typedef $$DraftAttachmentsTableProcessedTableManager =
       DraftAttachmentRow,
       PrefetchHooks Function({bool draftId, bool mediaFileId})
     >;
+typedef $$TransactionTemplatesTableCreateCompanionBuilder =
+    TransactionTemplatesCompanion Function({
+      Value<int> id,
+      required String name,
+      required String kind,
+      required int sourceAccountId,
+      required int amountMinor,
+      Value<int?> destinationAccountId,
+      Value<int?> destinationAmountMinor,
+      required int categoryId,
+      Value<String> note,
+      Value<bool> hidden,
+      required int sortOrder,
+    });
+typedef $$TransactionTemplatesTableUpdateCompanionBuilder =
+    TransactionTemplatesCompanion Function({
+      Value<int> id,
+      Value<String> name,
+      Value<String> kind,
+      Value<int> sourceAccountId,
+      Value<int> amountMinor,
+      Value<int?> destinationAccountId,
+      Value<int?> destinationAmountMinor,
+      Value<int> categoryId,
+      Value<String> note,
+      Value<bool> hidden,
+      Value<int> sortOrder,
+    });
+
+final class $$TransactionTemplatesTableReferences
+    extends
+        BaseReferences<
+          _$AppDatabase,
+          $TransactionTemplatesTable,
+          TransactionTemplateRow
+        > {
+  $$TransactionTemplatesTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $AccountsTable _sourceAccountIdTable(_$AppDatabase db) => db.accounts
+      .createAlias('transaction_templates__source_account_id__accounts__id');
+
+  $$AccountsTableProcessedTableManager get sourceAccountId {
+    final $_column = $_itemColumn<int>('source_account_id')!;
+
+    final manager = $$AccountsTableTableManager(
+      $_db,
+      $_db.accounts,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_sourceAccountIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $AccountsTable _destinationAccountIdTable(_$AppDatabase db) =>
+      db.accounts.createAlias(
+        'transaction_templates__destination_account_id__accounts__id',
+      );
+
+  $$AccountsTableProcessedTableManager? get destinationAccountId {
+    final $_column = $_itemColumn<int>('destination_account_id');
+    if ($_column == null) return null;
+    final manager = $$AccountsTableTableManager(
+      $_db,
+      $_db.accounts,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(
+      _destinationAccountIdTable($_db),
+    );
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $CategoriesTable _categoryIdTable(_$AppDatabase db) => db.categories
+      .createAlias('transaction_templates__category_id__categories__id');
+
+  $$CategoriesTableProcessedTableManager get categoryId {
+    final $_column = $_itemColumn<int>('category_id')!;
+
+    final manager = $$CategoriesTableTableManager(
+      $_db,
+      $_db.categories,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_categoryIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static MultiTypedResultKey<$TemplateTagsTable, List<TemplateTagRow>>
+  _templateTagsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.templateTags,
+    aliasName: 'transaction_templates__id__template_tags__template_id',
+  );
+
+  $$TemplateTagsTableProcessedTableManager get templateTagsRefs {
+    final manager = $$TemplateTagsTableTableManager(
+      $_db,
+      $_db.templateTags,
+    ).filter((f) => f.templateId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_templateTagsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
+
+class $$TransactionTemplatesTableFilterComposer
+    extends Composer<_$AppDatabase, $TransactionTemplatesTable> {
+  $$TransactionTemplatesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get amountMinor => $composableBuilder(
+    column: $table.amountMinor,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get destinationAmountMinor => $composableBuilder(
+    column: $table.destinationAmountMinor,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get note => $composableBuilder(
+    column: $table.note,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get hidden => $composableBuilder(
+    column: $table.hidden,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get sortOrder => $composableBuilder(
+    column: $table.sortOrder,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$AccountsTableFilterComposer get sourceAccountId {
+    final $$AccountsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.sourceAccountId,
+      referencedTable: $db.accounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountsTableFilterComposer(
+            $db: $db,
+            $table: $db.accounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$AccountsTableFilterComposer get destinationAccountId {
+    final $$AccountsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.destinationAccountId,
+      referencedTable: $db.accounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountsTableFilterComposer(
+            $db: $db,
+            $table: $db.accounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CategoriesTableFilterComposer get categoryId {
+    final $$CategoriesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.categoryId,
+      referencedTable: $db.categories,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CategoriesTableFilterComposer(
+            $db: $db,
+            $table: $db.categories,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<bool> templateTagsRefs(
+    Expression<bool> Function($$TemplateTagsTableFilterComposer f) f,
+  ) {
+    final $$TemplateTagsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.templateTags,
+      getReferencedColumn: (t) => t.templateId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TemplateTagsTableFilterComposer(
+            $db: $db,
+            $table: $db.templateTags,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$TransactionTemplatesTableOrderingComposer
+    extends Composer<_$AppDatabase, $TransactionTemplatesTable> {
+  $$TransactionTemplatesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get amountMinor => $composableBuilder(
+    column: $table.amountMinor,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get destinationAmountMinor => $composableBuilder(
+    column: $table.destinationAmountMinor,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get note => $composableBuilder(
+    column: $table.note,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get hidden => $composableBuilder(
+    column: $table.hidden,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get sortOrder => $composableBuilder(
+    column: $table.sortOrder,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$AccountsTableOrderingComposer get sourceAccountId {
+    final $$AccountsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.sourceAccountId,
+      referencedTable: $db.accounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountsTableOrderingComposer(
+            $db: $db,
+            $table: $db.accounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$AccountsTableOrderingComposer get destinationAccountId {
+    final $$AccountsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.destinationAccountId,
+      referencedTable: $db.accounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountsTableOrderingComposer(
+            $db: $db,
+            $table: $db.accounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CategoriesTableOrderingComposer get categoryId {
+    final $$CategoriesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.categoryId,
+      referencedTable: $db.categories,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CategoriesTableOrderingComposer(
+            $db: $db,
+            $table: $db.categories,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$TransactionTemplatesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $TransactionTemplatesTable> {
+  $$TransactionTemplatesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<String> get kind =>
+      $composableBuilder(column: $table.kind, builder: (column) => column);
+
+  GeneratedColumn<int> get amountMinor => $composableBuilder(
+    column: $table.amountMinor,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get destinationAmountMinor => $composableBuilder(
+    column: $table.destinationAmountMinor,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get note =>
+      $composableBuilder(column: $table.note, builder: (column) => column);
+
+  GeneratedColumn<bool> get hidden =>
+      $composableBuilder(column: $table.hidden, builder: (column) => column);
+
+  GeneratedColumn<int> get sortOrder =>
+      $composableBuilder(column: $table.sortOrder, builder: (column) => column);
+
+  $$AccountsTableAnnotationComposer get sourceAccountId {
+    final $$AccountsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.sourceAccountId,
+      referencedTable: $db.accounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.accounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$AccountsTableAnnotationComposer get destinationAccountId {
+    final $$AccountsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.destinationAccountId,
+      referencedTable: $db.accounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.accounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CategoriesTableAnnotationComposer get categoryId {
+    final $$CategoriesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.categoryId,
+      referencedTable: $db.categories,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CategoriesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.categories,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<T> templateTagsRefs<T extends Object>(
+    Expression<T> Function($$TemplateTagsTableAnnotationComposer a) f,
+  ) {
+    final $$TemplateTagsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.templateTags,
+      getReferencedColumn: (t) => t.templateId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TemplateTagsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.templateTags,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$TransactionTemplatesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $TransactionTemplatesTable,
+          TransactionTemplateRow,
+          $$TransactionTemplatesTableFilterComposer,
+          $$TransactionTemplatesTableOrderingComposer,
+          $$TransactionTemplatesTableAnnotationComposer,
+          $$TransactionTemplatesTableCreateCompanionBuilder,
+          $$TransactionTemplatesTableUpdateCompanionBuilder,
+          (TransactionTemplateRow, $$TransactionTemplatesTableReferences),
+          TransactionTemplateRow,
+          PrefetchHooks Function({
+            bool sourceAccountId,
+            bool destinationAccountId,
+            bool categoryId,
+            bool templateTagsRefs,
+          })
+        > {
+  $$TransactionTemplatesTableTableManager(
+    _$AppDatabase db,
+    $TransactionTemplatesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$TransactionTemplatesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$TransactionTemplatesTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$TransactionTemplatesTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<String> kind = const Value.absent(),
+                Value<int> sourceAccountId = const Value.absent(),
+                Value<int> amountMinor = const Value.absent(),
+                Value<int?> destinationAccountId = const Value.absent(),
+                Value<int?> destinationAmountMinor = const Value.absent(),
+                Value<int> categoryId = const Value.absent(),
+                Value<String> note = const Value.absent(),
+                Value<bool> hidden = const Value.absent(),
+                Value<int> sortOrder = const Value.absent(),
+              }) => TransactionTemplatesCompanion(
+                id: id,
+                name: name,
+                kind: kind,
+                sourceAccountId: sourceAccountId,
+                amountMinor: amountMinor,
+                destinationAccountId: destinationAccountId,
+                destinationAmountMinor: destinationAmountMinor,
+                categoryId: categoryId,
+                note: note,
+                hidden: hidden,
+                sortOrder: sortOrder,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required String name,
+                required String kind,
+                required int sourceAccountId,
+                required int amountMinor,
+                Value<int?> destinationAccountId = const Value.absent(),
+                Value<int?> destinationAmountMinor = const Value.absent(),
+                required int categoryId,
+                Value<String> note = const Value.absent(),
+                Value<bool> hidden = const Value.absent(),
+                required int sortOrder,
+              }) => TransactionTemplatesCompanion.insert(
+                id: id,
+                name: name,
+                kind: kind,
+                sourceAccountId: sourceAccountId,
+                amountMinor: amountMinor,
+                destinationAccountId: destinationAccountId,
+                destinationAmountMinor: destinationAmountMinor,
+                categoryId: categoryId,
+                note: note,
+                hidden: hidden,
+                sortOrder: sortOrder,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<
+                    $TransactionTemplatesTable,
+                    TransactionTemplateRow
+                  >(table),
+                  $$TransactionTemplatesTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback:
+              ({
+                sourceAccountId = false,
+                destinationAccountId = false,
+                categoryId = false,
+                templateTagsRefs = false,
+              }) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (templateTagsRefs) db.templateTags,
+                  ],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (sourceAccountId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.sourceAccountId,
+                            referencedTable:
+                                $$TransactionTemplatesTableReferences
+                                    ._sourceAccountIdTable(db),
+                            referencedColumn:
+                                $$TransactionTemplatesTableReferences
+                                    ._sourceAccountIdTable(db)
+                                    .id,
+                          ) as T;
+                        }
+                        if (destinationAccountId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.destinationAccountId,
+                            referencedTable:
+                                $$TransactionTemplatesTableReferences
+                                    ._destinationAccountIdTable(db),
+                            referencedColumn:
+                                $$TransactionTemplatesTableReferences
+                                    ._destinationAccountIdTable(db)
+                                    .id,
+                          ) as T;
+                        }
+                        if (categoryId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.categoryId,
+                            referencedTable:
+                                $$TransactionTemplatesTableReferences
+                                    ._categoryIdTable(db),
+                            referencedColumn:
+                                $$TransactionTemplatesTableReferences
+                                    ._categoryIdTable(db)
+                                    .id,
+                          ) as T;
+                        }
+
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (templateTagsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          TransactionTemplateRow,
+                          $TransactionTemplatesTable,
+                          TemplateTagRow,
+                          $TemplateTagsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$TransactionTemplatesTableReferences
+                              ._templateTagsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$TransactionTemplatesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).templateTagsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'template_id',
+                          typedResults: items,
+                        ),
+                    ];
+                  },
+                );
+              },
+        ),
+      );
+}
+
+typedef $$TransactionTemplatesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $TransactionTemplatesTable,
+      TransactionTemplateRow,
+      $$TransactionTemplatesTableFilterComposer,
+      $$TransactionTemplatesTableOrderingComposer,
+      $$TransactionTemplatesTableAnnotationComposer,
+      $$TransactionTemplatesTableCreateCompanionBuilder,
+      $$TransactionTemplatesTableUpdateCompanionBuilder,
+      (TransactionTemplateRow, $$TransactionTemplatesTableReferences),
+      TransactionTemplateRow,
+      PrefetchHooks Function({
+        bool sourceAccountId,
+        bool destinationAccountId,
+        bool categoryId,
+        bool templateTagsRefs,
+      })
+    >;
+typedef $$TemplateTagsTableCreateCompanionBuilder =
+    TemplateTagsCompanion Function({
+      required int templateId,
+      required int tagId,
+      Value<int> rowid,
+    });
+typedef $$TemplateTagsTableUpdateCompanionBuilder =
+    TemplateTagsCompanion Function({
+      Value<int> templateId,
+      Value<int> tagId,
+      Value<int> rowid,
+    });
+
+final class $$TemplateTagsTableReferences
+    extends BaseReferences<_$AppDatabase, $TemplateTagsTable, TemplateTagRow> {
+  $$TemplateTagsTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $TransactionTemplatesTable _templateIdTable(_$AppDatabase db) => db
+      .transactionTemplates
+      .createAlias('template_tags__template_id__transaction_templates__id');
+
+  $$TransactionTemplatesTableProcessedTableManager get templateId {
+    final $_column = $_itemColumn<int>('template_id')!;
+
+    final manager = $$TransactionTemplatesTableTableManager(
+      $_db,
+      $_db.transactionTemplates,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_templateIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $TagsTable _tagIdTable(_$AppDatabase db) =>
+      db.tags.createAlias('template_tags__tag_id__tags__id');
+
+  $$TagsTableProcessedTableManager get tagId {
+    final $_column = $_itemColumn<int>('tag_id')!;
+
+    final manager = $$TagsTableTableManager(
+      $_db,
+      $_db.tags,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_tagIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$TemplateTagsTableFilterComposer
+    extends Composer<_$AppDatabase, $TemplateTagsTable> {
+  $$TemplateTagsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  $$TransactionTemplatesTableFilterComposer get templateId {
+    final $$TransactionTemplatesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.templateId,
+      referencedTable: $db.transactionTemplates,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TransactionTemplatesTableFilterComposer(
+            $db: $db,
+            $table: $db.transactionTemplates,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$TagsTableFilterComposer get tagId {
+    final $$TagsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.tagId,
+      referencedTable: $db.tags,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TagsTableFilterComposer(
+            $db: $db,
+            $table: $db.tags,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$TemplateTagsTableOrderingComposer
+    extends Composer<_$AppDatabase, $TemplateTagsTable> {
+  $$TemplateTagsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  $$TransactionTemplatesTableOrderingComposer get templateId {
+    final $$TransactionTemplatesTableOrderingComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.templateId,
+          referencedTable: $db.transactionTemplates,
+          getReferencedColumn: (t) => t.id,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$TransactionTemplatesTableOrderingComposer(
+                $db: $db,
+                $table: $db.transactionTemplates,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return composer;
+  }
+
+  $$TagsTableOrderingComposer get tagId {
+    final $$TagsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.tagId,
+      referencedTable: $db.tags,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TagsTableOrderingComposer(
+            $db: $db,
+            $table: $db.tags,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$TemplateTagsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $TemplateTagsTable> {
+  $$TemplateTagsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  $$TransactionTemplatesTableAnnotationComposer get templateId {
+    final $$TransactionTemplatesTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.templateId,
+          referencedTable: $db.transactionTemplates,
+          getReferencedColumn: (t) => t.id,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$TransactionTemplatesTableAnnotationComposer(
+                $db: $db,
+                $table: $db.transactionTemplates,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return composer;
+  }
+
+  $$TagsTableAnnotationComposer get tagId {
+    final $$TagsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.tagId,
+      referencedTable: $db.tags,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TagsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.tags,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$TemplateTagsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $TemplateTagsTable,
+          TemplateTagRow,
+          $$TemplateTagsTableFilterComposer,
+          $$TemplateTagsTableOrderingComposer,
+          $$TemplateTagsTableAnnotationComposer,
+          $$TemplateTagsTableCreateCompanionBuilder,
+          $$TemplateTagsTableUpdateCompanionBuilder,
+          (TemplateTagRow, $$TemplateTagsTableReferences),
+          TemplateTagRow,
+          PrefetchHooks Function({bool templateId, bool tagId})
+        > {
+  $$TemplateTagsTableTableManager(_$AppDatabase db, $TemplateTagsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$TemplateTagsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$TemplateTagsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$TemplateTagsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> templateId = const Value.absent(),
+                Value<int> tagId = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => TemplateTagsCompanion(
+                templateId: templateId,
+                tagId: tagId,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required int templateId,
+                required int tagId,
+                Value<int> rowid = const Value.absent(),
+              }) => TemplateTagsCompanion.insert(
+                templateId: templateId,
+                tagId: tagId,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$TemplateTagsTable, TemplateTagRow>(table),
+                  $$TemplateTagsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({templateId = false, tagId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (templateId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.templateId,
+                        referencedTable: $$TemplateTagsTableReferences
+                            ._templateIdTable(db),
+                        referencedColumn: $$TemplateTagsTableReferences
+                            ._templateIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+                    if (tagId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.tagId,
+                        referencedTable: $$TemplateTagsTableReferences
+                            ._tagIdTable(db),
+                        referencedColumn: $$TemplateTagsTableReferences
+                            ._tagIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$TemplateTagsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $TemplateTagsTable,
+      TemplateTagRow,
+      $$TemplateTagsTableFilterComposer,
+      $$TemplateTagsTableOrderingComposer,
+      $$TemplateTagsTableAnnotationComposer,
+      $$TemplateTagsTableCreateCompanionBuilder,
+      $$TemplateTagsTableUpdateCompanionBuilder,
+      (TemplateTagRow, $$TemplateTagsTableReferences),
+      TemplateTagRow,
+      PrefetchHooks Function({bool templateId, bool tagId})
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -14477,4 +16890,8 @@ class $AppDatabaseManager {
       $$TransactionDraftsTableTableManager(_db, _db.transactionDrafts);
   $$DraftAttachmentsTableTableManager get draftAttachments =>
       $$DraftAttachmentsTableTableManager(_db, _db.draftAttachments);
+  $$TransactionTemplatesTableTableManager get transactionTemplates =>
+      $$TransactionTemplatesTableTableManager(_db, _db.transactionTemplates);
+  $$TemplateTagsTableTableManager get templateTags =>
+      $$TemplateTagsTableTableManager(_db, _db.templateTags);
 }

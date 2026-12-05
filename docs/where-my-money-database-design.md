@@ -124,7 +124,7 @@ erDiagram
 | `tag_groups` | `id`、`name TEXT`、`name_key TEXT UNIQUE`、`sort_order INTEGER` | 标签组在本账本内唯一，删除前须移走或删除标签。 |
 | `tags` | `id`、`group_id INTEGER`、`name TEXT`、`name_key TEXT UNIQUE`、`sort_order INTEGER`、`hidden INTEGER DEFAULT 0` | 组必填，组间移动保留标签 ID。仍被流水或模板引用时阻止删除。 |
 | `transaction_tags` | `transaction_id INTEGER`、`tag_id INTEGER` | 两列为组合主键。删除流水时级联清除关联，标签端限制删除。 |
-| `transaction_templates` | `id`、`name TEXT`、`kind TEXT`、`source_account_id INTEGER`、`amount_minor INTEGER`、`destination_account_id INTEGER NULL`、`destination_amount_minor INTEGER NULL`、`category_id INTEGER`、`note TEXT DEFAULT ''`、`hidden INTEGER DEFAULT 0`、`sort_order INTEGER` | 保存收入、支出、转账的预填数据，币种取引用账户。模板按流水规则校验账户、分类和金额。普通模板直接使用该表，计划模板通过一对一的计划行扩展。 |
+| `transaction_templates` | `id`、`name TEXT`、`kind TEXT`、`source_account_id INTEGER`、`amount_minor INTEGER`、`destination_account_id INTEGER NULL`、`destination_amount_minor INTEGER NULL`、`category_id INTEGER`、`note TEXT DEFAULT ''`、`hidden INTEGER DEFAULT 0`、`sort_order INTEGER` | 保存收入、支出、转账的预填数据，币种取引用账户，不保存发生时间、附件、余额调整目标或周期规则。`kind` 限 `income`、`expense`、`transfer`；名称去掉首尾空白后非空且不要求唯一；`amount_minor` 与实收金额为正整数、上限 999999999999999；转账必须有不同的两侧账户和实收金额，非转账的目标侧两列必须为空；`category_id` 必填且须同类型。同币种两侧等额、分类同类型由写事务校验。账户与分类外键均限制删除，隐藏不影响引用与币种锁定。普通模板直接使用该表，计划模板通过一对一的计划行扩展。 |
 | `template_tags` | `template_id INTEGER`、`tag_id INTEGER` | 两列为组合主键。删除模板时级联清除关联，标签端限制删除。 |
 
 重名键以去掉首尾空白并作 Unicode NFC 规范化后的字符串保存，按精确匹配判重，保留输入大小写。批量创建标签时预检整批并由唯一约束兜底。流水和模板均最多关联十个不同标签，事务内按最终集合校验。内置分类从应用资源读取，按一级、二级顺序导入，在每层匹配 `(kind, parent_id, name_key)`，保留匹配项原有颜色、图标、隐藏状态和排序。
@@ -192,7 +192,9 @@ erDiagram
 
 版本 4 增加 `media_files`、`transaction_attachments`、`transaction_drafts`、`draft_attachments`、`custom_icons` 及 `app_settings.auto_save_draft`（默认开启）；并为账户组、账户和分类加上 `custom_icon_id` 与“内置或自定义恰好一项”的表级约束。既有行的 `custom_icon_id` 为空、`builtin_icon_key` 为空时回填当前界面已显示的回退键（账户组 `folder`、分类 `label`、账户取类型默认键），因此升级不改变任何既有图标显示，也不会把旧数据误判为自定义图标。加表级约束必须用表重建完成，回填与重建同在一个升级事务内。
 
-外键检查需要临时关闭 `PRAGMA foreign_keys`，且 SQLite 在事务内会忽略该 pragma，所以迁移在打开事务之前关闭、在 `finally` 中恢复。同一原子升级事务内可连续执行 v1→v2→v3→v4。任一步骤失败或迁移后的外键检查失败时，结构、数据与 `user_version` 一并回滚，原文件仍可打开并在故障消除后重试；应用不支持更高版本时不修改文件。 [Drift 迁移工作流](where-my-money-technical-architecture.md#34-数据升级与恢复) · [参考项目数据库调查](reference/ezbookkeeping-数据库设计.md) · [SQLite PRAGMA](https://www.sqlite.org/pragma.html)
+版本 5 只增加 `transaction_templates` 与 `template_tags` 两张表及其索引：模板排序 `(sort_order, id)`、来源账户、非空目标账户的部分索引、分类索引，以及支持反向依赖查询的 `template_tags(tag_id, template_id)`。此次升级不重建旧表、不移动媒体、不重新编码草稿，也不从流水、备注或草稿推断模板，因此既有账本的模板集合初始为空，原草稿仍可继续或丢弃。
+
+外键检查需要临时关闭 `PRAGMA foreign_keys`，且 SQLite 在事务内会忽略该 pragma，所以迁移在打开事务之前关闭、在 `finally` 中恢复。同一原子升级事务内可连续执行 v1→v2→v3→v4→v5。任一步骤失败或迁移后的外键检查失败时，结构、数据与 `user_version` 一并回滚，原文件仍可打开并在故障消除后重试；应用不支持更高版本时不修改文件。 [Drift 迁移工作流](where-my-money-technical-architecture.md#34-数据升级与恢复) · [参考项目数据库调查](reference/ezbookkeeping-数据库设计.md) · [SQLite PRAGMA](https://www.sqlite.org/pragma.html)
 
 | 实现验证 | 检查内容 |
 | --- | --- |
@@ -201,6 +203,7 @@ erDiagram
 | 分类与标签 | 一级分类可直接关联和展开筛选，隐藏标签仍可查，重复预设保留用户修改。组合标签覆盖全部、任一、均不包含及无标签记录。 |
 | 计划生命周期 | 覆盖平年、闰年、30 日月、31 日月、月底倒数日期、夏令时、到期后结束、暂停后恢复、跨时区编辑、删除生成流水及设备时钟回拨。分别在期次提交前和流水提交后模拟中断，确认无重复入账。 |
 | 文件与升级 | 覆盖复制失败、磁盘空间不足、重命名后与数据库提交后中断、替换失败、草稿恢复和多处共用文件清理。用旧版本账本验证迁移后的余额、引用、附件路径和计划期次。 |
+| 模板 | 覆盖三类模板往返、同名独立身份、0/2/3 位币种金额、标签最终集合上限、隐藏引用按角色保留、排序含隐藏项、删除仅级联自身标签关联，以及模板维护不改余额、流水修订或对账状态。 |
 
 ## 8. 需求与章节对照
 

@@ -6,12 +6,13 @@ import '../../../../domain/models/tag.dart';
 import '../../../../domain/models/transaction_filter.dart';
 import '../../../core/sortable_list_page.dart';
 import '../../../core/widgets.dart';
+import '../../plans/views/template_dependency_page.dart';
 import '../../ledger/views/ledger_page.dart';
 import '../view_models/tag_group_view_model.dart';
 import 'tag_batch_create_page.dart';
 import 'tag_form_page.dart';
 
-enum _BlockedTagAction { hide, viewTransactions }
+enum _BlockedTagAction { hide, viewTransactions, viewTemplates }
 
 /// Tags of one group with create, batch create, sort, move, hide and delete.
 class TagGroupPage extends StatefulWidget {
@@ -124,7 +125,7 @@ class _TagGroupPageState extends State<TagGroupPage> {
     if (!mounted) {
       return;
     }
-    if (dependencies.transactionCount > 0) {
+    if (dependencies.isReferenced) {
       await _handleBlockedTag(tag, dependencies);
       return;
     }
@@ -163,7 +164,10 @@ class _TagGroupPageState extends State<TagGroupPage> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              Text('「${tag.name}」仍被 ${dependencies.transactionCount} 笔流水引用。'),
+              Text(
+                '「${tag.name}」仍被 ${dependencies.transactionCount} 笔流水'
+                '${dependencies.templates.isEmpty ? '' : '和 ${dependencies.templates.totalCount} 个模板'}引用。',
+              ),
               const SizedBox(height: 8),
               const Text('可以先移除相关流水上的标签，或选择隐藏以便保留历史归属。'),
               const SizedBox(height: 12),
@@ -185,6 +189,13 @@ class _TagGroupPageState extends State<TagGroupPage> {
             onPressed: () => Navigator.of(context).pop(_BlockedTagAction.hide),
             child: const Text('隐藏标签'),
           ),
+          if (!dependencies.templates.isEmpty)
+            OutlinedButton(
+              key: const Key('tagBlockedViewTemplates'),
+              onPressed: () =>
+                  Navigator.of(context).pop(_BlockedTagAction.viewTemplates),
+              child: const Text('查看相关模板'),
+            ),
           FilledButton(
             key: const Key('tagBlockedViewTransactions'),
             onPressed: () =>
@@ -202,6 +213,15 @@ class _TagGroupPageState extends State<TagGroupPage> {
         await _viewModel.hideTag(tag);
         if (mounted) {
           showMessage(context, '已隐藏「${tag.name}」，历史关联保持');
+        }
+      case _BlockedTagAction.viewTemplates:
+        await openTemplateDependency(
+          context,
+          store: widget.store,
+          dependency: dependencies.templates,
+        );
+        if (mounted) {
+          await _viewModel.load();
         }
       case _BlockedTagAction.viewTransactions:
         await Navigator.of(context).push<void>(

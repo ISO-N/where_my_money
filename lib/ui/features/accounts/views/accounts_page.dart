@@ -10,6 +10,7 @@ import '../../../core/builtin_icons.dart';
 import '../../../core/custom_icons.dart';
 import '../../../core/sortable_list_page.dart';
 import '../../../core/widgets.dart';
+import '../../plans/views/template_dependency_page.dart';
 import '../view_models/accounts_view_model.dart';
 import 'account_detail_page.dart';
 import 'account_form_page.dart';
@@ -119,16 +120,33 @@ class _AccountsPageState extends State<AccountsPage> {
 
   Future<void> _deleteGroup(AccountGroup group) async {
     final blockers = await widget.store.accounts.groupDeleteBlockers(group.id);
+    final templates = await widget.store.accounts.groupTemplateDependencies(
+      group.id,
+    );
     if (!mounted) {
       return;
     }
     if (blockers.isNotEmpty) {
-      await showBlockersDialog(
+      final action = await showBlockersDialog(
         context,
         title: '无法删除账户组',
-        message: '下列子账户仍被流水引用，请先处理后再删除账户组。',
+        message: '下列子账户仍被流水或模板引用，请先处理后再删除账户组。',
         blockers: blockers,
+        templates: templates,
       );
+      if (!mounted) {
+        return;
+      }
+      if (action == BlockerAction.openTemplates) {
+        await openTemplateDependency(
+          context,
+          store: widget.store,
+          dependency: templates,
+        );
+        if (mounted) {
+          await _viewModel.load();
+        }
+      }
       return;
     }
     final children = (await widget.store.accounts.loadAccounts())

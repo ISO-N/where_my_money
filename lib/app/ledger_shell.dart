@@ -19,6 +19,7 @@ class LedgerShell extends StatefulWidget {
 class _LedgerShellState extends State<LedgerShell> {
   int _index = 0;
   int _accountsEpoch = 0;
+  int _plansEpoch = 0;
   final ValueNotifier<int> _ledgerRefresh = ValueNotifier<int>(0);
   AppLifecycleListener? _lifecycleListener;
 
@@ -55,7 +56,10 @@ class _LedgerShellState extends State<LedgerShell> {
             key: ValueKey<int>(_accountsEpoch),
             child: AccountsPage(store: widget.store),
           ),
-          const PlansPage(),
+          KeyedSubtree(
+            key: ValueKey<int>(_plansEpoch),
+            child: PlansPage(store: widget.store),
+          ),
           SettingsPage(store: widget.store),
         ],
       ),
@@ -67,6 +71,9 @@ class _LedgerShellState extends State<LedgerShell> {
           }
           if (index == 1 && _index != 1) {
             _accountsEpoch++;
+          }
+          if (index == 2 && _index != 2) {
+            _plansEpoch++;
           }
           _index = index;
         }),

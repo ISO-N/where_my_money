@@ -29,7 +29,7 @@ Future<void> _openTags(WidgetTester tester) async {
   await tester.tap(find.byKey(const Key('navSettings')));
   await tester.pumpAndSettle();
   // The settings page reports the real ledger schema version.
-  expect(find.text('版本 4'), findsOneWidget);
+  expect(find.text('版本 5'), findsOneWidget);
   await tester.tap(find.text('标签管理'));
   await tester.pumpAndSettle();
 }

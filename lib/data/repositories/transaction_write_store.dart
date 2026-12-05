@@ -11,6 +11,7 @@ import '../../domain/models/transaction_record.dart';
 import '../../domain/money/money.dart';
 import '../../domain/services/adjustment_rules.dart';
 import '../../domain/services/reconciliation_rules.dart';
+import '../../domain/services/transaction_field_rules.dart';
 import '../../domain/services/transaction_rules.dart';
 import '../database/app_database.dart';
 import 'account_reconciliation_store.dart';
@@ -468,6 +469,12 @@ class TransactionWriteStore {
       categoryParent: references.categoryParent,
       existing: null,
     );
+    _addCurrencyReviewErrors(
+      input,
+      source: references.source,
+      destination: references.destination,
+      errors: errors,
+    );
     if (errors.isNotEmpty) {
       throw LedgerFailure.validation('请检查表单', fieldErrors: errors);
     }
@@ -494,6 +501,36 @@ class TransactionWriteStore {
         if (references.destination != null) references.destination!.id,
       },
     );
+  }
+
+  /// Compares reviewed currency snapshots with the latest account rows.
+  ///
+  /// A form prepared from a template or restored from a draft keeps the currency
+  /// it reviewed; if the account gained or lost its lock since then, the stored
+  /// minor amount must not be reinterpreted under the new currency.
+  void _addCurrencyReviewErrors(
+    TransactionInput input, {
+    required Account source,
+    required Account? destination,
+    required Map<String, String> errors,
+  }) {
+    final sourceError = TransactionFieldRules.currencyReviewError(
+      reviewed: input.sourceCurrencyReview,
+      current: source.currency,
+    );
+    if (sourceError != null) {
+      errors['amount'] = sourceError;
+    }
+    if (destination != null) {
+      final destinationError = TransactionFieldRules.currencyReviewError(
+        reviewed: input.destinationCurrencyReview,
+        current: destination.currency,
+        field: 'destinationAmount',
+      );
+      if (destinationError != null) {
+        errors['destinationAmount'] = destinationError;
+      }
+    }
   }
 
   /// Validates and normalises an edit of an existing transaction.

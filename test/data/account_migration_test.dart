@@ -7,6 +7,8 @@ import 'package:where_my_money/data/database/app_database.dart';
 import 'package:where_my_money/domain/models/account_migration.dart';
 import 'package:where_my_money/domain/models/account_reconciliation.dart';
 import 'package:where_my_money/domain/models/account_type.dart';
+import 'package:where_my_money/domain/models/currency_review.dart';
+import 'package:where_my_money/domain/models/transaction_template.dart';
 import 'package:where_my_money/domain/models/ledger_failure.dart';
 import 'package:where_my_money/domain/models/ledger_time.dart';
 import 'package:where_my_money/domain/models/transaction_kind.dart';
@@ -948,6 +950,88 @@ void main() {
       expect(item.tags.map((tag) => tag.id), <int>[tagOne]);
       expect(item.categoryHidden, isTrue);
       expect(item.tags.single.hidden, isTrue);
+    });
+
+    test('templates keep their endpoints, amounts and links after a migration',
+        () async {
+      final expenseTemplateId = await ledger.store.templates.createTemplate(
+        TransactionTemplateDraft(
+          name: '来源侧模板',
+          kind: TransactionKind.expense,
+          sourceAccountId: accountA,
+          sourceCurrency: CurrencyReview.of(ledger.store.currencies.require('CNY')),
+          amountMinor: 1500,
+          destinationAccountId: null,
+          destinationCurrency: null,
+          destinationAmountMinor: null,
+          categoryId: expenseCategory,
+          note: '保持不变',
+          tagIds: <int>{tagOne},
+        ),
+      );
+      final transferTemplateId = await ledger.store.templates.createTemplate(
+        TransactionTemplateDraft(
+          name: '目标侧模板',
+          kind: TransactionKind.transfer,
+          sourceAccountId: accountB,
+          sourceCurrency: CurrencyReview.of(ledger.store.currencies.require('CNY')),
+          amountMinor: 700,
+          destinationAccountId: accountA,
+          destinationCurrency: CurrencyReview.of(ledger.store.currencies.require('CNY')),
+          destinationAmountMinor: 700,
+          categoryId: transferCategory,
+          note: '',
+          tagIds: <int>{tagTwo},
+        ),
+      );
+      Future<String> templateSnapshot() async {
+        final templates = await ledger.database
+            .customSelect('SELECT * FROM transaction_templates ORDER BY id')
+            .get();
+        final links = await ledger.database
+            .customSelect(
+              'SELECT template_id, tag_id FROM template_tags '
+              'ORDER BY template_id, tag_id',
+            )
+            .get();
+        return <String>[
+          for (final row in templates)
+            Map<String, Object?>.from(row.data).toString(),
+          for (final row in links)
+            '${row.read<int>('template_id')}:${row.read<int>('tag_id')}',
+        ].join('|');
+      }
+
+      final before = await templateSnapshot();
+      await addTransaction(kind: TransactionKind.expense, amount: 300);
+      final result = await commit(await previewOf(accountA, accountB));
+      expect(result.committed, isTrue);
+      // Migrating transactions never rewrites template fields or tag links.
+      expect(await templateSnapshot(), before);
+
+      final dependency = await ledger.store.accounts.accountTemplateDependencies(
+        accountA,
+      );
+      expect(dependency.totalCount, 2);
+      expect(
+        dependency.items
+            .where((item) => item.templateId == transferTemplateId)
+            .single
+            .roles,
+        contains(TemplateReferenceRole.destinationAccount),
+      );
+      expect(await ledger.store.accounts.isCurrencyLocked(accountA), isTrue);
+      await expectLater(
+        ledger.store.accounts.deleteAccount(accountA),
+        throwsA(isA<LedgerFailure>()),
+      );
+
+      // Only an explicit template change frees the account again.
+      await ledger.store.templates.deleteTemplate(expenseTemplateId);
+      await ledger.store.templates.deleteTemplate(transferTemplateId);
+      expect(await ledger.store.accounts.isCurrencyLocked(accountA), isFalse);
+      await ledger.store.accounts.deleteAccount(accountA);
+      expect(await ledger.store.accounts.findAccount(accountA), isNull);
     });
 
     test('every related account revision increments exactly once', () async {

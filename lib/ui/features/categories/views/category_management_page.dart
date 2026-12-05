@@ -8,6 +8,7 @@ import '../../../../domain/models/ledger_failure.dart';
 import '../../../core/custom_icons.dart';
 import '../../../core/sortable_list_page.dart';
 import '../../../core/widgets.dart';
+import '../../plans/views/template_dependency_page.dart';
 import '../../ledger/views/ledger_page.dart';
 import 'category_form_page.dart';
 import '../view_models/categories_view_model.dart';
@@ -107,6 +108,8 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
     final blockers = await widget.store.categories.categoryDeleteBlockers(
       category.id,
     );
+    final templates = await widget.store.categories
+        .categoryTemplateDependencies(category.id);
     if (!mounted) {
       return;
     }
@@ -114,9 +117,21 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
       final action = await showBlockersDialog(
         context,
         title: '无法删除分类',
-        message: '该分类仍被子分类或流水引用，请先处理下列内容。',
+        message: '该分类仍被子分类、流水或模板引用，请先处理下列内容。',
         blockers: blockers,
+        templates: templates,
       );
+      if (action == BlockerAction.openTemplates && mounted) {
+        await openTemplateDependency(
+          context,
+          store: widget.store,
+          dependency: templates,
+        );
+        if (mounted) {
+          await _viewModel.load();
+        }
+        return;
+      }
       if (action == BlockerAction.openTransactions && mounted) {
         await Navigator.of(context).push<void>(
           MaterialPageRoute<void>(
