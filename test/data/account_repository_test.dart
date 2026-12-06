@@ -58,6 +58,16 @@ void main() {
     );
   }
 
+  test('hasAccounts matches account existence, hidden ones included', () async {
+    expect(await ledger.store.accounts.hasAccounts(), isFalse);
+    final id = await createAccount(name: '现金');
+    expect(await ledger.store.accounts.hasAccounts(), isTrue);
+    await ledger.store.accounts.setAccountHidden(id, true);
+    expect(await ledger.store.accounts.hasAccounts(), isTrue);
+    await ledger.store.accounts.deleteAccount(id);
+    expect(await ledger.store.accounts.hasAccounts(), isFalse);
+  });
+
   test('groups aggregate balances per currency', () async {
     final groupId = await ledger.store.accounts.createGroup(
       const AccountGroupDraft(name: '旅行', builtinIconKey: 'travel'),
