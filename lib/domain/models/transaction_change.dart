@@ -60,14 +60,12 @@ class TransactionWriteChange {
         old.categoryId != updated.categoryId ||
         old.occurredAt.occurredAtMs != updated.occurredAt.occurredAtMs ||
         old.occurredAt.timezoneId != updated.occurredAt.timezoneId ||
-        old.occurredAt.utcOffsetMinutes != updated.occurredAt.utcOffsetMinutes ||
+        old.occurredAt.utcOffsetMinutes !=
+            updated.occurredAt.utcOffsetMinutes ||
         old.note != updated.note ||
         old.isOpeningBalance != updated.isOpeningBalance ||
         !sameIntSet(tagIdsBefore, tagIdsAfter);
   }
-
-  /// Whether any row of this change contains [accountId] on either side.
-  bool touchesAccount(int accountId) => affectedAccountIds.contains(accountId);
 }
 
 /// Value equality for sets, used by confirmations and change detection.

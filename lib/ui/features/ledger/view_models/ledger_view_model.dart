@@ -29,7 +29,8 @@ class LedgerViewModel extends ChangeNotifier {
   Object? _error;
   bool _selectionMode = false;
   final Set<int> _selectedIds = <int>{};
-  Map<int, TransactionListItem> _selectedItems = const <int, TransactionListItem>{};
+  Map<int, TransactionListItem> _selectedItems =
+      const <int, TransactionListItem>{};
   int _generation = 0;
 
   List<TransactionListItem> get items =>
@@ -111,7 +112,10 @@ class LedgerViewModel extends ChangeNotifier {
     _error = null;
     notifyListeners();
     try {
-      final accounts = await store.accounts.loadAccounts();
+      // The empty state only needs existence. Reading every balance here would
+      // cost one row per transaction on every refresh, including the refresh
+      // after each write.
+      final hasAccounts = await store.accounts.hasAccounts();
       final tags = await store.tags.loadTags();
       final page = await store.transactions.loadPage(
         filter: _filter,
@@ -122,7 +126,7 @@ class LedgerViewModel extends ChangeNotifier {
         // repopulate the list.
         return;
       }
-      _hasAccounts = accounts.isNotEmpty;
+      _hasAccounts = hasAccounts;
       _tagNames = <int, String>{for (final tag in tags) tag.id: tag.name};
       _items
         ..clear()
@@ -231,10 +235,7 @@ class LedgerViewModel extends ChangeNotifier {
     final id = item.record.id;
     if (!_selectedIds.remove(id)) {
       _selectedIds.add(id);
-      _selectedItems = <int, TransactionListItem>{
-        ..._selectedItems,
-        id: item,
-      };
+      _selectedItems = <int, TransactionListItem>{..._selectedItems, id: item};
     }
     notifyListeners();
   }
@@ -277,7 +278,8 @@ class LedgerViewModel extends ChangeNotifier {
     final byId = <int, TransactionTag>{};
     for (final id in _selectedIds) {
       final cached = _selectedItems[id];
-      final tags = cached?.tags ??
+      final tags =
+          cached?.tags ??
           (await store.transactions.findTransaction(id))?.tags ??
           const <TransactionTag>[];
       for (final tag in tags) {

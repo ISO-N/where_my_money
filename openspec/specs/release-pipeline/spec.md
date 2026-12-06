@@ -1,10 +1,9 @@
-# Spec Delta
+# release-pipeline Specification
 
 ## Purpose
-
 让主干上的每次合并在无人值守的情况下通过静态检查与全部无需设备的测试，并让带版本标签的发布稳定产出可被既有安装覆盖升级的 Android 安装包。
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: 主干推送的自动验证
 

@@ -60,34 +60,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag="$GITHUB_REF_NAME"
-          version="${tag#v}"
-          IFS=. read -r major minor patch <<<"$version"
-          code=$(( major * 10000 + minor * 100 + patch ))
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "code=$code" >> "$GITHUB_OUTPUT"
-
           # `releases/latest` answers 404 with a JSON body that gh prints on
           # stdout when this is the first release; the list endpoint answers `[]`
           # instead, so an empty value really means "no release yet".
           latest="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=1" \
             --jq '.[0].tag_name // ""' 2>/dev/null || true)"
-          if [ -z "$latest" ]; then
-            echo "no previous release; $tag is the first one"
-            exit 0
-          fi
-          previous="${latest#v}"
-          if [[ ! "$previous" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::latest release '$latest' is not v<major>.<minor>.<patch>; compare versions by hand"
-            exit 1
-          fi
-          IFS=. read -r previous_major previous_minor previous_patch <<<"$previous"
-          previous_code=$(( previous_major * 10000 + previous_minor * 100 + previous_patch ))
-          if (( code <= previous_code )); then
-            echo "::error::$tag (versionCode $code) is not newer than the latest release $latest (versionCode $previous_code)"
-            exit 1
-          fi
-          echo "$tag (versionCode $code) is newer than $latest (versionCode $previous_code)"
+          bash tool/release_guard.sh "$GITHUB_REF_NAME" "$latest" \
+            --output "$GITHUB_OUTPUT"
 
       # A release package signed with the debug key cannot replace any real install, so
       # missing credentials fail the run before the build instead of shipping one.

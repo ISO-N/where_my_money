@@ -51,11 +51,6 @@ class AccountsViewModel extends ChangeNotifier {
     }
   }
 
-  Future<void> toggleAccountHidden(Account account) async {
-    await store.accounts.setAccountHidden(account.id, !account.hidden);
-    await load();
-  }
-
   Future<void> toggleGroupHidden(AccountGroup group) async {
     await store.accounts.setGroupHidden(group.id, !group.hidden);
     await load();

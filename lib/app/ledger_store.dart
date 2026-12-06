@@ -17,9 +17,11 @@ import '../data/repositories/drift_transaction_draft_repository.dart';
 import '../data/repositories/drift_transaction_repository.dart';
 import '../data/repositories/drift_scheduled_transaction_repository.dart';
 import '../data/repositories/drift_transaction_template_repository.dart';
+import '../data/updates/github_app_update_repository.dart';
 import '../data/resources/currencies.dart';
 import '../data/resources/currency_lookup.dart';
 import '../domain/repositories/account_repository.dart';
+import '../domain/repositories/app_update_repository.dart';
 import '../domain/repositories/category_repository.dart';
 import '../domain/repositories/custom_icon_repository.dart';
 import '../domain/repositories/scheduled_transaction_repository.dart';
@@ -86,6 +88,7 @@ class LedgerStore {
     required this.scheduledOccurrences,
     required this.scheduledCalendar,
     required this.scheduler,
+    required this.updates,
   });
 
   final AppDatabase database;
@@ -141,6 +144,12 @@ class LedgerStore {
   /// Startup, resume and foreground due timer merge point.
   final ScheduledTransactionScheduler scheduler;
 
+  /// Release checks and the downloaded APK of the update page.
+  ///
+  /// This is the only path in the app that talks to the network; the ledger
+  /// itself never depends on it.
+  final AppUpdateRepository updates;
+
   /// Opens the ledger and assembles repositories.
   ///
   /// [picker] defaults to the platform picker; integration tests pass a double
@@ -148,6 +157,7 @@ class LedgerStore {
   static Future<LedgerStore> open({
     required LedgerPlatform platform,
     MediaPicker? picker,
+    AppUpdateRepository? updates,
   }) async {
     final timezone = await platform.systemTimeZoneId();
     final opener = LedgerDatabaseOpener(platform: platform);
@@ -161,6 +171,7 @@ class LedgerStore {
         ),
         platform: platform,
         picker: picker ?? PlatformMediaPicker(),
+        updates: updates,
       );
     } on Object {
       await database.close();
@@ -171,13 +182,16 @@ class LedgerStore {
   /// Builds the store from an already opened database.
   ///
   /// [mediaFiles] defaults to a store over [platform]; tests pass their own to
-  /// inject file level failures.
+  /// inject file level failures. [updates] defaults to the GitHub repository
+  /// over [platform], or to an unsupported one when the platform cannot install
+  /// APKs.
   static Future<LedgerStore> fromDatabase(
     AppDatabase database, {
     required TimeSource timeSource,
     LedgerPlatform? platform,
     MediaPicker? picker,
     MediaFileStore? mediaFiles,
+    AppUpdateRepository? updates,
   }) async {
     final currencyRows = await database
         .customSelect('SELECT code, minor_digits FROM currencies ORDER BY code')
@@ -280,12 +294,28 @@ class LedgerStore {
         repository: scheduled,
         timeSource: timeSource,
       ),
+      updates: updates ?? _updatesFor(platform),
     );
   }
 
   Future<void> close() {
     scheduler.dispose();
+    updates.close();
     return database.close();
+  }
+
+  /// Default update repository: the GitHub releases of this project, served by
+  /// the platform that can also install the downloaded APK.
+  static AppUpdateRepository _updatesFor(LedgerPlatform? platform) {
+    // `LedgerPlatform` and `AppUpdatePlatform` are unrelated interfaces, so a
+    // type test does not promote; the cast is what lets the Android platform
+    // serve both.
+    if (platform is AppUpdatePlatform) {
+      return GithubAppUpdateRepository(platform: platform as AppUpdatePlatform);
+    }
+    return GithubAppUpdateRepository(
+      platform: const UnavailableLedgerPlatform(),
+    );
   }
 
   static Currency _currencyFor(String code, int minorDigits) {

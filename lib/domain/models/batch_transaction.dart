@@ -88,10 +88,7 @@ class BatchPendingItem {
   bool get isOpeningBalance => false;
 
   /// Every account this item would touch, source first.
-  Iterable<int> get accountIds => <int>[
-    sourceAccountId,
-    ?destinationAccountId,
-  ];
+  Iterable<int> get accountIds => <int>[sourceAccountId, ?destinationAccountId];
 
   /// Structural checks that need no database access.
   ///
@@ -189,9 +186,7 @@ class BatchPendingItem {
       destinationAmountMinor: clearDestination
           ? null
           : (destinationAmountMinor ?? this.destinationAmountMinor),
-      targetBalance: clearTarget
-          ? null
-          : (targetBalance ?? this.targetBalance),
+      targetBalance: clearTarget ? null : (targetBalance ?? this.targetBalance),
       occurredAt: occurredAt ?? this.occurredAt,
       note: note ?? this.note,
       amountText: amountText ?? this.amountText,
@@ -225,8 +220,6 @@ class BatchItemKeyGenerator {
   int get nextSequence => _nextSequence;
 
   String nextKey() => '$_sessionId-${_nextSequence++}';
-
-  String keyFor(int sequence) => '$_sessionId-$sequence';
 }
 
 /// Previewed difference of one adjustment inside a batch.
@@ -283,8 +276,9 @@ class BatchInsertPreview {
 
   bool get hasAdjustments => adjustments.isNotEmpty;
 
-  Set<String> get signatures =>
-      <String>{for (final plan in adjustments) plan.signature};
+  Set<String> get signatures => <String>{
+    for (final plan in adjustments) plan.signature,
+  };
 
   BatchAdjustmentPlan? planFor(String itemKey) {
     for (final plan in adjustments) {

@@ -56,12 +56,6 @@ class PlansViewModel extends ChangeNotifier {
     }
   }
 
-  Future<void> setPaused(int planId, bool paused) async {
-    await store.scheduledPlans.setPlanPaused(planId, paused);
-    await store.scheduler.refreshTimer();
-    await load();
-  }
-
   Future<void> delete(int planId) async {
     await store.scheduledPlans.deletePlan(planId);
     await store.scheduler.refreshTimer();

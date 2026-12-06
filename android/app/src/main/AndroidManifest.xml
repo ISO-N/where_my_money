@@ -1,4 +1,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Network access exists only for checking the latest release and
+         downloading its APK on the update page. Nothing from the ledger is
+         ever uploaded. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Lets the app hand a downloaded APK to the system installer. The user
+         still has to grant "install unknown apps" per install. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <application
         android:label="${appName}"
         android:name="${applicationName}"
@@ -28,6 +35,18 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- Read only access to the downloaded APKs under filesDir/updates/.
+             The system installer is granted a temporary uri permission, so the
+             provider stays unexported and no other app can list or read it. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.updates"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data
@@ -43,6 +62,12 @@
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
+        </intent>
+        <!-- Package visibility for the update page: the app only needs to
+             resolve the system APK installer. Nothing is enumerated. -->
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+            <data android:mimeType="application/vnd.android.package-archive"/>
         </intent>
     </queries>
 </manifest>

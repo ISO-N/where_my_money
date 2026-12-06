@@ -14,7 +14,19 @@ class LedgerWriteQueue {
   bool _busy = false;
   final List<Completer<void>> _waiters = <Completer<void>>[];
 
+  /// Marks the zone of the operation that currently owns the queue.
+  ///
+  /// A second, concurrent caller is outside this zone and simply waits. A
+  /// nested call from inside the operation would wait for the slot it already
+  /// holds, so it fails fast instead of deadlocking.
+  static final Object _zoneKey = Object();
+
   Future<T> run<T>(Future<T> Function() operation) async {
+    if (Zone.current[_zoneKey] == true) {
+      throw StateError(
+        'LedgerWriteQueue.run was called inside another write operation',
+      );
+    }
     while (_busy) {
       final waiter = Completer<void>();
       _waiters.add(waiter);
@@ -22,7 +34,10 @@ class LedgerWriteQueue {
     }
     _busy = true;
     try {
-      return await operation();
+      return await runZoned(
+        operation,
+        zoneValues: <Object, Object>{_zoneKey: true},
+      );
     } finally {
       _busy = false;
       final waiters = List<Completer<void>>.of(_waiters);

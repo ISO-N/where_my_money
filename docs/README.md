@@ -11,6 +11,8 @@
 
 - 查看 Flutter 分层、依赖选型、Drift 迁移流程、实现顺序和验证方式。 [技术架构](where-my-money-technical-architecture.md)
 - 查看 SQLite 表结构、约束、事务边界、索引和版本升级要求。 [数据库设计](where-my-money-database-design.md)
+- 查看本次只读路径优化的基线、实测倍率与剩余瓶颈。 [性能基准与改造报告](perf-report.md)
+- 查看不变量登记、bug 到属性测试的映射、证明方式与反例日志。 [不变量与属性测试](invariants.md)
 
 ## 参考资料
 

@@ -49,9 +49,6 @@ class ReconciliationRange {
   /// Whether [occurredAtMs] belongs to this range.
   bool contains(int occurredAtMs) =>
       occurredAtMs >= startAtMs && occurredAtMs < endExclusiveMs;
-
-  /// Whether this range cuts off at or after [cutoffAtMs].
-  bool endsAtOrAfter(int cutoffAtMs) => endExclusiveMs >= cutoffAtMs;
 }
 
 /// Last confirmed reconciliation state of one funding account.
@@ -101,17 +98,6 @@ class AccountReconciliationState {
 
   /// Same state with a different review marker, used by the write helpers.
   AccountReconciliationState withReviewFrom(int? reviewFromMs) {
-    return AccountReconciliationState(
-      confirmedLocalDate: confirmedLocalDate,
-      timezoneId: timezoneId,
-      cutoffAtMs: cutoffAtMs,
-      confirmedAtMs: confirmedAtMs,
-      reviewFromMs: reviewFromMs,
-      stateRevision: stateRevision,
-    );
-  }
-
-  AccountReconciliationState withRevision(int stateRevision) {
     return AccountReconciliationState(
       confirmedLocalDate: confirmedLocalDate,
       timezoneId: timezoneId,
@@ -383,8 +369,7 @@ final class ReconciliationStale extends ReconciliationConfirmResult {
 }
 
 /// The account disappeared or changed currency; nothing was written.
-final class ReconciliationAccountRejected
-    extends ReconciliationConfirmResult {
+final class ReconciliationAccountRejected extends ReconciliationConfirmResult {
   const ReconciliationAccountRejected({required this.message});
 
   final String message;

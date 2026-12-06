@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart' show ChangeNotifier;
 
 import '../../../../app/ledger_store.dart';
-import '../../../../domain/models/account.dart';
 import '../../../../domain/models/batch_item_issue.dart';
 import '../../../../domain/models/batch_transaction.dart';
 import '../../../../domain/models/transaction_attachment.dart';
@@ -144,15 +143,6 @@ class BatchEntryViewModel extends ChangeNotifier {
 
   bool get canSave => _items.isNotEmpty && !_submitting;
 
-  BatchPendingItem? itemFor(String itemKey) {
-    for (final item in _items) {
-      if (item.itemKey == itemKey) {
-        return item;
-      }
-    }
-    return null;
-  }
-
   BatchItemIssue? issueFor(String itemKey) => _issues[itemKey];
 
   /// Display name of an account referenced by a pending item.
@@ -246,16 +236,16 @@ class BatchEntryViewModel extends ChangeNotifier {
           : store.timeService.resolveLocal(
               wall: parseLocalDate(form.dateText).add(
                 Duration(
-                  hours: int.tryParse(
-                        timeText.isNotEmpty ? timeText.first : '',
-                      ) ??
+                  hours:
+                      int.tryParse(timeText.isNotEmpty ? timeText.first : '') ??
                       0,
                   minutes: timeText.length > 1
                       ? int.tryParse(timeText[1]) ?? 0
                       : 0,
                 ),
               ),
-              timezoneId: form.timezoneId ?? store.timeSource.deviceTimeZoneId(),
+              timezoneId:
+                  form.timezoneId ?? store.timeSource.deviceTimeZoneId(),
             );
       restored.add(
         BatchPendingItem(
@@ -274,8 +264,7 @@ class BatchEntryViewModel extends ChangeNotifier {
               destinationAmount != null && destinationAmount.isValid
               ? destinationAmount.minorAmount
               : null,
-          targetBalance:
-              target != null && target.isValid
+          targetBalance: target != null && target.isValid
               ? BigInt.from(target.minorAmount!)
               : null,
           occurredAt: date,
@@ -321,10 +310,7 @@ class BatchEntryViewModel extends ChangeNotifier {
         ]),
         images: <DraftImages>[
           for (final item in _items)
-            DraftImages(
-              itemKey: item.itemKey,
-              selections: item.attachments,
-            ),
+            DraftImages(itemKey: item.itemKey, selections: item.attachments),
         ],
       );
       _draftSaved = true;
@@ -370,10 +356,8 @@ class BatchEntryViewModel extends ChangeNotifier {
   }
 
   /// Reserves the stable identity and join sequence of a new item.
-  ({String itemKey, int joinSequence}) nextIdentity() => (
-    itemKey: _keys.nextKey(),
-    joinSequence: _keys.nextSequence,
-  );
+  ({String itemKey, int joinSequence}) nextIdentity() =>
+      (itemKey: _keys.nextKey(), joinSequence: _keys.nextSequence);
 
   /// Restores items into this session, e.g. a draft handed in by the caller.
   ///
@@ -404,9 +388,7 @@ class BatchEntryViewModel extends ChangeNotifier {
     // Re-editing an item may add, replace or drop images, so the leases follow
     // the new set exactly instead of leaking the old ones.
     _holdItemImages(item.itemKey, item.attachments);
-    _items.sort(
-      (a, b) => a.joinSequence.compareTo(b.joinSequence),
-    );
+    _items.sort((a, b) => a.joinSequence.compareTo(b.joinSequence));
     _touch();
   }
 
@@ -494,10 +476,7 @@ class BatchEntryViewModel extends ChangeNotifier {
       return BatchSaveResult(BatchSaveStatus.failed, message: failure.message);
     } on Object {
       _formError = '保存失败，请重试';
-      return const BatchSaveResult(
-        BatchSaveStatus.failed,
-        message: '保存失败，请重试',
-      );
+      return const BatchSaveResult(BatchSaveStatus.failed, message: '保存失败，请重试');
     } finally {
       _submitting = false;
       _notify();
@@ -509,8 +488,7 @@ class BatchEntryViewModel extends ChangeNotifier {
   /// The write transaction re-runs the whole preflight itself: located issues
   /// mean nothing was written, and an adjustment batch without a matching
   /// confirmation returns the refreshed preview instead of committing.
-  Future<BatchSaveResult> save() =>
-      _commit(confirmation: null);
+  Future<BatchSaveResult> save() => _commit(confirmation: null);
 
   /// Commits after the user confirmed the concentrated adjustment preview.
   Future<BatchSaveResult> confirmSave() async {
@@ -644,7 +622,3 @@ class BatchEntryViewModel extends ChangeNotifier {
     super.dispose();
   }
 }
-
-/// Exposed for pages that need the display name of an account.
-String accountDisplayName(Account account) =>
-    account.groupName == null ? account.name : '${account.groupName} / ${account.name}';
