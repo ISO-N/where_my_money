@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="108" height="108">
+  <title>Where My Money - adaptive icon foreground</title>
+  <!--
+    Adaptive icon foreground (108dp canvas, transparent).
+    The mark stays inside the 66dp safe circle around the centre (54, 54),
+    so any launcher mask keeps it whole.
+    Same mark as app_icon.svg, scaled so the pin is 56dp tall.
+  -->
+  <defs>
+    <linearGradient id="coin" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFE082"/>
+      <stop offset="1" stop-color="#FFB300"/>
+    </linearGradient>
+  </defs>
+
+  <g transform="translate(54 54) scale(0.16) translate(-256 -272)">
+    <path d="M256 96C189.7 96 136 149.7 136 216c0 75 78 136 120 232 42-96 120-157 120-232 0-66.3-53.7-120-120-120z" fill="#FFFFFF"/>
+    <circle cx="256" cy="216" r="80" fill="url(#coin)"/>
+    <g fill="none" stroke="#1B5E20" stroke-width="14" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M222 166l34 46 34-46"/>
+      <path d="M256 212v56"/>
+      <path d="M224 228h64"/>
+      <path d="M224 254h64"/>
+    </g>
+  </g>
+</svg>

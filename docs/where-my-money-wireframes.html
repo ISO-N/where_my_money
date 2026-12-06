@@ -1,0 +1,1051 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Where My Money · Android 低保真原型</title>
+<style>
+  :root { color-scheme: light; font: 15px system-ui, "Microsoft YaHei", sans-serif; color: #212121; background: #eeedea; }
+  * { box-sizing: border-box; }
+  body { margin: 0; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button, select { cursor: pointer; }
+  button, input, select, textarea, a { outline-offset: 3px; }
+  button { min-height: 44px; border: 1px solid #c9c9c6; background: #fff; border-radius: 9px; padding: 8px 12px; text-align: center; }
+  button:hover { background: #eeedeb; }
+  button[aria-pressed="true"], button[aria-current="page"] { background: #e8e8e5; font-weight: 700; }
+  button:disabled { cursor: default; color: #676767; background: #efefed; }
+  .primary { color: #fff; background: #242424; border-color: #242424; }
+  .primary:hover { background: #454545; }
+  .layout { display: grid; grid-template-columns: minmax(220px, 280px) minmax(0, 392px); align-items: start; gap: clamp(24px, 8vw, 130px); width: fit-content; max-width: calc(100% - 32px); margin: 34px auto; }
+  aside { padding-top: 20px; }
+  h1 { font-size: clamp(1.8rem, 4vw, 2.5rem); letter-spacing: -.045em; line-height: 1.08; margin: 0 0 12px; }
+  aside p { margin: 0 0 18px; color: #565656; }
+  aside a { display: inline-block; color: #333; }
+  .scenarios { display: grid; gap: 7px; margin: 20px 0; }
+  .scenarios button { text-align: left; }
+  .device { height: min(820px, calc(100dvh - 68px)); min-height: 580px; width: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; border-radius: 24px; border: 1px solid #888781; background: #fbfbfa; box-shadow: 0 10px 34px #00000015; }
+  .statusbar { padding: 9px 18px 0; font-size: .8rem; font-weight: 700; display: flex; justify-content: space-between; }
+  #screen { overflow-y: auto; padding: 14px 16px 18px; scrollbar-width: thin; }
+  h2 { margin: 0; font-size: 1.4rem; }
+  h3 { margin: 0; font-size: 1rem; }
+  p { margin: 0; line-height: 1.55; }
+  small, .muted { color: #5c5c59; }
+  .heading, .bar, .line { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+  .heading { margin-bottom: 14px; }
+  .heading > div, .bar > *, .line > * { min-width: 0; }
+  .bar > button { flex: 1; }
+  .stack { display: grid; gap: 10px; }
+  .panel, .notice, .empty { border: 1px solid #d5d5d0; border-radius: 12px; padding: 12px; background: #fff; }
+  .notice { background: #efefec; }
+  #notice { margin-bottom: 10px; }
+  .empty { margin-top: 14px; padding: 20px 14px; }
+  .rows { display: grid; gap: 6px; }
+  .row { display: flex; width: 100%; text-align: left; justify-content: space-between; align-items: center; gap: 8px; background: #fff; }
+  .row strong, .row small, .entry-label { display: block; overflow-wrap: anywhere; }
+  .row > :last-child { flex-shrink: 0; }
+  .row > :first-child { min-width: 0; }
+  .row .money { white-space: normal; text-align: right; }
+  .group { padding: 7px 0 2px; color: #555; font-size: .82rem; }
+  .money { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .tabs { padding: 6px 6px 9px; border-top: 1px solid #d5d5d0; display: grid; gap: 4px; grid-template-columns: repeat(4, 1fr); background: #fff; }
+  .tabs:empty { display: none; }
+  .tabs button { background: transparent; border: 0; font-size: .85rem; padding: 5px 2px; }
+  .tabs button[aria-current="page"] { background: #e8e8e5; }
+  label.field { display: grid; gap: 4px; font-size: .86rem; }
+  input:not([type="checkbox"]), select, textarea { min-width: 0; width: 100%; min-height: 44px; border: 1px solid #c4c4c0; border-radius: 8px; padding: 8px; background: #fff; }
+  input[type="checkbox"] { accent-color: #242424; }
+  textarea { resize: vertical; }
+  .checks { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; min-height: 40px; }
+  .checks label { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; }
+  .error { color: #303030; border-left: 3px solid #3d3d3d; padding: 6px 9px; font-weight: 650; }
+  .error:empty, #notice:empty { display: none; }
+  .calendar { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; text-align: center; align-items: center; }
+  .calendar button { min-width: 0; padding: 3px; }
+  .calendar .has-plan { border-color: #454545; font-weight: 700; }
+  .calendar [aria-pressed="true"] { color: white; background: #242424; }
+  .subnav { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; }
+  .subnav.three { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .form-actions { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 3px; }
+  .form-actions button { flex: 1 1 auto; }
+  @media (max-width: 690px) {
+    .layout { display: flex; flex-direction: column-reverse; width: min(100%, 460px); max-width: 100%; gap: 0; margin: 0 auto; }
+    .device { min-height: 500px; height: 100dvh; border: 0; border-radius: 0; }
+    aside { width: 100%; padding: 24px 16px; }
+  }
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside aria-label="评审场景">
+    <h1>Where My Money</h1>
+    <p>Android 低保真原型。切换场景会重新载入对应的演示数据。</p>
+    <div class="scenarios">
+      <button type="button" data-scenario="empty">空账本 · 第一笔流水</button>
+      <button type="button" data-scenario="transfer">跨币种转账</button>
+      <button type="button" data-scenario="filter">标签组合筛选</button>
+      <button type="button" data-scenario="reconcile">账户对账</button>
+      <button type="button" data-scenario="schedule">月末计划与待处理</button>
+    </div>
+    <a href="where-my-money-interaction-design.md">交互流程与状态说明</a>
+  </aside>
+  <section class="device" aria-label="Android 界面">
+    <div class="statusbar" aria-hidden="true"><span>09:41</span><span>▰</span></div>
+    <main id="screen"></main>
+    <nav id="tabs" class="tabs" aria-label="应用主导航"></nav>
+  </section>
+</div>
+<script>
+'use strict';
+
+const screen = document.getElementById('screen');
+const tabs = document.getElementById('tabs');
+const demoDate = '2026-12-04';
+const zone = 'Asia/Shanghai';
+const types = ['支出', '收入', '转账', '余额调整'];
+const sections = { ledger: '流水', accounts: '账户', templates: '模板与计划', settings: '设置' };
+const presets = { 支出: ['餐饮', '餐饮 / 午餐', '交通', '住房', '订阅'], 收入: ['工资', '奖金'], 转账: ['账户互转'] };
+const accountTypes = ['现金', '活期账户', '信用卡', '虚拟账户', '债务', '应收款', '投资', '储蓄账户', '存单'];
+let state;
+let routes;
+let notice;
+
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, char => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  })[char]);
+}
+
+function button(label, action, value = '', className = '') {
+  return '<button type="button" class="' + className + '" data-action="' + action +
+    '" data-value="' + escapeHtml(value) + '">' + escapeHtml(label) + '</button>';
+}
+
+function row(title, subtitle, end, action, value) {
+  return '<button type="button" class="row" data-action="' + action + '" data-value="' + escapeHtml(value) +
+    '"><span><strong>' + escapeHtml(title) + '</strong><small>' + escapeHtml(subtitle) +
+    '</small></span><span class="money">' + escapeHtml(end || '›') + '</span></button>';
+}
+
+function field(label, control) {
+  return '<label class="field"><span>' + escapeHtml(label) + '</span>' + control + '</label>';
+}
+
+function input(name, value, type = 'text', attributes = '') {
+  return '<input name="' + name + '" type="' + type + '" value="' + escapeHtml(value) + '" ' + attributes + '>';
+}
+
+function select(name, options, value, attributes = '') {
+  return '<select name="' + name + '" ' + attributes + '>' + options.map(option => {
+    const [key, label] = Array.isArray(option) ? option : [option, option];
+    return '<option value="' + escapeHtml(key) + '"' + (String(key) === String(value) ? ' selected' : '') +
+      '>' + escapeHtml(label) + '</option>';
+  }).join('') + '</select>';
+}
+
+function check(name, label, checked, value = '1') {
+  return '<label><input type="checkbox" name="' + name + '" value="' + escapeHtml(value) + '"' +
+    (checked ? ' checked' : '') + '> ' + escapeHtml(label) + '</label>';
+}
+
+function form(content, label, secondary = '') {
+  return '<form class="stack" novalidate>' + content +
+    '<p class="error" role="alert" id="form-error"></p><div class="form-actions">' +
+    '<button type="submit" class="primary">' + label + '</button>' + secondary + '</div></form>';
+}
+
+function panel(content, className = 'panel') {
+  return '<div class="' + className + ' stack">' + content + '</div>';
+}
+
+function empty(message, action = '') {
+  return panel('<p>' + escapeHtml(message) + '</p>' + action, 'empty');
+}
+
+function error(message) {
+  const output = document.getElementById('form-error');
+  if (output) output.textContent = message;
+}
+
+function formatMoney(amount, currency = 'CNY') {
+  const prefix = currency === 'CNY' ? '¥' : 'USD ';
+  return (amount < 0 ? '−' : '') + prefix + Math.abs(amount / 100).toLocaleString('en-US', {
+    minimumFractionDigits: 2, maximumFractionDigits: 2
+  });
+}
+
+function parseAmount(value) {
+  const text = String(value).trim();
+  if (!/^-?\d{1,10}(\.\d{1,2})?$/.test(text)) return null;
+  const [whole, fraction = ''] = text.replace('-', '').split('.');
+  return (text.startsWith('-') ? -1 : 1) * (Number(whole) * 100 + Number(fraction.padEnd(2, '0')));
+}
+
+function itemById(items, id) {
+  return items.find(item => item.id === Number(id));
+}
+
+function accountName(id) {
+  return itemById(state.accounts, id)?.name ?? '请选择账户';
+}
+
+function accountChange(transaction, id) {
+  if (transaction.to === id && transaction.kind === '转账') return transaction.received;
+  if (transaction.account !== id) return 0;
+  return ['支出', '转账'].includes(transaction.kind) ? -transaction.amount : transaction.amount;
+}
+
+function balance(id, through = '') {
+  return state.entries.reduce((total, entry) => {
+    return total + (!through || entry.date <= through ? accountChange(entry, id) : 0);
+  }, 0);
+}
+
+function accountOptions(includeHidden = false, retainId = null) {
+  return [['', '请选择账户'], ...state.accounts.filter(account =>
+    includeHidden || !account.hidden || account.id === Number(retainId)
+  ).map(account => [account.id, account.name + ' · ' + account.currency + (account.hidden ? ' · 已隐藏' : '')])];
+}
+
+function current() { return routes.at(-1); }
+
+function open(page, data = {}) {
+  notice = '';
+  routes.push({ page, ...data });
+  render();
+}
+
+function replace(page, data = {}) {
+  routes[routes.length - 1] = { page, ...data };
+  render();
+}
+
+function go(page, data = {}, message = '') {
+  routes = [{ page, ...data }];
+  notice = message;
+  render();
+}
+
+function back(message = '') {
+  if (routes.length > 1) routes.pop();
+  notice = message;
+  render();
+}
+
+function blankFilter() {
+  return { from: '', to: '', type: '', account: '', category: '', mode: '全部', tags: [], keyword: '' };
+}
+
+function reset(scenario = 'sample') {
+  const isEmpty = scenario === 'empty';
+  state = {
+    accounts: isEmpty ? [] : [
+      { id: 1, name: '现金', currency: 'CNY', type: '现金', hidden: false },
+      { id: 2, name: '美元账户', currency: 'USD', type: '活期账户', hidden: false },
+      { id: 3, name: '备用金', currency: 'CNY', type: '活期账户', hidden: true }
+    ],
+    entries: isEmpty ? [] : [
+      { id: 1, kind: '余额调整', account: 1, amount: 18000, title: '起始余额', date: '2026-12-01', tags: [] },
+      { id: 2, kind: '支出', account: 1, amount: 3000, category: '餐饮 / 午餐', title: '工作日午餐', date: '2026-12-04', tags: ['报销'] },
+      { id: 3, kind: '支出', account: 1, amount: 3000, category: '交通', title: '地铁与打车', date: '2026-12-04', tags: ['出差', '报销'] }
+    ],
+    categories: isEmpty ? { 支出: [], 收入: [], 转账: [] } : structuredClone(presets),
+    groups: isEmpty ? [] : [{ name: '工作', tags: ['出差', '报销'] }],
+    templates: isEmpty ? [] : [{ name: '工作日午餐', kind: '支出', account: 1, amount: '30.00', category: '餐饮 / 午餐', tags: [] }],
+    plan: isEmpty ? null : { name: '房租', kind: '支出', account: 1, amount: '100.00', category: '住房', freq: '每月', rule: '月末', time: '09:00', start: '2026-11-01', zone, paused: false },
+    occurrences: isEmpty ? [] : [{ date: '2026-11-30', status: '待处理', account: 3, name: '房租', amount: 10000 }],
+    first: isEmpty, filter: blankFilter(), selected: [], selecting: false, drafts: {},
+    autoDraft: true, autoPosting: true, cardDisplay: '欠款', nextId: 20
+  };
+  go('ledger');
+  const scenarios = {
+    transfer: () => open('entry', { values: { kind: '转账', account: '1', to: '2', amount: '70.00', received: '10.00', category: '账户互转' } }),
+    filter: () => open('filter'),
+    reconcile: () => { go('accounts'); open('account', { id: 1 }); open('reconcile', { id: 1, date: demoDate, from: '2026-12-01', zone }); },
+    schedule: () => { go('templates', { tab: '计划' }); open('calendar', { month: '2026-11', date: '2026-11-30' }); }
+  };
+  scenarios[scenario]?.();
+}
+
+function matches(entry) {
+  const filter = state.filter;
+  const account = Number(filter.account);
+  if (filter.from && entry.date < filter.from || filter.to && entry.date > filter.to) return false;
+  if (filter.type && entry.kind !== filter.type) return false;
+  if (account && entry.account !== account && entry.to !== account) return false;
+  if (filter.category && entry.category !== filter.category && !entry.category?.startsWith(filter.category + ' / ')) return false;
+  if (filter.keyword && !(entry.note || '').includes(filter.keyword)) return false;
+  const found = filter.tags.filter(tag => entry.tags.includes(tag)).length;
+  if (filter.tags.length === 0) return true;
+  if (filter.mode === '任一') return found > 0;
+  if (filter.mode === '均不包含') return found === 0;
+  return found === filter.tags.length;
+}
+
+function ledger() {
+  if (state.first) {
+    const hasAccount = state.accounts.length > 0;
+    const hasCategory = Object.values(state.categories).some(items => items.length);
+    const next = !hasAccount ? button('创建账户', 'open-account-form', '', 'primary') :
+      !hasCategory ? button('添加预设分类', 'open-presets', 'first', 'primary') :
+      button('记第一笔', 'new-entry', '', 'primary');
+    return empty(!hasAccount ? '创建一个资金账户，开始记录收支。' :
+      !hasCategory ? '为第一笔流水准备分类。' : '账本已准备好。', next +
+      (hasAccount && !hasCategory ? button('自行建类', 'manage', '分类') : ''));
+  }
+  const entries = state.entries.filter(matches).sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
+  const index = state.filter;
+  const active = [index.from || index.to ? '日期' : '', index.type, index.account ? accountName(index.account) : '',
+    index.category, index.tags.length ? index.mode + ' · ' + index.tags.join('、') : '', index.keyword ? '备注' : ''].filter(Boolean);
+  const controls = state.selecting ?
+    '<div class="bar">' + button('取消选择', 'selection') + button('批量操作（' + state.selected.length + '）', 'batch') + '</div>' :
+    '<div class="bar">' + button('＋ 记一笔', 'new-entry', '', 'primary') + button('筛选', 'open', 'filter') +
+      button('多选', 'selection') + '</div>';
+  let lastDate;
+  const list = entries.map(entry => {
+    const date = entry.date === lastDate ? '' : '<div class="group">' + entry.date + '</div>';
+    lastDate = entry.date;
+    const from = itemById(state.accounts, entry.account);
+    const amount = entry.kind === '转账' ? formatMoney(entry.amount, from.currency) + ' → ' +
+      formatMoney(entry.received, itemById(state.accounts, entry.to).currency) :
+      formatMoney(entry.kind === '支出' ? -entry.amount : entry.amount, from.currency);
+    const label = entry.title || entry.category || entry.kind;
+    if (state.selecting) {
+      return date + '<div class="panel checks">' +
+        check('selected', label + ' · ' + amount, state.selected.includes(entry.id), entry.id) + '</div>';
+    }
+    return date + row(label, accountName(entry.account) + (entry.to ? ' → ' + accountName(entry.to) : '') +
+      (entry.tags.length ? ' · ' + entry.tags.join('、') : ''), amount, 'detail', entry.id);
+  }).join('');
+  const pending = state.occurrences.filter(item => item.status === '待处理');
+  return controls + '<div class="stack">' +
+    (active.length ? panel('<small>' + escapeHtml(active.join(' · ')) + '</small>' + button('清除筛选', 'clear-filter')) : '') +
+    (!state.selecting && pending.length ? row('有 ' + pending.length + ' 笔计划待处理', '查看失败原因', '', 'pending', pending[0].date) : '') +
+    '</div><div class="rows">' + list + '</div>' +
+    (entries.length ? '' : empty(active.length ? '没有符合条件的流水。' : '还没有流水。')) +
+    (state.selecting ? '' : '<div class="form-actions">' + button('批量录入', 'open', 'batch-entry') + '</div>');
+}
+
+function entry(route) {
+  const original = itemById(state.entries, route.id);
+  const values = { kind: '支出', account: '', to: '', amount: '', received: '', date: demoDate,
+    time: '09:41', zone, category: '', note: '', tags: [], attachments: [], ...route.values };
+  const from = itemById(state.accounts, values.account);
+  const to = itemById(state.accounts, values.to);
+  const transfer = values.kind === '转账';
+  const adjustment = values.kind === '余额调整';
+  const cross = transfer && from && to && from.currency !== to.currency;
+  const priorBalance = from ? balance(from.id, values.date) - (original && original.date <= values.date ?
+    accountChange(original, from.id) : 0) : 0;
+  const adjustmentDelta = parseAmount(values.amount);
+  const tags = state.groups.flatMap(group => group.tags);
+  const currencies = from ? ' · ' + from.currency : '';
+  const categoryOptions = state.categories[values.kind] || [];
+  const details = field('交易类型', select('kind', types, values.kind, 'data-refresh')) +
+    field(transfer ? '转出账户' : '账户', select('account', accountOptions(false, original?.account), values.account, 'data-refresh')) +
+    (transfer ? field('转入账户', select('to', accountOptions(false, original?.to), values.to, 'data-refresh')) : '') +
+    field((adjustment ? '目标余额' : transfer ? '转出金额' : '金额') + currencies,
+      input('amount', values.amount, 'text', 'inputmode="decimal"')) +
+    (cross ? field('实收金额 · ' + to.currency, input('received', values.received, 'text', 'inputmode="decimal"')) : '') +
+    (adjustment && from ? panel('<small>调整前 ' + formatMoney(priorBalance, from.currency) +
+      '<span id="adjustment-delta" data-prior="' + priorBalance + '" data-currency="' + from.currency + '">' +
+      (adjustmentDelta === null ? '' : ' · 差额 ' + formatMoney(adjustmentDelta - priorBalance, from.currency)) + '</span></small>') : '') +
+    '<div class="bar">' + field('发生日期', input('date', values.date, 'date', adjustment ? 'data-refresh' : '')) +
+    field('时间', input('time', values.time, 'time')) + '</div>' +
+    field('时区', select('zone', [zone, 'UTC', 'America/New_York'], values.zone)) +
+    (adjustment ? '' : field('分类', select('category', [['', '请选择分类'], ...categoryOptions], values.category)) +
+      (!categoryOptions.length ? '<div class="form-actions">' + button('添加预设分类', 'open-presets') +
+        button('新建分类', 'entry-category') + '</div>' : '')) +
+    (tags.length && !adjustment ? '<div><small>标签</small><div class="checks">' +
+      tags.map(tag => check('tags', tag, values.tags.includes(tag), tag)).join('') + '</div></div>' : '') +
+    field('备注', '<textarea name="note" rows="2">' + escapeHtml(values.note) + '</textarea>');
+  return form(details +
+    (!adjustment ? panel('<small>图片 · ' + values.attachments.length + '/10</small>' +
+      values.attachments.map((_, index) => row('示例票据 ' + (index + 1), '图片占位', '移除', 'remove-image', index)).join('') +
+      button('添加示例图片', 'add-image')) : ''),
+    route.batchIndex === undefined ? '保存流水' : '保存到批次',
+    (state.autoDraft && route.batchIndex === undefined ? button('保存草稿', 'save-draft') : '') +
+    (!original && route.batchIndex === undefined ? button('使用模板', 'choose-template') : ''));
+}
+
+function entryValues() {
+  const data = new FormData(screen.querySelector('form'));
+  const values = Object.fromEntries(data);
+  values.tags = data.getAll('tags');
+  values.attachments = current().values?.attachments || [];
+  return values;
+}
+
+function saveEntry() {
+  const route = current();
+  const values = entryValues();
+  const account = itemById(state.accounts, values.account);
+  const target = itemById(state.accounts, values.to);
+  const original = itemById(state.entries, route.id);
+  const adjustment = values.kind === '余额调整';
+  const transfer = values.kind === '转账';
+  const amount = parseAmount(values.amount);
+  if (!account) return error('请选择资金账户。');
+  if (amount === null || (!adjustment && amount <= 0)) return error('请输入有效金额，最多保留两位小数。');
+  if (!values.date || !values.time) return error('请填写发生日期和时间。');
+  if (!adjustment && !values.category) return error('请选择对应类型的分类。');
+  if (transfer && (!target || account.id === target.id)) return error('请选择两个不同的资金账户。');
+  const received = transfer && account.currency !== target.currency ? parseAmount(values.received) : amount;
+  if (transfer && (received === null || received <= 0)) return error('请输入有效的实收金额。');
+  const previous = adjustment ? balance(account.id, values.date) -
+    (original && original.date <= values.date ? accountChange(original, account.id) : 0) : 0;
+  const entry = { id: original?.id ?? state.nextId++, kind: values.kind, account: account.id,
+    to: transfer ? target.id : null, received: transfer ? received : null, amount: adjustment ? amount - previous : amount,
+    target: adjustment ? amount : null, date: values.date, time: values.time, zone: values.zone,
+    category: values.category, note: values.note, tags: values.tags, attachments: values.attachments,
+    title: original?.title || '', source: original?.source };
+  if (route.batchIndex !== undefined) {
+    const batch = routes.at(-2);
+    batch.items[route.batchIndex] = entry;
+    return back('已加入批次');
+  }
+  delete state.drafts[route.id || 'new'];
+  state.first = false;
+  if (original) {
+    state.entries[state.entries.indexOf(original)] = entry;
+    return back('流水已更新');
+  }
+  state.entries.push(entry);
+  return back(route.reconcile ? '已保存余额调整，重新核对期末余额。' : '流水已保存');
+}
+
+function detail(id) {
+  const entry = itemById(state.entries, id);
+  if (!entry) return empty('这笔流水已删除。');
+  const source = itemById(state.accounts, entry.account);
+  return '<div class="stack">' + panel(
+    '<h3>' + escapeHtml(entry.title || entry.kind) + '</h3><strong class="money">' +
+    escapeHtml(formatMoney(entry.kind === '支出' ? -entry.amount : entry.amount, source.currency)) +
+    '</strong><p>' + escapeHtml(source.name) + '</p>' +
+    (entry.to ? '<p>实收 ' + escapeHtml(formatMoney(entry.received, itemById(state.accounts, entry.to).currency)) +
+    ' · ' + escapeHtml(accountName(entry.to)) + '</p>' : '') +
+    '<small>' + escapeHtml(entry.date + ' ' + (entry.time || '09:41') + ' · ' + (entry.zone || zone)) + '</small>' +
+    (entry.category ? '<p>分类　' + escapeHtml(entry.category) + '</p>' : '') +
+    (entry.note ? '<p>' + escapeHtml(entry.note) + '</p>' : '') +
+    (entry.tags.length ? '<small>' + escapeHtml(entry.tags.join(' · ')) + '</small>' : '') +
+    (entry.source ? '<small>计划入账 · ' + escapeHtml(entry.source) + '</small>' : '') +
+    (entry.attachments?.length ? button('查看示例图片', 'preview-image') : '')) +
+    '<div class="bar">' + button('编辑', 'edit-entry', id, 'primary') + button('删除', 'confirm-delete', id) + '</div></div>';
+}
+
+function filterForm() {
+  const values = state.filter;
+  const tags = state.groups.flatMap(group => group.tags);
+  return form('<div class="bar">' + field('开始日期', input('from', values.from, 'date')) +
+    field('结束日期', input('to', values.to, 'date')) + '</div>' +
+    field('交易类型', select('type', [['', '所有类型'], ...types], values.type)) +
+    field('账户', select('account', [['', '所有账户'], ...accountOptions(true).slice(1)], values.account)) +
+    field('分类', select('category', [['', '所有分类'], ...Object.values(state.categories).flat()], values.category)) +
+    field('备注关键词', input('keyword', values.keyword)) +
+    panel(field('标签匹配', select('mode', [['全部', '包含全部'], ['任一', '包含任一'], '均不包含'], values.mode)) +
+      '<div class="checks">' + tags.map(tag => check('tags', tag, values.tags.includes(tag), tag)).join('') +
+      '</div>' + button('清除所选标签', 'clear-tags')),
+    '应用筛选');
+}
+
+function batchEntry(route) {
+  const items = route.items ||= [];
+  return panel(items.length ? items.map((item, index) =>
+    row(item.category || item.kind, item.date, formatMoney(item.amount, itemById(state.accounts, item.account).currency), 'batch-item', index)).join('') :
+    '<p>逐笔填写后，一次提交整批流水。</p>') +
+    '<div class="form-actions">' + button('添加一笔', 'batch-item', items.length) +
+    (items.length ? button('保存 ' + items.length + ' 笔', 'commit-batch', '', 'primary') : '') + '</div>';
+}
+
+function batchForm(route) {
+  const tags = state.groups.flatMap(group => group.tags);
+  const values = route.values || { operation: '改分类' };
+  const operation = values.operation;
+  return form('<p>已选择 ' + state.selected.length + ' 笔</p>' +
+    field('操作', select('operation', ['改分类', '改来源账户', '添加标签', '移除选定标签', '清空标签', '删除'],
+      operation, 'data-refresh')) +
+    (operation === '改分类' ? field('分类', select('category',
+      [['', '请选择分类'], ...Object.values(state.categories).flat()], values.category)) : '') +
+    (operation === '改来源账户' ? field('账户', select('account', accountOptions(), values.account)) : '') +
+    (['添加标签', '移除选定标签'].includes(operation) ? '<div class="checks">' +
+      tags.map(tag => check('tags', tag, values.tags?.includes(tag), tag)).join('') + '</div>' : ''), '核对并应用');
+}
+
+function applyBatch(formData) {
+  const entries = state.entries.filter(item => state.selected.includes(item.id));
+  const next = structuredClone(entries);
+  const operation = formData.get('operation');
+  const category = formData.get('category');
+  const account = itemById(state.accounts, formData.get('account'));
+  const tags = formData.getAll('tags');
+  for (const entry of next) {
+    if (operation === '改分类') {
+      if (!state.categories[entry.kind]?.includes(category)) return error('流水「' + (entry.title || entry.kind) + '」与分类类型不符。');
+      entry.category = category;
+    }
+    if (operation === '改来源账户') {
+      if (!account || account.id === entry.to || account.currency !== itemById(state.accounts, entry.account).currency) {
+        return error('流水「' + (entry.title || entry.kind) + '」不符合账户或币种要求。');
+      }
+      entry.account = account.id;
+    }
+    if (operation === '添加标签') entry.tags = [...new Set([...entry.tags, ...tags])];
+    if (operation === '移除选定标签') entry.tags = entry.tags.filter(tag => !tags.includes(tag));
+    if (operation === '清空标签') entry.tags = [];
+    if (entry.tags.length > 10) return error('有流水超过 10 个标签。');
+  }
+  if (operation === '删除') return open('confirm', { message: '删除已选的 ' + entries.length + ' 笔流水？', callback: () => {
+    state.entries = state.entries.filter(entry => !state.selected.includes(entry.id));
+    state.selecting = false;
+    state.selected = [];
+    go('ledger', {}, '流水已删除');
+  } });
+  state.entries = state.entries.map(entry => itemById(next, entry.id) || entry);
+  state.selecting = false;
+  state.selected = [];
+  go('ledger', {}, '批量操作已完成');
+}
+
+function accounts() {
+  return '<div class="stack">' + button('＋ 新建账户', 'open-account-form', '', 'primary') +
+    (state.accounts.length ? '<div class="rows">' + state.accounts.map(account =>
+      row(account.name, account.type + ' · ' + account.currency + (account.hidden ? ' · 已隐藏' : ''),
+        account.type === '信用卡' ? state.cardDisplay + ' ' + formatMoney(state.cardDisplay === '欠款' ?
+          Math.max(0, -balance(account.id)) : (account.limit || 0) + balance(account.id), account.currency) :
+          formatMoney(balance(account.id), account.currency), 'account', account.id)).join('') + '</div>' : empty('还没有资金账户。')) +
+    '</div>';
+}
+
+function accountForm(route) {
+  const account = itemById(state.accounts, route.id);
+  const values = { name: account?.name || '', currency: account?.currency || 'CNY', type: account?.type || '现金',
+    amount: '0.00', date: demoDate, limit: account?.limit ? (account.limit / 100).toFixed(2) : '', day: account?.day || '', ...route.values };
+  const locked = account && (state.entries.some(entry => entry.account === account.id || entry.to === account.id) ||
+    state.templates.some(template => template.account === account.id) || state.plan?.account === account.id);
+  return form(field('账户名称', input('name', values.name)) + field('账户类型', select('type', accountTypes, values.type, 'data-refresh')) +
+    field('币种', select('currency', ['CNY', 'USD'], values.currency, locked ? 'disabled' : '')) +
+    (locked ? '<small>此账户已有流水或模板引用。</small>' : '') +
+    (account ? '' : field('初始余额', input('amount', values.amount, 'text', 'inputmode="decimal"')) +
+      field('起始日期', input('date', values.date, 'date'))) +
+    (values.type === '信用卡' ? field('信用额度', input('limit', values.limit, 'text', 'inputmode="decimal"')) +
+      field('账单日', input('day', values.day, 'number', 'min="1" max="31"')) : ''), '保存账户');
+}
+
+function saveAccount(data) {
+  const account = itemById(state.accounts, current().id);
+  const name = (data.get('name') || '').trim();
+  const amount = account ? 0 : parseAmount(data.get('amount'));
+  const type = data.get('type');
+  const day = data.get('day');
+  const limit = data.get('limit') ? parseAmount(data.get('limit')) : 0;
+  if (!name || amount === null || (!account && !data.get('date'))) return error('请填写账户名称、有效金额和起始日期。');
+  if (type === '信用卡' && (limit === null || limit < 0 || (day && (+day < 1 || +day > 31)))) {
+    return error('请填写有效的信用额度和账单日。');
+  }
+  const values = { name, currency: data.get('currency') || account?.currency, type, limit, day };
+  if (account) {
+    Object.assign(account, values);
+    return back('账户已更新');
+  }
+  const id = state.nextId++;
+  state.accounts.push({ id, hidden: false, ...values });
+  if (amount !== 0) state.entries.push({ id: state.nextId++, kind: '余额调整', account: id, amount,
+    tags: [], date: data.get('date'), title: '起始余额' });
+  return back('账户已创建');
+}
+
+function accountDetail(id) {
+  const account = itemById(state.accounts, id);
+  const unreviewed = state.entries.filter(entry => accountChange(entry, id) !== 0 &&
+    (!account.checked || entry.date > account.checked || entry.id > account.lastCheckedId)).length;
+  return '<div class="stack">' + panel('<h3>' + escapeHtml(account.name) + '</h3><strong class="money">' +
+    formatMoney(balance(id), account.currency) + '</strong><small>' + escapeHtml(account.type + ' · 未对账 ' + unreviewed + ' 笔') +
+    '</small>' + (account.checked ? '<small>上次对账 ' + account.checked + '</small>' : '')) +
+    (account.checked && state.entries.some(entry => accountChange(entry, id) !== 0 && entry.date <= account.checked &&
+      entry.id > account.lastCheckedId) ? panel('<p>已对账期间有流水变动，请复核。</p>', 'notice') : '') +
+    button('查看账户流水', 'account-ledger', id) + button('对账', 'reconcile', id, 'primary') +
+    button('编辑账户', 'open-account-form', id) + button('迁移全部流水', 'migrate', id) +
+    button(account.hidden ? '恢复账户' : '隐藏账户', 'hide-account', id) + '</div>';
+}
+
+function reconcile(route) {
+  const account = itemById(state.accounts, route.id);
+  const movements = state.entries.filter(entry => accountChange(entry, route.id) !== 0);
+  const opening = movements.filter(entry => entry.date < route.from).reduce((total, entry) => total + accountChange(entry, route.id), 0);
+  let running = opening;
+  const rows = movements.filter(entry => entry.date >= route.from && entry.date <= route.date)
+    .sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id).map(entry => {
+      running += accountChange(entry, route.id);
+      return row(entry.title || entry.kind, entry.date + ' · ' + formatMoney(accountChange(entry, route.id), account.currency),
+        formatMoney(running, account.currency), 'detail', entry.id);
+    }).join('');
+  return form('<div class="bar">' + field('起始日期', input('from', route.from, 'date', 'data-refresh')) +
+    field('对账日期', input('date', route.date, 'date', 'data-refresh')) + '</div>' +
+    field('对账时区', select('zone', [zone, 'UTC', 'America/New_York'], route.zone, 'data-refresh')) +
+    panel('<p>期初余额　' + formatMoney(opening, account.currency) + '</p><p>期末余额　' +
+      formatMoney(running, account.currency) + '</p>') + '<div class="rows">' + rows + '</div>',
+    '确认对账', button('登记余额调整', 'reconcile-adjust', route.id));
+}
+
+function migrate(route) {
+  const account = itemById(state.accounts, route.id);
+  const choices = state.accounts.filter(item => item.id !== account.id && item.currency === account.currency && !item.hidden);
+  const count = state.entries.filter(entry => entry.account === account.id || entry.to === account.id).length;
+  return form(panel('<p>来源　' + escapeHtml(account.name) + '</p><p>将迁移 ' + count + ' 笔流水</p>') +
+    field('目标账户', select('target', [['', '请选择同币种账户'], ...choices.map(item => [item.id, item.name])])), '确认迁移');
+}
+
+function templates(route) {
+  const tab = route.tab || '普通模板';
+  const nav = '<div class="subnav">' + ['普通模板', '计划'].map(name =>
+    '<button type="button" aria-pressed="' + (tab === name) + '" data-action="template-tab" data-value="' + name + '">' + name + '</button>').join('') + '</div>';
+  if (tab === '普通模板') return '<div class="stack">' + nav + button('＋ 新建模板', 'template-edit', '', 'primary') +
+    (state.templates.length ? state.templates.map((item, i) => row(item.name, item.kind + ' · ' + accountName(item.account), '', 'template-detail', i)).join('') :
+      empty('还没有普通模板。')) + '</div>';
+  return '<div class="stack">' + nav +
+    (!state.autoPosting ? panel('<p>自动入账已关闭</p>' + button('打开设置', 'tab', 'settings'), 'notice') : '') +
+    '<div class="bar">' + button('计划日历', 'calendar') + button('＋ 新建计划', 'plan-edit', 'new', 'primary') + '</div>' +
+    (state.plan ? row(state.plan.name, (state.plan.paused ? '已暂停' : '已启用') + ' · ' + state.plan.freq + ' · ' + state.plan.rule,
+      '', 'plan-detail') : empty('还没有计划。')) + '</div>';
+}
+
+function templateForm(route) {
+  const plan = route.page === 'plan-form';
+  const source = plan ? (route.edit ? state.plan : null) : state.templates[route.index];
+  const values = { name: '', kind: '支出', account: '', amount: '', category: '', note: '', tags: [], freq: '每月', rule: '月末',
+    start: demoDate, end: '', time: '09:00', zone, ...source, ...route.values };
+  const rules = {
+    每周: ['周一', '周二', '周三', '周四', '周五', '周六', '周日'],
+    每月: [...Array.from({ length: 28 }, (_, index) => (index + 1) + ' 日'), '倒数第 3 日', '倒数第 2 日', '月末']
+  };
+  const rule = rules[values.freq] ? select('rule', rules[values.freq], values.rule) :
+    values.freq === '每 N 天' ? input('rule', values.rule === '月末' ? '7' : values.rule, 'number', 'min="1"') :
+    values.freq === '每年' ? input('rule', values.rule === '月末' ? '02-29' : values.rule) : '';
+  return form(field('名称', input('name', values.name)) +
+    field('交易类型', select('kind', types.slice(0, 3), values.kind, 'data-refresh')) +
+    field(values.kind === '转账' ? '转出账户' : '账户', select('account', accountOptions(), values.account, 'data-refresh')) +
+    (values.kind === '转账' ? field('转入账户', select('to', accountOptions(), values.to, 'data-refresh')) +
+      (values.account && values.to && itemById(state.accounts, values.account)?.currency !== itemById(state.accounts, values.to)?.currency ?
+        field('实收金额', input('received', values.received, 'text', 'inputmode="decimal"')) : '') : '') +
+    field('金额', input('amount', values.amount, 'text', 'inputmode="decimal"')) +
+    field('分类', select('category', [['', '请选择分类'], ...state.categories[values.kind]], values.category)) +
+    '<div class="checks">' + state.groups.flatMap(group => group.tags).map(tag =>
+      check('tags', tag, values.tags.includes(tag), tag)).join('') + '</div>' +
+    field('备注', '<textarea name="note" rows="2">' + escapeHtml(values.note) + '</textarea>') +
+    (plan ? field('频率', select('freq', ['每日', '每周', '每月', '每年', '每 N 天'], values.freq, 'data-refresh')) +
+      (rule ? field(values.freq === '每年' ? '月日（MM-DD）' : '执行日 / 间隔', rule) : '') +
+      field('开始日期', input('start', values.start, 'date')) + field('结束日期（选填）', input('end', values.end, 'date')) +
+      '<div class="bar">' + field('入账时间', input('time', values.time, 'time')) +
+      field('计划时区', select('zone', [zone, 'UTC', 'America/New_York'], values.zone)) + '</div>' : ''),
+    plan ? '保存计划' : '保存模板');
+}
+
+function saveTemplate(route, data) {
+  const values = Object.fromEntries(data);
+  values.tags = data.getAll('tags');
+  values.name = values.name.trim();
+  const amount = parseAmount(values.amount);
+  if (!values.name || !values.account || !values.category || amount === null || amount <= 0) return error('请填写名称、账户、有效金额和分类。');
+  if (values.tags.length > 10) return error('最多添加 10 个标签。');
+  if (values.kind === '转账') {
+    if (!values.to || values.to === values.account) return error('请选择两个不同的账户。');
+    const received = parseAmount(values.received);
+    if (values.received !== undefined && (received === null || received <= 0)) return error('请输入有效的实收金额。');
+  }
+  if (route.page === 'plan-form') {
+    if (!values.start || !values.time || (values.end && values.end < values.start)) return error('请检查计划的开始、结束日期和入账时间。');
+    if (values.freq === '每 N 天' && (!/^\d+$/.test(values.rule) || +values.rule <= 0)) return error('间隔天数必须为正整数。');
+    if (values.freq === '每年' && (!/^\d\d-\d\d$/.test(values.rule) || (() => {
+      const date = new Date('2028-' + values.rule + 'T00:00:00Z');
+      return !Number.isFinite(date.valueOf()) || date.toISOString().slice(5, 10) !== values.rule;
+    })())) return error('请输入有效月日，例如 02-29。');
+    state.plan = { ...values, paused: route.edit && state.plan.paused };
+    return back('计划已保存');
+  }
+  if (route.index === undefined) state.templates.push(values);
+  else state.templates[route.index] = values;
+  back('模板已保存');
+}
+
+function planDetail() {
+  const plan = state.plan;
+  if (!plan) return empty('计划已删除。');
+  return '<div class="stack">' + panel('<h3>' + escapeHtml(plan.name) + '</h3><p>' + escapeHtml(plan.freq +
+    (plan.rule ? ' · ' + plan.rule : '') + ' · ' + plan.time) + '</p><small>' + escapeHtml(plan.zone + ' · ' +
+    (plan.paused ? '已暂停' : '已启用')) + '</small>') +
+    button('计划日历', 'calendar') + button('编辑计划', 'plan-edit', 'edit') +
+    button(plan.paused ? '恢复自动入账' : '暂停计划', 'pause-plan') + button('手动记一笔', 'use-plan') +
+    button('删除计划', 'delete-plan') + '</div>';
+}
+
+function calendar(route) {
+  const [year, month] = route.month.split('-').map(Number);
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const firstWeekday = (new Date(Date.UTC(year, month - 1, 1)).getUTCDay() + 6) % 7;
+  const chosen = route.date;
+  const plan = state.plan;
+  const occurrences = [...state.occurrences];
+  if (plan?.freq === '每月') {
+    const offset = { '月末': 0, '倒数第 2 日': 1, '倒数第 3 日': 2 };
+    const day = Object.hasOwn(offset, plan.rule) ? lastDay - offset[plan.rule] : Number.parseInt(plan.rule);
+    const date = route.month + '-' + String(day).padStart(2, '0');
+    if (day >= 1 && day <= lastDay && date > demoDate && date >= plan.start && (!plan.end || date <= plan.end) &&
+      !occurrences.some(item => item.date === date)) {
+      occurrences.push({ date, name: plan.name, status: '未到期', account: plan.account, amount: parseAmount(plan.amount) });
+    }
+  }
+  const days = Array.from({ length: lastDay }, (_, index) => {
+    const date = route.month + '-' + String(index + 1).padStart(2, '0');
+    const hasPlan = occurrences.some(item => item.date === date);
+    return '<button type="button" data-action="calendar-day" data-value="' + date +
+      '" aria-label="' + date + (hasPlan ? ' 有计划' : '') + '" aria-pressed="' + (chosen === date) +
+      '" class="' + (hasPlan ? 'has-plan' : '') + '">' + (index + 1) + '</button>';
+  }).join('');
+  const rows = occurrences.filter(item => item.date === chosen).map(item => {
+    const account = itemById(state.accounts, item.account);
+    return item.status === '待处理' ? row(item.name, '待处理 · 账户不可用', '处理', 'pending', item.date) :
+      item.entryId && itemById(state.entries, item.entryId) ? row(item.name, '已入账 · ' + accountName(item.account),
+        formatMoney(item.amount, account?.currency), 'detail', item.entryId) :
+        panel('<strong>' + escapeHtml(item.name) + '</strong><small>' + escapeHtml(item.status + ' · ' + accountName(item.account) +
+          ' · ' + formatMoney(item.amount, account?.currency)) + '</small>');
+  }).join('');
+  return '<div class="stack"><div class="line">' + button('上月', 'calendar-month', -1) + '<h3>' +
+    year + ' 年 ' + month + ' 月</h3>' + button('下月', 'calendar-month', 1) + '</div><small>计划时区 · ' +
+    escapeHtml(plan?.zone || zone) + '</small><div class="calendar">' +
+    ['一', '二', '三', '四', '五', '六', '日'].map(day => '<small>' + day + '</small>').join('') +
+    '<span></span>'.repeat(firstWeekday) + days + '</div><h3>' + chosen + '</h3>' +
+    (rows || '<p class="muted">当日无计划流水。</p>') + '</div>';
+}
+
+function pending(route) {
+  const occurrence = state.occurrences.find(item => item.date === route.date);
+  if (!occurrence || occurrence.status !== '待处理') return empty('这笔期次已处理。');
+  return form(panel('<h3>' + escapeHtml(occurrence.name) + '</h3><p>原定 ' + occurrence.date +
+    ' 09:00 · ' + zone + '</p><p>原账户「' + escapeHtml(accountName(occurrence.account)) +
+    '」不可用，请选择同币种账户。</p>') +
+    field('替换账户', select('account', accountOptions().filter(option => !option[0] ||
+      itemById(state.accounts, option[0]).currency === itemById(state.accounts, occurrence.account).currency))),
+    '保存修正并重试');
+}
+
+function settings() {
+  return '<div class="stack">' + row('分类管理', '收入、支出、转账', '', 'manage', '分类') +
+    row('标签管理', '标签组与标签', '', 'manage', '标签') +
+    panel('<div class="checks">' + check('autoDraft', '自动保存交易草稿', state.autoDraft) + '</div>' +
+    '<div class="checks">' + check('autoPosting', '自动入账', state.autoPosting) + '</div>' +
+      field('信用卡列表显示', select('cardDisplay', ['欠款', '可用额度'], state.cardDisplay))) + '</div>';
+}
+
+function management(route) {
+  if (route.kind === '分类') {
+    return '<div class="stack">' + button('添加预设分类', 'open-presets') + button('＋ 新建分类', 'open', 'category-form') +
+      Object.entries(state.categories).map(([kind, items]) => panel('<h3>' + kind + '</h3>' +
+        (items.length ? items.map(item => '<small>' + escapeHtml(item) + '</small>').join('') : '<small>暂无分类</small>'))).join('') + '</div>';
+  }
+  return '<div class="stack">' + button('＋ 新建标签组', 'open', 'group-form') +
+    (state.groups.length ? state.groups.map((group, index) => panel('<h3>' + escapeHtml(group.name) + '</h3><small>' +
+      escapeHtml(group.tags.join(' · ') || '暂无标签') + '</small>' + button('添加或批量创建标签', 'group-tags', index))).join('') :
+      empty('先创建一个标签组。')) + '</div>';
+}
+
+function render() {
+  const route = current();
+  const content = {
+    ledger, entry: () => entry(route), detail: () => detail(route.id), filter: filterForm,
+    'batch-entry': () => batchEntry(route), batch: () => batchForm(route), accounts,
+    'account-form': () => accountForm(route), account: () => accountDetail(route.id),
+    reconcile: () => reconcile(route), migrate: () => migrate(route), templates: () => templates(route),
+    'template-form': () => templateForm(route), 'plan-form': () => templateForm(route), 'plan-detail': planDetail,
+    'template-detail': () => {
+      const item = state.templates[route.index];
+      return '<div class="stack">' + panel('<h3>' + escapeHtml(item.name) + '</h3><p>' +
+        escapeHtml(item.kind + ' · ' + accountName(item.account) + ' · ' + item.amount) + '</p>') +
+        button('用此模板记账', 'use-template', route.index, 'primary') + button('编辑模板', 'template-edit', route.index) + '</div>';
+    },
+    'choose-template': () => state.templates.length ?
+      '<div class="rows">' + state.templates.map((item, i) => row(item.name, item.kind, '', 'prefill', i)).join('') + '</div>' :
+      empty('尚未创建普通模板。'),
+    calendar: () => calendar(route), pending: () => pending(route), settings,
+    management: () => management(route),
+    presets: () => form(panel('<p>收入、支出与转账预设</p><small>同级同名分类将保留原有设置。</small>'), '添加预设'),
+    'category-form': () => form(field('类型', select('kind', types.slice(0, 3), route.kind)) +
+      field('一级名称', input('parent', '')) + field('二级名称（选填）', input('child', '')), '保存分类'),
+    'group-form': () => form(field('标签组名称', input('name', '')), '保存标签组'),
+    'tag-form': () => form(field('每行输入一个标签', '<textarea name="names" rows="5"></textarea>'), '添加标签'),
+    confirm: () => panel('<p>' + escapeHtml(route.message) + '</p><div class="bar">' +
+      button('取消', 'back') + button('确认', 'confirm', '', 'primary') + '</div>'),
+    image: () => panel('<p>示例票据图片占位</p>'),
+    'resume-draft': () => panel('<p>此处有一份未完成的草稿。</p>' + button('继续编辑', 'resume-draft', '', 'primary') +
+      button('丢弃草稿并新建', 'discard-draft'))
+  };
+  const names = { entry: route.id ? '编辑流水' : '记一笔', detail: '流水详情', filter: '筛选流水', batch: '批量操作',
+    'batch-entry': '批量录入', 'account-form': route.id ? '编辑账户' : '新建账户', account: '账户详情', reconcile: '账户对账',
+    migrate: '迁移全部流水', 'template-form': '普通模板', 'plan-form': '计划设置', 'plan-detail': '计划详情',
+    'template-detail': '模板详情', 'choose-template': '选择模板', calendar: '计划日历', pending: '处理待入账期次',
+    management: (route.kind || '') + '管理', presets: '预设分类', 'category-form': '新建分类',
+    'group-form': '新建标签组', 'tag-form': '创建标签', confirm: '确认操作', image: '图片预览', 'resume-draft': '恢复草稿' };
+  screen.innerHTML = '<header class="heading"><div><h2>' + (sections[route.page] || names[route.page]) +
+    '</h2></div>' + (routes.length > 1 ? button('返回', 'back') : '') + '</header>' +
+    '<div id="notice" class="notice" role="status">' + escapeHtml(notice) + '</div>' + content[route.page]();
+  tabs.innerHTML = routes.length === 1 ? Object.entries(sections).map(([key, label]) =>
+    '<button type="button" data-action="tab" data-value="' + key + '"' +
+    (route.page === key ? ' aria-current="page"' : '') + '>' + label + '</button>').join('') : '';
+  screen.scrollTop = 0;
+}
+
+function openEntry(id, allowDraft = true) {
+  const original = itemById(state.entries, id);
+  if (allowDraft && state.autoDraft && state.drafts[id || 'new']) return open('resume-draft', { id });
+  const values = original ? { ...original, amount: ((original.target ?? original.amount) / 100).toFixed(2),
+    received: original.received == null ? '' : (original.received / 100).toFixed(2),
+    attachments: original.attachments || [] } : {};
+  open('entry', { values, id });
+}
+
+function snapshotEntry() {
+  if (current().page === 'entry' && state.autoDraft && current().batchIndex === undefined) {
+    state.drafts[current().id || 'new'] = entryValues();
+  }
+}
+
+const actions = {
+  back: () => { snapshotEntry(); back(); },
+  open: value => open(value),
+  tab: value => go(value),
+  'new-entry': () => openEntry(),
+  'edit-entry': value => openEntry(Number(value)),
+  detail: value => open('detail', { id: Number(value) }),
+  selection: () => { state.selecting = !state.selecting; state.selected = []; render(); },
+  batch: () => { if (state.selected.length) open('batch'); },
+  'clear-filter': () => { state.filter = blankFilter(); render(); },
+  'clear-tags': () => screen.querySelectorAll('[name="tags"]').forEach(input => { input.checked = false; }),
+  'batch-item': value => {
+    const item = current().items?.[Number(value)];
+    const values = item ? { ...item, amount: ((item.target ?? item.amount) / 100).toFixed(2),
+      received: item.received == null ? '' : (item.received / 100).toFixed(2) } : {};
+    open('entry', { batchIndex: Number(value), values });
+  },
+  'commit-batch': () => { state.entries.push(...current().items); go('ledger', {}, '整批流水已保存'); },
+  'account-ledger': value => { state.filter = { ...blankFilter(), account: value }; go('ledger'); },
+  'open-account-form': value => open('account-form', value ? { id: Number(value) } : {}),
+  account: value => open('account', { id: Number(value) }),
+  'hide-account': value => {
+    const account = itemById(state.accounts, value);
+    account.hidden = !account.hidden;
+    render();
+  },
+  reconcile: value => open('reconcile', { id: Number(value), date: demoDate, from: '2026-12-01', zone }),
+  'reconcile-adjust': value => open('entry', { reconcile: true, values: { kind: '余额调整', account: Number(value),
+    date: current().date, zone: current().zone } }),
+  migrate: value => open('migrate', { id: Number(value) }),
+  manage: value => open('management', { kind: value }),
+  'open-presets': () => {
+    if (current().page === 'entry') current().values = entryValues();
+    open('presets');
+  },
+  'entry-category': () => {
+    const values = entryValues();
+    current().values = values;
+    open('category-form', { kind: values.kind });
+  },
+  'group-tags': value => open('tag-form', { index: Number(value) }),
+  'template-tab': value => replace('templates', { tab: value }),
+  'template-edit': value => open('template-form', value === '' ? {} : { index: Number(value) }),
+  'template-detail': value => open('template-detail', { index: Number(value) }),
+  'choose-template': () => { current().values = entryValues(); open('choose-template'); },
+  'use-template': value => open('entry', { values: state.templates[Number(value)] }),
+  prefill: value => {
+    const template = state.templates[Number(value)];
+    routes.at(-2).values = { ...routes.at(-2).values, ...template, tags: template.tags || [] };
+    back();
+  },
+  'plan-edit': value => open('plan-form', { edit: value === 'edit' }),
+  'plan-detail': () => open('plan-detail'),
+  'pause-plan': () => {
+    const plan = state.plan;
+    const message = plan.paused ? '恢复后将继续安排之后的期次。' : '暂停期间到期的期次会标为已跳过。';
+    open('confirm', { message, callback: () => { plan.paused = !plan.paused; back(plan.paused ? '计划已暂停' : '计划已恢复'); } });
+  },
+  'use-plan': () => open('entry', { values: { ...state.plan, date: demoDate, time: '09:41' } }),
+  'delete-plan': () => open('confirm', { message: '删除计划并取消尚未入账的期次？已生成的流水将保留。', callback: () => {
+    state.plan = null;
+    state.occurrences.filter(item => item.status === '待处理').forEach(item => { item.status = '已取消'; });
+    routes.pop();
+    back('计划已删除');
+  } }),
+  calendar: () => open('calendar', { month: demoDate.slice(0, 7), date: demoDate }),
+  'calendar-day': value => { current().date = value; render(); },
+  'calendar-month': value => {
+    const [year, month] = current().month.split('-').map(Number);
+    const next = new Date(Date.UTC(year, month - 1 + Number(value), 1)).toISOString().slice(0, 10);
+    Object.assign(current(), { month: next.slice(0, 7), date: next });
+    render();
+  },
+  pending: value => open('pending', { date: value }),
+  'add-image': () => {
+    const values = entryValues();
+    if (values.attachments.length >= 10) return error('最多添加 10 张图片。');
+    current().values = { ...values, attachments: [...values.attachments, '示例票据'] };
+    const top = screen.scrollTop;
+    render();
+    screen.scrollTop = top;
+  },
+  'remove-image': value => {
+    const values = entryValues();
+    current().values = { ...values, attachments: values.attachments.filter((_, index) => index !== Number(value)) };
+    const top = screen.scrollTop;
+    render();
+    screen.scrollTop = top;
+  },
+  'preview-image': () => open('image'),
+  'save-draft': () => { snapshotEntry(); back('草稿已保存'); },
+  'resume-draft': () => {
+    const id = current().id;
+    replace('entry', { id, values: state.drafts[id || 'new'] });
+  },
+  'discard-draft': () => {
+    const id = current().id;
+    delete state.drafts[id || 'new'];
+    routes.pop();
+    openEntry(id, false);
+  },
+  'confirm-delete': value => open('confirm', { message: '删除这笔流水并更新相关账户余额？', callback: () => {
+    state.entries = state.entries.filter(entry => entry.id !== Number(value));
+    delete state.drafts[Number(value)];
+    routes.pop();
+    back('流水已删除');
+  } }),
+  confirm: () => current().callback()
+};
+
+document.addEventListener('click', event => {
+  const target = event.target.closest('button');
+  if (!target) return;
+  if (target.dataset.scenario) return reset(target.dataset.scenario);
+  actions[target.dataset.action]?.(target.dataset.value);
+});
+
+document.addEventListener('change', event => {
+  const target = event.target;
+  const route = current();
+  if (target.name === 'selected') {
+    const id = Number(target.value);
+    state.selected = target.checked ? [...state.selected, id] : state.selected.filter(item => item !== id);
+    const top = screen.scrollTop;
+    render();
+    screen.scrollTop = top;
+    screen.querySelector('[name="selected"][value="' + id + '"]')?.focus({ preventScroll: true });
+    return;
+  }
+  if (target.name === 'autoDraft') {
+    state.autoDraft = target.checked;
+    return;
+  }
+  if (target.name === 'autoPosting') {
+    const enabled = target.checked;
+    open('confirm', { message: enabled ? '开启后从当前时间继续自动入账。' : '关闭期间到期的期次会标为已跳过。',
+      callback: () => { state.autoPosting = enabled; back('设置已保存'); } });
+    return;
+  }
+  if (target.name === 'cardDisplay') state.cardDisplay = target.value;
+  if (!target.hasAttribute('data-refresh')) return;
+  const formData = new FormData(target.form);
+  const values = route.page === 'entry' ? entryValues() : { ...Object.fromEntries(formData), tags: formData.getAll('tags') };
+  if (target.name === 'kind') values.category = '';
+  if (route.page === 'plan-form' && target.name === 'freq') values.rule = '月末';
+  if (route.page === 'reconcile') Object.assign(route, values);
+  else route.values = { ...route.values, ...values };
+  const top = screen.scrollTop;
+  render();
+  screen.scrollTop = top;
+  screen.querySelector('[name="' + target.name + '"]')?.focus({ preventScroll: true });
+});
+
+screen.addEventListener('input', event => {
+  if (event.target.name !== 'amount') return;
+  const preview = screen.querySelector('#adjustment-delta');
+  if (!preview) return;
+  const amount = parseAmount(event.target.value);
+  preview.textContent = amount === null ? '' :
+    ' · 差额 ' + formatMoney(amount - Number(preview.dataset.prior), preview.dataset.currency);
+});
+
+screen.addEventListener('submit', event => {
+  event.preventDefault();
+  const route = current();
+  const data = new FormData(event.target);
+  switch (route.page) {
+    case 'entry': return saveEntry();
+    case 'account-form': return saveAccount(data);
+    case 'plan-form':
+    case 'template-form': return saveTemplate(route, data);
+    case 'filter':
+      if (data.get('from') && data.get('to') && data.get('to') < data.get('from')) return error('结束日期须在开始日期之后或当天。');
+      state.filter = { ...Object.fromEntries(data), tags: data.getAll('tags') };
+      return back();
+    case 'batch': return applyBatch(data);
+    case 'reconcile': {
+      if (!route.from || !route.date || route.date < route.from) return error('请选择有效的对账日期范围。');
+      const account = itemById(state.accounts, route.id);
+      account.checked = route.date;
+      account.lastCheckedId = Math.max(0, ...state.entries.map(entry => entry.id));
+      return back('对账日期已更新');
+    }
+    case 'migrate': {
+      const target = itemById(state.accounts, data.get('target'));
+      if (!target) return error('请选择可用目标账户。');
+      const conflict = state.entries.find(entry => entry.kind === '转账' &&
+        (entry.account === route.id && entry.to === target.id || entry.to === route.id && entry.account === target.id));
+      if (conflict) return error('迁移会让「' + conflict.date + ' 的转账」两侧变为同一账户。');
+      state.entries = state.entries.map(entry => ({ ...entry,
+        account: entry.account === route.id ? target.id : entry.account,
+        to: entry.to === route.id ? target.id : entry.to }));
+      return back('流水已迁移，请复核相关对账区间。');
+    }
+    case 'presets':
+      Object.keys(presets).forEach(kind => { state.categories[kind] = [...new Set([...state.categories[kind], ...presets[kind]])]; });
+      return back('预设分类已添加');
+    case 'category-form': {
+      const parent = data.get('parent').trim();
+      const child = data.get('child').trim();
+      if (!parent) return error('请输入一级分类名称。');
+      const categories = state.categories[data.get('kind')];
+      const name = child ? parent + ' / ' + child : parent;
+      if (categories.includes(name)) return error('同级已有这个分类。');
+      if (!categories.includes(parent)) categories.push(parent);
+      if (child) categories.push(name);
+      return back('分类已创建');
+    }
+    case 'group-form': {
+      const name = data.get('name').trim().normalize();
+      if (!name || state.groups.some(group => group.name === name)) return error('请输入非空且未使用的组名。');
+      state.groups.push({ name, tags: [] });
+      return back('标签组已创建');
+    }
+    case 'tag-form': {
+      const names = data.get('names').split('\n').map(name => name.trim().normalize());
+      const existing = new Set(state.groups.flatMap(group => group.tags));
+      const invalid = names.findIndex((name, index) => !name || existing.has(name) || names.indexOf(name) !== index);
+      if (invalid !== -1) return error('第 ' + (invalid + 1) + ' 行空白或重名。');
+      state.groups[route.index].tags.push(...names);
+      return back('标签已创建');
+    }
+    case 'pending': {
+      const occurrence = state.occurrences.find(item => item.date === route.date && item.status === '待处理');
+      const account = itemById(state.accounts, data.get('account'));
+      if (!occurrence) return error('这笔期次已处理。');
+      if (!state.autoPosting || state.plan?.paused) return error('请先恢复自动入账。');
+      if (!account) return error('请选择可用的替换账户。');
+      const id = state.nextId++;
+      state.entries.push({ id, kind: '支出', account: account.id, amount: occurrence.amount,
+        title: occurrence.name, category: '住房', date: occurrence.date, time: '09:00', tags: [], source: occurrence.name });
+      Object.assign(occurrence, { status: '已入账', entryId: id, account: account.id });
+      return back('已按原定日期入账');
+    }
+  }
+});
+
+reset();
+</script>
+</body>
+</html>
