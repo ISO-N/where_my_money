@@ -9,6 +9,7 @@ import '../../../../domain/models/ledger_time.dart';
 import '../../../../domain/repositories/account_repository.dart';
 import '../../../../domain/money/money.dart';
 import '../../../core/builtin_icons.dart';
+import '../../../core/layout.dart';
 import '../../../core/custom_icons.dart';
 import '../../../../domain/models/icon_keys.dart';
 import '../../../../domain/services/icon_selection.dart';
@@ -297,19 +298,20 @@ class _AccountFormPageState extends State<AccountFormPage> {
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) {
-      return Scaffold(
-        appBar: AppBar(title: Text(widget.isEditing ? '编辑账户' : '新建账户')),
-        body: const Center(child: CircularProgressIndicator()),
-      );
-    }
     final currency = _currency;
     final selectedType = _type;
-    return Scaffold(
-      appBar: AppBar(title: Text(widget.isEditing ? '编辑账户' : '新建账户')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: <Widget>[
+    return FormScaffold(
+      title: widget.isEditing ? '编辑账户' : '新建账户',
+      submitKey: const Key('accountFormSave'),
+      submitLabel: '保存账户',
+      onSubmit: _loading ? null : _save,
+      submitting: _submitting,
+      formError: _formError,
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : ListView(
+              padding: const EdgeInsets.all(16),
+              children: <Widget>[
           TextField(
             key: const Key('accountFormName'),
             controller: _nameController,
@@ -477,27 +479,8 @@ class _AccountFormPageState extends State<AccountFormPage> {
               ),
             ),
           ],
-          if (_formError != null) ...<Widget>[
-            const SizedBox(height: 16),
-            Text(
-              _formError!,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ],
             ),
-          ],
-          const SizedBox(height: 24),
-          FilledButton(
-            key: const Key('accountFormSave'),
-            onPressed: _submitting ? null : _save,
-            child: _submitting
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Text('保存账户'),
-          ),
-        ],
-      ),
     );
   }
 }
@@ -583,14 +566,19 @@ class _AccountGroupFormPageState extends State<AccountGroupFormPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: Text(widget.isEditing ? '编辑账户组' : '新建账户组')),
+    return FormScaffold(
+      title: widget.isEditing ? '编辑账户组' : '新建账户组',
+      submitLabel: '保存账户组',
+      onSubmit: _save,
+      submitting: _submitting,
+      formError: _formError,
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : ListView(
               padding: const EdgeInsets.all(16),
               children: <Widget>[
                 TextField(
+                  key: const Key('groupFormName'),
                   controller: _nameController,
                   decoration: const InputDecoration(labelText: '账户组名称'),
                 ),
@@ -635,20 +623,6 @@ class _AccountGroupFormPageState extends State<AccountGroupFormPage> {
                       ],
                     ),
                   ),
-                ),
-                if (_formError != null) ...<Widget>[
-                  const SizedBox(height: 16),
-                  Text(
-                    _formError!,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 24),
-                FilledButton(
-                  onPressed: _submitting ? null : _save,
-                  child: const Text('保存账户组'),
                 ),
               ],
             ),

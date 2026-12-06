@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../app/ledger_store.dart';
 import '../../../../domain/models/ledger_failure.dart';
+import '../../../core/layout.dart';
 
 /// Creates several tags in one group from one name per row.
 ///
@@ -34,7 +35,7 @@ class _TagBatchCreatePageState extends State<TagBatchCreatePage> {
   void initState() {
     super.initState();
     for (var index = 0; index < 3; index++) {
-      _controllers.add(TextEditingController());
+      _controllers.add(_newRowController());
     }
   }
 
@@ -46,8 +47,33 @@ class _TagBatchCreatePageState extends State<TagBatchCreatePage> {
     super.dispose();
   }
 
+  TextEditingController _newRowController() {
+    // The submit bar reports how many rows would actually be saved.
+    return TextEditingController()..addListener(_onRowChanged);
+  }
+
+  void _onRowChanged() {
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  /// Rows that hold a non empty, still unique name.
+  int get _validRowCount {
+    final seen = <String>{};
+    var count = 0;
+    for (final controller in _controllers) {
+      final name = controller.text.trim();
+      if (name.isEmpty || !seen.add(name)) {
+        continue;
+      }
+      count++;
+    }
+    return count;
+  }
+
   void _addRow() {
-    setState(() => _controllers.add(TextEditingController()));
+    setState(() => _controllers.add(_newRowController()));
   }
 
   void _removeRow(int index) {
@@ -102,10 +128,16 @@ class _TagBatchCreatePageState extends State<TagBatchCreatePage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: Text('批量创建标签 · ${widget.groupName}')),
+    return FormScaffold(
+      title: '批量创建标签 · ${widget.groupName}',
+      submitKey: const Key('tagBatchSave'),
+      submitLabel: '保存全部标签',
+      hint: '有效 $_validRowCount 行 / 共 ${_controllers.length} 行',
+      onSubmit: _save,
+      submitting: _submitting,
+      formError: _formError,
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
         children: <Widget>[
           Text(
             '每行一个标签名。全部有效后一次性保存并追加到该组末尾。',
@@ -148,25 +180,6 @@ class _TagBatchCreatePageState extends State<TagBatchCreatePage> {
               icon: const Icon(Icons.add),
               label: const Text('添加一行'),
             ),
-          ),
-          if (_formError != null) ...<Widget>[
-            const SizedBox(height: 8),
-            Text(
-              _formError!,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
-            ),
-          ],
-          const SizedBox(height: 16),
-          FilledButton(
-            key: const Key('tagBatchSave'),
-            onPressed: _submitting ? null : _save,
-            child: _submitting
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Text('保存全部标签'),
           ),
         ],
       ),

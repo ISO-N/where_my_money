@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../app/ledger_store.dart';
 import '../../../../domain/models/batch_transaction.dart';
 import '../../../../domain/models/transaction_kind.dart';
+import '../../../core/layout.dart';
 import '../../../core/widgets.dart';
 import '../view_models/batch_entry_view_model.dart';
 import 'transaction_form_page.dart';
@@ -159,22 +160,24 @@ class _BatchEntryPageState extends State<BatchEntryPage> {
     }
   }
 
-  Future<void> _confirmDiscard() async {
+  /// Asks before leaving the pending list and discards its draft on confirm.
+  Future<bool> _confirmDiscard() async {
     final discard = await confirmDestructive(
       context,
       title: '放弃待提交列表',
       message: '还有 ${_viewModel.itemCount} 笔待提交项，离开后将丢失。',
       confirmLabel: '放弃',
     );
-    if (discard && mounted) {
-      // Discarding the list is also the explicit discard of its draft.
-      await _viewModel.discardDraft();
-      if (!mounted) {
-        return;
-      }
-      setState(() => _allowPop = true);
-      Navigator.of(context).pop();
+    if (!discard || !mounted) {
+      return false;
     }
+    // Discarding the list is also the explicit discard of its draft.
+    await _viewModel.discardDraft();
+    if (!mounted) {
+      return false;
+    }
+    setState(() => _allowPop = true);
+    return true;
   }
 
   @override
@@ -182,40 +185,27 @@ class _BatchEntryPageState extends State<BatchEntryPage> {
     return ListenableBuilder(
       listenable: _viewModel,
       builder: (BuildContext context, Widget? child) {
-        return PopScope<Object?>(
-          canPop: _allowPop || (_viewModel.isEmpty && !_viewModel.isSubmitting),
-          onPopInvokedWithResult: (bool didPop, Object? result) async {
-            if (didPop || _viewModel.isSubmitting) {
-              return;
-            }
-            await _confirmDiscard();
-          },
-          child: Scaffold(
-            appBar: AppBar(
-              title: const Text('批量录入'),
-              actions: <Widget>[
-                TextButton(
-                  key: const Key('batchSave'),
-                  onPressed: _viewModel.canSave ? _save : null,
-                  child: _viewModel.isSubmitting
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : Text(_viewModel.saveLabel),
-                ),
-              ],
-            ),
-            body: _buildBody(context),
-            floatingActionButton: FloatingActionButton.extended(
-              key: const Key('batchAdd'),
-              heroTag: 'batch-add-fab',
-              onPressed: _viewModel.isSubmitting ? null : _add,
-              icon: const Icon(Icons.add),
-              label: const Text('添加一笔'),
-            ),
+        return FormScaffold(
+          title: '批量录入',
+          submitKey: const Key('batchSave'),
+          submitLabel: _viewModel.saveLabel,
+          hint: _viewModel.isEmpty
+              ? null
+              : '共 ${_viewModel.itemCount} 笔待提交',
+          onSubmit: _viewModel.canSave ? _save : null,
+          submitting: _viewModel.isSubmitting,
+          formError: _viewModel.formError,
+          canLeave:
+              _allowPop || (_viewModel.isEmpty && !_viewModel.isSubmitting),
+          onLeaveBlocked: _confirmDiscard,
+          floatingActionButton: FloatingActionButton.extended(
+            key: const Key('batchAdd'),
+            heroTag: 'batch-add-fab',
+            onPressed: _viewModel.isSubmitting ? null : _add,
+            icon: const Icon(Icons.add),
+            label: const Text('添加一笔'),
           ),
+          body: _buildBody(context),
         );
       },
     );
@@ -236,10 +226,7 @@ class _BatchEntryPageState extends State<BatchEntryPage> {
           const Divider(height: 1),
       itemBuilder: (BuildContext context, int index) {
         if (index == _viewModel.items.length) {
-          return _Footer(
-            count: _viewModel.itemCount,
-            error: _viewModel.formError,
-          );
+          return const SizedBox(height: 16);
         }
         final item = _viewModel.items[index];
         final issue = _viewModel.issueFor(item.itemKey);
@@ -317,31 +304,6 @@ class _BatchEntryPageState extends State<BatchEntryPage> {
   }
 }
 
-class _Footer extends StatelessWidget {
-  const _Footer({required this.count, required this.error});
-
-  final int count;
-  final String? error;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Text('共 $count 笔待提交', style: Theme.of(context).textTheme.bodySmall),
-          if (error != null) ...<Widget>[
-            const SizedBox(height: 8),
-            Text(error!, style: TextStyle(color: scheme.error)),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
 /// Concentrated confirmation of every adjustment inside the batch.
 ///
 /// The user confirms the complete input snapshot; editing any item afterwards
@@ -371,28 +333,16 @@ class BatchAdjustmentConfirmPage extends StatelessWidget {
           for (final line in lines) _AdjustmentCard(line: line),
         ],
       ),
-      bottomNavigationBar: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-          child: Row(
-            children: <Widget>[
-              Expanded(
-                child: OutlinedButton(
-                  key: const Key('batchConfirmCancel'),
-                  onPressed: () => Navigator.of(context).pop(false),
-                  child: const Text('返回修改'),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: FilledButton(
-                  key: const Key('batchConfirmSave'),
-                  onPressed: () => Navigator.of(context).pop(true),
-                  child: const Text('确认保存整批'),
-                ),
-              ),
-            ],
-          ),
+      bottomNavigationBar: StickyActionBar(
+        secondary: OutlinedButton(
+          key: const Key('batchConfirmCancel'),
+          onPressed: () => Navigator.of(context).pop(false),
+          child: const Text('返回修改'),
+        ),
+        primary: FilledButton(
+          key: const Key('batchConfirmSave'),
+          onPressed: () => Navigator.of(context).pop(true),
+          child: const Text('确认保存整批'),
         ),
       ),
     );

@@ -118,18 +118,25 @@ void main() {
     await tester.tap(find.text('餐饮'));
     await tester.pumpAndSettle();
     expect(find.text('流水详情'), findsOneWidget);
-    expect(find.text('旧备注'), findsOneWidget);
+    // The note is summarized in the collapsed secondary section and the
+    // section still holds the full text.
+    expect(find.textContaining('备注：旧备注'), findsOneWidget);
 
     await tester.tap(find.byTooltip('编辑'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('时区、备注与图片'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('时区、备注与图片'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('transactionNote')), '新备注');
     await tester.tap(find.byKey(const Key('transactionSave')));
     await tester.pumpAndSettle();
-    expect(find.text('新备注'), findsOneWidget);
+    expect(find.textContaining('备注：新备注'), findsOneWidget);
 
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
-    expect(find.text('新备注'), findsOneWidget);
+    // The row summarizes the note on its second line.
+    expect(find.textContaining('新备注'), findsOneWidget);
     expect(find.text('-¥10.00'), findsOneWidget);
   });
 }

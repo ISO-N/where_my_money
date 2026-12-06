@@ -8,6 +8,7 @@ import '../../../../domain/models/scheduled_transaction.dart';
 import '../../../../domain/models/transaction_kind.dart';
 import '../../../../domain/repositories/scheduled_transaction_repository.dart';
 import '../../../../domain/money/money.dart';
+import '../../../core/layout.dart';
 import '../../../core/widgets.dart';
 import '../../categories/views/category_picker_page.dart';
 import '../../tags/views/tag_picker_page.dart';
@@ -232,6 +233,9 @@ class _ScheduledOccurrencePageState extends State<ScheduledOccurrencePage> {
             : _occurrence == null
             ? const ErrorView(message: '期次不存在或已处理')
             : _body(context, _occurrence!),
+        bottomNavigationBar: _loading || _occurrence == null
+            ? null
+            : _buildActions(),
       ),
     );
   }
@@ -406,40 +410,31 @@ class _ScheduledOccurrencePageState extends State<ScheduledOccurrencePage> {
             ),
           ),
         ),
-        if (_formError != null) ...<Widget>[
-          const SizedBox(height: 12),
-          Text(
-            _formError!,
-            style: TextStyle(color: scheme.error),
-          ),
-        ],
-        const SizedBox(height: 24),
-        Row(
-          children: <Widget>[
-            Expanded(
-              child: OutlinedButton(
-                key: const Key('occurrenceSaveCorrection'),
-                onPressed: _submitting ? null : _saveCorrection,
-                child: const Text('保存修正'),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: FilledButton(
-                key: const Key('occurrenceRetry'),
-                onPressed: _submitting ? null : _retry,
-                child: _submitting
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Text('重试入账'),
-              ),
-            ),
-          ],
-        ),
       ],
+    );
+  }
+
+  /// Both actions stay reachable without scrolling; saving the correction and
+  /// retrying the posting stay distinguishable.
+  Widget _buildActions() {
+    return StickyActionBar(
+      hint: _formError,
+      secondary: OutlinedButton(
+        key: const Key('occurrenceSaveCorrection'),
+        onPressed: _submitting ? null : _saveCorrection,
+        child: const Text('保存修正'),
+      ),
+      primary: FilledButton(
+        key: const Key('occurrenceRetry'),
+        onPressed: _submitting ? null : _retry,
+        child: _submitting
+            ? const SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const Text('重试入账'),
+      ),
     );
   }
 }

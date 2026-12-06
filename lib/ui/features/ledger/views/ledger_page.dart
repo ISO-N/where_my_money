@@ -1,21 +1,24 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../app/ledger_store.dart';
+import '../../../../domain/models/account.dart';
 import '../../../../domain/models/batch_transaction.dart';
-import '../../../../domain/models/currency.dart';
+import '../../../../domain/models/category.dart';
 import '../../../../domain/models/ledger_failure.dart';
 import '../../../../domain/models/scheduled_transaction.dart';
 import '../../../../domain/models/transaction_filter.dart';
 import '../../../../domain/models/transaction_kind.dart';
 import '../../../../domain/models/transaction_record.dart';
-import '../../../../domain/money/money.dart';
 import '../../../core/builtin_icons.dart';
+import '../../../core/list_rows.dart';
 import '../../../core/widgets.dart';
 import '../../accounts/views/account_form_page.dart';
+import '../../accounts/views/account_picker_page.dart';
 import '../../plans/views/scheduled_plan_detail_page.dart';
 import '../view_models/ledger_view_model.dart';
 import '../../tags/views/tag_picker_page.dart';
 import 'batch_action_pages.dart';
+import '../../categories/views/category_picker_page.dart';
 import 'batch_entry_page.dart';
 import 'transaction_detail_page.dart';
 import 'transaction_filter_page.dart';
@@ -200,29 +203,32 @@ class _LedgerPageState extends State<LedgerPage> {
   }
 
   Future<void> _changeCategory(Set<int> ids) async {
-    final categoryId = await Navigator.of(context).push<int>(
-      MaterialPageRoute<int>(
-        builder: (BuildContext context) =>
-            BatchCategoryPage(store: widget.store),
+    final category = await Navigator.of(context).push<Category>(
+      MaterialPageRoute<Category>(
+        builder: (BuildContext context) => CategoryPickerPage(
+          store: widget.store,
+          kind: TransactionKind.expense,
+          batchMode: true,
+        ),
       ),
     );
-    if (categoryId == null || !mounted) {
+    if (category == null || !mounted) {
       return;
     }
-    await _applyAction(ids, BatchChangeCategory(categoryId: categoryId));
+    await _applyAction(ids, BatchChangeCategory(categoryId: category.id));
   }
 
   Future<void> _changeSourceAccount(Set<int> ids) async {
-    final accountId = await Navigator.of(context).push<int>(
-      MaterialPageRoute<int>(
+    final account = await Navigator.of(context).push<Account>(
+      MaterialPageRoute<Account>(
         builder: (BuildContext context) =>
-            BatchSourceAccountPage(store: widget.store),
+            AccountPickerPage(store: widget.store, title: '批量改来源账户'),
       ),
     );
-    if (accountId == null || !mounted) {
+    if (account == null || !mounted) {
       return;
     }
-    await _applyAction(ids, BatchChangeSourceAccount(accountId: accountId));
+    await _applyAction(ids, BatchChangeSourceAccount(accountId: account.id));
   }
 
   Future<void> _changeTags(Set<int> ids, BatchTagSelectionMode mode) async {
@@ -321,7 +327,18 @@ class _LedgerPageState extends State<LedgerPage> {
         return;
       }
       if (message != null) {
-        showMessage(context, '整批已保存，但列表刷新失败：$message');
+        // The batch is committed: only offer reading again, never a resubmit.
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text('整批已保存，但列表刷新失败：$message'),
+              action: SnackBarAction(
+                label: '重新读取',
+                onPressed: _viewModel.refresh,
+              ),
+            ),
+          );
       } else {
         showMessage(context, '已处理 ${result.changedCount} 笔');
       }
@@ -426,20 +443,7 @@ class _LedgerPageState extends State<LedgerPage> {
                   title: Text(widget.title),
                   actions: <Widget>[
                     IconButton(
-                      key: const Key('ledgerSelectMode'),
-                      tooltip: '选择',
-                      onPressed: _viewModel.items.isEmpty
-                          ? null
-                          : _toggleSelectionMode,
-                      icon: const Icon(Icons.checklist),
-                    ),
-                    IconButton(
-                      key: const Key('ledgerBatchEntry'),
-                      tooltip: '批量录入',
-                      onPressed: _openBatchEntry,
-                      icon: const Icon(Icons.playlist_add),
-                    ),
-                    IconButton(
+                      key: const Key('ledgerFilter'),
                       tooltip: '筛选',
                       onPressed: _openFilter,
                       icon: Badge(
@@ -447,6 +451,34 @@ class _LedgerPageState extends State<LedgerPage> {
                         smallSize: 8,
                         child: const Icon(Icons.filter_alt_outlined),
                       ),
+                    ),
+                    // Selecting and batch entry are low frequency entries; the
+                    // row long press is the fast path into selection mode.
+                    PopupMenuButton<String>(
+                      key: const Key('ledgerOverflowMenu'),
+                      tooltip: '更多操作',
+                      onSelected: (String value) async {
+                        switch (value) {
+                          case 'select':
+                            await _toggleSelectionMode();
+                          case 'batch':
+                            await _openBatchEntry();
+                        }
+                      },
+                      itemBuilder: (BuildContext context) =>
+                          <PopupMenuEntry<String>>[
+                            PopupMenuItem<String>(
+                              key: const Key('ledgerSelectMode'),
+                              value: 'select',
+                              enabled: _viewModel.items.isNotEmpty,
+                              child: const Text('选择流水'),
+                            ),
+                            const PopupMenuItem<String>(
+                              key: Key('ledgerBatchEntry'),
+                              value: 'batch',
+                              child: Text('批量录入'),
+                            ),
+                          ],
                     ),
                   ],
                 ),
@@ -555,6 +587,12 @@ class _LedgerPageState extends State<LedgerPage> {
                   onTap: () => selectionMode
                       ? _viewModel.toggleSelection(item)
                       : _openDetail(item.record.id),
+                  onLongPress: selectionMode
+                      ? null
+                      : () {
+                          _viewModel.beginSelection();
+                          _viewModel.toggleSelection(item);
+                        },
                 );
               },
             ),
@@ -636,12 +674,17 @@ class _ListFooter extends StatelessWidget {
 }
 
 /// One transaction row.
+///
+/// Two lines: category and amount, then account, date and at most one extra
+/// fact (tags or note). The amount column is capped by [EntityListRow] and the
+/// hidden marker lives on the summary line, so neither competes with the title.
 class TransactionTile extends StatelessWidget {
   const TransactionTile({
     super.key,
     required this.store,
     required this.item,
     required this.onTap,
+    this.onLongPress,
     this.selectionMode = false,
     this.selected = false,
   });
@@ -649,6 +692,7 @@ class TransactionTile extends StatelessWidget {
   final LedgerStore store;
   final TransactionListItem item;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
 
   /// Whether the list is in history multi-select mode.
   final bool selectionMode;
@@ -674,15 +718,18 @@ class TransactionTile extends StatelessWidget {
         item.categoryName ??
         (record.kind == TransactionKind.transfer ? '转账' : record.kind.label);
     final currency = store.currencies.find(record.currencyCode);
+    final destinationCurrency = store.currencies.find(
+      record.destinationCurrencyCode ?? '',
+    );
 
-    return ListTile(
-      onTap: onTap,
+    return EntityListRow(
       selected: selectionMode && selected,
+      hidden: item.referencesHiddenObject,
+      onTap: onTap,
+      onLongPress: onLongPress,
       leading: selectionMode
           ? Icon(
-              selected
-                  ? Icons.check_circle
-                  : Icons.radio_button_unchecked,
+              selected ? Icons.check_circle : Icons.radio_button_unchecked,
               color: selected ? scheme.primary : scheme.outline,
             )
           : CircleAvatar(
@@ -690,100 +737,60 @@ class TransactionTile extends StatelessWidget {
               foregroundColor: categoryColor,
               child: Icon(icon, size: 20),
             ),
-      title: Row(
-        children: <Widget>[
-          Flexible(child: Text(title, overflow: TextOverflow.ellipsis)),
-          if (item.referencesHiddenObject) ...<Widget>[
-            const SizedBox(width: 6),
-            const HiddenBadge(),
-          ],
-        ],
-      ),
-      subtitle: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Text(_subtitle(), maxLines: 1, overflow: TextOverflow.ellipsis),
-          if (item.tags.isNotEmpty)
-            Text(
-              '标签：${item.tags.map((tag) => tag.hidden ? '${tag.name}（已隐藏）' : tag.name).join('、')}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          if (record.note.isNotEmpty)
-            Text(
-              record.note,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-        ],
-      ),
+      title: title,
+      subtitle: _summaryLine(),
       trailing: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.end,
         children: <Widget>[
           if (currency != null)
-            Text(
-              _primaryAmount(currency),
-              style: Theme.of(context).textTheme.titleSmall
-                  ?.copyWith(color: _amountColor(scheme)),
+            MoneyText(
+              BigInt.from(record.amountMinor),
+              currency: currency,
+              tone: _tone(),
             ),
           if (record.destinationAmountMinor != null &&
-              record.destinationCurrencyCode != null)
-            Text(
-              _destinationAmount(),
-              style: Theme.of(context).textTheme.bodySmall
-                  ?.copyWith(color: scheme.onSurfaceVariant),
+              destinationCurrency != null)
+            MoneyText(
+              BigInt.from(record.destinationAmountMinor!),
+              currency: destinationCurrency,
+              tone: MoneyTone.muted,
+              sign: '+',
+              style: Theme.of(context).textTheme.bodySmall,
             ),
         ],
       ),
     );
   }
 
-  String _subtitle() {
-    final record = item.record;
-    final date = record.localDate;
-    if (record.kind == TransactionKind.transfer) {
-      return '${item.sourceAccountName} → ${item.destinationAccountName ?? ''} · $date';
-    }
-    return '${item.sourceAccountName} · $date';
-  }
-
-  String _primaryAmount(Currency currency) {
-    final record = item.record;
-    final amount = BigInt.from(record.amountMinor);
-    return switch (record.kind) {
-      TransactionKind.income => '+${Money.formatWithSymbol(amount, currency)}',
-      TransactionKind.expense => '-${Money.formatWithSymbol(amount, currency)}',
-      TransactionKind.transfer =>
-        '-${Money.formatWithSymbol(amount, currency)}',
-      TransactionKind.adjustment => Money.formatWithSymbol(amount, currency),
-    };
-  }
-
-  String _destinationAmount() {
-    final code = item.record.destinationCurrencyCode;
-    final amount = item.record.destinationAmountMinor;
-    if (code == null || amount == null) {
-      return '';
-    }
-    final currency = store.currencies.find(code);
-    if (currency == null) {
-      return '+$amount $code';
-    }
-    return '+${Money.formatWithSymbol(BigInt.from(amount), currency)}';
-  }
-
-  Color _amountColor(ColorScheme scheme) {
+  MoneyTone _tone() {
     return switch (item.record.kind) {
-      TransactionKind.income => const Color(0xFF2E7D32),
-      TransactionKind.expense || TransactionKind.transfer => scheme.error,
-      TransactionKind.adjustment => scheme.onSurface,
+      TransactionKind.income => MoneyTone.income,
+      TransactionKind.expense || TransactionKind.transfer => MoneyTone.expense,
+      TransactionKind.adjustment => MoneyTone.neutral,
     };
+  }
+
+  /// Account, date and at most one extra fact.
+  String _summaryLine() {
+    final record = item.record;
+    final parts = <String>[
+      if (record.kind == TransactionKind.transfer)
+        '${item.sourceAccountName} → ${item.destinationAccountName ?? ''}'
+      else
+        item.sourceAccountName,
+      record.localDate,
+    ];
+    if (item.tags.isNotEmpty) {
+      parts.add(
+        '标签：${item.tags.map((tag) => tag.hidden ? '${tag.name}（已隐藏）' : tag.name).join('、')}',
+      );
+    } else if (record.note.isNotEmpty) {
+      parts.add(record.note);
+    }
+    return parts.join(' · ');
   }
 }
-
 
 /// Short entry to the pending plan occurrences of this ledger.
 ///

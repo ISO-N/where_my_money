@@ -203,7 +203,8 @@ void main() {
     expect(find.text('已选 1 / 10'), findsOneWidget);
     await tester.tap(find.byKey(const Key('transactionSave')));
     await tester.pumpAndSettle();
-    expect(find.text('标签：出差'), findsOneWidget);
+    // The tag is the extra fact of the row's summary line.
+    expect(find.textContaining('标签：出差'), findsOneWidget);
 
     // Detail shows the tag; the edit form preloads it and changing the type
     // keeps the selection.
@@ -261,7 +262,9 @@ void main() {
     await _pumpApp(tester, ledger.store);
     addTearDown(() => _disposeApp(tester));
 
-    await tester.tap(find.text('出差报销'));
+    // The row shows its tags as the single extra fact, so the row is located
+    // by that summary instead of the note text.
+    await tester.tap(find.textContaining('标签：出差、报销'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('编辑'));
     await tester.pumpAndSettle();
@@ -393,7 +396,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('共 2 笔'), findsOneWidget);
 
-    await tester.tap(find.text('出差报销'));
+    // The row shows its tags as the single extra fact, so the row is located
+    // by that summary instead of the note text.
+    await tester.tap(find.textContaining('标签：出差、报销'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('编辑'));
     await tester.pumpAndSettle();

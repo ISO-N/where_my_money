@@ -4,33 +4,42 @@ import '../../../../app/ledger_store.dart';
 import '../../../../domain/models/category.dart';
 import '../../../../domain/models/transaction_kind.dart';
 import '../../../core/custom_icons.dart';
+import '../../../core/selectors.dart';
 import '../../../core/widgets.dart';
 import 'category_form_page.dart';
 
-/// Picks a category for the current transaction kind.
+/// The single category picker.
 ///
-/// Shows an entry for the currently referenced hidden category so editing other
-/// fields can keep it, and offers preset import when the list is empty.
+/// Bookkeeping mode picks a category of the current transaction kind and keeps
+/// the currently referenced hidden category selectable. Batch mode is the same
+/// page with every kind selectable: the batch action reports incompatible rows
+/// itself, so no candidate is filtered out here.
 class CategoryPickerPage extends StatefulWidget {
   const CategoryPickerPage({
     super.key,
     required this.store,
     required this.kind,
     this.selectedId,
+    this.batchMode = false,
   });
 
   final LedgerStore store;
   final TransactionKind kind;
   final int? selectedId;
 
+  /// Whether every transaction kind stays selectable (batch change category).
+  final bool batchMode;
+
   @override
   State<CategoryPickerPage> createState() => _CategoryPickerPageState();
 }
 
 class _CategoryPickerPageState extends State<CategoryPickerPage> {
+  late TransactionKind _kind = widget.kind;
   List<CategoryTree> _trees = const <CategoryTree>[];
   Category? _currentHidden;
   bool _loading = true;
+  Object? _error;
 
   @override
   void initState() {
@@ -39,33 +48,55 @@ class _CategoryPickerPageState extends State<CategoryPickerPage> {
   }
 
   Future<void> _load() async {
-    final trees = await widget.store.categories.loadTrees(
-      widget.kind,
-      selectableOnly: true,
-    );
-    Category? current;
-    final selectedId = widget.selectedId;
-    if (selectedId != null) {
-      final isVisible = trees.any(
-        (CategoryTree tree) =>
-            tree.root.id == selectedId ||
-            tree.children.any((Category child) => child.id == selectedId),
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final trees = await widget.store.categories.loadTrees(
+        _kind,
+        selectableOnly: true,
       );
-      if (!isVisible) {
-        current = await widget.store.categories.findCategory(selectedId);
+      Category? current;
+      final selectedId = widget.selectedId;
+      if (!widget.batchMode && selectedId != null) {
+        final isVisible = trees.any(
+          (CategoryTree tree) =>
+              tree.root.id == selectedId ||
+              tree.children.any((Category child) => child.id == selectedId),
+        );
+        if (!isVisible) {
+          current = await widget.store.categories.findCategory(selectedId);
+        }
       }
-    }
-    if (mounted) {
+      if (!mounted) {
+        return;
+      }
       setState(() {
         _trees = trees;
         _currentHidden = current;
         _loading = false;
       });
+    } on Object catch (error) {
+      if (mounted) {
+        setState(() {
+          _error = error;
+          _loading = false;
+        });
+      }
     }
   }
 
+  Future<void> _selectKind(TransactionKind kind) async {
+    if (_kind == kind) {
+      return;
+    }
+    _kind = kind;
+    await _load();
+  }
+
   Future<void> _importPresets() async {
-    await widget.store.categories.importPresets(widget.kind);
+    await widget.store.categories.importPresets(_kind);
     await _load();
   }
 
@@ -73,7 +104,7 @@ class _CategoryPickerPageState extends State<CategoryPickerPage> {
     final created = await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(
         builder: (BuildContext context) =>
-            CategoryFormPage(store: widget.store, kind: widget.kind),
+            CategoryFormPage(store: widget.store, kind: _kind),
       ),
     );
     if (created == true) {
@@ -85,7 +116,9 @@ class _CategoryPickerPageState extends State<CategoryPickerPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text('选择${widget.kind.label}分类'),
+        title: Text(
+          widget.batchMode ? '批量改分类' : '选择${_kind.label}分类',
+        ),
         actions: <Widget>[
           PopupMenuButton<String>(
             onSelected: (String value) {
@@ -103,14 +136,50 @@ class _CategoryPickerPageState extends State<CategoryPickerPage> {
           ),
         ],
       ),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : _buildBody(context),
+      body: Column(
+        children: <Widget>[
+          if (widget.batchMode)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: SegmentedButton<TransactionKind>(
+                  segments: const <ButtonSegment<TransactionKind>>[
+                    ButtonSegment<TransactionKind>(
+                      value: TransactionKind.expense,
+                      label: Text('支出'),
+                    ),
+                    ButtonSegment<TransactionKind>(
+                      value: TransactionKind.income,
+                      label: Text('收入'),
+                    ),
+                    ButtonSegment<TransactionKind>(
+                      value: TransactionKind.transfer,
+                      label: Text('转账'),
+                    ),
+                  ],
+                  selected: <TransactionKind>{_kind},
+                  onSelectionChanged: (Set<TransactionKind> selection) =>
+                      _selectKind(selection.first),
+                ),
+              ),
+            ),
+          Expanded(child: _buildBody(context)),
+        ],
+      ),
     );
   }
 
   Widget _buildBody(BuildContext context) {
-    if (_trees.isEmpty && _currentHidden == null) {
+    if (_loading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    final error = _error;
+    if (error != null) {
+      return ErrorView(message: '分类加载失败', onRetry: _load);
+    }
+    final hidden = _currentHidden;
+    if (_trees.isEmpty && hidden == null) {
       return EmptyState(
         icon: Icons.category_outlined,
         title: '当前类型没有可用分类',
@@ -126,88 +195,53 @@ class _CategoryPickerPageState extends State<CategoryPickerPage> {
         ),
       );
     }
-    return ListView(
+    return Column(
       children: <Widget>[
-        if (_currentHidden != null)
+        if (hidden != null)
           ListTile(
             leading: CircleAvatar(
-              backgroundColor: Color(0xFF000000 | _currentHidden!.colorRgb)
-                  .withValues(alpha: 0.15),
-              foregroundColor: Color(0xFF000000 | _currentHidden!.colorRgb),
+              backgroundColor: Color(
+                0xFF000000 | hidden.colorRgb,
+              ).withValues(alpha: 0.15),
+              foregroundColor: Color(0xFF000000 | hidden.colorRgb),
               child: IconSelectionView(
                 store: widget.store,
-                builtinIconKey: _currentHidden!.builtinIconKey,
-                customIconId: _currentHidden!.customIconId,
+                builtinIconKey: hidden.builtinIconKey,
+                customIconId: hidden.customIconId,
                 size: 20,
+                fallback: Icons.category_outlined,
               ),
             ),
-            title: Row(
-              children: <Widget>[
-                Flexible(child: Text(_currentHidden!.name)),
-                const SizedBox(width: 6),
-                const HiddenBadge(),
-              ],
-            ),
-            subtitle: const Text('当前流水引用的分类，可保留'),
-            trailing: widget.selectedId == _currentHidden!.id
+            title: Text(hidden.name, overflow: TextOverflow.ellipsis),
+            subtitle: const Text('当前流水引用的分类，可保留；已隐藏'),
+            trailing: widget.selectedId == hidden.id
                 ? const Icon(Icons.check)
                 : null,
-            onTap: () => Navigator.of(context).pop(_currentHidden),
+            onTap: () => Navigator.of(context).pop(hidden),
           ),
-        for (final tree in _trees) ...<Widget>[
-          ExpansionTile(
-            leading: CircleAvatar(
-              backgroundColor: Color(0xFF000000 | tree.root.colorRgb)
-                  .withValues(alpha: 0.15),
-              foregroundColor: Color(0xFF000000 | tree.root.colorRgb),
-              child: IconSelectionView(
-                store: widget.store,
-                builtinIconKey: tree.root.builtinIconKey,
-                customIconId: tree.root.customIconId,
-                size: 18,
-              ),
+        Expanded(
+          child: CategoryTreeView(
+            store: widget.store,
+            trees: _trees,
+            selectedId: widget.selectedId,
+            allowParentSelection: true,
+            parentSelectionLabel: (Category root) =>
+                widget.batchMode
+                    ? '使用一级分类「${root.name}」'
+                    : '选择一级分类「${root.name}」',
+            onSelect: (Category category) =>
+                Navigator.of(context).pop(category),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+          child: SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: _createCategory,
+              icon: const Icon(Icons.add),
+              label: const Text('新建分类'),
             ),
-            title: Text(tree.root.name),
-            subtitle: tree.children.isEmpty
-                ? null
-                : Text('${tree.selectableChildren.length} 个子分类'),
-            trailing: widget.selectedId == tree.root.id
-                ? const Icon(Icons.check)
-                : null,
-            children: <Widget>[
-              ListTile(
-                contentPadding: const EdgeInsets.only(left: 72, right: 16),
-                leading: const Icon(Icons.check_circle_outline, size: 18),
-                title: Text('选择一级分类「${tree.root.name}」'),
-                onTap: () => Navigator.of(context).pop(tree.root),
-              ),
-              for (final child in tree.selectableChildren)
-                ListTile(
-                  contentPadding: const EdgeInsets.only(left: 72, right: 16),
-                  leading: IconTheme(
-                    data: IconThemeData(color: Color(0xFF000000 | child.colorRgb)),
-                    child: IconSelectionView(
-                      store: widget.store,
-                      builtinIconKey: child.builtinIconKey,
-                      customIconId: child.customIconId,
-                      size: 18,
-                    ),
-                  ),
-                  title: Text(child.name),
-                  trailing: widget.selectedId == child.id
-                      ? const Icon(Icons.check)
-                      : null,
-                  onTap: () => Navigator.of(context).pop(child),
-                ),
-            ],
-          ),
-        ],
-        const SizedBox(height: 24),
-        Center(
-          child: OutlinedButton.icon(
-            onPressed: _createCategory,
-            icon: const Icon(Icons.add),
-            label: const Text('新建分类'),
           ),
         ),
       ],

@@ -119,6 +119,9 @@ void main() {
   }
 
   Future<void> enterSelection(WidgetTester tester) async {
+    // Selecting lives in the toolbar overflow menu.
+    await tester.tap(find.byKey(const Key('ledgerOverflowMenu')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('ledgerSelectMode')));
     await tester.pumpAndSettle();
   }

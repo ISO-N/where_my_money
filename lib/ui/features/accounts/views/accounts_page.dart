@@ -8,6 +8,7 @@ import '../../../../domain/money/money.dart';
 import '../../../../domain/services/account_rules.dart';
 import '../../../core/builtin_icons.dart';
 import '../../../core/custom_icons.dart';
+import '../../../core/list_rows.dart';
 import '../../../core/sortable_list_page.dart';
 import '../../../core/widgets.dart';
 import '../../plans/views/template_dependency_page.dart';
@@ -17,9 +18,15 @@ import 'account_form_page.dart';
 
 /// Account groups and funding accounts with balances.
 class AccountsPage extends StatefulWidget {
-  const AccountsPage({super.key, required this.store});
+  const AccountsPage({super.key, required this.store, this.refreshSignal});
 
   final LedgerStore store;
+
+  /// Bumped by the shell when this partition becomes visible again.
+  ///
+  /// The partition keeps its scroll position and group expansion state; only
+  /// the data is reloaded.
+  final Listenable? refreshSignal;
 
   @override
   State<AccountsPage> createState() => _AccountsPageState();
@@ -32,13 +39,21 @@ class _AccountsPageState extends State<AccountsPage> {
   void initState() {
     super.initState();
     _viewModel = AccountsViewModel(store: widget.store);
+    widget.refreshSignal?.addListener(_onRefreshSignal);
     _viewModel.initialize();
   }
 
   @override
   void dispose() {
+    widget.refreshSignal?.removeListener(_onRefreshSignal);
     _viewModel.dispose();
     super.dispose();
+  }
+
+  void _onRefreshSignal() {
+    if (!_viewModel.isLoading) {
+      _viewModel.load();
+    }
   }
 
   Future<void> _createAccount({int? groupId}) async {
@@ -421,33 +436,22 @@ class _GroupSectionState extends State<_GroupSection> {
       margin: const EdgeInsets.only(bottom: 12),
       child: Column(
         children: <Widget>[
-          ListTile(
+          EntityListRow(
+            onTap: () => setState(() => _expanded = !_expanded),
+            hidden: group.hidden,
             leading: IconSelectionView(
               store: widget.store,
               builtinIconKey: group.builtinIconKey,
               customIconId: group.customIconId,
               fallback: Icons.folder,
             ),
-            title: Row(
-              children: <Widget>[
-                Flexible(child: Text(group.name)),
-                if (group.hidden) ...<Widget>[
-                  const SizedBox(width: 6),
-                  const HiddenBadge(),
-                ],
-              ],
+            title: group.name,
+            subtitle: _totalsText(),
+            subtitleStyle: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.primary,
+              fontWeight: FontWeight.w600,
             ),
-            subtitle: Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text(
-                _totalsText(),
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.primary,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-            trailing: Row(
+            menu: Row(
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
                 PopupMenuButton<String>(
@@ -509,20 +513,25 @@ class _GroupSectionState extends State<_GroupSection> {
     );
   }
 
+  /// One currency or a compact count instead of an unbounded joined list, so
+  /// the group header never grows with the number of currencies.
   String _totalsText() {
-    if (widget.summary.balancesByCurrency.isEmpty) {
+    final balances = widget.summary.balancesByCurrency;
+    if (balances.isEmpty) {
       return '暂无资金账户';
     }
-    final parts = <String>[];
-    for (final entry in widget.summary.balancesByCurrency.entries) {
-      final currency = widget.store.currencies.find(entry.key);
-      if (currency == null) {
-        parts.add('${entry.value} ${entry.key}');
-      } else {
-        parts.add(Money.formatWithSymbol(entry.value, currency));
-      }
-    }
-    return parts.join(' · ');
+    final entries = balances.entries.toList(growable: false);
+    return entries.length == 1
+        ? _formatBalance(entries.single.key, entries.single.value)
+        : '${_formatBalance(entries.first.key, entries.first.value)}'
+              ' 等 ${entries.length} 种币种';
+  }
+
+  String _formatBalance(String code, BigInt minor) {
+    final currency = widget.store.currencies.find(code);
+    return currency == null
+        ? '$minor $code'
+        : Money.formatWithSymbol(minor, currency);
   }
 }
 
@@ -543,11 +552,6 @@ class _AccountTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final currency = account.currency;
-    final headline = accountHeadlineAmount(
-      account,
-      display,
-      format: (BigInt minor) => Money.formatWithSymbol(minor, currency),
-    );
     final isAvailableView =
         account.isCreditCard &&
         display == CreditCardDisplay.availableCredit &&
@@ -561,37 +565,44 @@ class _AccountTile extends StatelessWidget {
     final negative =
         isDebtView ||
         (!account.isCreditCard && account.balanceMinor.isNegative);
-    return ListTile(
+    return EntityListRow(
       onTap: onTap,
+      hidden: account.effectivelyHidden,
       leading: IconSelectionView(
         store: store,
         builtinIconKey: account.builtinIconKey,
         customIconId: account.customIconId,
         fallback: iconForKey(account.type.iconKey),
       ),
-      title: Row(
-        children: <Widget>[
-          Flexible(child: Text(account.name)),
-          if (account.effectivelyHidden) ...<Widget>[
-            const SizedBox(width: 6),
-            const HiddenBadge(),
-          ],
-        ],
-      ),
-      subtitle: Text('${account.type.label} · ${currency.code}'),
+      title: account.name,
+      subtitle: '${account.type.label} · ${currency.code}',
       trailing: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.end,
         children: <Widget>[
           if (label != null)
             Text(label, style: Theme.of(context).textTheme.labelSmall),
-          Text(
-            headline,
-            style: Theme.of(context).textTheme.titleSmall
-                ?.copyWith(color: negative ? scheme.error : scheme.onSurface),
+          MoneyText(
+            _headlineMinor(),
+            currency: currency,
+            color: negative ? scheme.error : scheme.onSurface,
           ),
         ],
       ),
     );
+  }
+
+  /// The single primary amount of this account, matching the credit card view.
+  BigInt _headlineMinor() {
+    if (account.isCreditCard) {
+      if (display == CreditCardDisplay.availableCredit) {
+        final available = account.availableCreditMinor;
+        if (available != null) {
+          return available;
+        }
+      }
+      return account.debtMinor;
+    }
+    return account.balanceMinor;
   }
 }

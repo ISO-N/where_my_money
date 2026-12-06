@@ -161,7 +161,9 @@ void main() {
     // ---- delete the transfer ----------------------------------------------
     await tester.tap(find.text('一般转账').first);
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('删除'));
+    await tester.tap(find.byKey(const Key('transactionOverflowMenu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('transactionDelete')));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, '删除'));
     await tester.pumpAndSettle();

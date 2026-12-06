@@ -3,15 +3,17 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../app/ledger_store.dart';
 import '../../../../domain/models/account.dart';
 import '../../../../domain/models/account_migration.dart';
+import '../../../core/layout.dart';
 import '../../../core/widgets.dart';
 import '../../ledger/views/transaction_detail_page.dart';
 import '../view_models/account_migration_controller.dart';
 
 /// Move every transaction of one funding account into another.
 ///
-/// The page shows the target candidates, the whole-scope preview with the
-/// deduplicated count and every conflict. A conflict opens the transaction so it
-/// can be fixed; returning re-previews the same source and target.
+/// The page shows one combined source and target card, the whole-scope preview
+/// with the deduplicated count and every conflict. A conflict opens the
+/// transaction so it can be fixed; returning re-previews the same source and
+/// target. Re-preview and commit stay in the fixed bottom action area.
 class AccountMigrationPage extends StatefulWidget {
   const AccountMigrationPage({
     super.key,
@@ -121,28 +123,44 @@ class _AccountMigrationPageState extends State<AccountMigrationPage> {
             if (source == null) {
               return const ErrorView(message: '来源账户不存在');
             }
-            return ListView(
+            final conflicts =
+                _controller.preview?.conflicts ?? const <MigrationConflict>[];
+            // The summary stays materialised; conflict rows are built only when
+            // they scroll into view.
+            return ListView.builder(
               key: const Key('migrationList'),
-              padding: const EdgeInsets.all(16),
-              children: <Widget>[
-                _buildSource(context, source),
-                const SizedBox(height: 16),
-                _buildTarget(context),
-                const SizedBox(height: 16),
-                _buildFeedback(context),
-                _buildPreview(context),
-                const SizedBox(height: 24),
-                _buildActions(context),
-              ],
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+              itemCount: 1 + conflicts.length,
+              itemBuilder: (BuildContext context, int index) {
+                if (index == 0) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      _buildSourceAndTarget(context, source),
+                      const SizedBox(height: 16),
+                      _buildFeedback(context),
+                      _buildPreviewSummary(context),
+                    ],
+                  );
+                }
+                return _buildConflict(context, conflicts[index - 1]);
+              },
             );
           },
+        ),
+        bottomNavigationBar: ListenableBuilder(
+          listenable: _controller,
+          builder: (BuildContext context, Widget? child) => _buildActions(),
         ),
       ),
     );
   }
 
-  Widget _buildSource(BuildContext context, Account source) {
+  /// Source and target in one card so the whole move reads in one place.
+  Widget _buildSourceAndTarget(BuildContext context, Account source) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final candidates = _controller.candidates;
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -152,17 +170,18 @@ class _AccountMigrationPageState extends State<AccountMigrationPage> {
             Row(
               children: <Widget>[
                 Expanded(
-                  child: Text(source.name, style: theme.textTheme.titleMedium),
+                  child: Text('来源', style: theme.textTheme.labelMedium),
                 ),
                 if (source.effectivelyHidden) const HiddenBadge(),
               ],
             ),
             const SizedBox(height: 4),
+            Text(source.name, style: theme.textTheme.titleMedium),
             Text(
               '${source.type.label} · ${source.currency.code}'
               '${source.effectivelyHidden ? ' · 来源可以隐藏' : ''}',
               style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
+                color: scheme.onSurfaceVariant,
               ),
             ),
             const SizedBox(height: 8),
@@ -170,63 +189,47 @@ class _AccountMigrationPageState extends State<AccountMigrationPage> {
               '来源余额 ${_controller.formatAmount(source.balanceMinor)}',
               style: theme.textTheme.titleSmall,
             ),
+            const Divider(height: 24),
+            Row(
+              children: <Widget>[
+                Icon(Icons.arrow_downward, size: 18, color: scheme.primary),
+                const SizedBox(width: 6),
+                Text('迁入账户', style: theme.textTheme.labelLarge),
+              ],
+            ),
+            const SizedBox(height: 8),
+            if (candidates.isEmpty)
+              Text(
+                '没有可用的同币种目标账户。请先创建一个币种相同的可用资金账户。',
+                key: const Key('migrationNoTargets'),
+                style: theme.textTheme.bodyMedium,
+              )
+            else
+              DropdownButtonFormField<int>(
+                key: const Key('migrationTarget'),
+                initialValue: _controller.targetId,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: '目标账户'),
+                items: <DropdownMenuItem<int>>[
+                  for (final account in candidates)
+                    DropdownMenuItem<int>(
+                      value: account.id,
+                      child: Text(
+                        '${account.name} · ${account.currency.code} · '
+                        '${_controller.formatAmount(account.balanceMinor)}',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                ],
+                onChanged: _controller.submitting
+                    ? null
+                    : (int? value) => _controller.selectTarget(value),
+              ),
             const SizedBox(height: 4),
             Text(
+              '只列出与来源币种相同、当前可用的资金账户；'
               '迁移范围是来源账户的全部流水，不受当前列表筛选或分页影响。',
               style: theme.textTheme.bodySmall,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildTarget(BuildContext context) {
-    final candidates = _controller.candidates;
-    if (candidates.isEmpty) {
-      return Card(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Text(
-            '没有可用的同币种目标账户。请先创建一个币种相同的可用资金账户。',
-            key: const Key('migrationNoTargets'),
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
-        ),
-      );
-    }
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Text('目标账户', style: Theme.of(context).textTheme.titleSmall),
-            const SizedBox(height: 8),
-            DropdownButtonFormField<int>(
-              key: const Key('migrationTarget'),
-              initialValue: _controller.targetId,
-              isExpanded: true,
-              decoration: const InputDecoration(labelText: '迁入账户'),
-              items: <DropdownMenuItem<int>>[
-                for (final account in candidates)
-                  DropdownMenuItem<int>(
-                    value: account.id,
-                    child: Text(
-                      '${account.name} · ${account.currency.code} · '
-                      '${_controller.formatAmount(account.balanceMinor)}',
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-              ],
-              onChanged: _controller.submitting
-                  ? null
-                  : (int? value) => _controller.selectTarget(value),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              '只列出与来源币种相同、当前可用的资金账户。',
-              style: Theme.of(context).textTheme.bodySmall,
             ),
           ],
         ),
@@ -289,7 +292,7 @@ class _AccountMigrationPageState extends State<AccountMigrationPage> {
     return Column(children: children);
   }
 
-  Widget _buildPreview(BuildContext context) {
+  Widget _buildPreviewSummary(BuildContext context) {
     final preview = _controller.preview;
     if (preview == null) {
       return const SizedBox.shrink();
@@ -304,15 +307,9 @@ class _AccountMigrationPageState extends State<AccountMigrationPage> {
           children: <Widget>[
             Text('迁移预览', style: theme.textTheme.titleSmall),
             const SizedBox(height: 8),
-            InfoRow(label: '来源', value: preview.source.name),
-            InfoRow(label: '目标', value: preview.target.name),
             InfoRow(
               label: '迁移笔数',
               value: '${preview.transactionCount} 笔（去重后）',
-            ),
-            InfoRow(
-              label: '来源余额',
-              value: _controller.formatAmount(preview.source.balanceMinor),
             ),
             InfoRow(
               label: '目标余额',
@@ -325,17 +322,6 @@ class _AccountMigrationPageState extends State<AccountMigrationPage> {
                 '必须先处理：',
                 style: TextStyle(color: scheme.error),
               ),
-              for (final conflict in preview.conflicts)
-                ListTile(
-                  key: Key('migrationConflict_${conflict.transactionId}'),
-                  contentPadding: EdgeInsets.zero,
-                  title: Text('#${conflict.transactionId} ${conflict.localDate}'),
-                  subtitle: Text(conflict.message),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: _controller.submitting
-                      ? null
-                      : () => _openConflict(conflict),
-                ),
             ],
             if (!preview.hasTransactions)
               Padding(
@@ -352,27 +338,40 @@ class _AccountMigrationPageState extends State<AccountMigrationPage> {
     );
   }
 
-  Widget _buildActions(BuildContext context) {
-    return Row(
-      children: <Widget>[
-        Expanded(
-          child: OutlinedButton.icon(
-            key: const Key('migrationReload'),
-            onPressed: _controller.loading ? null : _controller.reloadPreview,
-            icon: const Icon(Icons.refresh),
-            label: const Text('重新预览'),
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: FilledButton.icon(
-            key: const Key('migrationCommit'),
-            onPressed: _controller.canCommit ? _commit : null,
-            icon: const Icon(Icons.move_up),
-            label: Text(_controller.submitting ? '迁移中…' : '确认迁移'),
-          ),
-        ),
-      ],
+  /// One conflict row; only the rows in view are built.
+  Widget _buildConflict(BuildContext context, MigrationConflict conflict) {
+    return ListTile(
+      key: Key('migrationConflict_${conflict.transactionId}'),
+      contentPadding: EdgeInsets.zero,
+      title: Text(
+        '#${conflict.transactionId} ${conflict.localDate}',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      subtitle: Text(
+        conflict.message,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: _controller.submitting ? null : () => _openConflict(conflict),
+    );
+  }
+
+  Widget _buildActions() {
+    return StickyActionBar(
+      secondary: OutlinedButton.icon(
+        key: const Key('migrationReload'),
+        onPressed: _controller.loading ? null : _controller.reloadPreview,
+        icon: const Icon(Icons.refresh),
+        label: const Text('重新预览'),
+      ),
+      primary: FilledButton.icon(
+        key: const Key('migrationCommit'),
+        onPressed: _controller.canCommit ? _commit : null,
+        icon: const Icon(Icons.move_up),
+        label: Text(_controller.submitting ? '迁移中…' : '确认迁移'),
+      ),
     );
   }
 }

@@ -115,6 +115,13 @@ void main() {
       find.byKey(const Key('transactionAmount')),
     );
     expect(amount.controller!.text, '42');
+    // The note lives in the collapsed low frequency area: its summary proves
+    // the restored value, and expanding shows the text itself.
+    expect(find.textContaining('备注已填'), findsOneWidget);
+    await tester.ensureVisible(find.text('时区、备注与图片'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('时区、备注与图片'));
+    await tester.pumpAndSettle();
     expect(find.text('草稿备注'), findsOneWidget);
     expect(find.text('继续上次的输入'), findsNothing);
   });
@@ -148,6 +155,10 @@ void main() {
     await openLedger();
     await pumpForm(tester);
     await tester.enterText(find.byKey(const Key('transactionAmount')), '18');
+    await tester.ensureVisible(find.text('时区、备注与图片'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('时区、备注与图片'));
+    await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('transactionNote')), '晚饭');
     await settleAutoSave(tester);
 
@@ -167,6 +178,11 @@ void main() {
       find.byKey(const Key('transactionAmount')),
     );
     expect(amount.controller!.text, '18');
+    expect(find.textContaining('备注已填'), findsOneWidget);
+    await tester.ensureVisible(find.text('时区、备注与图片'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('时区、备注与图片'));
+    await tester.pumpAndSettle();
     expect(find.text('晚饭'), findsOneWidget);
   });
 

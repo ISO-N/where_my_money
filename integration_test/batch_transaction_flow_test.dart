@@ -134,6 +134,8 @@ void main() {
     );
 
     // ---- batch entry: four kinds, one adjustment confirmation --------------
+    await tester.tap(find.byKey(const Key('ledgerOverflowMenu')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('ledgerBatchEntry')));
     await tester.pumpAndSettle();
     expect(find.text('待提交列表为空'), findsOneWidget);
@@ -179,6 +181,8 @@ void main() {
         BigInt.from(1000));
 
     // ---- history multi-select: change category, then fix a mixed error -----
+    await tester.tap(find.byKey(const Key('ledgerOverflowMenu')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('ledgerSelectMode')));
     await tester.pumpAndSettle();
     expect(find.text('已选 0 笔'), findsOneWidget);
@@ -314,6 +318,13 @@ Future<void> _addBatchItem(
   await tester.tap(find.text('选择一级分类「$categoryName」'));
   await tester.pumpAndSettle();
   if (note != null) {
+    await tester.scrollUntilVisible(
+      find.text('时区、备注与图片'),
+      200,
+      scrollable: _verticalScrollable(),
+    );
+    await tester.tap(find.text('时区、备注与图片'));
+    await tester.pumpAndSettle();
     final noteField = find.byKey(const Key('transactionNote'));
     await tester.scrollUntilVisible(
       noteField,

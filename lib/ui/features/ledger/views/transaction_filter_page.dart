@@ -8,7 +8,8 @@ import '../../../../domain/models/tag.dart';
 import '../../../../domain/models/transaction_filter.dart';
 import '../../../../domain/models/transaction_kind.dart';
 import '../../../../domain/services/category_tree_builder.dart';
-import '../../../core/builtin_icons.dart';
+import '../../../core/layout.dart';
+import '../../../core/selectors.dart';
 import '../../tags/views/tag_picker_page.dart';
 
 /// Combined condition editor for the transaction list.
@@ -211,6 +212,8 @@ class _TransactionFilterPageState extends State<TransactionFilterPage> {
                             _startDate == null
                                 ? '开始日期'
                                 : formatLocalDate(_startDate!),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
                         ),
                       ),
@@ -222,6 +225,8 @@ class _TransactionFilterPageState extends State<TransactionFilterPage> {
                             _endDate == null
                                 ? '结束日期'
                                 : formatLocalDate(_endDate!),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
                         ),
                       ),
@@ -251,9 +256,26 @@ class _TransactionFilterPageState extends State<TransactionFilterPage> {
                     ],
                   ),
                 ),
-                _section(title: '账户', child: _buildAccounts()),
-                _section(title: '分类', child: _buildCategories()),
-                _section(title: '标签', child: _buildTags()),
+                _section(
+                  title: '账户',
+                  summary: _accountSummary(),
+                  collapsible: true,
+                  initiallyExpanded: false,
+                  child: _buildAccounts(),
+                ),
+                _section(
+                  title: '分类',
+                  summary: _categorySummary(),
+                  collapsible: true,
+                  initiallyExpanded: false,
+                  child: _buildCategories(),
+                ),
+                _section(
+                  title: '标签',
+                  summary: _tagSummary(),
+                  collapsible: true,
+                  child: _buildTags(),
+                ),
                 _section(
                   title: '备注关键词',
                   child: TextField(
@@ -293,21 +315,51 @@ class _TransactionFilterPageState extends State<TransactionFilterPage> {
     );
   }
 
-  Widget _section({required String title, required Widget child}) {
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Text(title, style: Theme.of(context).textTheme.titleSmall),
-            const SizedBox(height: 12),
-            child,
-          ],
-        ),
-      ),
+  /// One condition group; lists with many entries start collapsed and report
+  /// how many entries are selected in their header.
+  Widget _section({
+    required String title,
+    required Widget child,
+    String? summary,
+    bool collapsible = false,
+    bool initiallyExpanded = true,
+  }) {
+    return FormSection(
+      title: title,
+      summary: summary,
+      collapsible: collapsible,
+      initiallyExpanded: initiallyExpanded,
+      children: <Widget>[child],
     );
+  }
+
+  String _accountSummary() {
+    if (_groupIds.isEmpty && _accountIds.isEmpty) {
+      return '未限制';
+    }
+    final parts = <String>[
+      if (_groupIds.isNotEmpty) '${_groupIds.length} 个组',
+      if (_accountIds.isNotEmpty) '${_accountIds.length} 个账户',
+    ];
+    return '已选 ${parts.join('、')}';
+  }
+
+  String _categorySummary() {
+    if (_categoryIds.isEmpty && _categoryRootIds.isEmpty) {
+      return '未限制';
+    }
+    final parts = <String>[
+      if (_categoryRootIds.isNotEmpty) '${_categoryRootIds.length} 个一级分类',
+      if (_categoryIds.isNotEmpty) '${_categoryIds.length} 个子分类',
+    ];
+    return '已选 ${parts.join('、')}';
+  }
+
+  String _tagSummary() {
+    if (_tagIds.isEmpty) {
+      return '未限制';
+    }
+    return '已选 ${_tagIds.length} 个标签 · ${_tagMatchMode.label}';
   }
 
   Widget _buildTags() {
@@ -316,15 +368,21 @@ class _TransactionFilterPageState extends State<TransactionFilterPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        SegmentedButton<TagMatchMode>(
-          segments: <ButtonSegment<TagMatchMode>>[
-            for (final mode in TagMatchMode.values)
-              ButtonSegment<TagMatchMode>(value: mode, label: Text(mode.label)),
-          ],
-          selected: <TagMatchMode>{_tagMatchMode},
-          onSelectionChanged: (Set<TagMatchMode> selection) {
-            setState(() => _tagMatchMode = selection.first);
-          },
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: SegmentedButton<TagMatchMode>(
+            segments: <ButtonSegment<TagMatchMode>>[
+              for (final mode in TagMatchMode.values)
+                ButtonSegment<TagMatchMode>(
+                  value: mode,
+                  label: Text(mode.label),
+                ),
+            ],
+            selected: <TagMatchMode>{_tagMatchMode},
+            onSelectionChanged: (Set<TagMatchMode> selection) {
+              setState(() => _tagMatchMode = selection.first);
+            },
+          ),
         ),
         const SizedBox(height: 12),
         Text(
@@ -332,7 +390,9 @@ class _TransactionFilterPageState extends State<TransactionFilterPage> {
           key: const Key('filterTagSummary'),
         ),
         const SizedBox(height: 8),
-        Row(
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
           children: <Widget>[
             OutlinedButton.icon(
               key: const Key('filterPickTags'),
@@ -340,7 +400,6 @@ class _TransactionFilterPageState extends State<TransactionFilterPage> {
               icon: const Icon(Icons.sell_outlined, size: 18),
               label: const Text('选择标签'),
             ),
-            const SizedBox(width: 8),
             TextButton(
               key: const Key('filterClearTags'),
               onPressed: _tagIds.isEmpty ? null : _clearTags,
@@ -458,76 +517,55 @@ class _TransactionFilterPageState extends State<TransactionFilterPage> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         for (final entry in _categoryTrees.entries) ...<Widget>[
-          Text(entry.key.label, style: Theme.of(context).textTheme.labelLarge),
-          for (final tree in entry.value)
-            ExpansionTile(
-              tilePadding: EdgeInsets.zero,
-              childrenPadding: const EdgeInsets.only(left: 16),
-              leading: CircleAvatar(
-                radius: 14,
-                backgroundColor: Color(0xFF000000 | tree.root.colorRgb)
-                    .withValues(alpha: 0.15),
-                foregroundColor: Color(0xFF000000 | tree.root.colorRgb),
-                child: Icon(iconForKey(tree.root.builtinIconKey), size: 14),
-              ),
-              title: Text(
-                tree.root.name,
-                style: tree.root.effectivelyHidden
-                    ? TextStyle(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      )
-                    : null,
-              ),
-              subtitle: tree.root.effectivelyHidden ? const Text('已隐藏') : null,
-              trailing: Checkbox(
-                value: _categoryRootIds.contains(tree.root.id),
-                onChanged: (bool? selected) {
-                  setState(() {
-                    if (selected == true) {
-                      _categoryRootIds = <int>{
-                        ..._categoryRootIds,
-                        tree.root.id,
-                      };
-                    } else {
-                      _categoryRootIds = <int>{..._categoryRootIds}
-                        ..remove(tree.root.id);
-                    }
-                  });
-                },
-              ),
-              children: <Widget>[
-                for (final child in tree.children)
-                  CheckboxListTile(
-                    contentPadding: EdgeInsets.zero,
-                    value: _categoryIds.contains(child.id),
-                    title: Text(
-                      child.name,
-                      style: child.effectivelyHidden
-                          ? TextStyle(
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .onSurfaceVariant,
-                            )
-                          : null,
-                    ),
-                    subtitle: child.effectivelyHidden
-                        ? const Text('已隐藏')
-                        : null,
-                    onChanged: (bool? selected) {
-                      setState(() {
-                        if (selected == true) {
-                          _categoryIds = <int>{..._categoryIds, child.id};
-                        } else {
-                          _categoryIds = <int>{..._categoryIds}
-                            ..remove(child.id);
-                        }
-                      });
-                    },
-                  ),
-              ],
+          Text(
+            '${entry.key.label}分类',
+            style: Theme.of(context).textTheme.labelLarge,
+          ),
+          const SizedBox(height: 4),
+          // The shared tree keeps its own scroll area so only expanded rows
+          // are built and the indentation follows the depth.
+          SizedBox(
+            height: 320,
+            child: CategoryTreeView(
+              store: widget.store,
+              trees: entry.value,
+              showHiddenChildren: true,
+              showChildCount: false,
+              dense: true,
+              padding: EdgeInsets.zero,
+              trailingBuilder: (BuildContext context, Category category) {
+                final selected = category.isRoot
+                    ? _categoryRootIds.contains(category.id)
+                    : _categoryIds.contains(category.id);
+                return Checkbox(
+                  value: selected,
+                  onChanged: (bool? value) => _toggleCategory(category, value),
+                );
+              },
+              onSelect: (Category category) {
+                _toggleCategory(category, !_categoryIds.contains(category.id));
+              },
             ),
+          ),
         ],
       ],
     );
   }
+
+  /// Toggles one category (a root selects the whole branch, like the old tri
+  /// state rows) in the filter condition.
+  void _toggleCategory(Category category, bool? selected) {
+    setState(() {
+      if (category.isRoot) {
+        _categoryRootIds = selected == true
+            ? <int>{..._categoryRootIds, category.id}
+            : <int>{..._categoryRootIds}..remove(category.id);
+        return;
+      }
+      _categoryIds = selected == true
+          ? <int>{..._categoryIds, category.id}
+          : <int>{..._categoryIds}..remove(category.id);
+    });
+  }
+
 }

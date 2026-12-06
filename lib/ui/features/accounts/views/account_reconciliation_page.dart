@@ -4,6 +4,7 @@ import '../../../../app/ledger_store.dart';
 import '../../../../domain/models/account_reconciliation.dart';
 import '../../../../domain/models/ledger_time.dart';
 import '../../../../domain/models/transaction_kind.dart';
+import '../../../core/layout.dart';
 import '../../../core/pickers.dart';
 import '../../../core/widgets.dart';
 import '../../ledger/views/transaction_form_page.dart';
@@ -235,21 +236,172 @@ class _AccountReconciliationPageState extends State<AccountReconciliationPage> {
             if (_controller.summary == null && _controller.loading) {
               return const Center(child: CircularProgressIndicator());
             }
-            return ListView(
-              key: const Key('reconciliationList'),
-              padding: const EdgeInsets.all(16),
+            final preview = _controller.preview;
+            final entries = preview?.entries ?? const <ReconciliationEntry>[];
+            // The header stays materialised; every row of the range is built
+            // only when it scrolls into view.
+            final rowCount = 1 + (entries.isEmpty ? 1 : entries.length) + 1;
+            return Column(
               children: <Widget>[
-                _buildSummary(context),
-                const SizedBox(height: 16),
-                _buildConditions(context),
-                const SizedBox(height: 16),
-                _buildFeedback(context),
-                _buildPreview(context),
-                const SizedBox(height: 24),
+                Expanded(
+                  child: ListView.builder(
+                    key: const Key('reconciliationList'),
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                    itemCount: rowCount,
+                    itemBuilder: (BuildContext context, int index) {
+                      if (index == 0) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: <Widget>[
+                            _buildSummary(context),
+                            const SizedBox(height: 16),
+                            _buildConditions(context),
+                            const SizedBox(height: 16),
+                            _buildFeedback(context),
+                            _buildPreviewHeader(context),
+                          ],
+                        );
+                      }
+                      if (entries.isEmpty) {
+                        if (index == 1) {
+                          return _buildEmptyEntries(context);
+                        }
+                        return _buildReviewNote(context);
+                      }
+                      if (index <= entries.length) {
+                        return _buildEntry(context, entries[index - 1]);
+                      }
+                      return _buildReviewNote(context);
+                    },
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+        // The pinned balances and the actions share the bottom slot so a snack
+        // bar is still shown above both of them.
+        bottomNavigationBar: ListenableBuilder(
+          listenable: _controller,
+          builder: (BuildContext context, Widget? child) {
+            final preview = _controller.preview;
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                if (preview != null) _buildBalanceBar(context, preview),
                 _buildActions(context),
               ],
             );
           },
+        ),
+      ),
+    );
+  }
+
+  /// Opening and closing balance stay on screen while the rows scroll.
+  Widget _buildBalanceBar(
+    BuildContext context,
+    ReconciliationPreview preview,
+  ) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: scheme.outlineVariant)),
+      ),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: _BalanceCell(
+              label: '期初余额',
+              value: _controller.formatAmount(preview.openingBalanceMinor),
+            ),
+          ),
+          Expanded(
+            child: _BalanceCell(
+              label: '期末余额',
+              value: _controller.formatAmount(preview.closingBalanceMinor),
+              valueKey: const Key('reconcileClosing'),
+              color: preview.closingBalanceMinor.isNegative
+                  ? scheme.error
+                  : null,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPreviewHeader(BuildContext context) {
+    final preview = _controller.preview;
+    if (preview == null) {
+      return const SizedBox.shrink();
+    }
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(
+              '${preview.range.startDateText} – ${preview.range.endDateText} · '
+              '${preview.range.timezoneId}',
+              style: theme.textTheme.titleSmall,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              preview.range.isEmpty
+                  ? '该自然日在所选时区不存在，区间为空，期初与期末相同'
+                  : '实际区间 ${_controller.wallClockAt(preview.range.startAtMs).localDateTimeLabel}'
+                        ' 至 ${_controller.wallClockAt(preview.range.endExclusiveMs).localDateTimeLabel}（不含）',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+            const Divider(height: 24),
+            Text(
+              '逐笔明细（${preview.entries.length} 笔）',
+              style: theme.textTheme.labelLarge,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildEmptyEntries(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 16),
+      child: Text(
+        '区间内没有流水，期末与期初相同。',
+        style: theme.textTheme.bodyMedium?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildReviewNote(BuildContext context) {
+    final preview = _controller.preview;
+    if (preview == null || !preview.needsReview) {
+      return const SizedBox(height: 16);
+    }
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 12, bottom: 8),
+      child: Text(
+        preview.canConfirm
+            ? '本次区间已覆盖需复核的时间段，确认后会清除标记。'
+            : '本次区间没有覆盖需复核的时间段，请扩大区间。',
+        style: theme.textTheme.bodySmall?.copyWith(
+          color: preview.canConfirm
+              ? theme.colorScheme.primary
+              : theme.colorScheme.error,
         ),
       ),
     );
@@ -451,89 +603,6 @@ class _AccountReconciliationPageState extends State<AccountReconciliationPage> {
     return Column(children: children);
   }
 
-  Widget _buildPreview(BuildContext context) {
-    final preview = _controller.preview;
-    if (preview == null) {
-      return const SizedBox.shrink();
-    }
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Text(
-              '${preview.range.startDateText} – ${preview.range.endDateText} · '
-              '${preview.range.timezoneId}',
-              style: theme.textTheme.titleSmall,
-            ),
-            const SizedBox(height: 4),
-            Text(
-              preview.range.isEmpty
-                  ? '该自然日在所选时区不存在，区间为空，期初与期末相同'
-                  : '实际区间 ${_controller.wallClockAt(preview.range.startAtMs).localDateTimeLabel}'
-                        ' 至 ${_controller.wallClockAt(preview.range.endExclusiveMs).localDateTimeLabel}（不含）',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
-            ),
-            const Divider(height: 24),
-            Row(
-              children: <Widget>[
-                Expanded(child: Text('期初余额', style: theme.textTheme.labelLarge)),
-                Text(
-                  _controller.formatAmount(preview.openingBalanceMinor),
-                  style: theme.textTheme.titleMedium,
-                ),
-              ],
-            ),
-            if (preview.entries.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                child: Text(
-                  '区间内没有流水，期末与期初相同。',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-              )
-            else
-              for (final entry in preview.entries)
-                _buildEntry(context, entry),
-            const Divider(height: 24),
-            Row(
-              children: <Widget>[
-                Expanded(child: Text('期末余额', style: theme.textTheme.labelLarge)),
-                Text(
-                  _controller.formatAmount(preview.closingBalanceMinor),
-                  key: const Key('reconcileClosing'),
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    color: preview.closingBalanceMinor.isNegative
-                        ? scheme.error
-                        : null,
-                  ),
-                ),
-              ],
-            ),
-            if (preview.needsReview) ...<Widget>[
-              const SizedBox(height: 12),
-              Text(
-                preview.canConfirm
-                    ? '本次区间已覆盖需复核的时间段，确认后会清除标记。'
-                    : '本次区间没有覆盖需复核的时间段，请扩大区间。',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: preview.canConfirm ? scheme.primary : scheme.error,
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
   Widget _buildEntry(BuildContext context, ReconciliationEntry entry) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
@@ -544,38 +613,59 @@ class _AccountReconciliationPageState extends State<AccountReconciliationPage> {
     ].join(' · ');
     return Padding(
       key: Key('reconcileEntry_${entry.transactionId}'),
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          SizedBox(
-            width: 108,
-            child: Text(
-              '${entry.localDate.substring(5)} ${entry.timeLabel}',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
-            ),
-          ),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(subtitle, style: theme.textTheme.bodyMedium),
-                Text(
-                  '余额 ${_controller.formatAmount(entry.balanceAfterMinor)}',
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: Text(
+                  '${entry.localDate} ${entry.timeLabel}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: scheme.onSurfaceVariant,
                   ),
                 ),
-              ],
-            ),
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  _controller.formatAmount(entry.deltaMinor),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.end,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: entry.deltaMinor.isNegative ? scheme.error : null,
+                  ),
+                ),
+              ),
+            ],
           ),
-          Text(
-            _controller.formatAmount(entry.deltaMinor),
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: entry.deltaMinor.isNegative ? scheme.error : null,
-            ),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyMedium,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  '余额 ${_controller.formatAmount(entry.balanceAfterMinor)}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.end,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -585,38 +675,60 @@ class _AccountReconciliationPageState extends State<AccountReconciliationPage> {
   Widget _buildActions(BuildContext context) {
     final preview = _controller.preview;
     final account = _controller.summary;
+    return StickyActionBar(
+      hint: account != null && account.balanceMinor != BigInt.zero
+          ? '先核对期初、逐笔和期末余额；若与账单不一致，先登记独立调整再确认。'
+          : null,
+      secondary: OutlinedButton.icon(
+        key: const Key('reconcileAdjust'),
+        onPressed: preview == null || _controller.submitting ? null : _adjust,
+        icon: const Icon(Icons.tune),
+        label: const Text('登记余额调整'),
+      ),
+      primary: FilledButton.icon(
+        key: const Key('reconcileConfirm'),
+        onPressed: _controller.canConfirm ? _confirm : null,
+        icon: const Icon(Icons.done_all),
+        label: Text(_controller.submitting ? '确认中…' : '确认核对'),
+      ),
+    );
+  }
+}
+
+/// One label/value pair of the pinned balance bar.
+class _BalanceCell extends StatelessWidget {
+  const _BalanceCell({
+    required this.label,
+    required this.value,
+    this.valueKey,
+    this.color,
+  });
+
+  final String label;
+  final String value;
+  final Key? valueKey;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Row(
-          children: <Widget>[
-            Expanded(
-              child: OutlinedButton.icon(
-                key: const Key('reconcileAdjust'),
-                onPressed: preview == null || _controller.submitting
-                    ? null
-                    : _adjust,
-                icon: const Icon(Icons.tune),
-                label: const Text('登记余额调整'),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: FilledButton.icon(
-                key: const Key('reconcileConfirm'),
-                onPressed: _controller.canConfirm ? _confirm : null,
-                icon: const Icon(Icons.done_all),
-                label: Text(_controller.submitting ? '确认中…' : '确认核对'),
-              ),
-            ),
-          ],
-        ),
-        if (account != null && account.balanceMinor != BigInt.zero) ...<Widget>[
-          const SizedBox(height: 8),
-          Text(
-            '提示：先核对期初、逐笔和期末余额；若与账单不一致，先登记独立调整再确认。',
-            style: Theme.of(context).textTheme.bodySmall,
+        Text(
+          label,
+          style: theme.textTheme.labelSmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
           ),
-        ],
+        ),
+        const SizedBox(height: 2),
+        Text(
+          value,
+          key: valueKey,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.titleSmall?.copyWith(color: color),
+        ),
       ],
     );
   }

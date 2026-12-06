@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../app/ledger_store.dart';
@@ -65,6 +67,17 @@ class _ScheduledCalendarPageState extends State<ScheduledCalendarPage> {
     });
   }
 
+  /// Returns to the current month and day.
+  Future<void> _goToToday() async {
+    final now = widget.store.timeService.deviceNow();
+    final current = parseLocalDate(now.localDate);
+    setState(() {
+      _month = DateTime.utc(current.year, current.month);
+      _selectedDay = current.day;
+    });
+    await _load();
+  }
+
   Future<void> _shiftMonth(int delta) async {
     final next = DateTime.utc(_month.year, _month.month + delta);
     setState(() {
@@ -114,23 +127,7 @@ class _ScheduledCalendarPageState extends State<ScheduledCalendarPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: Text('${_month.year} 年 ${_month.month} 月'),
-        actions: <Widget>[
-          IconButton(
-            key: const Key('calendarPreviousMonth'),
-            tooltip: '上个月',
-            onPressed: () => _shiftMonth(-1),
-            icon: const Icon(Icons.chevron_left),
-          ),
-          IconButton(
-            key: const Key('calendarNextMonth'),
-            tooltip: '下个月',
-            onPressed: () => _shiftMonth(1),
-            icon: const Icon(Icons.chevron_right),
-          ),
-        ],
-      ),
+      appBar: AppBar(title: const Text('计划月历')),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : ListView(
@@ -238,6 +235,7 @@ class _ScheduledCalendarPageState extends State<ScheduledCalendarPage> {
             ),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
               children: <Widget>[
                 Text(
                   '$day',
@@ -248,6 +246,7 @@ class _ScheduledCalendarPageState extends State<ScheduledCalendarPage> {
                 if (entries.isNotEmpty)
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
                       for (final entry in entries.take(3))
                         Container(
@@ -267,14 +266,53 @@ class _ScheduledCalendarPageState extends State<ScheduledCalendarPage> {
         ),
       );
     }
+    // Row height follows the scaled day label so a large font never clips the
+    // number or the status dots.
+    final textScaler = MediaQuery.textScalerOf(context);
+    final dayFontSize = Theme.of(context).textTheme.bodyMedium?.fontSize ?? 14;
+    final rowHeight = math.max(48.0, textScaler.scale(dayFontSize) + 24);
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(8),
+        padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
         child: Column(
           children: <Widget>[
+            Row(
+              children: <Widget>[
+                IconButton(
+                  key: const Key('calendarPreviousMonth'),
+                  tooltip: '上个月',
+                  onPressed: () => _shiftMonth(-1),
+                  icon: const Icon(Icons.chevron_left),
+                ),
+                Expanded(
+                  child: Text(
+                    '${_month.year} 年 ${_month.month} 月',
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+                IconButton(
+                  key: const Key('calendarNextMonth'),
+                  tooltip: '下个月',
+                  onPressed: () => _shiftMonth(1),
+                  icon: const Icon(Icons.chevron_right),
+                ),
+              ],
+            ),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                key: const Key('calendarToday'),
+                onPressed: _goToToday,
+                icon: const Icon(Icons.today, size: 18),
+                label: const Text('回到今天'),
+              ),
+            ),
             for (var row = 0; row * 7 < cells.length; row++)
               SizedBox(
-                height: 44,
+                height: rowHeight,
                 child: Row(
                   children: <Widget>[
                     for (var column = 0; column < 7; column++)

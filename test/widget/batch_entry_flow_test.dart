@@ -50,6 +50,14 @@ void main() {
     await tester.pumpAndSettle();
     if (note != null) {
       await tester.dragUntilVisible(
+        find.text('时区、备注与图片'),
+        find.byType(ListView).first,
+        const Offset(0, -160),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('时区、备注与图片'));
+      await tester.pumpAndSettle();
+      await tester.dragUntilVisible(
         find.byKey(const Key('transactionNote')),
         find.byType(ListView).first,
         const Offset(0, -160),
@@ -129,7 +137,7 @@ void main() {
     await pumpBatchPage(tester);
 
     expect(find.text('待提交列表为空'), findsOneWidget);
-    final button = tester.widget<TextButton>(
+    final button = tester.widget<FilledButton>(
       find.byKey(const Key('batchSave')),
     );
     expect(button.onPressed, isNull);

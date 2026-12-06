@@ -99,12 +99,20 @@ void main() {
   }
 
   Future<void> pumpPage(WidgetTester tester, Widget page) async {
+    // A taller surface keeps the reconciliation header, the pinned balance bar
+    // and the lazy entry rows visible in one viewport.
+    tester.view.physicalSize = const Size(1080, 2600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(MaterialApp(home: page));
     await tester.pumpAndSettle();
   }
 
   /// Host with an 'open' button so a page can pop back to something.
   Future<void> pumpHosted(WidgetTester tester, Widget page) async {
+    tester.view.physicalSize = const Size(1080, 2600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -626,8 +634,9 @@ void main() {
         AccountDetailPage(store: ledger.store, accountId: cnyA),
       );
 
-      await scrollTo(tester, find.text('删除账户'));
-      await tester.tap(find.text('删除账户'));
+      await tester.tap(find.byKey(const Key('accountOverflowMenu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('accountDelete')));
       await tester.pumpAndSettle();
       expect(find.text('无法删除账户'), findsOne);
       await tester.tap(find.widgetWithText(OutlinedButton, '迁移全部流水'));
@@ -649,6 +658,7 @@ void main() {
       await tester.pageBack();
       await tester.pumpAndSettle();
 
+      // The delete flow resumes by itself and asks for a fresh confirmation.
       expect(find.text('删除账户'), findsWidgets);
       await tester.tap(find.widgetWithText(FilledButton, '删除'));
       await tester.pumpAndSettle();

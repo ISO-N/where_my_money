@@ -4,6 +4,7 @@ import '../../../../app/ledger_store.dart';
 import '../../../../domain/models/ledger_failure.dart';
 import '../../../../domain/models/tag.dart';
 import '../../../../domain/repositories/tag_repository.dart';
+import '../../../core/layout.dart';
 
 /// Creates or edits one tag, including moving it to another group.
 class TagFormPage extends StatefulWidget {
@@ -117,8 +118,13 @@ class _TagFormPageState extends State<TagFormPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: Text(widget.isEditing ? '编辑标签' : '新建标签')),
+    return FormScaffold(
+      title: widget.isEditing ? '编辑标签' : '新建标签',
+      submitKey: const Key('tagFormSave'),
+      submitLabel: '保存标签',
+      onSubmit: _save,
+      submitting: _submitting,
+      formError: _formError,
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : ListView(
@@ -155,27 +161,6 @@ class _TagFormPageState extends State<TagFormPage> {
                   onChanged: _submitting
                       ? null
                       : (int? value) => setState(() => _groupId = value),
-                ),
-                if (_formError != null) ...<Widget>[
-                  const SizedBox(height: 16),
-                  Text(
-                    _formError!,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 24),
-                FilledButton(
-                  key: const Key('tagFormSave'),
-                  onPressed: _submitting ? null : _save,
-                  child: _submitting
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Text('保存标签'),
                 ),
               ],
             ),

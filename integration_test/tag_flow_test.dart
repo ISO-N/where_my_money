@@ -312,6 +312,8 @@ void main() {
     }
 
     Future<void> enterNote(String note) async {
+      await _tapScrolled(tester, find.text('时区、备注与图片'));
+      await tester.pumpAndSettle();
       await _tapScrolled(tester, find.byKey(const Key('transactionNote')));
       await tester.enterText(find.byKey(const Key('transactionNote')), note);
       await tester.pumpAndSettle();

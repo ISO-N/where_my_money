@@ -274,6 +274,9 @@ void main() {
       tester,
       IconLibraryPage(store: ledger.store),
     );
+    // Deleting lives in the custom icon management mode.
+    await tester.tap(find.byKey(const Key('iconLibraryManage')));
+    await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
       find.byKey(Key('iconLibraryDelete_$iconId')),
       200,
@@ -303,6 +306,8 @@ void main() {
       tester,
       IconLibraryPage(store: ledger.store),
     );
+    await tester.tap(find.byKey(const Key('iconLibraryManage')));
+    await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
       find.byKey(Key('iconLibraryDelete_$iconId')),
       200,
@@ -314,6 +319,8 @@ void main() {
     await settleDatabase(tester);
 
     expect(await ledger.store.icons.find(iconId), isNull);
+    await tester.tap(find.byKey(const Key('iconLibraryManage')));
+    await tester.pumpAndSettle();
     expect(find.byKey(Key('iconLibraryCustom_$iconId')), findsNothing);
     // The private copy is purged; a leftover would be collected here as an
     // unregistered file.

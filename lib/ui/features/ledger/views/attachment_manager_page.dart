@@ -4,6 +4,7 @@ import '../../../../app/ledger_store.dart';
 import '../../../../data/platform/media_picker.dart';
 import '../../../../domain/models/transaction_attachment.dart';
 import '../../../core/media_widgets.dart';
+import '../../../core/widgets.dart';
 import '../view_models/transaction_form_controller.dart';
 
 /// Asks where a receipt image should come from.
@@ -71,9 +72,9 @@ class AttachmentPreviewPage extends StatelessWidget {
 
 /// Edits the final image set of one transaction form.
 ///
-/// Images can be previewed, replaced, removed and moved; new images are
-/// published before the form is saved, so a replacement failure keeps the old
-/// image readable.
+/// Images are shown as a thumbnail grid; one tap opens the actions of that
+/// image (preview, move, replace, remove) in a bottom sheet. Adding lives in a
+/// fixed bottom area so the ten image limit never pushes it off screen.
 class AttachmentManagerPage extends StatelessWidget {
   const AttachmentManagerPage({
     super.key,
@@ -96,6 +97,109 @@ class AttachmentManagerPage extends StatelessWidget {
     await controller.replaceAttachment(index, source: source);
   }
 
+  /// Preview, reorder, replace and remove of one image.
+  Future<void> _openActions(
+    BuildContext context,
+    List<FormAttachment> attachments,
+    int index,
+  ) async {
+    final attachment = attachments[index];
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (BuildContext context) {
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              ListTile(
+                leading: const Icon(Icons.image_outlined),
+                title: Text('第 ${index + 1} 张'),
+                subtitle: Text(
+                  attachment.isNew ? '待保存' : '已保存',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                key: Key('attachmentPreview_$index'),
+                leading: const Icon(Icons.visibility_outlined),
+                title: const Text('查看'),
+                onTap: () => Navigator.of(context).pop('preview'),
+              ),
+              ListTile(
+                key: Key('attachmentUp_$index'),
+                leading: const Icon(Icons.arrow_upward),
+                title: const Text('前移'),
+                enabled: index > 0,
+                onTap: index == 0
+                    ? null
+                    : () => Navigator.of(context).pop('up'),
+              ),
+              ListTile(
+                key: Key('attachmentDown_$index'),
+                leading: const Icon(Icons.arrow_downward),
+                title: const Text('后移'),
+                enabled: index < attachments.length - 1,
+                onTap: index == attachments.length - 1
+                    ? null
+                    : () => Navigator.of(context).pop('down'),
+              ),
+              ListTile(
+                key: Key('attachmentReplace_$index'),
+                leading: const Icon(Icons.swap_horiz),
+                title: const Text('替换'),
+                enabled: !controller.isPickingMedia,
+                onTap: !controller.isPickingMedia
+                    ? () => Navigator.of(context).pop('replace')
+                    : null,
+              ),
+              ListTile(
+                key: Key('attachmentRemove_$index'),
+                leading: Icon(
+                  Icons.delete_outline,
+                  color: Theme.of(context).colorScheme.error,
+                ),
+                title: Text(
+                  '移除',
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.error,
+                  ),
+                ),
+                onTap: () => Navigator.of(context).pop('remove'),
+              ),
+              const SizedBox(height: 8),
+            ],
+          ),
+        );
+      },
+    );
+    if (action == null || !context.mounted) {
+      return;
+    }
+    switch (action) {
+      case 'preview':
+        await Navigator.of(context, rootNavigator: false).push<void>(
+          MaterialPageRoute<void>(
+            builder: (BuildContext context) => AttachmentPreviewPage(
+              store: store,
+              relativePath: attachment.relativePath,
+              mimeType: attachment.mimeType,
+            ),
+          ),
+        );
+      case 'up':
+        controller.moveAttachment(index, -1);
+      case 'down':
+        controller.moveAttachment(index, 1);
+      case 'replace':
+        await _replace(context, index);
+      case 'remove':
+        controller.removeAttachment(index);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -108,138 +212,84 @@ class AttachmentManagerPage extends StatelessWidget {
             title: Text('图片 ${attachments.length}/$kMaxTransactionAttachments'),
           ),
           body: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
             children: <Widget>[
               if (attachments.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 32),
-                  child: Center(
-                    child: Text(
-                      '还没有图片',
-                      style: TextStyle(color: scheme.onSurfaceVariant),
-                    ),
-                  ),
-                ),
-              for (var index = 0; index < attachments.length; index++)
-                Card(
-                  key: Key('attachmentCard_$index'),
-                  margin: const EdgeInsets.only(bottom: 12),
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Row(
-                      children: <Widget>[
-                        MediaThumbnailTile(
-                          key: Key('attachmentThumb_$index'),
-                          store: store.mediaFiles,
-                          relativePath: attachments[index].relativePath,
-                          mimeType: attachments[index].mimeType,
-                          onTap: () => Navigator.of(context).push<void>(
-                            MaterialPageRoute<void>(
-                              builder: (BuildContext context) =>
-                                  AttachmentPreviewPage(
-                                    store: store,
-                                    relativePath:
-                                        attachments[index].relativePath,
-                                    mimeType: attachments[index].mimeType,
-                                  ),
-                            ),
+                const EmptyState(
+                  layout: StateLayout.compact,
+                  icon: Icons.photo_outlined,
+                  title: '还没有图片',
+                  message: '可以为这笔流水添加小票或凭证图片。',
+                )
+              else
+                LayoutBuilder(
+                  builder: (BuildContext context, BoxConstraints constraints) {
+                    return GridView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      padding: EdgeInsets.zero,
+                      itemCount: attachments.length,
+                      gridDelegate:
+                          const SliverGridDelegateWithMaxCrossAxisExtent(
+                            maxCrossAxisExtent: 104,
+                            mainAxisExtent: 104,
+                            mainAxisSpacing: 8,
+                            crossAxisSpacing: 8,
                           ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                      itemBuilder: (BuildContext context, int index) {
+                        return InkWell(
+                          key: Key('attachmentCard_$index'),
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: () =>
+                              _openActions(context, attachments, index),
+                          child: Stack(
                             children: <Widget>[
-                              Text(
-                                '第 ${index + 1} 张'
-                                '${attachments[index].isNew ? '（待保存）' : ''}',
+                              Positioned.fill(
+                                child: MediaThumbnailTile(
+                                  key: Key('attachmentThumb_$index'),
+                                  store: store.mediaFiles,
+                                  relativePath:
+                                      attachments[index].relativePath,
+                                  mimeType: attachments[index].mimeType,
+                                ),
                               ),
-                              const SizedBox(height: 4),
-                              Wrap(
-                                spacing: 4,
-                                children: <Widget>[
-                                  IconButton(
-                                    key: Key('attachmentUp_$index'),
-                                    tooltip: '前移',
-                                    iconSize: 20,
-                                    onPressed: index == 0
-                                        ? null
-                                        : () => controller.moveAttachment(
-                                            index,
-                                            -1,
-                                          ),
-                                    icon: const Icon(Icons.arrow_upward),
+                              Positioned(
+                                left: 4,
+                                bottom: 4,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 2,
                                   ),
-                                  IconButton(
-                                    key: Key('attachmentDown_$index'),
-                                    tooltip: '后移',
-                                    iconSize: 20,
-                                    onPressed: index == attachments.length - 1
-                                        ? null
-                                        : () => controller.moveAttachment(
-                                            index,
-                                            1,
-                                          ),
-                                    icon: const Icon(Icons.arrow_downward),
+                                  decoration: BoxDecoration(
+                                    color: scheme.surface.withValues(
+                                      alpha: 0.8,
+                                    ),
+                                    borderRadius: BorderRadius.circular(8),
                                   ),
-                                  IconButton(
-                                    key: Key('attachmentReplace_$index'),
-                                    tooltip: '替换',
-                                    iconSize: 20,
-                                    onPressed: controller.isPickingMedia
-                                        ? null
-                                        : () => _replace(context, index),
-                                    icon: const Icon(Icons.swap_horiz),
+                                  child: Text(
+                                    '${index + 1}',
+                                    style: Theme.of(
+                                      context,
+                                    ).textTheme.labelSmall,
                                   ),
-                                  IconButton(
-                                    key: Key('attachmentRemove_$index'),
-                                    tooltip: '移除',
-                                    iconSize: 20,
-                                    onPressed: () =>
-                                        controller.removeAttachment(index),
-                                    icon: const Icon(Icons.delete_outline),
-                                  ),
-                                ],
+                                ),
                               ),
                             ],
                           ),
-                        ),
-                      ],
-                    ),
-                  ),
+                        );
+                      },
+                    );
+                  },
                 ),
               if (controller.attachmentError != null)
                 Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
+                  padding: const EdgeInsets.only(top: 12),
                   child: Text(
                     controller.attachmentError!,
                     key: const Key('attachmentError'),
                     style: TextStyle(color: scheme.error),
                   ),
-                ),
-              if (controller.canAddAttachment) ...<Widget>[
-                FilledButton.tonalIcon(
-                  key: const Key('attachmentAddGallery'),
-                  onPressed: controller.isPickingMedia
-                      ? null
-                      : () => _add(MediaPickSource.gallery),
-                  icon: const Icon(Icons.photo_library_outlined),
-                  label: const Text('从相册添加'),
-                ),
-                const SizedBox(height: 8),
-                FilledButton.tonalIcon(
-                  key: const Key('attachmentAddFiles'),
-                  onPressed: controller.isPickingMedia
-                      ? null
-                      : () => _add(MediaPickSource.files),
-                  icon: const Icon(Icons.folder_open),
-                  label: const Text('从本地文件添加'),
-                ),
-              ] else
-                Text(
-                  '已达到 $kMaxTransactionAttachments 张上限',
-                  key: const Key('attachmentLimit'),
-                  style: TextStyle(color: scheme.onSurfaceVariant),
                 ),
               const SizedBox(height: 8),
               Text(
@@ -248,6 +298,42 @@ class AttachmentManagerPage extends StatelessWidget {
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ],
+          ),
+          bottomNavigationBar: SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+              child: controller.canAddAttachment
+                  ? Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        FilledButton.icon(
+                          key: const Key('attachmentAddGallery'),
+                          onPressed: controller.isPickingMedia
+                              ? null
+                              : () => _add(MediaPickSource.gallery),
+                          icon: const Icon(Icons.photo_library_outlined),
+                          label: const Text('从相册添加'),
+                        ),
+                        const SizedBox(height: 8),
+                        OutlinedButton.icon(
+                          key: const Key('attachmentAddFiles'),
+                          onPressed: controller.isPickingMedia
+                              ? null
+                              : () => _add(MediaPickSource.files),
+                          icon: const Icon(Icons.folder_open),
+                          label: const Text('从本地文件添加'),
+                        ),
+                      ],
+                    )
+                  : Text(
+                      '已达到 $kMaxTransactionAttachments 张上限',
+                      key: const Key('attachmentLimit'),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: scheme.onSurfaceVariant),
+                    ),
+            ),
           ),
         );
       },

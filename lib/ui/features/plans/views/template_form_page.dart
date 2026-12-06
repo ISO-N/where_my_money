@@ -4,6 +4,8 @@ import '../../../../app/ledger_store.dart';
 import '../../../../domain/models/category.dart';
 import '../../../../domain/models/transaction_kind.dart';
 import '../../../../domain/models/transaction_template.dart';
+import '../../../core/layout.dart';
+import '../../../core/selectors.dart';
 import '../../../core/widgets.dart';
 import '../../categories/views/category_picker_page.dart';
 import '../../tags/views/tag_picker_page.dart';
@@ -114,42 +116,33 @@ class _TemplateFormPageState extends State<TemplateFormPage> {
     Navigator.of(context).pop(true);
   }
 
+  /// Asks before leaving a template form that still has unsaved input.
+  Future<bool> _confirmLeave() async {
+    final discard = await confirmDestructive(
+      context,
+      title: '放弃未保存的模板',
+      message: '表单还有未保存的内容，离开后将丢失。模板不会保存，也不影响流水。',
+      confirmLabel: '放弃',
+    );
+    if (!discard || !mounted) {
+      return false;
+    }
+    setState(() => _allowPop = true);
+    return true;
+  }
+
   @override
   Widget build(BuildContext context) {
-    return PopScope<Object?>(
-      canPop:
-          _allowPop || (!_controller.isDirty && !_controller.isSubmitting),
-      onPopInvokedWithResult: (bool didPop, Object? result) async {
-        if (didPop) {
-          return;
-        }
-        final discard = await confirmDestructive(
-          context,
-          title: '放弃未保存的模板',
-          message: '表单还有未保存的内容，离开后将丢失。模板不会保存，也不影响流水。',
-          confirmLabel: '放弃',
-        );
-        if (!discard || !context.mounted) {
-          return;
-        }
-        setState(() => _allowPop = true);
-        Navigator.of(context).pop();
-      },
-      child: Scaffold(
-        appBar: AppBar(
-          title: Text(_controller.isEditing ? '编辑模板' : '新建模板'),
-          actions: <Widget>[
-            TextButton(
-              key: const Key('templateSave'),
-              onPressed: _controller.isSubmitting || _controller.isLoading
-                  ? null
-                  : _save,
-              child: const Text('保存模板'),
-            ),
-          ],
-        ),
-        body: _body(context),
-      ),
+    return FormScaffold(
+      title: _controller.isEditing ? '编辑模板' : '新建模板',
+      submitKey: const Key('templateSave'),
+      submitLabel: '保存模板',
+      onSubmit: _controller.isSubmitting || _controller.isLoading ? null : _save,
+      submitting: _controller.isSubmitting,
+      formError: _controller.formError,
+      canLeave: _allowPop || (!_controller.isDirty && !_controller.isSubmitting),
+      onLeaveBlocked: _confirmLeave,
+      body: _body(context),
     );
   }
 
@@ -201,24 +194,28 @@ class _TemplateFormPageState extends State<TemplateFormPage> {
                     _controller.setKind(selection.first),
         ),
         const SizedBox(height: 16),
-        _accountDropdown(
+        AccountSelectorField(
           fieldKey: const Key('templateSource'),
           label: _controller.isTransfer ? '转出账户' : '账户',
+          accounts: _controller.accounts,
           value: _controller.sourceId,
           error: _controller.fieldErrors['sourceAccountId'],
           onChanged: _controller.isSubmitting ? null : _controller.setSource,
+          enabled: !_controller.isSubmitting,
         ),
         if (_controller.requiresDestination) ...<Widget>[
           const SizedBox(height: 16),
-          _accountDropdown(
+          AccountSelectorField(
             fieldKey: const Key('templateDestination'),
             label: '转入账户',
+            accounts: _controller.accounts,
             value: _controller.destinationId,
             error: _controller.fieldErrors['destinationAccountId'],
             excludeId: _controller.sourceId,
             onChanged: _controller.isSubmitting
                 ? null
                 : _controller.setDestination,
+            enabled: !_controller.isSubmitting,
           ),
         ],
         const SizedBox(height: 16),
@@ -249,51 +246,22 @@ class _TemplateFormPageState extends State<TemplateFormPage> {
           ),
         ],
         const SizedBox(height: 16),
-        InkWell(
-          key: const Key('templateCategory'),
-          onTap: _controller.isSubmitting ? null : _pickCategory,
-          borderRadius: BorderRadius.circular(8),
-          child: InputDecorator(
-            decoration: InputDecoration(
-              labelText: '分类',
-              suffixIcon: const Icon(Icons.chevron_right),
-              errorText: _controller.fieldErrors['categoryId'],
-            ),
-            child: Text(
-              _controller.category?.name ?? '选择分类',
-              style: _controller.category == null
-                  ? TextStyle(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    )
-                  : null,
-            ),
-          ),
+        CategoryField(
+          fieldKey: const Key('templateCategory'),
+          category: _controller.category,
+          placeholder: '选择分类',
+          enabled: !_controller.isSubmitting,
+          error: _controller.fieldErrors['categoryId'],
+          onTap: _pickCategory,
         ),
         const SizedBox(height: 16),
-        InkWell(
-          key: const Key('templateTags'),
-          onTap: _controller.isSubmitting ? null : _pickTags,
-          borderRadius: BorderRadius.circular(8),
-          child: InputDecorator(
-            decoration: InputDecoration(
-              labelText: '标签',
-              suffixIcon: const Icon(Icons.chevron_right),
-              errorText: _controller.fieldErrors['tagIds'],
-              helperText: '可选，最多 10 个',
-            ),
-            child: Text(
-              _controller.selectedTags.isEmpty
-                  ? '选择标签'
-                  : _controller.selectedTags
-                        .map((tag) => tag.name)
-                        .join('、'),
-              style: _controller.selectedTags.isEmpty
-                  ? TextStyle(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    )
-                  : null,
-            ),
-          ),
+        TagField(
+          fieldKey: const Key('templateTags'),
+          tags: _controller.selectedTags,
+          enabled: !_controller.isSubmitting,
+          error: _controller.fieldErrors['tagIds'],
+          helper: '可选，最多 10 个',
+          onTap: _pickTags,
         ),
         const SizedBox(height: 16),
         TextField(
@@ -304,60 +272,7 @@ class _TemplateFormPageState extends State<TemplateFormPage> {
           maxLines: 3,
           decoration: const InputDecoration(labelText: '备注'),
         ),
-        const SizedBox(height: 24),
-        if (_controller.formError != null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Text(
-              _controller.formError!,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
-            ),
-          ),
-        FilledButton(
-          key: const Key('templateSubmit'),
-          onPressed: _controller.isSubmitting ? null : _save,
-          child: _controller.isSubmitting
-              ? const SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Text('保存模板'),
-        ),
       ],
-    );
-  }
-
-  Widget _accountDropdown({
-    required String label,
-    required int? value,
-    required ValueChanged<int?>? onChanged,
-    String? error,
-    int? excludeId,
-    Key? fieldKey,
-  }) {
-    final accounts = _controller.accounts
-        .where((account) => account.id != excludeId)
-        .toList();
-    final hasValue = accounts.any((account) => account.id == value);
-    return DropdownButtonFormField<int>(
-      key: fieldKey,
-      initialValue: hasValue ? value : null,
-      isExpanded: true,
-      decoration: InputDecoration(labelText: label, errorText: error),
-      items: <DropdownMenuItem<int>>[
-        for (final account in accounts)
-          DropdownMenuItem<int>(
-            value: account.id,
-            child: Text(
-              '${account.groupName == null ? '' : '${account.groupName} / '}'
-              '${account.name} (${account.currency.code})'
-              '${account.effectivelyHidden ? ' · 已隐藏' : ''}',
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-      ],
-      onChanged: onChanged,
     );
   }
 }

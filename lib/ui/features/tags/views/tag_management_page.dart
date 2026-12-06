@@ -6,7 +6,7 @@ import '../../../../domain/models/tag.dart';
 import '../../../core/sortable_list_page.dart';
 import '../../../core/widgets.dart';
 import '../view_models/tag_management_view_model.dart';
-import 'tag_group_form_page.dart';
+import 'tag_group_dialog.dart';
 import 'tag_group_page.dart';
 
 /// Tag group overview with counts, ordering and deletion checks.
@@ -36,25 +36,19 @@ class _TagManagementPageState extends State<TagManagementPage> {
   }
 
   Future<void> _createGroup() async {
-    final created = await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(
-        builder: (BuildContext context) =>
-            TagGroupFormPage(store: widget.store),
-      ),
-    );
-    if (created == true) {
+    final created = await showTagGroupDialog(context, store: widget.store);
+    if (created) {
       await _viewModel.load();
     }
   }
 
   Future<void> _renameGroup(TagGroupSummary summary) async {
-    final changed = await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(
-        builder: (BuildContext context) =>
-            TagGroupFormPage(store: widget.store, groupId: summary.group.id),
-      ),
+    final changed = await showTagGroupDialog(
+      context,
+      store: widget.store,
+      groupId: summary.group.id,
     );
-    if (changed == true) {
+    if (changed) {
       await _viewModel.load();
     }
   }

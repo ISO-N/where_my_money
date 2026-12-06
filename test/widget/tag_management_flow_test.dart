@@ -29,7 +29,7 @@ Future<void> _openTags(WidgetTester tester) async {
   await tester.tap(find.byKey(const Key('navSettings')));
   await tester.pumpAndSettle();
   // The settings page reports the real ledger schema version.
-  expect(find.text('版本 5'), findsOneWidget);
+  expect(find.text('版本 6'), findsOneWidget);
   await tester.tap(find.text('标签管理'));
   await tester.pumpAndSettle();
 }
@@ -252,8 +252,9 @@ void main() {
     expect(find.textContaining('仍被 1 笔流水引用'), findsOneWidget);
     await tester.tap(find.byKey(const Key('tagBlockedViewTransactions')));
     await tester.pumpAndSettle();
-    expect(find.text('标签：出差'), findsWidgets);
-    expect(find.text('带标签'), findsOneWidget);
+    // The row shows its tags as the single extra fact; the note is not shown
+    // while a tag is present.
+    expect(find.textContaining('标签：出差'), findsWidgets);
 
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();

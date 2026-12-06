@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'layout.dart';
+
 /// One reorderable row.
 class SortEntry {
   const SortEntry({required this.id, required this.title, this.subtitle});
@@ -55,53 +57,33 @@ class _SortableListPageState extends State<SortableListPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.title),
-        actions: <Widget>[
-          TextButton(
-            onPressed: _saving ? null : _save,
-            child: const Text('保存'),
-          ),
-        ],
-      ),
-      body: Column(
-        children: <Widget>[
-          if (_error != null)
-            Padding(
-              padding: const EdgeInsets.all(12),
-              child: Text(
-                _error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
+    return FormScaffold(
+      title: widget.title,
+      submitLabel: '保存',
+      onSubmit: _save,
+      submitting: _saving,
+      formError: _error,
+      body: ReorderableListView.builder(
+        buildDefaultDragHandles: false,
+        itemCount: _entries.length,
+        onReorderItem: (int oldIndex, int newIndex) {
+          setState(() {
+            final entry = _entries.removeAt(oldIndex);
+            _entries.insert(newIndex, entry);
+          });
+        },
+        itemBuilder: (BuildContext context, int index) {
+          final entry = _entries[index];
+          return ListTile(
+            key: ValueKey<String>(entry.id),
+            leading: ReorderableDragStartListener(
+              index: index,
+              child: const Icon(Icons.drag_handle),
             ),
-          Expanded(
-            child: ReorderableListView.builder(
-              buildDefaultDragHandles: false,
-              itemCount: _entries.length,
-              onReorderItem: (int oldIndex, int newIndex) {
-                setState(() {
-                  final entry = _entries.removeAt(oldIndex);
-                  _entries.insert(newIndex, entry);
-                });
-              },
-              itemBuilder: (BuildContext context, int index) {
-                final entry = _entries[index];
-                return ListTile(
-                  key: ValueKey<String>(entry.id),
-                  leading: ReorderableDragStartListener(
-                    index: index,
-                    child: const Icon(Icons.drag_handle),
-                  ),
-                  title: Text(entry.title),
-                  subtitle: entry.subtitle == null
-                      ? null
-                      : Text(entry.subtitle!),
-                );
-              },
-            ),
-          ),
-        ],
+            title: Text(entry.title),
+            subtitle: entry.subtitle == null ? null : Text(entry.subtitle!),
+          );
+        },
       ),
     );
   }

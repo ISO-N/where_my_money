@@ -83,14 +83,18 @@ void main() {
 
     await _openPlans(tester);
     expect(find.text('还没有普通模板'), findsOneWidget);
-    // The plan partition is delivered: it offers creating a plan and the month
-    // calendar instead of the earlier not-delivered placeholder.
+    // The plan partition keeps its own tab, with its create and calendar
+    // entries and its own empty state.
     expect(find.text('计划交易'), findsOneWidget);
+    await tester.tap(find.text('计划交易'));
+    await tester.pumpAndSettle();
     expect(find.byKey(const Key('plansCreate')), findsOneWidget);
     expect(find.byKey(const Key('plansCalendarEntry')), findsOneWidget);
     expect(find.text('还没有周期计划'), findsOneWidget);
 
-    await tester.tap(find.byKey(const Key('templateCreateEmpty')));
+    await tester.tap(find.text('普通模板'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('templateCreate')));
     await tester.pumpAndSettle();
     expect(find.text('新建模板'), findsWidgets);
     await tester.enterText(find.byKey(const Key('templateName')), '早餐');
@@ -218,6 +222,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('模板排序'), findsOneWidget);
     await _dragFirstRow(tester);
+    // Let the transient message from the previous step clear so it cannot
+    // cover the fixed submit area.
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('保存'));
     await tester.pumpAndSettle();
     final ordered = await ledger.store.templates.loadTemplates();
@@ -350,8 +358,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('现金').last);
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('删除账户'), 300);
-    await tester.tap(find.text('删除账户'));
+    // Deleting lives in the account detail overflow menu.
+    await tester.tap(find.byKey(const Key('accountOverflowMenu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('accountDelete')));
     await tester.pumpAndSettle();
     expect(find.text('无法删除账户'), findsOneWidget);
     expect(find.textContaining('查看相关模板'), findsOneWidget);

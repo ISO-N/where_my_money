@@ -252,6 +252,39 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
                 tooltip: '编辑账户',
                 icon: const Icon(Icons.edit_outlined),
               ),
+            if (_account != null)
+              PopupMenuButton<String>(
+                key: const Key('accountOverflowMenu'),
+                tooltip: '更多操作',
+                onSelected: (String value) async {
+                  switch (value) {
+                    case 'hidden':
+                      await _toggleHidden();
+                    case 'delete':
+                      await _delete();
+                  }
+                },
+                itemBuilder: (BuildContext context) =>
+                    <PopupMenuEntry<String>>[
+                      PopupMenuItem<String>(
+                        key: const Key('accountToggleHidden'),
+                        value: 'hidden',
+                        child: Text(
+                          _account!.hidden ? '恢复账户' : '隐藏账户',
+                        ),
+                      ),
+                      PopupMenuItem<String>(
+                        key: const Key('accountDelete'),
+                        value: 'delete',
+                        child: Text(
+                          '删除账户',
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                          ),
+                        ),
+                      ),
+                    ],
+              ),
           ],
         ),
         body: _buildBody(context),
@@ -289,13 +322,16 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
           children: <Widget>[
             Text('对账', style: theme.textTheme.titleSmall),
             const SizedBox(height: 8),
-            InfoRow(
-              label: '账面余额',
-              value: Money.formatWithSymbol(
-                summary.balanceMinor,
-                account.currency,
+            // A credit card's signed book balance differs from the headline
+            // debt or available credit presentation and is shown once here.
+            if (account.isCreditCard)
+              InfoRow(
+                label: '账面余额',
+                value: Money.formatWithSymbol(
+                  summary.balanceMinor,
+                  account.currency,
+                ),
               ),
-            ),
             InfoRow(
               label: '未对账',
               value: '${summary.unreconciledCount} 笔',
@@ -417,25 +453,6 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
                 ),
                 if (account.isCreditCard) ...<Widget>[
                   const SizedBox(height: 12),
-                  InfoRow(
-                    label: '账面余额',
-                    value: Money.formatWithSymbol(
-                      account.balanceMinor,
-                      currency,
-                    ),
-                  ),
-                  InfoRow(
-                    label: '欠款',
-                    value: Money.formatWithSymbol(account.debtMinor, currency),
-                  ),
-                  if (account.availableCreditMinor != null)
-                    InfoRow(
-                      label: '可用额度',
-                      value: Money.formatWithSymbol(
-                        account.availableCreditMinor!,
-                        currency,
-                      ),
-                    ),
                   if (account.creditLimitMinor != null)
                     InfoRow(
                       label: '信用额度',
@@ -498,18 +515,6 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
                 subtitle: const Text('按目标余额生成一笔差额流水'),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: _adjustBalance,
-              ),
-              ListTile(
-                leading: Icon(
-                  account.hidden ? Icons.visibility : Icons.visibility_off,
-                ),
-                title: Text(account.hidden ? '恢复账户' : '隐藏账户'),
-                onTap: _toggleHidden,
-              ),
-              ListTile(
-                leading: Icon(Icons.delete_outline, color: scheme.error),
-                title: Text('删除账户', style: TextStyle(color: scheme.error)),
-                onTap: _delete,
               ),
             ],
           ),

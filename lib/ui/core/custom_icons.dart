@@ -128,6 +128,10 @@ class IconLibraryPage extends StatefulWidget {
 }
 
 class _IconLibraryPageState extends State<IconLibraryPage> {
+  /// Custom icon management: shows a row per icon with a full size delete
+  /// action instead of a badge on top of the icon.
+  bool _manageMode = false;
+
   List<CustomIcon> _icons = const <CustomIcon>[];
   bool _loading = true;
   bool _busy = false;
@@ -270,6 +274,12 @@ class _IconLibraryPageState extends State<IconLibraryPage> {
       appBar: AppBar(
         title: const Text('选择图标'),
         actions: <Widget>[
+          IconButton(
+            key: const Key('iconLibraryManage'),
+            tooltip: _manageMode ? '完成管理' : '管理自定义图标',
+            onPressed: () => setState(() => _manageMode = !_manageMode),
+            icon: Icon(_manageMode ? Icons.done : Icons.tune),
+          ),
           TextButton(
             key: const Key('iconLibraryImport'),
             onPressed: _busy ? null : _import,
@@ -306,10 +316,11 @@ class _IconLibraryPageState extends State<IconLibraryPage> {
                   physics: const NeverScrollableScrollPhysics(),
                   itemCount: kBuiltinIconKeys.length,
                   gridDelegate:
-                      const SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 6,
+                      const SliverGridDelegateWithMaxCrossAxisExtent(
+                        maxCrossAxisExtent: 64,
                         mainAxisSpacing: 8,
                         crossAxisSpacing: 8,
+                        mainAxisExtent: 64,
                       ),
                   itemBuilder: (BuildContext context, int index) {
                     final key = kBuiltinIconKeys[index];
@@ -336,48 +347,58 @@ class _IconLibraryPageState extends State<IconLibraryPage> {
                     '还没有自定义图标，点右上角「导入」添加 PNG 或 SVG',
                     style: Theme.of(context).textTheme.bodySmall,
                   )
+                else if (_manageMode)
+                  Column(
+                    children: <Widget>[
+                      for (final icon in _icons)
+                        ListTile(
+                          key: Key('iconLibraryManageRow_${icon.id}'),
+                          contentPadding: EdgeInsets.zero,
+                          leading: IconSelectionView(
+                            store: widget.store,
+                            customIconId: icon.id,
+                            size: 28,
+                          ),
+                          title: Text(
+                            icon.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          trailing: IconButton(
+                            key: Key('iconLibraryDelete_${icon.id}'),
+                            tooltip: '删除「${icon.name}」',
+                            onPressed: _busy ? null : () => _delete(icon),
+                            icon: const Icon(Icons.delete_outline),
+                          ),
+                        ),
+                    ],
+                  )
                 else
                   GridView.builder(
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
                     itemCount: _icons.length,
                     gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 6,
+                        const SliverGridDelegateWithMaxCrossAxisExtent(
+                          maxCrossAxisExtent: 64,
                           mainAxisSpacing: 8,
                           crossAxisSpacing: 8,
+                          mainAxisExtent: 64,
                         ),
                     itemBuilder: (BuildContext context, int index) {
                       final icon = _icons[index];
-                      return Stack(
-                        children: <Widget>[
-                          Positioned.fill(
-                            child: _IconTile(
-                              key: Key('iconLibraryCustom_${icon.id}'),
-                              selected: selected?.customIconId == icon.id,
-                              onTap: () => Navigator.of(
-                                context,
-                              ).pop(IconSelection.custom(icon.id)),
-                              child: IconSelectionView(
-                                store: widget.store,
-                                customIconId: icon.id,
-                                size: 22,
-                              ),
-                            ),
-                          ),
-                          Positioned(
-                            top: 0,
-                            right: 0,
-                            child: IconButton(
-                              key: Key('iconLibraryDelete_${icon.id}'),
-                              visualDensity: VisualDensity.compact,
-                              iconSize: 14,
-                              tooltip: '删除「${icon.name}」',
-                              onPressed: _busy ? null : () => _delete(icon),
-                              icon: const Icon(Icons.close),
-                            ),
-                          ),
-                        ],
+                      return _IconTile(
+                        key: Key('iconLibraryCustom_${icon.id}'),
+                        selected: selected?.customIconId == icon.id,
+                        onTap: () => Navigator.of(
+                          context,
+                        ).pop(IconSelection.custom(icon.id)),
+                        onLongPress: _busy ? null : () => _delete(icon),
+                        child: IconSelectionView(
+                          store: widget.store,
+                          customIconId: icon.id,
+                          size: 22,
+                        ),
                       );
                     },
                   ),
@@ -398,17 +419,20 @@ class _IconTile extends StatelessWidget {
     required this.selected,
     required this.onTap,
     required this.child,
+    this.onLongPress,
   });
 
   final bool selected;
   final VoidCallback onTap;
   final Widget child;
+  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context) {
     return InkWell(
       borderRadius: BorderRadius.circular(12),
       onTap: onTap,
+      onLongPress: onLongPress,
       child: Container(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(12),

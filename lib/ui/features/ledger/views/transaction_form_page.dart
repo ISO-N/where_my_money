@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../app/ledger_store.dart';
-import '../../../../domain/models/account.dart';
 import '../../../../domain/models/ledger_failure.dart';
 import '../../../../domain/models/ledger_time.dart';
 import '../../../../domain/models/category.dart';
@@ -13,9 +12,10 @@ import '../../../../domain/models/currency.dart';
 import '../../../../domain/money/money.dart';
 import '../../../../domain/models/transaction_attachment.dart';
 import '../../../../domain/models/transaction_draft.dart';
-import '../../../core/builtin_icons.dart';
+import '../../../core/layout.dart';
 import '../../../core/media_widgets.dart';
 import '../../../core/pickers.dart';
+import '../../../core/selectors.dart';
 import '../../../core/widgets.dart';
 import '../../categories/views/category_picker_page.dart';
 import '../../plans/views/template_picker_page.dart';
@@ -483,92 +483,62 @@ class _TransactionFormPageState extends State<TransactionFormPage> {
     return result ?? false;
   }
 
+  /// Asks before leaving a form that still has unsaved input.
+  Future<bool> _confirmLeave() async {
+    final discard = await confirmDestructive(
+      context,
+      title: '放弃未保存的更改',
+      message: '表单还有未保存的内容，离开后将丢失。',
+      confirmLabel: '放弃',
+    );
+    if (!discard || !mounted) {
+      return false;
+    }
+    // With automatic saving on, the abandoned edits are the kept snapshot, so
+    // discarding them means dropping the slot. With it off the stored snapshot
+    // predates this form and stays resumable.
+    if (_controller.autoSaveDraft) {
+      await _controller.discardDraft();
+    }
+    if (!mounted) {
+      return false;
+    }
+    setState(() => _allowPop = true);
+    return true;
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: _controller,
       builder: (BuildContext context, Widget? child) {
-        return PopScope<Object?>(
-          canPop:
-              _allowPop || (!_controller.isDirty && !_controller.isSubmitting),
-          onPopInvokedWithResult: (bool didPop, Object? result) async {
-            if (didPop) {
-              return;
-            }
-            final discard = await confirmDestructive(
-              context,
-              title: '放弃未保存的更改',
-              message: '表单还有未保存的内容，离开后将丢失。',
-              confirmLabel: '放弃',
-            );
-            if (!discard || !context.mounted) {
-              return;
-            }
-            // With automatic saving on, the abandoned edits are the kept
-            // snapshot, so discarding them means dropping the slot. With it
-            // off the stored snapshot predates this form and stays resumable.
-            if (_controller.autoSaveDraft) {
-              await _controller.discardDraft();
-            }
-            if (!context.mounted) {
-              return;
-            }
-            setState(() => _allowPop = true);
-            Navigator.of(context).pop();
-          },
-          child: Scaffold(
-            appBar: AppBar(
-              title: Text(
-                widget.collectOnly
-                    ? (_controller.isEditingPendingItem
-                          ? '编辑待提交项'
-                          : '添加待提交项')
-                    : (_controller.isEditing ? '编辑流水' : '记一笔'),
+        return FormScaffold(
+          title: widget.collectOnly
+              ? (_controller.isEditingPendingItem ? '编辑待提交项' : '添加待提交项')
+              : (_controller.isEditing ? '编辑流水' : '记一笔'),
+          submitKey: const Key('transactionSave'),
+          submitLabel: widget.collectOnly
+              ? (_controller.isEditingPendingItem ? '更新待提交项' : '加入待提交列表')
+              : (_controller.isEditing ? '保存修改' : '保存流水'),
+          onSubmit: _save,
+          submitting: _controller.isSubmitting,
+          formError: _controller.formError,
+          canLeave: _allowPop || (!_controller.isDirty && !_controller.isSubmitting),
+          onLeaveBlocked: _confirmLeave,
+          actions: <Widget>[
+            if (!widget.collectOnly &&
+                !_controller.isEditing &&
+                widget.templateApplicationId == null)
+              IconButton(
+                key: const Key('transactionUseTemplate'),
+                onPressed: _controller.isSubmitting ? null : _pickTemplate,
+                icon: const Icon(Icons.bookmarks_outlined),
+                tooltip: '使用模板',
               ),
-              actions: <Widget>[
-                if (!widget.collectOnly &&
-                    !_controller.isEditing &&
-                    widget.templateApplicationId == null)
-                  IconButton(
-                    key: const Key('transactionUseTemplate'),
-                    onPressed: _controller.isSubmitting ? null : _pickTemplate,
-                    icon: const Icon(Icons.bookmarks_outlined),
-                    tooltip: '使用模板',
-                  ),
-              ],
-            ),
-            body: _controller.isLoading
-                ? const Center(child: CircularProgressIndicator())
-                : _buildForm(context),
-            bottomNavigationBar: _controller.isLoading
-                ? null
-                : SafeArea(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                      child: FilledButton(
-                        key: const Key('transactionSave'),
-                        onPressed: _controller.isSubmitting ? null : _save,
-                        child: _controller.isSubmitting
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : Text(
-                                widget.collectOnly
-                                    ? (_controller.isEditingPendingItem
-                                          ? '更新待提交项'
-                                          : '加入待提交列表')
-                                    : (_controller.isEditing
-                                          ? '保存修改'
-                                          : '保存流水'),
-                              ),
-                      ),
-                    ),
-                  ),
-          ),
+          ],
+          body: _controller.isLoading
+              ? const Center(child: CircularProgressIndicator())
+              : _buildForm(context),
         );
       },
     );
@@ -588,6 +558,7 @@ class _TransactionFormPageState extends State<TransactionFormPage> {
       _controller.time.minute,
     );
     final normalizedNote = !occurred.localWall.isAtSameMomentAs(selectedWall);
+    final selectedTags = _controller.selectedTags;
 
     return ListView(
       key: const Key('transactionFormList'),
@@ -659,24 +630,28 @@ class _TransactionFormPageState extends State<TransactionFormPage> {
           ),
         ),
         const SizedBox(height: 16),
-        _accountDropdown(
+        AccountSelectorField(
           fieldKey: const Key('transactionSource'),
           label: _accountLabel(),
+          accounts: _controller.accounts,
           value: _controller.sourceId,
           onChanged: _controller.isSubmitting ? null : _controller.setSource,
           error: _controller.fieldErrors['sourceAccountId'],
+          enabled: !_controller.isSubmitting,
         ),
         if (_controller.requiresDestination) ...<Widget>[
           const SizedBox(height: 16),
-          _accountDropdown(
+          AccountSelectorField(
             fieldKey: const Key('transactionDestination'),
             label: '转入账户',
+            accounts: _controller.accounts,
             value: _controller.destinationId,
             onChanged: _controller.isSubmitting
                 ? null
                 : _controller.setDestination,
             error: _controller.fieldErrors['destinationAccountId'],
             excludeId: _controller.sourceId,
+            enabled: !_controller.isSubmitting,
           ),
         ],
         const SizedBox(height: 16),
@@ -719,39 +694,13 @@ class _TransactionFormPageState extends State<TransactionFormPage> {
         ],
         if (_controller.requiresCategory) ...<Widget>[
           const SizedBox(height: 16),
-          InkWell(
-            key: const Key('transactionCategory'),
-            onTap: _controller.isSubmitting ? null : _pickCategory,
-            borderRadius: BorderRadius.circular(8),
-            child: InputDecorator(
-              decoration: InputDecoration(
-                labelText: '分类',
-                suffixIcon: const Icon(Icons.chevron_right),
-                errorText: _controller.fieldErrors['categoryId'],
-              ),
-              child: Row(
-                children: <Widget>[
-                  Icon(
-                    _controller.category?.builtinIconKey == null
-                        ? Icons.category_outlined
-                        : iconForKey(_controller.category!.builtinIconKey),
-                    size: 18,
-                    color: _controller.category == null
-                        ? scheme.onSurfaceVariant
-                        : Color(0xFF000000 | _controller.category!.colorRgb),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      _controller.category == null
-                          ? '选择${_controller.kind.label}分类'
-                          : '${_controller.category!.name}'
-                                '${_controller.category!.effectivelyHidden ? '（已隐藏）' : ''}',
-                    ),
-                  ),
-                ],
-              ),
-            ),
+          CategoryField(
+            fieldKey: const Key('transactionCategory'),
+            category: _controller.category,
+            placeholder: '选择${_controller.kind.label}分类',
+            enabled: !_controller.isSubmitting,
+            error: _controller.fieldErrors['categoryId'],
+            onTap: _pickCategory,
           ),
           if (!_controller.hasSelectableCategories)
             Padding(
@@ -763,7 +712,16 @@ class _TransactionFormPageState extends State<TransactionFormPage> {
             ),
         ],
         const SizedBox(height: 16),
-        _tagField(context),
+        TagField(
+          fieldKey: const Key('transactionTags'),
+          tags: selectedTags,
+          enabled: !_controller.isSubmitting,
+          error: _controller.fieldErrors['tagIds'],
+          helper: selectedTags.isEmpty
+              ? '可选，最多 $kMaxTransactionTags 个'
+              : '已选 ${selectedTags.length} / $kMaxTransactionTags',
+          onTap: _pickTags,
+        ),
         const SizedBox(height: 16),
         InkWell(
           onTap: _controller.isSubmitting ? null : _pickDateTime,
@@ -780,34 +738,52 @@ class _TransactionFormPageState extends State<TransactionFormPage> {
           ),
         ),
         const SizedBox(height: 16),
-        InkWell(
-          onTap: _controller.isSubmitting ? null : _pickTimezone,
-          borderRadius: BorderRadius.circular(8),
-          child: InputDecorator(
-            decoration: const InputDecoration(
-              labelText: '记录时区',
-              suffixIcon: Icon(Icons.public),
+        FormSection(
+          sectionKey: const Key('transactionMoreSection'),
+          title: '时区、备注与图片',
+          summary: _lowFrequencySummary(),
+          icon: Icons.more_horiz,
+          collapsible: true,
+          initiallyExpanded: false,
+          children: <Widget>[
+            InkWell(
+              key: const Key('transactionTimezone'),
+              onTap: _controller.isSubmitting ? null : _pickTimezone,
+              borderRadius: BorderRadius.circular(8),
+              child: InputDecorator(
+                decoration: const InputDecoration(
+                  labelText: '记录时区',
+                  suffixIcon: Icon(Icons.public),
+                ),
+                child: Text(
+                  '${_controller.timezoneId} (UTC${occurred.offsetLabel})',
+                ),
+              ),
             ),
-            child: Text(
-              '${_controller.timezoneId} (UTC${occurred.offsetLabel})',
+            TextField(
+              key: const Key('transactionNote'),
+              controller: _controller.noteController,
+              enabled: !_controller.isSubmitting,
+              decoration: const InputDecoration(labelText: '备注（可选）'),
+              maxLines: 2,
             ),
-          ),
+            _attachmentField(context),
+          ],
         ),
-        const SizedBox(height: 16),
-        TextField(
-          key: const Key('transactionNote'),
-          controller: _controller.noteController,
-          decoration: const InputDecoration(labelText: '备注（可选）'),
-          maxLines: 2,
-        ),
-        const SizedBox(height: 16),
-        _attachmentField(context),
-        if (_controller.formError != null) ...<Widget>[
-          const SizedBox(height: 16),
-          Text(_controller.formError!, style: TextStyle(color: scheme.error)),
-        ],
       ],
     );
+  }
+
+  /// One line that reports what the collapsed low frequency area holds.
+  String _lowFrequencySummary() {
+    final occurred = _controller.occurredTime;
+    final note = _controller.noteController.text.trim();
+    final attachments = _controller.attachments.length;
+    return <String>[
+      '${_controller.timezoneId} (UTC${occurred.offsetLabel})',
+      note.isEmpty ? '无备注' : '备注已填',
+      if (attachments > 0) '图片 $attachments 张',
+    ].join(' · ');
   }
 
   /// Shows the selected image count and thumbnails, and opens the manager.
@@ -887,76 +863,6 @@ class _TransactionFormPageState extends State<TransactionFormPage> {
     if (mounted) {
       setState(() {});
     }
-  }
-
-  Widget _tagField(BuildContext context) {
-    final selected = _controller.selectedTags;
-    return InkWell(
-      key: const Key('transactionTags'),
-      onTap: _controller.isSubmitting ? null : _pickTags,
-      borderRadius: BorderRadius.circular(8),
-      child: InputDecorator(
-        decoration: InputDecoration(
-          labelText: '标签',
-          suffixIcon: const Icon(Icons.sell_outlined),
-          errorText: _controller.fieldErrors['tagIds'],
-          helperText: selected.isEmpty
-              ? '可选，最多 $kMaxTransactionTags 个'
-              : '已选 ${selected.length} / $kMaxTransactionTags',
-        ),
-        child: selected.isEmpty
-            ? Text(
-                '选择标签',
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              )
-            : Wrap(
-                spacing: 6,
-                runSpacing: 4,
-                children: <Widget>[
-                  for (final tag in selected)
-                    Chip(
-                      label: Text(tag.hidden ? '${tag.name}（已隐藏）' : tag.name),
-                      visualDensity: VisualDensity.compact,
-                    ),
-                ],
-              ),
-      ),
-    );
-  }
-
-  Widget _accountDropdown({
-    required String label,
-    required int? value,
-    required ValueChanged<int?>? onChanged,
-    String? error,
-    int? excludeId,
-    Key? fieldKey,
-  }) {
-    final accounts = _controller.accounts
-        .where((Account account) => account.id != excludeId)
-        .toList();
-    final hasValue = accounts.any((Account account) => account.id == value);
-    return DropdownButtonFormField<int>(
-      key: fieldKey ?? ValueKey<String>('$label-$value-${accounts.length}'),
-      initialValue: hasValue ? value : null,
-      isExpanded: true,
-      decoration: InputDecoration(labelText: label, errorText: error),
-      items: <DropdownMenuItem<int>>[
-        for (final account in accounts)
-          DropdownMenuItem<int>(
-            value: account.id,
-            child: Text(
-              '${account.groupName == null ? '' : '${account.groupName} / '}'
-              '${account.name} (${account.currency.code})'
-              '${account.effectivelyHidden ? ' · 已隐藏' : ''}',
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-      ],
-      onChanged: onChanged,
-    );
   }
 
   Widget _amountField({
@@ -1055,32 +961,24 @@ class _AdjustmentPreviewCard extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            Row(
-              children: <Widget>[
-                Expanded(
-                  child: _PreviewCell(
-                    label: '调整前余额',
-                    value: preview == null
-                        ? '—'
-                        : Money.formatWithSymbol(
-                            preview.balanceBefore,
-                            currency,
-                          ),
-                  ),
-                ),
-                Expanded(
-                  child: _PreviewCell(
-                    label: controller.keepDifference ? '已记差额' : '差额',
-                    value: difference == null
-                        ? '—'
-                        : Money.formatWithSymbol(difference, currency),
-                    color: difference != null && difference.isNegative
-                        ? scheme.error
-                        : scheme.primary,
-                  ),
-                ),
-              ],
+            _PreviewRow(
+              label: '调整前余额',
+              value: preview == null
+                  ? '—'
+                  : Money.formatWithSymbol(preview.balanceBefore, currency),
+            ),
+            const SizedBox(height: 12),
+            _PreviewRow(
+              label: controller.keepDifference ? '已记差额' : '差额',
+              value: difference == null
+                  ? '—'
+                  : Money.formatWithSymbol(difference, currency),
+              emphasized: true,
+              color: difference != null && difference.isNegative
+                  ? scheme.error
+                  : scheme.primary,
             ),
             if (preview != null && !preview.isStorable)
               Padding(
@@ -1118,25 +1016,65 @@ class _AdjustmentPreviewCard extends StatelessWidget {
   }
 }
 
-class _PreviewCell extends StatelessWidget {
-  const _PreviewCell({required this.label, required this.value, this.color});
+class _PreviewRow extends StatelessWidget {
+  const _PreviewRow({
+    required this.label,
+    required this.value,
+    this.color,
+    this.emphasized = false,
+  });
 
   final String label;
   final String value;
   final Color? color;
+  final bool emphasized;
 
   @override
   Widget build(BuildContext context) {
-    return Column(
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final row = Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Text(label, style: Theme.of(context).textTheme.labelSmall),
-        const SizedBox(height: 4),
-        Text(
-          value,
-          style: Theme.of(context).textTheme.titleSmall?.copyWith(color: color),
+        Expanded(
+          child: Text(
+            label,
+            style: emphasized
+                ? theme.textTheme.titleSmall
+                : theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Flexible(
+          child: Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.end,
+            style:
+                (emphasized
+                        ? theme.textTheme.titleLarge
+                        : theme.textTheme.titleSmall)
+                    ?.copyWith(
+                      color: color,
+                      fontWeight: emphasized ? FontWeight.w700 : null,
+                    ),
+          ),
         ),
       ],
+    );
+    if (!emphasized) {
+      return row;
+    }
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: scheme.secondaryContainer,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: row,
     );
   }
 }

@@ -51,6 +51,8 @@ void main() {
     await tester.tap(find.byKey(const Key('navPlans')));
     await tester.pumpAndSettle();
     expect(find.text('还没有普通模板'), findsOneWidget);
+    await tester.tap(find.text('计划交易'));
+    await tester.pumpAndSettle();
     expect(find.textContaining('周期计划'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('navAccounts')));
@@ -283,27 +285,36 @@ void main() {
     await _pumpApp(tester, () async => ledger.store);
     addTearDown(() => _disposeApp(tester));
 
-    expect(find.text('早餐'), findsOneWidget);
-    expect(find.text('地铁'), findsOneWidget);
+    // The note is the extra fact of the two line summary.
+    expect(find.textContaining('早餐'), findsOneWidget);
+    expect(find.textContaining('地铁'), findsOneWidget);
 
     await tester.tap(find.byTooltip('筛选'));
     await tester.pumpAndSettle();
+    // The main condition list scrolls vertically; the tag mode control has its
+    // own horizontal scroller, so pick the outer one explicitly.
     await tester.scrollUntilVisible(
       find.byKey(const Key('filterNote')),
       300,
-      scrollable: find.byType(Scrollable).last,
+      scrollable: find
+          .descendant(
+            of: find.byType(ListView),
+            matching: find.byType(Scrollable),
+          )
+          .first,
     );
     await tester.enterText(find.byKey(const Key('filterNote')), '早餐');
     await tester.tap(find.byKey(const Key('filterApply')));
     await tester.pumpAndSettle();
 
-    expect(find.text('早餐'), findsOneWidget);
-    expect(find.text('地铁'), findsNothing);
+    // Only the row of the matching note remains; the filter bar also names it.
+    expect(find.textContaining('· 早餐'), findsOneWidget);
+    expect(find.textContaining('地铁'), findsNothing);
     expect(find.textContaining('备注包含'), findsOneWidget);
 
     await tester.tap(find.text('清除'));
     await tester.pumpAndSettle();
-    expect(find.text('地铁'), findsOneWidget);
+    expect(find.textContaining('· 地铁'), findsOneWidget);
   });
 
   testWidgets('open failure explains the problem and retries', (

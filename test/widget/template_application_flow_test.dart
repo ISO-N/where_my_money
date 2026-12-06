@@ -117,7 +117,8 @@ void main() {
     // Prefilled fields: exact amount, note, category, single tag and the
     // device current time at application.
     expect(find.text('15.00'), findsOneWidget);
-    expect(find.text('模板备注'), findsOneWidget);
+    // The note sits in the collapsed low frequency area and is summarized.
+    expect(find.textContaining('备注已填'), findsOneWidget);
     expect(find.text('餐饮'), findsWidgets);
     expect(find.text('2026-12-04 18:30'), findsOneWidget);
     expect(find.text('早餐'), findsWidgets);

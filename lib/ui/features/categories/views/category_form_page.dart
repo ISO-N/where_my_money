@@ -5,6 +5,7 @@ import '../../../../domain/models/ledger_failure.dart';
 import '../../../../domain/models/transaction_kind.dart';
 import '../../../../domain/repositories/category_repository.dart';
 import '../../../core/custom_icons.dart';
+import '../../../core/layout.dart';
 import '../../../../domain/models/icon_keys.dart';
 import '../../../../domain/services/icon_selection.dart';
 import '../../../core/pickers.dart';
@@ -131,8 +132,13 @@ class _CategoryFormPageState extends State<CategoryFormPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: Text(widget.isEditing ? '编辑分类' : '新建分类')),
+    return FormScaffold(
+      title: widget.isEditing ? '编辑分类' : '新建分类',
+      submitKey: const Key('categoryFormSave'),
+      submitLabel: '保存分类',
+      onSubmit: _save,
+      submitting: _submitting,
+      formError: _formError,
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : ListView(
@@ -240,27 +246,6 @@ class _CategoryFormPageState extends State<CategoryFormPage> {
                         ),
                       ),
                   ],
-                ),
-                if (_formError != null) ...<Widget>[
-                  const SizedBox(height: 16),
-                  Text(
-                    _formError!,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 24),
-                FilledButton(
-                  key: const Key('categoryFormSave'),
-                  onPressed: _submitting ? null : _save,
-                  child: _submitting
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Text('保存分类'),
                 ),
               ],
             ),

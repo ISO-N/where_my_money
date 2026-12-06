@@ -30,6 +30,9 @@ Future<void> _disposeApp(WidgetTester tester) async {
 Future<void> _openPlans(WidgetTester tester) async {
   await tester.tap(find.byKey(const Key('navPlans')));
   await tester.pumpAndSettle();
+  // Plans live in their own tab; templates are the default tab.
+  await tester.tap(find.text('计划交易'));
+  await tester.pumpAndSettle();
 }
 
 /// Creates one account and one expense category the plan form needs.
@@ -77,6 +80,12 @@ Future<void> _createPlan(
   await tester.tap(find.text('每日'));
   await tester.pumpAndSettle();
   await tester.tap(find.byKey(const Key('planSave')));
+  await tester.pumpAndSettle();
+}
+
+/// Opens the overflow menu of the plan detail page.
+Future<void> _openPlanMenu(WidgetTester tester) async {
+  await tester.tap(find.byKey(const Key('planOverflowMenu')));
   await tester.pumpAndSettle();
 }
 
@@ -152,6 +161,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('启用中'), findsOneWidget);
 
+    await _openPlanMenu(tester);
     await tester.tap(find.byKey(const Key('planTogglePause')));
     await tester.pumpAndSettle();
     // The pause confirmation explains the skipped period.
@@ -162,6 +172,7 @@ void main() {
     var plan = await ledger.store.scheduledPlans.findPlan(1);
     expect(plan!.isPaused, isTrue);
 
+    await _openPlanMenu(tester);
     await tester.tap(find.byKey(const Key('planTogglePause')));
     await tester.pumpAndSettle();
     expect(find.text('启用中'), findsOneWidget);
@@ -203,6 +214,7 @@ void main() {
     await _openPlans(tester);
     await tester.tap(find.byKey(const Key('planTile_1')));
     await tester.pumpAndSettle();
+    await _openPlanMenu(tester);
     await tester.tap(find.byKey(const Key('planDelete')));
     await tester.pumpAndSettle();
     // The confirmation lists the impact before anything is written.
@@ -212,6 +224,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(await ledger.store.scheduledPlans.loadPlans(), hasLength(1));
 
+    await _openPlanMenu(tester);
     await tester.tap(find.byKey(const Key('planDelete')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('删除'));
@@ -267,8 +280,13 @@ void main() {
     addTearDown(() => _disposeApp(tester));
 
     await _openPlans(tester);
-    // The ordinary list keeps exactly its own template, even with the same name.
+    // The ordinary template tab keeps exactly its own template, even with the
+    // same name; the plan template never appears there.
+    await tester.tap(find.text('普通模板'));
+    await tester.pumpAndSettle();
     expect(find.byKey(Key('templateTile_$ordinaryId')), findsOneWidget);
+    await tester.tap(find.text('计划交易'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('planTile_1')));
     await tester.pumpAndSettle();
     expect(find.text('计划详情'), findsOneWidget);

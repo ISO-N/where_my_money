@@ -8,6 +8,8 @@ import '../../../../domain/models/transaction_kind.dart';
 import '../../../../domain/models/transaction_record.dart';
 import '../../../../domain/money/money.dart';
 import '../../../core/builtin_icons.dart';
+import '../../../core/layout.dart';
+import '../../../core/list_rows.dart';
 import '../../../core/media_widgets.dart';
 import '../../../core/widgets.dart';
 import 'attachment_manager_page.dart';
@@ -118,14 +120,41 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
           actions: <Widget>[
             if (_item != null) ...<Widget>[
               IconButton(
+                key: const Key('transactionEdit'),
                 tooltip: '编辑',
                 onPressed: _edit,
                 icon: const Icon(Icons.edit_outlined),
               ),
-              IconButton(
-                tooltip: '删除',
-                onPressed: _delete,
-                icon: const Icon(Icons.delete_outline),
+              PopupMenuButton<String>(
+                key: const Key('transactionOverflowMenu'),
+                tooltip: '更多操作',
+                onSelected: (String value) async {
+                  if (value == 'delete') {
+                    await _delete();
+                  }
+                },
+                itemBuilder: (BuildContext context) =>
+                    <PopupMenuEntry<String>>[
+                      PopupMenuItem<String>(
+                        key: const Key('transactionDelete'),
+                        value: 'delete',
+                        child: Row(
+                          children: <Widget>[
+                            Icon(
+                              Icons.delete_outline,
+                              color: Theme.of(context).colorScheme.error,
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              '删除流水',
+                              style: TextStyle(
+                                color: Theme.of(context).colorScheme.error,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
               ),
             ],
           ],
@@ -193,16 +222,7 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
                 if (record.kind == TransactionKind.transfer)
                   _transferAmounts(record)
                 else
-                  Text(
-                    _signedAmount(record, currency),
-                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                      color: switch (record.kind) {
-                        TransactionKind.income => const Color(0xFF2E7D32),
-                        TransactionKind.expense => scheme.error,
-                        _ => scheme.onSurface,
-                      },
-                    ),
-                  ),
+                  _headlineAmount(record, currency),
                 if (record.isOpeningBalance) ...<Widget>[
                   const SizedBox(height: 8),
                   Text(
@@ -298,23 +318,36 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
                       '${record.occurredAt.localDate} '
                       '${record.occurredAt.localTimeLabel}',
                 ),
-                InfoRow(
-                  label: '记录时区',
-                  value:
-                      '${record.occurredAt.timezoneId} '
-                      '(UTC${record.occurredAt.offsetLabel})',
-                ),
-                if (record.kind == TransactionKind.transfer &&
-                    record.destinationCurrencyCode != null &&
-                    record.destinationAmountMinor != null)
-                  InfoRow(label: '换算比例', value: _rateText(record) ?? '—'),
-                InfoRow(
-                  label: '备注',
-                  value: record.note.isEmpty ? '（无）' : record.note,
-                ),
               ],
             ),
           ),
+        ),
+        const SizedBox(height: 16),
+        // Time zone, conversion rate and the note are secondary; they stay one
+        // tap away and report their content in the section header.
+        FormSection(
+          sectionKey: const Key('transactionSecondarySection'),
+          title: '记录时区、换算与备注',
+          summary: _secondarySummary(record),
+          icon: Icons.more_horiz,
+          collapsible: true,
+          initiallyExpanded: false,
+          children: <Widget>[
+            InfoRow(
+              label: '记录时区',
+              value:
+                  '${record.occurredAt.timezoneId} '
+                  '(UTC${record.occurredAt.offsetLabel})',
+            ),
+            if (record.kind == TransactionKind.transfer &&
+                record.destinationCurrencyCode != null &&
+                record.destinationAmountMinor != null)
+              InfoRow(label: '换算比例', value: _rateText(record) ?? '—'),
+            InfoRow(
+              label: '备注',
+              value: record.note.isEmpty ? '（无）' : record.note,
+            ),
+          ],
         ),
         if (item.attachments.isNotEmpty) ...<Widget>[
           const SizedBox(height: 16),
@@ -364,6 +397,43 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
     );
   }
 
+  /// One primary amount that scales down instead of overflowing the card.
+  Widget _headlineAmount(TransactionRecord record, Currency? currency) {
+    final amount = BigInt.from(record.amountMinor);
+    final Widget text = currency == null
+        ? Text(amount.toString())
+        : MoneyText(
+            amount,
+            currency: currency,
+            tone: switch (record.kind) {
+              TransactionKind.income => MoneyTone.income,
+              TransactionKind.expense || TransactionKind.transfer =>
+                MoneyTone.expense,
+              TransactionKind.adjustment => MoneyTone.neutral,
+            },
+            style: Theme.of(context).textTheme.headlineMedium,
+            textAlign: TextAlign.left,
+          );
+    return SizedBox(
+      width: double.infinity,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: text,
+      ),
+    );
+  }
+
+  /// One line summary of the collapsed secondary information.
+  String _secondarySummary(TransactionRecord record) {
+    final rate = _rateText(record);
+    return <String>[
+      record.occurredAt.timezoneId,
+      if (rate != null) '汇率 $rate',
+      '备注：${record.note.isEmpty ? '无' : record.note}',
+    ].join(' · ');
+  }
+
   Widget _transferAmounts(TransactionRecord record) {
     final sourceCurrency = widget.store.currencies.find(record.currencyCode);
     final destinationCurrency = record.destinationCurrencyCode == null
@@ -373,17 +443,20 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         if (sourceCurrency != null)
-          Text(
-            '-${Money.formatWithSymbol(BigInt.from(record.amountMinor), sourceCurrency)}',
-            style: Theme.of(context).textTheme.headlineSmall
-                ?.copyWith(color: Theme.of(context).colorScheme.error),
+          MoneyText(
+            BigInt.from(record.amountMinor),
+            currency: sourceCurrency,
+            tone: MoneyTone.expense,
+            style: Theme.of(context).textTheme.headlineSmall,
+            textAlign: TextAlign.left,
           ),
-        if (destinationCurrency != null &&
-            record.destinationAmountMinor != null)
-          Text(
-            '+${Money.formatWithSymbol(BigInt.from(record.destinationAmountMinor!), destinationCurrency)}',
-            style: Theme.of(context).textTheme.titleMedium
-                ?.copyWith(color: const Color(0xFF2E7D32)),
+        if (destinationCurrency != null && record.destinationAmountMinor != null)
+          MoneyText(
+            BigInt.from(record.destinationAmountMinor!),
+            currency: destinationCurrency,
+            tone: MoneyTone.income,
+            style: Theme.of(context).textTheme.titleMedium,
+            textAlign: TextAlign.left,
           ),
       ],
     );
@@ -408,20 +481,6 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
       destinationMinor: destinationAmount,
       destination: destination,
     );
-  }
-
-  String _signedAmount(TransactionRecord record, Currency? currency) {
-    final amount = BigInt.from(record.amountMinor);
-    if (currency == null) {
-      return amount.toString();
-    }
-    return switch (record.kind) {
-      TransactionKind.income => '+${Money.formatWithSymbol(amount, currency)}',
-      TransactionKind.expense => '-${Money.formatWithSymbol(amount, currency)}',
-      TransactionKind.adjustment => Money.formatWithSymbol(amount, currency),
-      TransactionKind.transfer =>
-        '-${Money.formatWithSymbol(amount, currency)}',
-    };
   }
 
   IconData _kindIcon(TransactionKind kind) => switch (kind) {

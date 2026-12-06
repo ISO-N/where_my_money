@@ -123,6 +123,13 @@ void main() {
 
   Future<void> openManager(WidgetTester tester) async {
     await tester.scrollUntilVisible(
+      find.text('时区、备注与图片'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('时区、备注与图片'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
       find.byKey(const Key('transactionAttachments')),
       200,
       scrollable: find.byType(Scrollable).first,
@@ -238,6 +245,9 @@ void main() {
     expect(find.byKey(const Key('attachmentAddGallery')), findsNothing);
 
     // Removing one image makes room again.
+    // One image action sheet: the trash entry removes that image.
+    await tester.tap(find.byKey(const Key('attachmentCard_0')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('attachmentRemove_0')));
     await tester.pumpAndSettle();
     expect(find.text('图片 9/10'), findsOneWidget);
@@ -276,6 +286,8 @@ void main() {
 
     await openManager(tester);
     expect(find.textContaining('待保存'), findsNothing);
+    await tester.tap(find.byKey(const Key('attachmentCard_0')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('attachmentDown_0')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('attachmentRemove_1')));
