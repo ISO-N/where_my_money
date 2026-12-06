@@ -257,12 +257,25 @@ void main() {
       transactions.single.readNullable<int>('schedule_occurrence_id'),
       isNotNull,
     );
-    // Future rule dates are gone from the calendar.
+    // Posted and skipped history stays visible; only rule predictions stop, so
+    // the month keeps the four persisted days and nothing else.
     final month = await ledger.store.scheduledCalendar.loadMonth(
       month: DateTime.utc(2026, 1, 1),
       nowMs: shanghaiMs(2026, 1, 4, 12, 0),
     );
-    expect(month.isEmpty, isTrue);
+    expect(
+      <int>[for (final day in month.entriesByDay.keys) day]..sort(),
+      <int>[1, 2, 3, 4],
+    );
+    expect(
+      <String>[
+        for (final entries in month.entriesByDay.values)
+          for (final entry in entries)
+            if (entry.persistedOccurrenceId == null)
+              entry.nominalDate.toIso8601String(),
+      ],
+      isEmpty,
+    );
   });
 
   test('a failed delete keeps the complete original plan state', () async {

@@ -42,8 +42,15 @@ part 'app_database.g.dart';
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
+  /// The schema version this build writes and migrates to.
+  ///
+  /// Exposed as a constant so tests (and test doubles that pretend to be a newer
+  /// application) can refer to it instead of pinning a literal that goes stale
+  /// with every schema bump.
+  static const int currentSchemaVersion = 6;
+
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => currentSchemaVersion;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -172,6 +179,7 @@ class AppDatabase extends _$AppDatabase {
           await m.createIndex(schema.scheduledOccurrencesNominalDay);
           await m.createIndex(schema.scheduledOccurrencesStatusTime);
           await m.createIndex(schema.scheduledOccurrencesActualDate);
+          await m.createIndex(schema.scheduledOccurrencesNominal);
           await m.createTable(schema.scheduledPlanRuleValues);
           // A ledger upgraded from v5 has no occurrence history: every existing
           // transaction keeps a null source and no plan exists.

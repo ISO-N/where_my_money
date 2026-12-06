@@ -66,7 +66,7 @@ class FutureVersionDatabase extends AppDatabase {
   FutureVersionDatabase(super.executor);
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => AppDatabase.currentSchemaVersion + 1;
 }
 
 /// Reads the full transaction table as plain maps for before/after comparison.
@@ -127,7 +127,7 @@ void main() {
     rawBefore.close();
 
     final ledger = await openTestLedger(executor: fileExecutor(file));
-    expect(await ledgerVersion(ledger.database), 4);
+    expect(await ledgerVersion(ledger.database), AppDatabase.currentSchemaVersion);
 
     // Every stored transaction field survives the upgrade unchanged, so ids,
     // amounts, currency codes, dates, zones and revisions are still the ones
@@ -256,7 +256,7 @@ void main() {
     // Reopening is a plain open: the version does not move and nothing runs
     // twice.
     final reopened = await openTestLedger(executor: fileExecutor(file));
-    expect(await ledgerVersion(reopened.database), 4);
+    expect(await ledgerVersion(reopened.database), AppDatabase.currentSchemaVersion);
     expect(await reconciliationRowCount(reopened.database), 0);
     expect(await readTransactionRows(reopened.database), v2TransactionRows);
     await reopened.close();
@@ -272,7 +272,7 @@ void main() {
     rawBefore.close();
 
     final ledger = await openTestLedger(executor: fileExecutor(file));
-    expect(await ledgerVersion(ledger.database), 4);
+    expect(await ledgerVersion(ledger.database), AppDatabase.currentSchemaVersion);
 
     // Both steps ran in one upgrade: tags exist and stay empty for old rows,
     // reconciliation exists and starts empty, and no stored value changed.
@@ -304,7 +304,7 @@ void main() {
     await ledger.close();
 
     final reopened = await openTestLedger(executor: fileExecutor(file));
-    expect(await ledgerVersion(reopened.database), 4);
+    expect(await ledgerVersion(reopened.database), AppDatabase.currentSchemaVersion);
     expect(await readTransactionRows(reopened.database), before);
     expect(await reconciliationRowCount(reopened.database), 0);
     await reopened.close();
@@ -331,7 +331,7 @@ void main() {
     // The file stays usable: the next open creates the complete version 3
     // ledger, reconciliation table included.
     final ledger = await openTestLedger(executor: fileExecutor(file));
-    expect(await ledgerVersion(ledger.database), 4);
+    expect(await ledgerVersion(ledger.database), AppDatabase.currentSchemaVersion);
     final table = await ledger.database
         .customSelect(
           "SELECT name FROM sqlite_master WHERE type = 'table' "
@@ -390,7 +390,7 @@ void main() {
 
       // The original file reopens and retries the upgrade successfully.
       final ledger = await openTestLedger(executor: fileExecutor(file));
-      expect(await ledgerVersion(ledger.database), 4);
+      expect(await ledgerVersion(ledger.database), AppDatabase.currentSchemaVersion);
       expect(await readTransactionRows(ledger.database), v2TransactionRows);
       expect(await reconciliationRowCount(ledger.database), 0);
       await ledger.close();
@@ -402,7 +402,7 @@ void main() {
     final file = databaseFile('future_version');
     final future = FutureVersionDatabase(fileExecutor(file));
     await future.customSelect('SELECT 1').get();
-    expect(await ledgerVersion(future), 5);
+    expect(await ledgerVersion(future), AppDatabase.currentSchemaVersion + 1);
     await future.customStatement(
       "INSERT INTO accounts (id, type_code, currency_code, name, sort_order, "
       "builtin_icon_key) VALUES (1, 'cash', 'CNY', '新版本账户', 0, 'wallet')",
@@ -419,7 +419,7 @@ void main() {
     expect(file.lengthSync(), beforeBytes);
 
     final raw = sqlite3.open(file.path);
-    expect(raw.select('PRAGMA user_version').first['user_version'], 5);
+    expect(raw.select('PRAGMA user_version').first['user_version'], AppDatabase.currentSchemaVersion + 1);
     expect(
       raw.select(
         'SELECT name FROM accounts WHERE id = 1',
