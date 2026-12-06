@@ -16,6 +16,7 @@ import '../data/repositories/drift_tag_repository.dart';
 import '../data/repositories/drift_transaction_draft_repository.dart';
 import '../data/repositories/drift_transaction_repository.dart';
 import '../data/repositories/drift_scheduled_transaction_repository.dart';
+import '../data/repositories/drift_statistics_repository.dart';
 import '../data/repositories/drift_transaction_template_repository.dart';
 import '../data/updates/github_app_update_repository.dart';
 import '../data/resources/currencies.dart';
@@ -26,6 +27,7 @@ import '../domain/repositories/category_repository.dart';
 import '../domain/repositories/custom_icon_repository.dart';
 import '../domain/repositories/scheduled_transaction_repository.dart';
 import '../domain/repositories/settings_repository.dart';
+import '../domain/repositories/statistics_repository.dart';
 import '../domain/repositories/transaction_draft_repository.dart';
 import '../domain/repositories/tag_repository.dart';
 import '../domain/repositories/transaction_repository.dart';
@@ -73,6 +75,7 @@ class LedgerStore {
     required this.categories,
     required this.tags,
     required this.transactions,
+    required this.statistics,
     required this.settings,
     required this.batch,
     required this.reconcile,
@@ -100,6 +103,10 @@ class LedgerStore {
   final CategoryRepository categories;
   final TagRepository tags;
   final TransactionRepository transactions;
+
+  /// Read only period figures of the statistics view.
+  final StatisticsRepository statistics;
+
   final SettingsRepository settings;
 
   /// Batch entry and history batch actions over [transactions].
@@ -260,6 +267,7 @@ class LedgerStore {
       ),
       tags: DriftTagRepository(database: database, writeQueue: writeQueue),
       transactions: transactions,
+      statistics: DriftStatisticsRepository(database: database),
       settings: DriftSettingsRepository(
         database: database,
         writeQueue: writeQueue,

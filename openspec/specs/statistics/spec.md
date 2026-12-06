@@ -1,10 +1,10 @@
-# Spec Delta
+# statistics Specification
 
 ## Purpose
 
 让用户在账户页进入一个只读视图，按期间和维度查看已经保存的流水：收入、支出与净额，分类构成，以及收支趋势；全部结果按币种分列，不折算。
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: 统计入口与期间切换
 

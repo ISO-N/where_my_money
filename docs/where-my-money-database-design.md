@@ -182,9 +182,14 @@ erDiagram
 | 分类及备注 | `transactions(category_id, occurred_at_ms, id)`。一级分类展开子分类后查询。备注按用户输入做字面子串匹配并参数绑定。 |
 | 标签筛选 | `transaction_tags` 主键支持按流水查标签，另建 `(tag_id, transaction_id)`。选中的标签先去重。包含任一用 `EXISTS`，包含全部以命中的标签数等于选中标签数判断，均不包含用 `NOT EXISTS`。空选择省略标签条件。 |
 | 计划日历与补记 | 期次唯一索引 `(plan_id, scheduled_local_date)` 用于名义日期匹配。`scheduled_occurrences(status, actual_occurred_at_ms)` 查询全局待入账期次，`scheduled_occurrences(actual_local_date)` 支撑按月查询已持久化期次。`scheduled_plans(deleted_at_ms, next_scan_from_ms)` 定位仍需扫描的计划，`scheduled_plans(template_id)` 支撑“该模板是否属于计划”的判断。月历按计划时区计算未来期次，并与已持久化期次合并，保留已到期快照。已入账期次通过流水的部分唯一索引 `transactions(schedule_occurrence_id)` 查找可打开的流水。 |
+| 统计 | 总览与分类构成共用一条语句：流水按指标、币种与归一后的根分类（`COALESCE(c.parent_id, c.id)`）分组，转账拆成转出与转入两条币种腿，三条腿各自按 `local_date` 起止过滤并命中 `transactions(local_date)`；两级分类由同一次分组同时返回，根行即子行之和。趋势是另一条语句，按 `local_date` 的原子日粒度分组，折叠、补零与占比在 Dart 完成。金额按 31 位高低半段分别求和再以 `BigInt` 重组（与账户余额同一手法），分组合计超出 64 位整数时不截断。统计全部只读，不新增表、列或索引。 |
 | 层级、排序和删除检查 | 在 `accounts(group_id, sort_order, id)`、`categories(parent_id, sort_order, id)`、`tags(group_id, sort_order, id)` 建索引。为模板的来源账户、目标账户、分类及 `template_tags(tag_id, template_id)` 建反向索引，以便检查删除约束。 |
 
-外键执行删除检查所需的其他子键根据实际查询补齐。用 `EXPLAIN QUERY PLAN` 核实账户两侧查询、标签组合及日期分页的索引使用。 [参考项目标签查询](../reference/ezbookkeeping/pkg/services/transactions.go#L3146)
+外键执行删除检查所需的其他子键根据实际查询补齐。用 `EXPLAIN QUERY PLAN` 核实账户两侧查询、标签组合及日期分页的索引使用。
+
+统计三条查询同样以此核实：按月与按年的区间筛选下，总览/分类语句的三条腿与趋势语句都命中 `transactions_local_date`，没有出现对 `transactions` 的全表扫描；「全部」期间按定义没有日期条件，需要读取整本账，查询计划因此是索引扫描或全表扫描，与是否存在额外索引无关，故本次不提议新增索引。该结论由 `test/data/statistics_repository_test.dart` 的查询计划用例守住。
+
+[参考项目标签查询](../reference/ezbookkeeping/pkg/services/transactions.go#L3146)
 
 ## 7. 初始化、迁移与实现验证
 
