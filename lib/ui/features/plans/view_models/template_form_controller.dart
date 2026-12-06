@@ -269,7 +269,7 @@ class TemplateFormController extends ChangeNotifier {
     _fieldErrors = const <String, String>{};
     _notify();
     try {
-      final draft = _buildDraft();
+      final draft = buildDraft();
       if (draft == null) {
         _submitting = false;
         _notify();
@@ -299,7 +299,11 @@ class TemplateFormController extends ChangeNotifier {
   }
 
   /// Builds the draft, collecting located input errors first.
-  TransactionTemplateDraft? _buildDraft() {
+  ///
+  /// Public so the scheduled plan form can validate and read exactly the same
+  /// transaction fields instead of duplicating the amount, currency review and
+  /// category decisions.
+  TransactionTemplateDraft? buildDraft() {
     final errors = <String, String>{};
     final name = nameController.text.trim();
     if (name.isEmpty) {

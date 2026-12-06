@@ -83,8 +83,12 @@ void main() {
 
     await _openPlans(tester);
     expect(find.text('还没有普通模板'), findsOneWidget);
-    // The plan partition stays an explicit not delivered placeholder.
-    expect(find.textContaining('当前不能创建计划'), findsOneWidget);
+    // The plan partition is delivered: it offers creating a plan and the month
+    // calendar instead of the earlier not-delivered placeholder.
+    expect(find.text('计划交易'), findsOneWidget);
+    expect(find.byKey(const Key('plansCreate')), findsOneWidget);
+    expect(find.byKey(const Key('plansCalendarEntry')), findsOneWidget);
+    expect(find.text('还没有周期计划'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('templateCreateEmpty')));
     await tester.pumpAndSettle();

@@ -24,6 +24,7 @@ class TransactionRecord {
     required this.isOpeningBalance,
     required this.createdAtMs,
     required this.updatedAtMs,
+    this.scheduleOccurrenceId,
   });
 
   final int id;
@@ -40,6 +41,14 @@ class TransactionRecord {
   final bool isOpeningBalance;
   final int createdAtMs;
   final int updatedAtMs;
+
+  /// Occurrence that automatically produced this row, null for manual entries.
+  ///
+  /// The link survives editing, batch changes and account migration, so the
+  /// detail page can always show the original plan and nominal day.
+  final int? scheduleOccurrenceId;
+
+  bool get isAutomatic => scheduleOccurrenceId != null;
 
   bool get isTransfer => kind == TransactionKind.transfer;
 
@@ -72,6 +81,7 @@ class TransactionRecord {
       isOpeningBalance: isOpeningBalance,
       createdAtMs: createdAtMs,
       updatedAtMs: updatedAtMs ?? this.updatedAtMs,
+      scheduleOccurrenceId: scheduleOccurrenceId,
     );
   }
 }

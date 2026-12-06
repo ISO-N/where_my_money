@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../app/ledger_store.dart';
 import '../../../../domain/models/currency.dart';
 import '../../../../domain/models/transaction_attachment.dart';
+import '../../../../domain/models/scheduled_transaction.dart';
 import '../../../../domain/models/transaction_kind.dart';
 import '../../../../domain/models/transaction_record.dart';
 import '../../../../domain/money/money.dart';
@@ -29,6 +30,9 @@ class TransactionDetailPage extends StatefulWidget {
 
 class _TransactionDetailPageState extends State<TransactionDetailPage> {
   TransactionListItem? _item;
+
+  /// Origin of an automatic transaction, null for a manual entry.
+  ScheduledTransactionSource? _scheduleSource;
   bool _loading = true;
   bool _changed = false;
 
@@ -42,9 +46,16 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
     final item = await widget.store.transactions.findTransaction(
       widget.transactionId,
     );
+    ScheduledTransactionSource? source;
+    if (item != null && item.record.scheduleOccurrenceId != null) {
+      source = await widget.store.scheduledOccurrences.loadTransactionSource(
+        widget.transactionId,
+      );
+    }
     if (mounted) {
       setState(() {
         _item = item;
+        _scheduleSource = source;
         _loading = false;
       });
     }
@@ -204,6 +215,44 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
             ),
           ),
         ),
+        if (_scheduleSource != null) ...<Widget>[
+          const SizedBox(height: 12),
+          Card(
+            key: const Key('transactionScheduleSource'),
+            color: scheme.secondaryContainer,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: Row(
+                children: <Widget>[
+                  Icon(
+                    Icons.event_repeat,
+                    size: 20,
+                    color: scheme.onSecondaryContainer,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          '周期计划自动入账',
+                          style: Theme.of(context).textTheme.labelLarge
+                              ?.copyWith(color: scheme.onSecondaryContainer),
+                        ),
+                        Text(
+                          '计划「${_scheduleSource!.planName}」· '
+                          '原定 ${_scheduleSource!.nominalDateLabel}',
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(color: scheme.onSecondaryContainer),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
         const SizedBox(height: 16),
         Card(
           child: Padding(

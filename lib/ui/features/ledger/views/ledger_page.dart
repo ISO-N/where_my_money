@@ -4,6 +4,7 @@ import '../../../../app/ledger_store.dart';
 import '../../../../domain/models/batch_transaction.dart';
 import '../../../../domain/models/currency.dart';
 import '../../../../domain/models/ledger_failure.dart';
+import '../../../../domain/models/scheduled_transaction.dart';
 import '../../../../domain/models/transaction_filter.dart';
 import '../../../../domain/models/transaction_kind.dart';
 import '../../../../domain/models/transaction_record.dart';
@@ -11,6 +12,7 @@ import '../../../../domain/money/money.dart';
 import '../../../core/builtin_icons.dart';
 import '../../../core/widgets.dart';
 import '../../accounts/views/account_form_page.dart';
+import '../../plans/views/scheduled_plan_detail_page.dart';
 import '../view_models/ledger_view_model.dart';
 import '../../tags/views/tag_picker_page.dart';
 import 'batch_action_pages.dart';
@@ -518,6 +520,7 @@ class _LedgerPageState extends State<LedgerPage> {
 
     return Column(
       children: <Widget>[
+        _PendingScheduledBanner(store: widget.store),
         if (_viewModel.filterActive)
           _FilterBar(
             summary: _viewModel.filterSummary,
@@ -778,5 +781,86 @@ class TransactionTile extends StatelessWidget {
       TransactionKind.expense || TransactionKind.transfer => scheme.error,
       TransactionKind.adjustment => scheme.onSurface,
     };
+  }
+}
+
+
+/// Short entry to the pending plan occurrences of this ledger.
+///
+/// The plan partition owns the correction UI; this banner only points at it and
+/// reads the current pending rows, so the ledger entry never hides a failed
+/// occurrence that still waits for a retry.
+class _PendingScheduledBanner extends StatefulWidget {
+  const _PendingScheduledBanner({required this.store});
+
+  final LedgerStore store;
+
+  @override
+  State<_PendingScheduledBanner> createState() =>
+      _PendingScheduledBannerState();
+}
+
+class _PendingScheduledBannerState extends State<_PendingScheduledBanner> {
+  List<ScheduledOccurrence> _pending = const <ScheduledOccurrence>[];
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final pending = await widget.store.scheduledOccurrences
+        .loadPendingOccurrences();
+    if (mounted) {
+      setState(() => _pending = pending);
+    }
+  }
+
+  Future<void> _open() async {
+    if (_pending.isEmpty) {
+      return;
+    }
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (BuildContext context) => ScheduledPlanDetailPage(
+          store: widget.store,
+          planId: _pending.first.planId,
+        ),
+      ),
+    );
+    await _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_pending.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      key: const Key('ledgerPendingBanner'),
+      width: double.infinity,
+      color: scheme.errorContainer,
+      child: InkWell(
+        onTap: _open,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          child: Row(
+            children: <Widget>[
+              Icon(Icons.error_outline, color: scheme.onErrorContainer),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  '${_pending.length} 个计划期次待处理，点此查看原因并重试',
+                  style: TextStyle(color: scheme.onErrorContainer),
+                ),
+              ),
+              Icon(Icons.chevron_right, color: scheme.onErrorContainer),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }

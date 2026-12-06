@@ -36,8 +36,11 @@ class _TemplatePickerPageState extends State<TemplatePickerPage> {
       _error = null;
     });
     try {
+      // Visible plan templates are offered here too; hidden ones (ordinary or
+      // plan owned) stay reachable from their own management entry.
       final templates = await widget.store.templates.loadTemplates(
         includeHidden: false,
+        includePlanOwned: true,
       );
       if (!mounted) {
         return;
@@ -103,6 +106,7 @@ class _TemplatePickerPageState extends State<TemplatePickerPage> {
           subtitle: Text(
             <String>[
               template.kind.label,
+              if (view.isPlanTemplate) '计划',
               view.sourceAccountName,
               if (template.kind == TransactionKind.transfer &&
                   view.destinationAccountName != null)

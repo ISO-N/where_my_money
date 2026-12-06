@@ -14,6 +14,7 @@ import '../../domain/services/transaction_field_rules.dart';
 import '../database/app_database.dart';
 import '../database/ledger_write_queue.dart';
 import 'tag_selection_validator.dart';
+import 'template_view_reader.dart';
 import 'transaction_write_store.dart';
 
 /// Validated references of one template save.
@@ -24,17 +25,6 @@ typedef _ValidatedTemplate = ({
   Category? category,
 });
 
-/// Display metadata of one referenced account, resolved in one query.
-typedef _AccountLabel = ({String name, bool hidden});
-
-/// Display metadata of one referenced category, resolved in one query.
-typedef _CategoryLabel = ({
-  String name,
-  int colorRgb,
-  String? iconKey,
-  bool hidden,
-});
-
 /// SQLite backed ordinary transaction templates.
 ///
 /// Maintenance calls take one write queue slot and one write transaction: the
@@ -42,6 +32,11 @@ typedef _CategoryLabel = ({
 /// back together. Saving a template never calls the transaction write effects,
 /// so it cannot bump an account revision, change a balance or touch a
 /// reconciliation marker.
+///
+/// Templates owned by a scheduled plan live in the same table so they reuse the
+/// currency lock, dependency checks and tag relations, but they are not ordinary
+/// templates: the list, reorder, hide and delete operations here refuse them and
+/// only ever see the rows no plan owns.
 ///
 /// The application side is read only and returns copies; deleting or editing the
 /// template afterwards cannot change an already prepared form.
@@ -55,13 +50,15 @@ class DriftTransactionTemplateRepository
          database: database,
          currencies: currencies,
        ),
-       _tagValidator = TagSelectionValidator(database);
+       _tagValidator = TagSelectionValidator(database),
+       _reader = TemplateViewReader(database);
 
   final AppDatabase database;
   final LedgerWriteQueue writeQueue;
   final CurrencyLookup currencies;
   final TransactionWriteStore _writeStore;
   final TagSelectionValidator _tagValidator;
+  final TemplateViewReader _reader;
 
   // ---------------------------------------------------------------------------
   // Reads
@@ -70,6 +67,7 @@ class DriftTransactionTemplateRepository
   @override
   Future<List<TransactionTemplateView>> loadTemplates({
     bool includeHidden = true,
+    bool includePlanOwned = false,
   }) {
     return database.transaction(() async {
       final query = database.select(database.transactionTemplates)
@@ -81,7 +79,12 @@ class DriftTransactionTemplateRepository
         query.where((table) => table.hidden.equals(false));
       }
       final rows = await query.get();
-      return _viewsOf(rows);
+      final ownership = await templatePlanIds();
+      final selected = <TransactionTemplateRow>[
+        for (final row in rows)
+          if (includePlanOwned || !ownership.containsKey(row.id)) row,
+      ];
+      return _reader.viewsOf(selected, planIdsByTemplate: ownership);
     });
   }
 
@@ -92,67 +95,22 @@ class DriftTransactionTemplateRepository
       if (row == null) {
         return null;
       }
-      final views = await _viewsOf(<TransactionTemplateRow>[row]);
+      final ownership = await templatePlanIds();
+      final views = await _reader.viewsOf(
+        <TransactionTemplateRow>[row],
+        planIdsByTemplate: ownership,
+      );
       return views.single;
     });
   }
 
-  /// Assembles the display metadata of [rows] on one read snapshot.
-  Future<List<TransactionTemplateView>> _viewsOf(
-    List<TransactionTemplateRow> rows,
-  ) async {
-    if (rows.isEmpty) {
-      return const <TransactionTemplateView>[];
-    }
-    final templateIds = <int>[for (final row in rows) row.id];
-    final accountIds = <int>{
-      for (final row in rows) row.sourceAccountId,
+  /// Template id to owning plan id for every plan owned template.
+  Future<Map<int, int>> templatePlanIds() async {
+    final rows = await database.select(database.scheduledPlans).get();
+    return <int, int>{
       for (final row in rows)
-        if (row.destinationAccountId != null) row.destinationAccountId!,
+        if (row.templateId != null) row.templateId!: row.id,
     };
-    final categoryIds = <int>{
-      for (final row in rows) row.categoryId,
-    };
-    final accounts = await _accountLabels(accountIds.toList());
-    final categories = await _categoryLabels(categoryIds.toList());
-    final tags = await _tagsByTemplate(templateIds);
-    return <TransactionTemplateView>[
-      for (final row in rows)
-        _viewOf(
-          row,
-          accounts: accounts,
-          categories: categories,
-          tags: tags[row.id] ?? const <TemplateTag>[],
-        ),
-    ];
-  }
-
-  TransactionTemplateView _viewOf(
-    TransactionTemplateRow row, {
-    required Map<int, _AccountLabel> accounts,
-    required Map<int, _CategoryLabel> categories,
-    required List<TemplateTag> tags,
-  }) {
-    final source = accounts[row.sourceAccountId];
-    final destination = row.destinationAccountId == null
-        ? null
-        : accounts[row.destinationAccountId!];
-    final category = categories[row.categoryId];
-    return TransactionTemplateView(
-      template: _templateFromRow(row),
-      sourceAccountName: source?.name ?? '已失效账户',
-      sourceAccountHidden: source?.hidden ?? true,
-      destinationAccountName: row.destinationAccountId == null
-          ? null
-          : (destination?.name ?? '已失效账户'),
-      destinationAccountHidden: row.destinationAccountId != null &&
-          (destination?.hidden ?? true),
-      categoryName: category?.name ?? '已失效分类',
-      categoryColorRgb: category?.colorRgb,
-      categoryIconKey: category?.iconKey,
-      categoryHidden: category?.hidden ?? true,
-      tags: tags,
-    );
   }
 
   // ---------------------------------------------------------------------------
@@ -168,7 +126,7 @@ class DriftTransactionTemplateRepository
           saved: ReferenceRetention.none,
           savedTagIds: const <int>{},
         );
-        final sortOrder = await _nextSortOrder();
+        final sortOrder = await _nextOrdinarySortOrder();
         final id = await database
             .into(database.transactionTemplates)
             .insert(
@@ -189,10 +147,7 @@ class DriftTransactionTemplateRepository
   Future<void> updateTemplate(int id, TransactionTemplateDraft draft) {
     return writeQueue.run(() {
       return database.transaction(() async {
-        final existing = await _templateRow(id);
-        if (existing == null) {
-          throw LedgerFailure.notFound('模板不存在');
-        }
+        final existing = await _ordinaryTemplateRow(id);
         final savedTagIds = await _savedTagIds(id);
         final validated = await _validate(
           draft,
@@ -223,6 +178,7 @@ class DriftTransactionTemplateRepository
   Future<void> deleteTemplate(int id) {
     return writeQueue.run(() {
       return database.transaction(() async {
+        await _ordinaryTemplateRow(id);
         final affected = await (database.delete(
           database.transactionTemplates,
         )..where((table) => table.id.equals(id))).go();
@@ -238,18 +194,20 @@ class DriftTransactionTemplateRepository
     return writeQueue.run(() {
       return database.transaction(() async {
         final rows = await database.select(database.transactionTemplates).get();
-        final existing = <int>{for (final row in rows) row.id};
-        if (existing.length != orderedIds.length ||
-            !existing.containsAll(orderedIds)) {
+        final ownership = await templatePlanIds();
+        final ordinary = <int>{
+          for (final row in rows)
+            if (!ownership.containsKey(row.id)) row.id,
+        };
+        if (ordinary.length != orderedIds.length ||
+            !ordinary.containsAll(orderedIds)) {
           throw LedgerFailure.validation('模板顺序数据不完整');
         }
         for (var index = 0; index < orderedIds.length; index++) {
           await (database.update(database.transactionTemplates)
                 ..where((table) => table.id.equals(orderedIds[index])))
               .write(
-                TransactionTemplatesCompanion(
-                  sortOrder: Value<int>(index),
-                ),
+                TransactionTemplatesCompanion(sortOrder: Value<int>(index)),
               );
         }
       });
@@ -260,10 +218,13 @@ class DriftTransactionTemplateRepository
   Future<void> setTemplateHidden(int id, bool hidden) {
     return writeQueue.run(() {
       return database.transaction(() async {
+        await _ordinaryTemplateRow(id);
         final affected =
             await (database.update(database.transactionTemplates)
                   ..where((table) => table.id.equals(id)))
-                .write(TransactionTemplatesCompanion(hidden: Value<bool>(hidden)));
+                .write(
+                  TransactionTemplatesCompanion(hidden: Value<bool>(hidden)),
+                );
         if (affected == 0) {
           throw LedgerFailure.notFound('模板不存在');
         }
@@ -347,7 +308,9 @@ class DriftTransactionTemplateRepository
           message: '分类已隐藏，请重新选择',
         ),
     ];
-    final tags = (await _tagsByTemplate(<int>[templateId]))[templateId] ??
+    final tags = (await _reader.tagsByTemplate(
+          <int>[templateId],
+        ))[templateId] ??
         const <TemplateTag>[];
     for (final tag in tags) {
       if (tag.hidden) {
@@ -498,26 +461,26 @@ class DriftTransactionTemplateRepository
   // Row mapping and metadata reads
   // ---------------------------------------------------------------------------
 
-  TransactionTemplate _templateFromRow(TransactionTemplateRow row) {
-    return TransactionTemplate(
-      id: row.id,
-      name: row.name,
-      kind: TransactionKind.fromCode(row.kind) ?? TransactionKind.expense,
-      sourceAccountId: row.sourceAccountId,
-      amountMinor: row.amountMinor,
-      destinationAccountId: row.destinationAccountId,
-      destinationAmountMinor: row.destinationAmountMinor,
-      categoryId: row.categoryId,
-      note: row.note,
-      hidden: row.hidden,
-      sortOrder: row.sortOrder,
-    );
-  }
-
   Future<TransactionTemplateRow?> _templateRow(int id) {
     return (database.select(
       database.transactionTemplates,
     )..where((table) => table.id.equals(id))).getSingleOrNull();
+  }
+
+  /// Loads a template the ordinary maintenance path may edit.
+  ///
+  /// A plan owned template is reported instead of being changed: its fields,
+  /// visibility and deletion belong to the owning plan.
+  Future<TransactionTemplateRow> _ordinaryTemplateRow(int id) async {
+    final row = await _templateRow(id);
+    if (row == null) {
+      throw LedgerFailure.notFound('模板不存在');
+    }
+    final ownership = await templatePlanIds();
+    if (ownership.containsKey(id)) {
+      throw LedgerFailure.validation('该模板属于周期计划，请在所属计划中维护');
+    }
+    return row;
   }
 
   Future<Set<int>> _savedTagIds(int templateId) async {
@@ -530,105 +493,19 @@ class DriftTransactionTemplateRepository
     return <int>{for (final row in rows) row.read<int>('tag_id')};
   }
 
-  Future<int> _nextSortOrder() async {
-    final row = await database
-        .customSelect(
-          'SELECT COALESCE(MAX(sort_order), -1) + 1 AS next '
-          'FROM transaction_templates',
-        )
-        .getSingle();
-    return row.read<int>('next');
-  }
-
-  Future<Map<int, _AccountLabel>> _accountLabels(List<int> ids) async {
-    if (ids.isEmpty) {
-      return const <int, _AccountLabel>{};
-    }
-    final rows = await database
-        .customSelect(
-          'SELECT a.id, a.name, (a.hidden = 1 OR COALESCE(g.hidden, 0) = 1) '
-          'AS unavailable FROM accounts a '
-          'LEFT JOIN account_groups g ON g.id = a.group_id '
-          'WHERE a.id IN (${_placeholders(ids.length)})',
-          variables: <Variable<Object>>[
-            for (final id in ids) Variable<int>(id),
-          ],
-        )
-        .get();
-    return <int, _AccountLabel>{
-      for (final row in rows)
-        row.read<int>('id'): (
-          name: row.read<String>('name'),
-          hidden: row.read<int>('unavailable') == 1,
-        ),
-    };
-  }
-
-  Future<Map<int, _CategoryLabel>> _categoryLabels(List<int> ids) async {
-    if (ids.isEmpty) {
-      return const <int, _CategoryLabel>{};
-    }
-    final rows = await database
-        .customSelect(
-          'SELECT c.id, c.name, c.color_rgb, c.builtin_icon_key, '
-          '(c.hidden = 1 OR COALESCE(p.hidden, 0) = 1) AS unavailable '
-          'FROM categories c '
-          'LEFT JOIN categories p ON p.id = c.parent_id '
-          'WHERE c.id IN (${_placeholders(ids.length)})',
-          variables: <Variable<Object>>[
-            for (final id in ids) Variable<int>(id),
-          ],
-        )
-        .get();
-    return <int, _CategoryLabel>{
-      for (final row in rows)
-        row.read<int>('id'): (
-          name: row.read<String>('name'),
-          colorRgb: row.read<int>('color_rgb'),
-          iconKey: row.readNullable<String>('builtin_icon_key'),
-          hidden: row.read<int>('unavailable') == 1,
-        ),
-    };
-  }
-
-  /// Tags of [templateIds] in management order, hidden ones included.
-  Future<Map<int, List<TemplateTag>>> _tagsByTemplate(
-    List<int> templateIds,
-  ) async {
-    if (templateIds.isEmpty) {
-      return const <int, List<TemplateTag>>{};
-    }
-    final rows = await database
-        .customSelect(
-          'SELECT tt.template_id, t.id, t.group_id, g.name AS group_name, '
-          't.name, t.sort_order, t.hidden FROM template_tags tt '
-          'JOIN tags t ON t.id = tt.tag_id '
-          'JOIN tag_groups g ON g.id = t.group_id '
-          'WHERE tt.template_id IN (${_placeholders(templateIds.length)}) '
-          'ORDER BY g.sort_order, g.id, t.sort_order, t.id',
-          variables: <Variable<Object>>[
-            for (final id in templateIds) Variable<int>(id),
-          ],
-        )
-        .get();
-    final result = <int, List<TemplateTag>>{};
+  /// Next order value among ordinary templates only.
+  ///
+  /// Plan owned templates never take part in the ordinary order, so hiding or
+  /// deleting a plan cannot renumber the ordinary list.
+  Future<int> _nextOrdinarySortOrder() async {
+    final ownership = await templatePlanIds();
+    final rows = await database.select(database.transactionTemplates).get();
+    var maxOrder = -1;
     for (final row in rows) {
-      result
-          .putIfAbsent(row.read<int>('template_id'), () => <TemplateTag>[])
-          .add(
-            TemplateTag(
-              id: row.read<int>('id'),
-              groupId: row.read<int>('group_id'),
-              groupName: row.read<String>('group_name'),
-              name: row.read<String>('name'),
-              sortOrder: row.read<int>('sort_order'),
-              hidden: row.read<int>('hidden') == 1,
-            ),
-          );
+      if (!ownership.containsKey(row.id) && row.sortOrder > maxOrder) {
+        maxOrder = row.sortOrder;
+      }
     }
-    return result;
+    return maxOrder + 1;
   }
-
-  static String _placeholders(int count) =>
-      List<String>.filled(count, '?').join(', ');
 }

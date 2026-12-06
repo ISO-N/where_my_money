@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../app/ledger_store.dart';
 import '../../../../domain/models/template_dependency.dart';
 import '../../../core/widgets.dart';
+import 'scheduled_plan_detail_page.dart';
 import 'template_application_entry.dart';
 import 'template_detail_page.dart';
 
@@ -20,13 +21,17 @@ Future<void> openTemplateDependency(
     return;
   }
   if (dependency.items.length == 1) {
+    final item = dependency.items.single;
+    if (item.planId != null) {
+      await _openPlan(context, store, item.planId!);
+      return;
+    }
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
         builder: (BuildContext context) => TemplateDetailPage(
           store: store,
-          templateId: dependency.items.single.templateId,
-          onApply: () =>
-              _apply(context, store, dependency.items.single.templateId),
+          templateId: item.templateId,
+          onApply: () => _apply(context, store, item.templateId),
         ),
       ),
     );
@@ -37,6 +42,25 @@ Future<void> openTemplateDependency(
       builder: (BuildContext context) => TemplateDependencyPage(
         store: store,
         dependency: dependency,
+      ),
+    ),
+  );
+}
+
+/// Opens the plan owning one referenced template.
+///
+/// Cancelling the plan detail keeps the reference exactly as it was; the caller
+/// reloads its own dependency list after this returns either way.
+Future<void> _openPlan(
+  BuildContext context,
+  LedgerStore store,
+  int planId,
+) async {
+  await Navigator.of(context).push<bool>(
+    MaterialPageRoute<bool>(
+      builder: (BuildContext context) => ScheduledPlanDetailPage(
+        store: store,
+        planId: planId,
       ),
     ),
   );
@@ -106,17 +130,27 @@ class TemplateDependencyPage extends StatelessWidget {
                 ],
               ],
             ),
-            subtitle: Text(item.roleLabel),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.of(context).push<void>(
-              MaterialPageRoute<void>(
-                builder: (BuildContext context) => TemplateDetailPage(
-                  store: store,
-                  templateId: item.templateId,
-                  onApply: () => _apply(context, store, item.templateId),
-                ),
-              ),
+            subtitle: Text(
+              item.isPlanTemplate
+                  ? '${item.roleLabel} · 计划模板'
+                  : item.roleLabel,
             ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () async {
+              if (item.planId != null) {
+                await _openPlan(context, store, item.planId!);
+                return;
+              }
+              await Navigator.of(context).push<void>(
+                MaterialPageRoute<void>(
+                  builder: (BuildContext context) => TemplateDetailPage(
+                    store: store,
+                    templateId: item.templateId,
+                    onApply: () => _apply(context, store, item.templateId),
+                  ),
+                ),
+              );
+            },
           );
         },
       ),

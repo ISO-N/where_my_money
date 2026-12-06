@@ -9,12 +9,16 @@ import '../models/transaction_template.dart';
 /// one write queue slot and one write transaction, so fields and the final tag
 /// set commit or roll back together.
 abstract interface class TransactionTemplateRepository {
-  /// Templates in stable `(sort_order, id)` order.
+  /// Ordinary templates in stable `(sort_order, id)` order.
   ///
   /// [includeHidden] false returns the visible subset used by the daily list and
   /// the application picker; the management page asks for all of them.
+  /// Templates owned by a scheduled plan are not ordinary templates and are
+  /// excluded unless [includePlanOwned] is set; they are maintained through
+  /// their plan.
   Future<List<TransactionTemplateView>> loadTemplates({
     bool includeHidden = true,
+    bool includePlanOwned = false,
   });
 
   /// One template with the current metadata of its references, or null.

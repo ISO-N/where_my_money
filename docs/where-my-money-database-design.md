@@ -15,7 +15,7 @@
 | 本地日期与时区 | `TEXT`、`INTEGER` | 日期使用固定宽度 `YYYY-MM-DD`。时区名称使用 IANA 标识，偏移使用分钟。时区计算使用随应用提供的离线规则。 |
 | 布尔值与枚举 | `INTEGER`、`TEXT` | 布尔值以 `CHECK` 限定为 0 或 1。枚举保存稳定的代码值。 |
 | 金额 | `INTEGER` | 采用币种最小单位。普通金额为正，余额调整用带符号差额。单个落库金额绝对值上限采用参考项目的 `999999999999999` 最小单位。解析时拒绝超出该币种精度的输入。 |
-| 可空与删除 | `NULL`、外键 | 字段默认必填，下文明确标为可空的字段例外。外键默认 `ON DELETE RESTRICT`。流水标签、流水附件、模板标签、草稿附件和对账记录在各自所属实体删除时级联清除。计划身份单独保留，用于历史来源与去重。 |
+| 可空与删除 | `NULL`、外键 | 字段默认必填，下文明确标为可空的字段例外。外键默认 `ON DELETE RESTRICT`。流水标签、流水附件、模板标签、草稿附件、计划规则值和计划期次在各自所属实体删除时级联清除。计划行本身软删除，计划期次的交易快照列刻意不建外键，历史或待处理快照不锁定账户、分类、标签，也不阻止其删除。 |
 
 ### 1.2 实体关系
 
@@ -38,9 +38,9 @@ erDiagram
     TRANSACTION_TEMPLATES ||--o{ TEMPLATE_TAGS : has
     TAGS ||--o{ TEMPLATE_TAGS : labels
     TRANSACTION_TEMPLATES o|--o| SCHEDULED_PLANS : configures
-    SCHEDULED_PLANS ||--o{ SCHEDULE_OCCURRENCES : yields
-    SCHEDULED_PLANS ||--o{ SCHEDULE_RULE_VALUES : repeats
-    SCHEDULE_OCCURRENCES o|--o| TRANSACTIONS : posts
+    SCHEDULED_PLANS ||--o{ SCHEDULED_OCCURRENCES : yields
+    SCHEDULED_PLANS ||--o{ SCHEDULED_PLAN_RULE_VALUES : repeats
+    SCHEDULED_OCCURRENCES o|--o| TRANSACTIONS : posts
     TRANSACTIONS ||--o{ TRANSACTION_ATTACHMENTS : has
     TRANSACTION_DRAFTS ||--o{ DRAFT_ATTACHMENTS : has
     MEDIA_FILES ||--o{ TRANSACTION_ATTACHMENTS : supplies
@@ -80,7 +80,7 @@ erDiagram
 | `occurred_at_ms`、`local_date`、`timezone_id`、`utc_offset_minutes` | INTEGER、TEXT、TEXT、INTEGER | 由同一业务时刻和用户所选时区生成。显示日期和日期筛选沿用已保存值。编辑交易时间时同时重算。 |
 | `note` | TEXT | 默认空串，支持按备注查找。 |
 | `is_opening_balance` | INTEGER | 默认 0，仅余额调整可置 1。标识建账时产生的起始调整。 |
-| `schedule_occurrence_id` | INTEGER，可空，UNIQUE | 外键到计划期次。自动补记才填写，手动套用模板生成普通流水。 |
+| `schedule_occurrence_id` | INTEGER，可空 | 外键到计划期次，删除端限制。非空值由部分唯一索引 `transactions(schedule_occurrence_id) WHERE schedule_occurrence_id IS NOT NULL` 保证一个期次最多一笔流水。只有计划自动补记填写，手动套用模板或手工记账一律为空。删除该流水不影响期次状态，期次历史仍可读。 |
 | `created_at_ms`、`updated_at_ms` | INTEGER | 创建与最后提交时间。 |
 
 在数据库用 `CHECK` 约束类型、空值组合、金额范围及同币种等额。可空字段按交易类型显式校验 `IS NULL` 或 `IS NOT NULL`。金额校验要求 SQLite 实际存储类型为整数。账户币种、分类类型、隐藏状态与关联数量在写事务内按最新数据校验。历史流水可保留原有的隐藏账户、分类和标签，替换或新增引用须有效。打开账户组筛选时展开子账户。转账从任一账户可查，全量列表展示一次。跨币种换算比例从两侧金额及小数位计算。 [参考项目交易字段](../reference/ezbookkeeping/pkg/models/transaction.go#L127)
@@ -124,7 +124,7 @@ erDiagram
 | `tag_groups` | `id`、`name TEXT`、`name_key TEXT UNIQUE`、`sort_order INTEGER` | 标签组在本账本内唯一，删除前须移走或删除标签。 |
 | `tags` | `id`、`group_id INTEGER`、`name TEXT`、`name_key TEXT UNIQUE`、`sort_order INTEGER`、`hidden INTEGER DEFAULT 0` | 组必填，组间移动保留标签 ID。仍被流水或模板引用时阻止删除。 |
 | `transaction_tags` | `transaction_id INTEGER`、`tag_id INTEGER` | 两列为组合主键。删除流水时级联清除关联，标签端限制删除。 |
-| `transaction_templates` | `id`、`name TEXT`、`kind TEXT`、`source_account_id INTEGER`、`amount_minor INTEGER`、`destination_account_id INTEGER NULL`、`destination_amount_minor INTEGER NULL`、`category_id INTEGER`、`note TEXT DEFAULT ''`、`hidden INTEGER DEFAULT 0`、`sort_order INTEGER` | 保存收入、支出、转账的预填数据，币种取引用账户，不保存发生时间、附件、余额调整目标或周期规则。`kind` 限 `income`、`expense`、`transfer`；名称去掉首尾空白后非空且不要求唯一；`amount_minor` 与实收金额为正整数、上限 999999999999999；转账必须有不同的两侧账户和实收金额，非转账的目标侧两列必须为空；`category_id` 必填且须同类型。同币种两侧等额、分类同类型由写事务校验。账户与分类外键均限制删除，隐藏不影响引用与币种锁定。普通模板直接使用该表，计划模板通过一对一的计划行扩展。 |
+| `transaction_templates` | `id`、`name TEXT`、`kind TEXT`、`source_account_id INTEGER`、`amount_minor INTEGER`、`destination_account_id INTEGER NULL`、`destination_amount_minor INTEGER NULL`、`category_id INTEGER`、`note TEXT DEFAULT ''`、`hidden INTEGER DEFAULT 0`、`sort_order INTEGER` | 保存收入、支出、转账的预填数据，币种取引用账户，不保存发生时间、附件、余额调整目标或周期规则。`kind` 限 `income`、`expense`、`transfer`；名称去掉首尾空白后非空且不要求唯一；`amount_minor` 与实收金额为正整数、上限 999999999999999；转账必须有不同的两侧账户和实收金额，非转账的目标侧两列必须为空；`category_id` 必填且须同类型。同币种两侧等额、分类同类型由写事务校验。账户与分类外键均限制删除，隐藏不影响引用与币种锁定。普通模板直接使用该表，计划模板通过唯一的 `scheduled_plans.template_id` 一对一关系被计划拥有。普通模板列表、排序和删除按“是否被计划引用”区分对象，计划模板只由所属计划维护；`template_id` 外键限制删除，删除计划时先清空关系再删除模板。计划模板同样参与账户、分类、标签的引用检查和币种锁定。 |
 | `template_tags` | `template_id INTEGER`、`tag_id INTEGER` | 两列为组合主键。删除模板时级联清除关联，标签端限制删除。 |
 
 重名键以去掉首尾空白并作 Unicode NFC 规范化后的字符串保存，按精确匹配判重，保留输入大小写。批量创建标签时预检整批并由唯一约束兜底。流水和模板均最多关联十个不同标签，事务内按最终集合校验。内置分类从应用资源读取，按一级、二级顺序导入，在每层匹配 `(kind, parent_id, name_key)`，保留匹配项原有颜色、图标、隐藏状态和排序。
@@ -137,26 +137,28 @@ erDiagram
 
 | 表 | 字段 | 约束和用途 |
 | --- | --- | --- |
-| `scheduled_plans` | `id`、`template_id INTEGER NULL UNIQUE`、`start_local_date TEXT`、`end_local_date TEXT NULL`、`minute_of_day INTEGER`、`timezone_id TEXT`、`frequency_kind TEXT`、`interval_days INTEGER NULL`、`enabled INTEGER DEFAULT 1`、`next_scan_from_ms INTEGER`、`deleted_at_ms INTEGER NULL` | `minute_of_day` 为 0–1439。`frequency_kind` 为 `daily`、`weekly`、`monthly`、`yearly` 或 `every_n_days`，只有最后一种保存正整数 `interval_days`。开始日和结束日均含当天，结束日不得早于开始日。删除时先更新计划，清空模板引用并记录删除时间，再删除模板。游标是下一段尚未扫描的起点，包含该时刻。 |
-| `schedule_rule_values` | `plan_id INTEGER`、`value INTEGER` | 组合主键。每周为 ISO 星期 1–7，每月为 1–28 和 −3、−2、−1，每年为 `MMDD`。每日与每 N 天使用计划行本身。服务校验枚举、日期合法性和相应规则非空。 |
-| `schedule_occurrences` | `id`、`plan_id INTEGER`、`scheduled_local_date TEXT`、`scheduled_at_ms INTEGER`、`local_date TEXT`、`timezone_id TEXT`、`utc_offset_minutes INTEGER`、`state TEXT`、`payload_version INTEGER`、`payload_json TEXT`、`last_error_code TEXT NULL`、`posted_at_ms INTEGER NULL` | `UNIQUE(plan_id, scheduled_local_date)`。状态为 `pending`、`posted`、`skipped` 或 `cancelled`。只有已入账期次填 `posted_at_ms`，只有待处理期次可填错误码。应用按计划当地规则给出名义日 `scheduled_local_date`，实际入账使用解析后的时间及日期。期次仅在到期后持久化，未来期次由日历算出。已入账状态与交易的可见性独立。 |
+| `scheduled_plans` | `id`、`template_id INTEGER NULL UNIQUE`、`timezone_id TEXT`、`start_date TEXT`、`end_date TEXT NULL`、`local_minute_of_day INTEGER`、`frequency TEXT`、`interval_days INTEGER NULL`、`paused INTEGER DEFAULT 0`、`next_scan_from_ms INTEGER`、`deleted_at_ms INTEGER NULL`、`created_at_ms INTEGER`、`updated_at_ms INTEGER` | 计划行只保存规则和进度，交易字段全部复用所属模板。`template_id` 唯一，空值表示已软删除的旧计划。`frequency` 为 `daily`、`weekly`、`monthly`、`yearly` 或 `every_n_days`，只有最后一种保存正整数 `interval_days`，其余必须为空。`local_minute_of_day` 为 0–1439，表示计划时区的墙上时刻。开始日与结束日为固定宽度 `YYYY-MM-DD`，均含当天，结束日不得早于开始日，空结束日表示无限期。`next_scan_from_ms` 是下一段尚未扫描区间的闭区间起点，提交扫描时与新期次一同推进。`deleted_at_ms` 非空即停止推算并保留历史身份。 |
+| `scheduled_plan_rule_values` | `plan_id INTEGER`、`kind TEXT`、`value INTEGER` | 三列为组合主键，随计划删除级联清除。`kind` 为 `weekday`（ISO 星期 1–7）、`month_day`（1–28 为固定日，29 为月末，30 为倒数第 2 日，31 为倒数第 3 日）或 `yearly_date`（`月份 × 100 + 日`，如 229）。每日和每 N 天不写规则值。数据库按 `kind` 检查取值范围，服务层再校验集合非空、日期合法性和所选规则是否适用于该频率。 |
+| `scheduled_occurrences` | `id`、`plan_id INTEGER`、`scheduled_local_date TEXT`、`timezone_id TEXT`、`actual_occurred_at_ms INTEGER`、`actual_local_date TEXT`、`utc_offset_minutes INTEGER`、`status TEXT`、`skip_reason TEXT NULL`、`plan_name TEXT`、`kind TEXT`、`source_account_id INTEGER`、`amount_minor INTEGER`、`destination_account_id INTEGER NULL`、`destination_amount_minor INTEGER NULL`、`category_id INTEGER NULL`、`note TEXT DEFAULT ''`、`tag_ids_json TEXT DEFAULT '[]'`、`failure_code TEXT NULL`、`failure_field TEXT NULL`、`failure_message TEXT NULL`、`created_at_ms INTEGER`、`updated_at_ms INTEGER` | 到期后用唯一索引 `(plan_id, scheduled_local_date)` 去重，一个计划同一名义日最多一行。`status` 为 `pending`、`posted`、`skipped` 或 `cancelled`；`skip_reason` 仅在跳过时填写 `plan_paused` 或 `auto_post_disabled`，用于区分暂停与关闭自动入账。名义日按计划时区规则给出，实际发生时刻、当地日期和偏移按解析结果保存。快照列保存模板名、类型、两侧账户与金额、分类、备注和标签 ID 数组，均为普通值而非外键，因此历史或待处理快照不阻止删除账户、分类或标签。`failure_code`、`failure_field` 和 `failure_message` 记录最近一次入账失败，期次仍为 `pending` 并可重试。 |
 
-期次快照 v1 固定包含模板名、类型、来源账户 ID 和币种、转账目标账户 ID 和币种及两侧金额、分类 ID、标签 ID 数组、备注。目标侧字段按交易类型可空。快照中的引用是历史记账输入，重试时重新校验是否可用与币种是否一致，允许按 PRD 单独替换该期次的引用。正式流水和模板仍使用关系字段和外键。
+本节三张表由 schema v6 引入。v5 及更早账本中没有这些结构，升级后计划集合为空、既有流水的 `schedule_occurrence_id` 为空，因此不存在由旧数据推断出的计划或已部署但未迁移的计划表。
 
-每个计划同一个名义日期最多一笔，多个规则命中同一天时合并。更换时间或时区后，已持久化的同一名义日期仍沿用原期次。每月倒数日期从当月天数倒推，`-1` 表示月末。`0229` 只在闰年生成。每 N 天按开始日期到候选日期的日历天数取模。月历和扫描复用同一日期计算函数。夏令时缺失时刻取计划时间后的第一个有效时刻，重复时刻使用较早一次。整日本地日期不存在时使用下一有效日期的首个时刻，并保留原名义日期作为期次键。 [参考项目月度规则](../reference/ezbookkeeping/pkg/models/transaction_template.go#L206) · [参考项目月度选项](../reference/ezbookkeeping/src/components/base/ScheduleFrequencySelectionBase.ts#L34)
+期次快照 v1 固定包含模板名、类型、来源账户 ID、转账目标账户 ID、两侧金额、分类 ID、标签 ID 数组和备注；币种不随快照复制，入账前按当前账户重新读取，避免旧币种被当成新币种。目标侧字段按交易类型可空，`kind` 限收入、支出和转账，转账必须有两个不同账户。快照中的引用在重试时重新校验是否可用，允许按 PRD 只替换该期次的引用；正式流水、模板和期次的已入账状态仍各自独立。
+
+每个计划同一个名义日期最多一笔，多个规则命中同一天时合并。更换时间或时区后，已持久化的同一名义日期仍沿用原期次。每月倒数日期从当月天数倒推。`0229` 只在闰年生成。每 N 天按开始日期到候选日期的日历天数取模。月历和扫描复用同一日期计算函数。夏令时缺失时刻取计划时间后的第一个有效时刻，重复时刻使用较早一次。整日本地日期不存在时使用下一有效日期的首个时刻，并保留原名义日期作为期次键。 [参考项目月度规则](../reference/ezbookkeeping/pkg/models/transaction_template.go#L206) · [参考项目月度选项](../reference/ezbookkeeping/src/components/base/ScheduleFrequencySelectionBase.ts#L34)
 
 ### 4.2 到期、补记和设置变更
 
-1. **产生期次**　新计划从启用时刻初始化游标，扫描同时按开始日、结束日和频率过滤。启动、回到前台及前台到期任务均请求扫描。使用设备当前 UTC 时间作上界，逐段计算 `[next_scan_from_ms, 扫描上界]`。已超过结束日的计划仍扫描结束日内未处理的有效期次。
-2. **提交扫描结果**　同一事务写入新期次并把游标移到已处理上界后的第一毫秒。唯一键避免重复落库。全局开关和当前计划均启用时写 `pending`，暂停期间发生的期次写 `skipped`。设备时钟回拨到游标之前时暂缓扫描。长区间可分批，对全部计划用同样的分批截止时刻推进。先扫描到本批截止时刻，再按 `(scheduled_at_ms, id)` 顺序处理该批待入账记录。
-3. **提交入账**　单期次在写事务内复查仍为 `pending`、已到期且开关启用，校验快照，写一笔流水和标签，更新相关对账状态，再将期次置为 `posted`。写入失败时回滚该事务。若数据库仍可写，在独立事务记录失败原因。写不进去时由应用报告错误并在恢复后读取原待处理记录。无效引用修正后可重试，后续有效期次继续入账。即使生成的流水被删除，也保留 `posted` 期次。
-4. **暂停、恢复、编辑、删除**　这些操作与扫描使用同一写入队列。对每个受影响计划，按旧规则扫描至本次变更时刻，右边界不包含该时刻，再在同一事务更新状态或规则。全局变更使用同一个当前时刻。时钟回拨时保留原游标，新规则从下一段尚未扫描的区间生效。暂停前保留的待处理记录可以在恢复后入账，已到期的快照继续保留。删除计划时将所有 `pending` 置为 `cancelled`，终止后续扫描，移除模板和其标签关系。期次仍可解析历史流水来源。模板的隐藏字段仅控制模板选择器。
+1. **产生期次**　新计划从启用时刻初始化游标，扫描同时按开始日、结束日和频率过滤。启动、回到前台及前台到期任务均请求扫描。使用设备当前 UTC 时间作上界，逐段计算 `[next_scan_from_ms, 扫描上界]`，已超过结束日的计划仍扫描结束日内未处理的有效期次。
+2. **提交扫描结果**　同一事务写入新期次并把游标移到已处理上界之后的第一毫秒。唯一键避免重复落库。计划和全局开关均启用时写 `pending`，暂停或关闭期间发生的期次写 `skipped`。设备时钟回拨到游标之前时保留原游标、不倒退。长区间可分批，对全部计划用同样的分批截止时刻推进；先扫描到本批截止时刻，再按 `(actual_occurred_at_ms, id)` 顺序处理该批待入账记录。
+3. **提交入账**　单期次在写事务内复查仍为 `pending`、已到期且两个开关都启用，重新校验快照中的账户、币种、分类和标签，写一笔流水与标签、递增相关账户修订、写入逐账户对账复核，再把期次置为 `posted`。任一步失败即回滚整笔。若数据库仍可写，在独立事务记录失败原因；写不进去时期次保持 `pending` 并报告存储失败。无效引用修正后可重试，后续有效期次继续入账。即使生成的流水被删除，也保留 `posted` 期次。
+4. **暂停、恢复、编辑、删除**　这些操作与扫描使用同一写入队列。对每个受影响计划，按旧规则扫描到本次变更时刻之前（右边界不含切换时刻），再在写事务内更新状态或规则。全局开关变更使用同一个当前时刻。时钟回拨时保留原游标，新规则从下一段尚未扫描的区间生效。暂停前保留的待处理记录可以在恢复后入账，已到期的快照继续保留。删除计划时将所有 `pending` 置为 `cancelled`，终止后续扫描，清空计划与模板的关系并删除模板及其标签关联；期次快照仍可解析历史流水来源。模板的 `hidden` 字段只控制套用选择器，不影响自动入账。
 
 ## 5. 草稿、附件、图标与设置
 
 | 表 | 字段 | 约束和用途 |
 | --- | --- | --- |
-| `app_settings` | `id INTEGER PK CHECK (id = 1)`、`auto_save_draft INTEGER DEFAULT 1`、`scheduled_posting_enabled INTEGER DEFAULT 1`、`credit_card_display TEXT DEFAULT 'debt'` | 单行设置。信用卡列表可显示欠款 `debt` 或可用额度 `available_credit`。 |
+| `app_settings` | `id INTEGER PK CHECK (id = 1)`、`auto_save_draft INTEGER DEFAULT 1`、`auto_post_scheduled_transactions INTEGER DEFAULT 1`、`credit_card_display TEXT DEFAULT 'debt'` | 单行设置。信用卡列表可显示欠款 `debt` 或可用额度 `available_credit`。`auto_post_scheduled_transactions` 是全局自动入账开关，新建账本和从旧版本升级的账本都默认为开启；它与计划的 `paused` 相互独立，两者都启用才自动入账。 |
 | `transaction_drafts` | `id`、`slot_key TEXT UNIQUE`、`payload_version INTEGER`、`payload_json TEXT`、`updated_at_ms INTEGER` | 槽位键固定为 `new`、`edit:<transactionId>`、`batch`。`payload_json` 保存尚未完成的表单原文（金额、目标余额、日期与时间原文、类型、账户、分类、标签、备注、时区）及批量草稿各子项的稳定键与加入顺序。`payload_version` 与账本版本独立，未知版本整条忽略而不是猜测解码。 |
 | `media_files` | `id`、`relative_path TEXT UNIQUE`、`mime_type TEXT`、`byte_size INTEGER`、`created_at_ms INTEGER` | 只登记完整可读的私有文件副本。路径为应用生成的不可变标识，正整数文件长度。 |
 | `transaction_attachments` | `transaction_id INTEGER`、`media_file_id INTEGER`、`sort_order INTEGER` | 前两列为组合主键。删除流水时清理关联，文件记录受引用保护。每笔最多十张。 |
@@ -179,7 +181,7 @@ erDiagram
 | 账户余额、账户流水、对账 | `transactions(source_account_id, occurred_at_ms, id)` 和目标侧对应索引，目标侧可使用 `WHERE destination_account_id IS NOT NULL`。计算变动时每侧各读一次，列表多个账户同时筛选时按流水 ID 去重。对账与迁移按同样的双侧索引分别读取账户时间线，再按流水 ID 去重并排序；读取用 `(occurred_at_ms, id)` 稳定键分块，分块只拆分语句，仍处于同一事务与同一快照，不拆分为多次提交。 |
 | 分类及备注 | `transactions(category_id, occurred_at_ms, id)`。一级分类展开子分类后查询。备注按用户输入做字面子串匹配并参数绑定。 |
 | 标签筛选 | `transaction_tags` 主键支持按流水查标签，另建 `(tag_id, transaction_id)`。选中的标签先去重。包含任一用 `EXISTS`，包含全部以命中的标签数等于选中标签数判断，均不包含用 `NOT EXISTS`。空选择省略标签条件。 |
-| 计划日历与补记 | 期次唯一索引 `(plan_id, scheduled_local_date)` 用于名义日期匹配。按 `(state, scheduled_at_ms, id)` 查询全局待处理期次。月历按计划时区计算未来期次，并与已持久化期次合并，保留已到期快照。已入账期次通过流水的 `schedule_occurrence_id` 查找可打开的流水。 |
+| 计划日历与补记 | 期次唯一索引 `(plan_id, scheduled_local_date)` 用于名义日期匹配。`scheduled_occurrences(status, actual_occurred_at_ms)` 查询全局待入账期次，`scheduled_occurrences(actual_local_date)` 支撑按月查询已持久化期次。`scheduled_plans(deleted_at_ms, next_scan_from_ms)` 定位仍需扫描的计划，`scheduled_plans(template_id)` 支撑“该模板是否属于计划”的判断。月历按计划时区计算未来期次，并与已持久化期次合并，保留已到期快照。已入账期次通过流水的部分唯一索引 `transactions(schedule_occurrence_id)` 查找可打开的流水。 |
 | 层级、排序和删除检查 | 在 `accounts(group_id, sort_order, id)`、`categories(parent_id, sort_order, id)`、`tags(group_id, sort_order, id)` 建索引。为模板的来源账户、目标账户、分类及 `template_tags(tag_id, template_id)` 建反向索引，以便检查删除约束。 |
 
 外键执行删除检查所需的其他子键根据实际查询补齐。用 `EXPLAIN QUERY PLAN` 核实账户两侧查询、标签组合及日期分页的索引使用。 [参考项目标签查询](../reference/ezbookkeeping/pkg/services/transactions.go#L3146)
@@ -194,7 +196,9 @@ erDiagram
 
 版本 5 只增加 `transaction_templates` 与 `template_tags` 两张表及其索引：模板排序 `(sort_order, id)`、来源账户、非空目标账户的部分索引、分类索引，以及支持反向依赖查询的 `template_tags(tag_id, template_id)`。此次升级不重建旧表、不移动媒体、不重新编码草稿，也不从流水、备注或草稿推断模板，因此既有账本的模板集合初始为空，原草稿仍可继续或丢弃。
 
-外键检查需要临时关闭 `PRAGMA foreign_keys`，且 SQLite 在事务内会忽略该 pragma，所以迁移在打开事务之前关闭、在 `finally` 中恢复。同一原子升级事务内可连续执行 v1→v2→v3→v4→v5。任一步骤失败或迁移后的外键检查失败时，结构、数据与 `user_version` 一并回滚，原文件仍可打开并在故障消除后重试；应用不支持更高版本时不修改文件。 [Drift 迁移工作流](where-my-money-technical-architecture.md#34-数据升级与恢复) · [参考项目数据库调查](reference/ezbookkeeping-数据库设计.md) · [SQLite PRAGMA](https://www.sqlite.org/pragma.html)
+版本 6 增加 `scheduled_plans`、`scheduled_plan_rule_values` 与 `scheduled_occurrences` 三张表及其索引，为 `app_settings` 增加默认开启的 `auto_post_scheduled_transactions`，并为 `transactions` 增加可空且唯一的 `schedule_occurrence_id` 及其部分唯一索引。新增列需要重建 `app_settings` 与 `transactions`，重建只增加列、逐行保留原值：既有流水来源保持空，不从普通模板、备注或草稿推断计划，计划集合初始为空，既有设置和账户修订不变。计划期次的快照列不建外键，因此升级不会新增任何引用检查。
+
+外键检查需要临时关闭 `PRAGMA foreign_keys`，且 SQLite 在事务内会忽略该 pragma，所以迁移在打开事务之前关闭、在 `finally` 中恢复。同一原子升级事务内可连续执行 v1→v2→v3→v4→v5→v6。任一步骤失败或迁移后的外键检查失败时，结构、数据与 `user_version` 一并回滚，原文件仍可打开并在故障消除后重试；应用不支持更高版本时不修改文件。 [Drift 迁移工作流](where-my-money-technical-architecture.md#34-数据升级与恢复) · [参考项目数据库调查](reference/ezbookkeeping-数据库设计.md) · [SQLite PRAGMA](https://www.sqlite.org/pragma.html)
 
 | 实现验证 | 检查内容 |
 | --- | --- |

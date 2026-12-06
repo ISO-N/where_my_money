@@ -3,6 +3,7 @@ import 'package:timezone/timezone.dart' as tz;
 import '../models/account_reconciliation.dart';
 import '../models/ledger_failure.dart';
 import '../models/ledger_time.dart';
+import '../models/scheduled_transaction.dart';
 
 /// Injectable source of the current instant and the device zone.
 abstract interface class TimeSource {
@@ -133,6 +134,126 @@ class LedgerTimeService {
     );
   }
 
+  /// Resolves the wall clock of one nominal scheduled date in its plan zone.
+  ///
+  /// The plan zone decides the calendar meaning, never the device zone and never
+  /// a fixed 24 hour step:
+  /// - a wall clock skipped by a daylight saving change moves to the first
+  ///   valid instant at or after it, e.g. 02:30 becomes 03:00;
+  /// - a repeated wall clock takes the earlier occurrence;
+  /// - a whole skipped local date resolves to the first moment of the next
+  ///   valid date, while [ScheduledMomentResolution.nominalDate] keeps the
+  ///   original date as the occurrence identity.
+  ScheduledMomentResolution resolveScheduledMoment({
+    required DateTime nominalDate,
+    required int minuteOfDay,
+    required String timezoneId,
+  }) {
+    final location = _location(timezoneId);
+    final date = DateTime.utc(
+      nominalDate.year,
+      nominalDate.month,
+      nominalDate.day,
+    );
+    final dayStartMs = firstMomentOfDayMs(location: location, date: date);
+    final dayStartLocal = tz.TZDateTime.fromMillisecondsSinceEpoch(
+      location,
+      dayStartMs,
+    );
+    if (!_isSameDate(dayStartLocal, date)) {
+      // The whole local date does not exist in this zone. Run on the first
+      // moment of the next valid date and keep the nominal date as identity.
+      final next = DateTime.utc(date.year, date.month, date.day + 1);
+      return _scheduledResolutionAt(
+        location: location,
+        nominalDate: date,
+        instantMs: firstMomentOfDayMs(location: location, date: next),
+      );
+    }
+
+    const dayMs = Duration.millisecondsPerDay;
+    final hour = minuteOfDay ~/ 60;
+    final minute = minuteOfDay % 60;
+    final wallMs = DateTime.utc(
+      date.year,
+      date.month,
+      date.day,
+      hour,
+      minute,
+    ).millisecondsSinceEpoch;
+    final offsets = <int>{
+      for (final probe in <int>[wallMs - dayMs, wallMs, wallMs + dayMs])
+        tz.TZDateTime.fromMillisecondsSinceEpoch(
+          location,
+          probe,
+        ).timeZoneOffset.inMilliseconds,
+    };
+    final candidates = <int>{
+      for (final offset in offsets) wallMs - offset,
+    }.toList()..sort();
+    for (final candidate in candidates) {
+      if (_localWallMsAt(location, candidate) == wallMs) {
+        // An exact local match; the earliest candidate wins for a repeated
+        // wall clock such as 01:30 after a fall back change.
+        return _scheduledResolutionAt(
+          location: location,
+          nominalDate: date,
+          instantMs: candidate,
+        );
+      }
+    }
+
+    // The wall clock falls in a gap. Find the first instant whose local wall is
+    // after the requested one, then narrow to the exact transition moment.
+    int? lower;
+    int? upper;
+    for (final candidate in candidates) {
+      if (_localWallMsAt(location, candidate) > wallMs) {
+        upper = candidate;
+        break;
+      }
+      lower = candidate;
+    }
+    if (upper == null) {
+      // No candidate moved forward, which only happens for a damaged zone: use
+      // the calendar normalization so a real instant is always recorded.
+      return _scheduledResolutionAt(
+        location: location,
+        nominalDate: date,
+        instantMs: tz.TZDateTime(
+          location,
+          date.year,
+          date.month,
+          date.day,
+          hour,
+          minute,
+        ).millisecondsSinceEpoch,
+      );
+    }
+    if (lower == null) {
+      return _scheduledResolutionAt(
+        location: location,
+        nominalDate: date,
+        instantMs: upper,
+      );
+    }
+    var low = lower;
+    var high = upper;
+    while (high - low > 1) {
+      final middle = low + (high - low) ~/ 2;
+      if (_localWallMsAt(location, middle) < wallMs) {
+        low = middle;
+      } else {
+        high = middle;
+      }
+    }
+    return _scheduledResolutionAt(
+      location: location,
+      nominalDate: date,
+      instantMs: high,
+    );
+  }
+
   /// First valid instant of [date] in [location], in UTC milliseconds.
   ///
   /// A repeated midnight resolves to the earliest occurrence and a skipped one
@@ -182,6 +303,42 @@ class LedgerTimeService {
   LedgerTime wallClockAt({required int instantMs, required String timezoneId}) {
     final location = _location(timezoneId);
     return _fromTz(tz.TZDateTime.fromMillisecondsSinceEpoch(location, instantMs));
+  }
+
+  /// Local wall clock of [instantMs] expressed as naive UTC milliseconds.
+  static int _localWallMsAt(tz.Location location, int instantMs) {
+    final local = tz.TZDateTime.fromMillisecondsSinceEpoch(location, instantMs);
+    return DateTime.utc(
+      local.year,
+      local.month,
+      local.day,
+      local.hour,
+      local.minute,
+      local.second,
+      local.millisecond,
+    ).millisecondsSinceEpoch;
+  }
+
+  static bool _isSameDate(tz.TZDateTime value, DateTime date) =>
+      value.year == date.year &&
+      value.month == date.month &&
+      value.day == date.day;
+
+  ScheduledMomentResolution _scheduledResolutionAt({
+    required tz.Location location,
+    required DateTime nominalDate,
+    required int instantMs,
+  }) {
+    final local = tz.TZDateTime.fromMillisecondsSinceEpoch(location, instantMs);
+    return ScheduledMomentResolution(
+      nominalDate: nominalDate,
+      occurredAtMs: instantMs,
+      timezoneId: location.name,
+      utcOffsetMinutes: local.timeZoneOffset.inMinutes,
+      actualLocalDate: formatLocalDate(
+        DateTime.utc(local.year, local.month, local.day),
+      ),
+    );
   }
 
   static bool _isExactDayStart(

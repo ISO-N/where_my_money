@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../data/database/ledger_database_exceptions.dart';
@@ -52,6 +54,10 @@ class _LedgerBootstrapState extends State<LedgerBootstrap> {
         _store = store;
         _loading = false;
       });
+      // Scanning starts only after the ledger opened and every migration
+      // committed. A failed pass keeps the ledger usable and stays retryable
+      // through the next startup, resume or due timer trigger.
+      unawaited(store.scheduler.runOnce());
     } on Object catch (error) {
       if (!mounted) {
         return;

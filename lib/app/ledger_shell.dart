@@ -26,14 +26,16 @@ class _LedgerShellState extends State<LedgerShell> {
   @override
   void initState() {
     super.initState();
-    final timeSource = widget.store.timeSource;
-    if (timeSource is PlatformTimeSource) {
-      _lifecycleListener = AppLifecycleListener(
-        onResume: () {
+    _lifecycleListener = AppLifecycleListener(
+      onResume: () {
+        final timeSource = widget.store.timeSource;
+        if (timeSource is PlatformTimeSource) {
           timeSource.refreshTimeZone();
-        },
-      );
-    }
+        }
+        // The same merged entry point as startup and the due timer.
+        widget.store.scheduler.runOnce();
+      },
+    );
   }
 
   @override

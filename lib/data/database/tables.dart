@@ -239,6 +239,11 @@ class Categories extends Table {
   'CREATE INDEX transactions_category_time ON transactions '
   '(category_id, occurred_at_ms, id)',
 )
+@TableIndex.sql(
+  'CREATE UNIQUE INDEX transactions_schedule_occurrence '
+  'ON transactions (schedule_occurrence_id) '
+  'WHERE schedule_occurrence_id IS NOT NULL',
+)
 class Transactions extends Table {
   IntColumn get id => integer().autoIncrement()();
 
@@ -285,6 +290,14 @@ class Transactions extends Table {
   IntColumn get createdAtMs => integer()();
 
   IntColumn get updatedAtMs => integer()();
+
+  /// Occurrence that automatically produced this row, null for manual entries.
+  ///
+  /// A deleted transaction leaves its occurrence untouched, so the calendar can
+  /// keep showing "posted" and the history of the schedule stays readable.
+  @ReferenceName('scheduledTransactions')
+  IntColumn get scheduleOccurrenceId =>
+      integer().nullable().references(ScheduledOccurrences, #id)();
 
   @override
   List<String> get customConstraints => <String>[
@@ -408,6 +421,13 @@ class AppSettings extends Table {
   /// Whether form input is snapshotted to `transaction_drafts` automatically.
   BoolColumn get autoSaveDraft => boolean().withDefault(const Constant(true))();
 
+  /// Whether due schedule occurrences are posted without asking.
+  ///
+  /// Enabled by default on a fresh ledger and when upgrading an older one; a
+  /// plan level pause stays independent of this switch.
+  BoolColumn get autoPostScheduledTransactions =>
+      boolean().withDefault(const Constant(true))();
+
   @override
   Set<Column<Object>> get primaryKey => <Column<Object>>{id};
 
@@ -416,6 +436,7 @@ class AppSettings extends Table {
     'CHECK (id = 1)',
     "CHECK (credit_card_display IN ('debt', 'available_credit'))",
     'CHECK (auto_save_draft IN (0, 1))',
+    'CHECK (auto_post_scheduled_transactions IN (0, 1))',
   ];
 }
 
@@ -666,5 +687,227 @@ class CustomIcons extends Table {
   @override
   List<Set<Column<Object>>> get uniqueKeys => <Set<Column<Object>>>[
     <Column<Object>>{mediaFileId},
+  ];
+}
+
+/// One recurring plan: a template plus a calendar rule, a zone and a cursor.
+///
+/// The plan owns exactly one ordinary template row through [templateId]; a plan
+/// without a template is a soft deleted plan that keeps its identity for history
+/// while its pending occurrences are cancelled and its future dates stop being
+/// generated. [nextScanFromMs] is the inclusive UTC boundary of the next range
+/// that has not been scanned yet, so a committed scan can always be resumed.
+@DataClassName('ScheduledPlanRow')
+@TableIndex(name: 'scheduled_plans_template', columns: <Symbol>{#templateId})
+@TableIndex.sql(
+  'CREATE INDEX scheduled_plans_scan ON scheduled_plans '
+  '(deleted_at_ms, next_scan_from_ms)',
+)
+class ScheduledPlans extends Table {
+  IntColumn get id => integer().autoIncrement()();
+
+  /// Ordinary template holding the transaction fields of this plan.
+  ///
+  /// Restricted so a template owned by a plan is never deleted by the ordinary
+  /// template maintenance path; deleting the plan clears the relation first.
+  IntColumn get templateId => integer()
+      .nullable()
+      .references(TransactionTemplates, #id, onDelete: KeyAction.restrict)();
+
+  /// Offline IANA identifier the rule is evaluated in.
+  TextColumn get timezoneId => text()();
+
+  /// Inclusive first nominal day, fixed width `YYYY-MM-DD`.
+  TextColumn get startDate => text()();
+
+  /// Inclusive last nominal day, null when the plan never ends.
+  TextColumn get endDate => text().nullable()();
+
+  /// Wall clock time of day in [timezoneId], minutes from local midnight.
+  IntColumn get localMinuteOfDay => integer()();
+
+  /// Calendar rule kind: `daily`, `weekly`, `monthly`, `yearly`, `every_n_days`.
+  TextColumn get frequency => text()();
+
+  /// Positive day interval of `every_n_days`, null for every other rule.
+  IntColumn get intervalDays => integer().nullable()();
+
+  /// Whether the plan itself is paused. The global switch stays separate.
+  BoolColumn get paused => boolean().withDefault(const Constant(false))();
+
+  /// Inclusive UTC boundary the next scan starts from.
+  IntColumn get nextScanFromMs => integer()();
+
+  /// Soft delete marker: history stays readable, nothing is generated after it.
+  IntColumn get deletedAtMs => integer().nullable()();
+
+  IntColumn get createdAtMs => integer()();
+
+  IntColumn get updatedAtMs => integer()();
+
+  @override
+  List<Set<Column<Object>>> get uniqueKeys => <Set<Column<Object>>>[
+    <Column<Object>>{templateId},
+  ];
+
+  @override
+  List<String> get customConstraints => <String>[
+    "CHECK (frequency IN ('daily', 'weekly', 'monthly', 'yearly', "
+        "'every_n_days'))",
+    "CHECK (local_minute_of_day BETWEEN 0 AND 1439)",
+    "CHECK (start_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]')",
+    "CHECK (end_date IS NULL OR "
+        "end_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]')",
+    'CHECK (end_date IS NULL OR end_date >= start_date)',
+    'CHECK (length(timezone_id) > 0)',
+    'CHECK (paused IN (0, 1))',
+    "CHECK ((frequency = 'every_n_days') = (interval_days IS NOT NULL))",
+    'CHECK (interval_days IS NULL OR interval_days > 0)',
+    'CHECK (next_scan_from_ms >= 0)',
+    'CHECK (deleted_at_ms IS NULL OR deleted_at_ms > 0)',
+    'CHECK (created_at_ms >= 0)',
+    'CHECK (updated_at_ms >= 0)',
+  ];
+}
+
+/// One selected value of a plan rule, keyed by rule kind.
+///
+/// [kind] is `weekday` (ISO 1 Monday to 7 Sunday), `month_day` (1 to 28 for a
+/// fixed day, 29 for the month end, 30 for the second last and 31 for the third
+/// last day) or `yearly_date` (month times 100 plus day, e.g. 229 for 29 Feb).
+@DataClassName('ScheduledPlanRuleValueRow')
+class ScheduledPlanRuleValues extends Table {
+  IntColumn get planId =>
+      integer().references(ScheduledPlans, #id, onDelete: KeyAction.cascade)();
+
+  TextColumn get kind => text()();
+
+  IntColumn get value => integer()();
+
+  @override
+  Set<Column<Object>> get primaryKey => <Column<Object>>{planId, kind, value};
+
+  @override
+  List<String> get customConstraints => <String>[
+    "CHECK (kind IN ('weekday', 'month_day', 'yearly_date'))",
+    "CHECK ((kind = 'weekday' AND value BETWEEN 1 AND 7) "
+        "OR (kind = 'month_day' AND value BETWEEN 1 AND 31) "
+        "OR (kind = 'yearly_date' AND value BETWEEN 101 AND 1231))",
+  ];
+}
+
+/// One due occurrence of a plan, persisted with its own snapshot.
+///
+/// The row is the stable identity `(plan_id, scheduled_local_date)` used to
+/// de-duplicate repeated triggers. Its transaction snapshot columns are plain
+/// values, not foreign keys: a historical or pending occurrence never blocks
+/// deleting a category, tag or account, and posting re-checks every reference
+/// against the current ledger instead.
+@DataClassName('ScheduledOccurrenceRow')
+@TableIndex.sql(
+  'CREATE UNIQUE INDEX scheduled_occurrences_nominal_day '
+  'ON scheduled_occurrences (plan_id, scheduled_local_date)',
+)
+@TableIndex(
+  name: 'scheduled_occurrences_status_time',
+  columns: <Symbol>{#status, #actualOccurredAtMs},
+)
+@TableIndex(name: 'scheduled_occurrences_actual_date', columns: <Symbol>{#actualLocalDate})
+@TableIndex(name: 'scheduled_occurrences_nominal', columns: <Symbol>{#scheduledLocalDate})
+class ScheduledOccurrences extends Table {
+  IntColumn get id => integer().autoIncrement()();
+
+  IntColumn get planId =>
+      integer().references(ScheduledPlans, #id, onDelete: KeyAction.restrict)();
+
+  /// Nominal day of the rule, `YYYY-MM-DD`; the de-duplication identity.
+  TextColumn get scheduledLocalDate => text()();
+
+  /// Plan zone the nominal wall clock was resolved in.
+  TextColumn get timezoneId => text()();
+
+  /// Resolved UTC instant actually recorded on the transaction.
+  IntColumn get actualOccurredAtMs => integer()();
+
+  /// Local calendar day of [actualOccurredAtMs] in [timezoneId].
+  TextColumn get actualLocalDate => text()();
+
+  IntColumn get utcOffsetMinutes => integer()();
+
+  /// `pending`, `posted`, `skipped` or `cancelled`.
+  TextColumn get status => text()();
+
+  /// Why a `skipped` row was not posted: `plan_paused` or `auto_post_disabled`.
+  TextColumn get skipReason => text().nullable()();
+
+  // ---------------------------------------------------------------------------
+  // Snapshot of the template fields at scan time
+  // ---------------------------------------------------------------------------
+
+  TextColumn get planName => text()();
+
+  TextColumn get kind => text()();
+
+  IntColumn get sourceAccountId => integer()();
+
+  IntColumn get amountMinor => integer()();
+
+  /// Source side currency this amount was captured with.
+  ///
+  /// Posting compares it with the latest account currency, so an amount is never
+  /// reinterpreted after the account gained or lost its currency lock.
+  TextColumn get currencyCode => text()();
+
+  IntColumn get destinationAccountId => integer().nullable()();
+
+  IntColumn get destinationAmountMinor => integer().nullable()();
+
+  /// Destination side currency, present exactly when the target account is.
+  TextColumn get destinationCurrencyCode => text().nullable()();
+
+  IntColumn get categoryId => integer().nullable()();
+
+  TextColumn get note => text().withDefault(const Constant(''))();
+
+  /// Snapshot of the final tag set, as a JSON array of tag ids.
+  TextColumn get tagIdsJson => text().withDefault(const Constant('[]'))();
+
+  /// Structured failure of the last posting attempt; null while clean.
+  TextColumn get failureCode => text().nullable()();
+
+  /// Field of the occurrence the failure points at, for the correction form.
+  TextColumn get failureField => text().nullable()();
+
+  TextColumn get failureMessage => text().nullable()();
+
+  IntColumn get createdAtMs => integer()();
+
+  IntColumn get updatedAtMs => integer()();
+
+  @override
+  List<String> get customConstraints => <String>[
+    "CHECK (status IN ('pending', 'posted', 'skipped', 'cancelled'))",
+    "CHECK (status = 'skipped' OR skip_reason IS NULL)",
+    "CHECK (skip_reason IS NULL OR skip_reason IN ('plan_paused', "
+        "'auto_post_disabled'))",
+    "CHECK (kind IN ('income', 'expense', 'transfer'))",
+    "CHECK (scheduled_local_date GLOB "
+        "'[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]')",
+    "CHECK (actual_local_date GLOB "
+        "'[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]')",
+    'CHECK (utc_offset_minutes BETWEEN -720 AND 840)',
+    'CHECK (actual_occurred_at_ms >= 0)',
+    'CHECK (amount_minor BETWEEN 1 AND 999999999999999)',
+    'CHECK (destination_amount_minor IS NULL OR '
+        '(destination_amount_minor BETWEEN 1 AND 999999999999999))',
+    'CHECK ((destination_account_id IS NULL) = '
+        '(destination_amount_minor IS NULL))',
+    "CHECK ((kind = 'transfer') = (destination_account_id IS NOT NULL))",
+    'CHECK (length(currency_code) > 0)',
+    'CHECK ((destination_account_id IS NULL) = '
+        '(destination_currency_code IS NULL))',
+    'CHECK (plan_name <> \'\')',
+    'CHECK (created_at_ms >= 0)',
+    'CHECK (updated_at_ms >= 0)',
   ];
 }

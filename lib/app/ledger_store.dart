@@ -15,12 +15,14 @@ import '../data/repositories/drift_settings_repository.dart';
 import '../data/repositories/drift_tag_repository.dart';
 import '../data/repositories/drift_transaction_draft_repository.dart';
 import '../data/repositories/drift_transaction_repository.dart';
+import '../data/repositories/drift_scheduled_transaction_repository.dart';
 import '../data/repositories/drift_transaction_template_repository.dart';
 import '../data/resources/currencies.dart';
 import '../data/resources/currency_lookup.dart';
 import '../domain/repositories/account_repository.dart';
 import '../domain/repositories/category_repository.dart';
 import '../domain/repositories/custom_icon_repository.dart';
+import '../domain/repositories/scheduled_transaction_repository.dart';
 import '../domain/repositories/settings_repository.dart';
 import '../domain/repositories/transaction_draft_repository.dart';
 import '../domain/repositories/tag_repository.dart';
@@ -30,6 +32,7 @@ import '../domain/time/ledger_time_service.dart';
 import '../domain/use_cases/batch_transaction_use_case.dart';
 import '../domain/use_cases/migrate_account_transactions_use_case.dart';
 import '../domain/use_cases/reconcile_account_use_case.dart';
+import '../domain/use_cases/scheduled_transaction_scheduler.dart';
 
 /// The system clock plus the platform time zone, cached for synchronous use.
 ///
@@ -79,6 +82,10 @@ class LedgerStore {
     required this.icons,
     required this.templates,
     required this.templateApplication,
+    required this.scheduledPlans,
+    required this.scheduledOccurrences,
+    required this.scheduledCalendar,
+    required this.scheduler,
   });
 
   final AppDatabase database;
@@ -121,6 +128,18 @@ class LedgerStore {
 
   /// Read only copies of templates prepared for a new entry.
   final TemplateApplicationRepository templateApplication;
+
+  /// Recurring plan maintenance, rules and plan owned templates.
+  final ScheduledPlanRepository scheduledPlans;
+
+  /// Due scanning, posting and per occurrence recovery.
+  final ScheduledOccurrenceRepository scheduledOccurrences;
+
+  /// Month calendar reads over plans and their occurrences.
+  final ScheduledCalendarRepository scheduledCalendar;
+
+  /// Startup, resume and foreground due timer merge point.
+  final ScheduledTransactionScheduler scheduler;
 
   /// Opens the ledger and assembles repositories.
   ///
@@ -202,6 +221,13 @@ class LedgerStore {
       timeSource: timeSource,
       currencies: currencies,
     );
+    final scheduled = DriftScheduledTransactionRepository(
+      database: database,
+      writeQueue: writeQueue,
+      currencies: currencies,
+      timeSource: timeSource,
+      timeService: timeService,
+    );
     return LedgerStore(
       database: database,
       writeQueue: writeQueue,
@@ -247,10 +273,20 @@ class LedgerStore {
       ),
       templates: templates,
       templateApplication: templates,
+      scheduledPlans: scheduled,
+      scheduledOccurrences: scheduled,
+      scheduledCalendar: scheduled,
+      scheduler: ScheduledTransactionScheduler(
+        repository: scheduled,
+        timeSource: timeSource,
+      ),
     );
   }
 
-  Future<void> close() => database.close();
+  Future<void> close() {
+    scheduler.dispose();
+    return database.close();
+  }
 
   static Currency _currencyFor(String code, int minorDigits) {
     final bundled = kBundledCurrencies[code];

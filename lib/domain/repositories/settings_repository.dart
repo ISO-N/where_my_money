@@ -10,4 +10,11 @@ abstract interface class SettingsRepository {
   Future<bool> loadAutoSaveDraft();
 
   Future<void> saveAutoSaveDraft(bool enabled);
+
+  /// Whether due schedule occurrences are posted without asking.
+  ///
+  /// Defaults to enabled on a new ledger and on an upgraded one.
+  Future<bool> loadAutoPostScheduledTransactions();
+
+  Future<void> saveAutoPostScheduledTransactions(bool enabled);
 }

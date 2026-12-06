@@ -96,6 +96,7 @@ class TransactionTemplateView {
   const TransactionTemplateView({
     required this.template,
     required this.sourceAccountName,
+    this.planId,
     required this.sourceAccountHidden,
     required this.destinationAccountName,
     required this.destinationAccountHidden,
@@ -107,6 +108,16 @@ class TransactionTemplateView {
   });
 
   final TransactionTemplate template;
+
+  /// Plan owning this template, null for an ordinary template.
+  ///
+  /// Ownership is what separates the two collections: the ordinary template
+  /// list, reordering and deletion only ever touch [planId] null rows, while a
+  /// plan template is maintained through its plan.
+  final int? planId;
+
+  bool get isPlanTemplate => planId != null;
+
   final String sourceAccountName;
   final bool sourceAccountHidden;
   final String? destinationAccountName;

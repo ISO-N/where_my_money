@@ -6,7 +6,9 @@ import '../database/app_database.dart';
 
 /// Structured template references used by delete checks and currency locking.
 ///
-/// The queries run inside the caller's transaction and include hidden templates.
+/// The queries run inside the caller's transaction and include hidden templates
+/// as well as templates owned by paused, ended or deleted-but-retained plans:
+/// a plan reference blocks a deletion exactly like an ordinary template one.
 /// They never enter the write queue, so an account, category or tag write can
 /// reuse them while it owns the queue slot.
 class TemplateReferenceStore {
@@ -41,11 +43,13 @@ class TemplateReferenceStore {
         .getSingle();
     final rows = await database
         .customSelect(
-          'SELECT id, name, hidden, source_account_id, destination_account_id '
-          'FROM transaction_templates '
-          'WHERE source_account_id IN ($placeholders) '
-          'OR destination_account_id IN ($placeholders) '
-          'ORDER BY sort_order, id LIMIT ?',
+          'SELECT t.id, t.name, t.hidden, t.source_account_id, '
+          't.destination_account_id, p.id AS plan_id '
+          'FROM transaction_templates t '
+          'LEFT JOIN scheduled_plans p ON p.template_id = t.id '
+          'WHERE t.source_account_id IN ($placeholders) '
+          'OR t.destination_account_id IN ($placeholders) '
+          'ORDER BY t.sort_order, t.id LIMIT ?',
           variables: <Variable<Object>>[...variables, Variable<int>(limit)],
         )
         .get();
@@ -58,6 +62,7 @@ class TemplateReferenceStore {
             templateId: row.read<int>('id'),
             name: row.read<String>('name'),
             hidden: row.read<int>('hidden') == 1,
+            planId: row.readNullable<int>('plan_id'),
             roles: <TemplateReferenceRole>{
               if (referenced.contains(row.read<int>('source_account_id')))
                 TemplateReferenceRole.sourceAccount,
@@ -86,8 +91,10 @@ class TemplateReferenceStore {
         .getSingle();
     final rows = await database
         .customSelect(
-          'SELECT id, name, hidden FROM transaction_templates '
-          'WHERE category_id = ? ORDER BY sort_order, id LIMIT ?',
+          'SELECT t.id, t.name, t.hidden, p.id AS plan_id '
+          'FROM transaction_templates t '
+          'LEFT JOIN scheduled_plans p ON p.template_id = t.id '
+          'WHERE t.category_id = ? ORDER BY t.sort_order, t.id LIMIT ?',
           variables: <Variable<Object>>[
             Variable<int>(categoryId),
             Variable<int>(limit),
@@ -102,6 +109,7 @@ class TemplateReferenceStore {
             templateId: row.read<int>('id'),
             name: row.read<String>('name'),
             hidden: row.read<int>('hidden') == 1,
+            planId: row.readNullable<int>('plan_id'),
             roles: const <TemplateReferenceRole>{
               TemplateReferenceRole.category,
             },
@@ -123,8 +131,10 @@ class TemplateReferenceStore {
         .getSingle();
     final rows = await database
         .customSelect(
-          'SELECT t.id, t.name, t.hidden FROM template_tags tt '
+          'SELECT t.id, t.name, t.hidden, p.id AS plan_id '
+          'FROM template_tags tt '
           'JOIN transaction_templates t ON t.id = tt.template_id '
+          'LEFT JOIN scheduled_plans p ON p.template_id = t.id '
           'WHERE tt.tag_id = ? ORDER BY t.sort_order, t.id LIMIT ?',
           variables: <Variable<Object>>[
             Variable<int>(tagId),
@@ -140,6 +150,7 @@ class TemplateReferenceStore {
             templateId: row.read<int>('id'),
             name: row.read<String>('name'),
             hidden: row.read<int>('hidden') == 1,
+            planId: row.readNullable<int>('plan_id'),
             roles: const <TemplateReferenceRole>{TemplateReferenceRole.tag},
           ),
       ],

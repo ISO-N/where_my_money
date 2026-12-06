@@ -10,7 +10,7 @@ import 'package:where_my_money/app/ledger_store.dart';
 import 'package:where_my_money/data/database/app_database.dart';
 import 'package:where_my_money/data/media/media_file_store.dart';
 import 'package:where_my_money/data/database/app_database.steps.dart'
-    show Schema4, Schema5;
+    show Schema4, Schema5, Schema6;
 import 'package:where_my_money/data/database/ledger_database_exceptions.dart';
 import 'package:where_my_money/domain/repositories/account_repository.dart';
 import 'package:where_my_money/domain/models/account_type.dart';
@@ -22,6 +22,7 @@ import '../../support/v2_fixture.dart';
 import '../../support/media_fixtures.dart';
 import '../../support/v3_fixture.dart';
 import '../../support/v4_fixture.dart';
+import '../../support/v5_fixture.dart';
 import 'generated/schema.dart';
 
 import 'generated/schema_v1.dart' as v1;
@@ -165,6 +166,84 @@ class FailingV5UpgradeDatabase extends AppDatabase {
       await migrator.createIndex(schema.transactionTemplatesSort);
       await migrator.createIndex(schema.templateTagsTagTemplate);
       throw StateError('simulated failure after the template links');
+    }
+    await super.runVersionedMigrations(migrator, from: from, to: to);
+  }
+
+  @override
+  Future<void> assertForeignKeyIntegrity() async {
+    if (failIntegrity) {
+      throw const LedgerIntegrityException(1);
+    }
+    return super.assertForeignKeyIntegrity();
+  }
+}
+
+
+/// Fails a version 5 to 6 upgrade at one of the stages that can be interrupted
+/// in production: after the plan structure exists, after the settings column was
+/// added and after the transaction source column and its unique index exist.
+class FailingV6UpgradeDatabase extends AppDatabase {
+  FailingV6UpgradeDatabase(
+    super.executor, {
+    this.failAfterPlanStructure = false,
+    this.failAfterSettings = false,
+    this.failAfterTransactionSource = false,
+    this.failIntegrity = false,
+  });
+
+  final bool failAfterPlanStructure;
+  final bool failAfterSettings;
+  final bool failAfterTransactionSource;
+  final bool failIntegrity;
+
+  @override
+  Future<void> runVersionedMigrations(
+    Migrator migrator, {
+    required int from,
+    required int to,
+  }) async {
+    final failing = failAfterPlanStructure ||
+        failAfterSettings ||
+        failAfterTransactionSource;
+    if (from <= 5 && to >= 6 && failing) {
+      if (from < 5) {
+        await super.runVersionedMigrations(migrator, from: from, to: 5);
+      }
+      final schema = Schema6(database: this);
+      await migrator.createTable(schema.scheduledPlans);
+      await migrator.createIndex(schema.scheduledPlansTemplate);
+      await migrator.createIndex(schema.scheduledPlansScan);
+      await migrator.createTable(schema.scheduledOccurrences);
+      await migrator.createIndex(schema.scheduledOccurrencesNominalDay);
+      await migrator.createIndex(schema.scheduledOccurrencesStatusTime);
+      await migrator.createIndex(schema.scheduledOccurrencesActualDate);
+      await migrator.createTable(schema.scheduledPlanRuleValues);
+      if (failAfterPlanStructure) {
+        throw StateError('simulated failure after the plan structure');
+      }
+      await migrator.alterTable(
+        TableMigration(
+          schema.appSettings,
+          newColumns: <GeneratedColumn<Object>>[
+            schema.appSettings.autoPostScheduledTransactions,
+          ],
+        ),
+      );
+      if (failAfterSettings) {
+        throw StateError('simulated failure after the settings column');
+      }
+      // A rebuilt table that already replaced the old one must disappear again.
+      await migrator.alterTable(
+        TableMigration(
+          schema.transactions,
+          newColumns: <GeneratedColumn<Object>>[
+            schema.transactions.scheduleOccurrenceId,
+          ],
+        ),
+      );
+      await migrator.createIndex(schema.transactionsScheduleOccurrence);
+      throw StateError('simulated failure after the transaction source');
     }
     await super.runVersionedMigrations(migrator, from: from, to: to);
   }
@@ -481,7 +560,7 @@ void main() {
   // A real version 3 file must survive the upgrade with byte-identical
   // transactions, tag links and reconciliation state, and gain only the new
   // empty structures plus the icon backfill.
-  test('upgrades a real v3 ledger to v4 without rewriting history', () async {
+  test('upgrades a real v3 ledger to v6 without rewriting history', () async {
     final file = tempLedgerFile('v3_upgrade');
     final ids = await createV3Ledger(file);
 
@@ -491,7 +570,7 @@ void main() {
     final version = await database
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 5);
+    expect(version.read<int>('user_version'), 6);
     expect(await readTransactionRows(database), v2TransactionRows);
     expect(await readIconKeys(database, 'accounts'), v3ExpectedAccountIconKeys);
     expect(
@@ -548,7 +627,7 @@ void main() {
   });
 
   // The cross version path runs every step in one upgrade transaction.
-  test('upgrades a real v1 ledger directly to v4 with icon fallbacks',
+  test('upgrades a real v1 ledger directly to v6 with icon fallbacks',
       () async {
     final file = tempLedgerFile('v1_to_v4');
     await createV1Ledger(file);
@@ -559,7 +638,7 @@ void main() {
     final version = await database
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 5);
+    expect(version.read<int>('user_version'), 6);
     expect(await rowCount(database, 'transactions'), 4);
     expect(await rowCount(database, 'tag_groups'), 0);
     expect(await rowCount(database, 'account_reconciliations'), 0);
@@ -659,7 +738,7 @@ void main() {
       final version = await ledger
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(version.read<int>('user_version'), 5);
+      expect(version.read<int>('user_version'), 6);
       expect(await readTransactionRows(ledger), v2TransactionRows);
       expect(await readIconKeys(ledger, 'accounts'), v3ExpectedAccountIconKeys);
     });
@@ -700,7 +779,7 @@ void main() {
     final ledger = await openLedgerFile(file);
     addTearDown(ledger.close);
     final version = await ledger.customSelect('PRAGMA user_version').getSingle();
-    expect(version.read<int>('user_version'), 5);
+    expect(version.read<int>('user_version'), 6);
     expect(await readIconKeys(ledger, 'accounts'), <String, String?>{
       '1': 'wallet',
       '2': 'bank',
@@ -784,11 +863,11 @@ void main() {
       throwsA(anything),
     );
   });
-  test('the v5 template tables, indexes and constraints exist after create',
+  test('the v6 ledger creates the v5 template tables and constraints',
       () async {
     final ledger = await openTestLedger();
     addTearDown(ledger.close);
-    expect(ledger.database.schemaVersion, 5);
+    expect(ledger.database.schemaVersion, 6);
 
     final indexes = await ledger.database
         .customSelect(
@@ -880,7 +959,7 @@ void main() {
   });
 
   test(
-    'upgrades a real v4 ledger to v5 without touching media, drafts or history',
+    'upgrades a real v4 ledger to v6 without touching media, drafts or history',
     () async {
       final platform = TempLedgerPlatform();
       addTearDown(platform.dispose);
@@ -894,7 +973,7 @@ void main() {
       final version = await database
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(version.read<int>('user_version'), 5);
+      expect(version.read<int>('user_version'), 6);
 
       // Every existing identity, amount, zone and association is unchanged.
       final transactions = await database
@@ -998,7 +1077,7 @@ void main() {
   );
 
   for (final from in <int>[1, 2, 3]) {
-    test('a v$from ledger upgrades to v5 with an empty template collection',
+    test('a v$from ledger upgrades to v6 with an empty template collection',
         () async {
       final file = tempLedgerFile('v${from}_to_v5');
       switch (from) {
@@ -1017,7 +1096,7 @@ void main() {
       final version = await database
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(version.read<int>('user_version'), 5);
+      expect(version.read<int>('user_version'), 6);
       expect(await rowCount(database, 'transaction_templates'), 0);
       expect(await rowCount(database, 'template_tags'), 0);
       expect(
@@ -1093,7 +1172,7 @@ void main() {
       final version = await ledger
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(version.read<int>('user_version'), 5);
+      expect(version.read<int>('user_version'), 6);
       final enforced = await ledger
           .customSelect('PRAGMA foreign_keys')
           .getSingle();
@@ -1103,7 +1182,387 @@ void main() {
     });
   }
 
-  test('a ledger newer than v5 is still rejected without being written',
+  test('the v6 plan tables, indexes and constraints exist after a fresh create',
+      () async {
+    final ledger = await openTestLedger();
+    addTearDown(ledger.close);
+
+    final indexes = await ledger.database
+        .customSelect(
+          "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name IN "
+          "('scheduled_plans', 'scheduled_plan_rule_values', "
+          "'scheduled_occurrences', 'transactions')",
+        )
+        .get();
+    expect(
+      <String>[for (final row in indexes) row.read<String>('name')],
+      containsAll(<String>[
+        'scheduled_plans_template',
+        'scheduled_plans_scan',
+        'scheduled_occurrences_nominal_day',
+        'scheduled_occurrences_status_time',
+        'scheduled_occurrences_actual_date',
+        'transactions_schedule_occurrence',
+      ]),
+    );
+
+    Future<void> exec(String sql) => ledger.database.customStatement(sql);
+
+    await exec(
+      'INSERT INTO accounts (id, type_code, currency_code, name, sort_order, '
+      "builtin_icon_key, ledger_revision) "
+      "VALUES (1, 'cash', 'CNY', '现金', 0, 'wallet', 0)",
+    );
+    await exec(
+      'INSERT INTO accounts (id, type_code, currency_code, name, sort_order, '
+      "builtin_icon_key, ledger_revision) "
+      "VALUES (2, 'checking', 'USD', '美元卡', 1, 'bank', 0)",
+    );
+    await exec(
+      'INSERT INTO categories (id, kind, name, name_key, color_rgb, sort_order, '
+      "hidden, builtin_icon_key) "
+      "VALUES (1, 'expense', '餐饮', '餐饮', 0, 0, 0, 'food')",
+    );
+    await exec(
+      'INSERT INTO transaction_templates (id, name, kind, source_account_id, '
+      "amount_minor, category_id, hidden, sort_order) "
+      "VALUES (1, '房租', 'expense', 1, 350000, 1, 0, 0)",
+    );
+
+    final plans =
+        'INSERT INTO scheduled_plans (template_id, timezone_id, start_date, '
+        'end_date, local_minute_of_day, frequency, interval_days, paused, '
+        'next_scan_from_ms, created_at_ms, updated_at_ms) VALUES ';
+    // Every plan column constraint rejects an invalid row.
+    for (final invalid in <String>[
+      "(1, 'Asia/Shanghai', '2026-06-01', NULL, 540, 'hourly', NULL, 0, 0, 0, 0)",
+      "(1, 'Asia/Shanghai', '2026-06-01', NULL, 1440, 'daily', NULL, 0, 0, 0, 0)",
+      "(1, 'Asia/Shanghai', '2026-6-1', NULL, 540, 'daily', NULL, 0, 0, 0, 0)",
+      "(1, 'Asia/Shanghai', '2026-06-02', '2026-06-01', 540, 'daily', NULL, 0, "
+          '0, 0, 0)',
+      "(1, '', '2026-06-01', NULL, 540, 'daily', NULL, 0, 0, 0, 0)",
+      "(1, 'Asia/Shanghai', '2026-06-01', NULL, 540, 'daily', 3, 0, 0, 0, 0)",
+      "(1, 'Asia/Shanghai', '2026-06-01', NULL, 540, 'every_n_days', NULL, 0, 0, "
+          '0, 0)',
+      "(1, 'Asia/Shanghai', '2026-06-01', NULL, 540, 'every_n_days', 0, 0, 0, 0, "
+          '0)',
+      "(1, 'Asia/Shanghai', '2026-06-01', NULL, 540, 'daily', NULL, 2, 0, 0, 0)",
+      "(1, 'Asia/Shanghai', '2026-06-01', NULL, 540, 'daily', NULL, 0, -1, 0, 0)",
+    ]) {
+      await expectLater(exec('$plans$invalid'), throwsA(anything));
+    }
+
+    await exec(
+      "$plans(1, 'Asia/Shanghai', '2026-06-01', NULL, 540, 'monthly', NULL, "
+      '0, 1780300000000, 0, 0)',
+    );
+    // A plan owns at most one template and a template at most one plan.
+    await expectLater(
+      exec(
+        "$plans(1, 'Asia/Shanghai', '2026-06-02', NULL, 540, 'daily', NULL, "
+        '0, 0, 0, 0)',
+      ),
+      throwsA(anything),
+    );
+    await expectLater(exec('DELETE FROM transaction_templates WHERE id = 1'),
+        throwsA(anything));
+
+    final ruleValues =
+        'INSERT INTO scheduled_plan_rule_values (plan_id, kind, value) VALUES ';
+    for (final invalid in <String>[
+      "(1, 'weekday', 0)",
+      "(1, 'weekday', 8)",
+      "(1, 'month_day', 0)",
+      "(1, 'month_day', 32)",
+      "(1, 'yearly_date', 1301)",
+      "(1, 'quarter', 1)",
+      '(9, \'weekday\', 1)',
+    ]) {
+      await expectLater(exec('$ruleValues$invalid'), throwsA(anything));
+    }
+    await exec("$ruleValues(1, 'month_day', 31)");
+    await expectLater(
+      exec("$ruleValues(1, 'month_day', 31)"),
+      throwsA(anything),
+    );
+
+    final occurrences =
+        'INSERT INTO scheduled_occurrences (plan_id, scheduled_local_date, '
+        'timezone_id, actual_occurred_at_ms, actual_local_date, '
+        'utc_offset_minutes, status, skip_reason, plan_name, kind, '
+        'source_account_id, amount_minor, destination_account_id, '
+        'destination_amount_minor, category_id, created_at_ms, updated_at_ms) '
+        'VALUES ';
+    for (final invalid in <String>[
+      "(1, '2026-06-30', 'Asia/Shanghai', 1780300000000, '2026-06-30', 480, "
+          "'done', NULL, '房租', 'expense', 1, 100, NULL, NULL, 1, 0, 0)",
+      "(1, '2026-06-30', 'Asia/Shanghai', 1780300000000, '2026-06-30', 480, "
+          "'pending', 'plan_paused', '房租', 'expense', 1, 100, NULL, NULL, 1, "
+          '0, 0)',
+      "(1, '2026-06-30', 'Asia/Shanghai', 1780300000000, '2026-06-30', 480, "
+          "'skipped', 'month_paused', '房租', 'expense', 1, 100, NULL, NULL, 1, "
+          '0, 0)',
+      "(1, '2026-06-30', 'Asia/Shanghai', 1780300000000, '2026-06-30', 480, "
+          "'pending', NULL, '房租', 'adjustment', 1, 100, NULL, NULL, NULL, 0, 0)",
+      "(1, '2026-06-30', 'Asia/Shanghai', 1780300000000, '2026-06-30', 900, "
+          "'pending', NULL, '房租', 'expense', 1, 100, NULL, NULL, 1, 0, 0)",
+      "(1, '2026-6-30', 'Asia/Shanghai', 1780300000000, '2026-06-30', 480, "
+          "'pending', NULL, '房租', 'expense', 1, 100, NULL, NULL, 1, 0, 0)",
+      "(1, '2026-06-30', 'Asia/Shanghai', 1780300000000, '2026-06-30', 480, "
+          "'pending', NULL, '', 'expense', 1, 100, NULL, NULL, 1, 0, 0)",
+      "(1, '2026-06-30', 'Asia/Shanghai', 1780300000000, '2026-06-30', 480, "
+          "'pending', NULL, '房租', 'expense', 1, 0, NULL, NULL, 1, 0, 0)",
+      "(1, '2026-06-30', 'Asia/Shanghai', 1780300000000, '2026-06-30', 480, "
+          "'pending', NULL, '房租', 'transfer', 1, 100, NULL, NULL, 1, 0, 0)",
+      '(9, \'2026-06-30\', \'Asia/Shanghai\', 1780300000000, \'2026-06-30\', '
+          '480, \'pending\', NULL, \'房租\', \'expense\', 1, 100, NULL, NULL, 1, '
+          '0, 0)',
+    ]) {
+      await expectLater(exec('$occurrences$invalid'), throwsA(anything));
+    }
+    await exec(
+      "$occurrences(1, '2026-06-30', 'Asia/Shanghai', 1780300000000, "
+      "'2026-06-30', 480, 'pending', NULL, '房租', 'expense', 1, 350000, NULL, "
+      'NULL, 1, 0, 0)',
+    );
+    // One plan can have one occurrence per nominal day.
+    await expectLater(
+      exec(
+        "$occurrences(1, '2026-06-30', 'Asia/Shanghai', 1780300000000, "
+        "'2026-06-30', 480, 'pending', NULL, '房租', 'expense', 1, 350000, "
+        'NULL, NULL, 1, 0, 0)',
+      ),
+      throwsA(anything),
+    );
+
+    // A committed transaction can point at one occurrence at most.
+    await exec(
+      'INSERT INTO transactions (id, kind, source_account_id, currency_code, '
+      'amount_minor, category_id, occurred_at_ms, local_date, timezone_id, '
+      'utc_offset_minutes, created_at_ms, updated_at_ms, schedule_occurrence_id) '
+      "VALUES (1, 'expense', 1, 'CNY', 350000, 1, 1780300000000, '2026-06-30', "
+      "'Asia/Shanghai', 480, 0, 0, 1)",
+    );
+    await expectLater(
+      exec(
+        'INSERT INTO transactions (id, kind, source_account_id, currency_code, '
+        'amount_minor, category_id, occurred_at_ms, local_date, timezone_id, '
+        'utc_offset_minutes, created_at_ms, updated_at_ms, '
+        "schedule_occurrence_id) VALUES (2, 'expense', 1, 'CNY', 100, 1, "
+        "1780300000001, '2026-06-30', 'Asia/Shanghai', 480, 0, 0, 1)",
+      ),
+      throwsA(anything),
+    );
+    // The occurrence identity stays while its transaction disappears.
+    await exec('DELETE FROM transactions WHERE id = 1');
+    expect(await rowCount(ledger.database, 'scheduled_occurrences'), 1);
+  });
+
+  // The real v5 fixture carries ordinary templates, tags, four kinds of
+  // transaction, media and reconciliation state. Upgrading it must keep every
+  // stored value and add only empty plan structures plus the default switch.
+  test('upgrades a real v5 ledger to v6 without inferring plans', () async {
+    final file = tempLedgerFile('v5_to_v6');
+    final ids = await createV5Ledger(file);
+
+    final database = AppDatabase(fileExecutor(file));
+    addTearDown(database.close);
+    await database.customSelect('SELECT 1').get();
+
+    final version = await database
+        .customSelect('PRAGMA user_version')
+        .getSingle();
+    expect(version.read<int>('user_version'), 6);
+
+    final transactions = await database
+        .customSelect(
+          'SELECT id, kind, source_account_id, currency_code, amount_minor, '
+          'destination_account_id, destination_amount_minor, category_id, '
+          'occurred_at_ms, local_date, schedule_occurrence_id '
+          'FROM transactions ORDER BY id',
+        )
+        .get();
+    expect(<String>[
+      for (final row in transactions)
+        '${row.read<int>('id')}:${row.read<String>('kind')}:'
+            '${row.read<int>('source_account_id')}:'
+            '${row.read<String>('currency_code')}:'
+            '${row.read<int>('amount_minor')}:'
+            '${row.readNullable<int>('destination_account_id')}:'
+            '${row.readNullable<int>('destination_amount_minor')}:'
+            '${row.readNullable<int>('category_id')}:'
+            '${row.read<int>('occurred_at_ms')}:'
+            '${row.read<String>('local_date')}:'
+            '${row.readNullable<int>('schedule_occurrence_id')}',
+    ], <String>[
+      '1:expense:1:CNY:1200:null:null:1:1780300000000:2026-06-01:null',
+      '2:income:2:USD:10000:null:null:2:1780400000000:2026-06-02:null',
+      '3:transfer:1:CNY:7000:2:1000:3:1780500000000:2026-06-03:null',
+      '4:adjustment:1:CNY:-500:null:null:null:1780600000000:2026-06-04:null',
+    ]);
+
+    // The ordinary template and its tag link survive unchanged and no plan was
+    // inferred from it.
+    final templates = await database
+        .customSelect(
+          'SELECT id, name, kind, source_account_id, amount_minor, '
+          'hidden, sort_order FROM transaction_templates ORDER BY id',
+        )
+        .get();
+    expect(templates, hasLength(1));
+    expect(templates.single.read<String>('name'), '每月房租');
+    expect(templates.single.read<int>('source_account_id'), ids.sourceAccountId);
+    expect(await rowCount(database, 'template_tags'), 1);
+    expect(await rowCount(database, 'scheduled_plans'), 0);
+    expect(await rowCount(database, 'scheduled_plan_rule_values'), 0);
+    expect(await rowCount(database, 'scheduled_occurrences'), 0);
+
+    // The global switch is on by default; other settings keep their values.
+    final settings = await database.select(database.appSettings).getSingle();
+    expect(settings.creditCardDisplay, 'available_credit');
+    expect(settings.autoSaveDraft, isFalse);
+    expect(settings.autoPostScheduledTransactions, isTrue);
+
+    // Tags, revisions and reconciliation state are untouched.
+    expect(await rowCount(database, 'transaction_tags'), 1);
+    final accounts = await database
+        .customSelect(
+          'SELECT id, ledger_revision FROM accounts ORDER BY id',
+        )
+        .get();
+    expect(<String>[
+      for (final row in accounts)
+        '${row.read<int>('id')}:${row.read<int>('ledger_revision')}',
+    ], <String>['1:3', '2:2']);
+    final reconciliation = await database
+        .select(database.accountReconciliations)
+        .getSingle();
+    expect(reconciliation.confirmedLocalDate, '2026-05-15');
+    expect(reconciliation.reviewFromMs, 1780050000000);
+    expect(reconciliation.stateRevision, 4);
+    expect(await database.customSelect('PRAGMA foreign_key_check').get(), isEmpty);
+  });
+
+  test('a v1 ledger upgrades straight to v6 with an empty plan collection',
+      () async {
+    final file = tempLedgerFile('v1_to_v6');
+    await createV1Ledger(file);
+
+    final database = AppDatabase(fileExecutor(file));
+    addTearDown(database.close);
+    await database.customSelect('SELECT 1').get();
+
+    final version = await database
+        .customSelect('PRAGMA user_version')
+        .getSingle();
+    expect(version.read<int>('user_version'), 6);
+    expect(await rowCount(database, 'transactions'), greaterThanOrEqualTo(1));
+    expect(await rowCount(database, 'scheduled_plans'), 0);
+    expect(await rowCount(database, 'scheduled_occurrences'), 0);
+    expect(
+      (await database.select(database.appSettings).getSingle())
+          .autoPostScheduledTransactions,
+      isTrue,
+    );
+    final source = await database
+        .customSelect(
+          'SELECT COUNT(*) AS c FROM transactions '
+          'WHERE schedule_occurrence_id IS NOT NULL',
+        )
+        .getSingle();
+    expect(source.read<int>('c'), 0);
+    expect(await database.customSelect('PRAGMA foreign_key_check').get(), isEmpty);
+  });
+
+  for (final failure in <String>[
+    'after the plan structure',
+    'after the settings column',
+    'after the transaction source',
+    'in the foreign key check',
+  ]) {
+    test('a v5 to v6 upgrade failing $failure rolls back fully', () async {
+      final file = tempLedgerFile(
+        failure.startsWith('after the plan structure')
+            ? 'v6_structure_failed'
+            : (failure.startsWith('after the settings column')
+                  ? 'v6_settings_failed'
+                  : (failure.startsWith('after the transaction source')
+                        ? 'v6_source_failed'
+                        : 'v6_integrity_failed')),
+      );
+      await createV5Ledger(file);
+
+      final database = FailingV6UpgradeDatabase(
+        fileExecutor(file),
+        failAfterPlanStructure: failure.startsWith('after the plan'),
+        failAfterSettings: failure.startsWith('after the settings'),
+        failAfterTransactionSource: failure.startsWith(
+          'after the transaction source',
+        ),
+        failIntegrity: failure.startsWith('in the'),
+      );
+      await expectLater(
+        database.customSelect('SELECT 1').get(),
+        throwsA(anything),
+      );
+      await database.close();
+
+      // Structure, data and version are the untouched v5 ledger.
+      final raw = sqlite3.open(file.path);
+      try {
+        expect(raw.select('PRAGMA user_version').first['user_version'], 5);
+        final planTables = raw
+            .select(
+              "SELECT name FROM sqlite_master WHERE type = 'table' "
+              "AND name LIKE 'scheduled_%'",
+            )
+            .map((row) => row['name']);
+        expect(planTables, isEmpty);
+        expect(
+          raw.select('SELECT COUNT(*) AS c FROM transactions').first['c'],
+          4,
+        );
+        expect(
+          raw.select('SELECT COUNT(*) AS c FROM transaction_templates')
+              .first['c'],
+          1,
+        );
+        final transactionColumns = <String>[
+          for (final row in raw.select('PRAGMA table_info(transactions)'))
+            row['name'] as String,
+        ];
+        expect(transactionColumns, isNot(contains('schedule_occurrence_id')));
+        final settingColumns = <String>[
+          for (final row in raw.select('PRAGMA table_info(app_settings)'))
+            row['name'] as String,
+        ];
+        expect(
+          settingColumns,
+          isNot(contains('auto_post_scheduled_transactions')),
+        );
+        expect(raw.select('PRAGMA foreign_key_check'), isEmpty);
+      } finally {
+        raw.close();
+      }
+
+      // The original file reopens, enforces foreign keys and retries the
+      // upgrade successfully.
+      final ledger = await openLedgerFile(file);
+      addTearDown(ledger.close);
+      final version = await ledger
+          .customSelect('PRAGMA user_version')
+          .getSingle();
+      expect(version.read<int>('user_version'), 6);
+      final enforced = await ledger
+          .customSelect('PRAGMA foreign_keys')
+          .getSingle();
+      expect(enforced.data.values.firstOrNull, 1);
+      expect(await rowCount(ledger, 'transactions'), 4);
+      expect(await rowCount(ledger, 'scheduled_plans'), 0);
+    });
+  }
+
+  test('a ledger newer than v6 is still rejected without being written',
       () async {
     final platform = TempLedgerPlatform();
     addTearDown(platform.dispose);
@@ -1112,7 +1571,7 @@ void main() {
 
     final raw = sqlite3.open(file.path);
     try {
-      raw.execute('PRAGMA user_version = 6');
+      raw.execute('PRAGMA user_version = 7');
     } finally {
       raw.close();
     }
@@ -1128,7 +1587,7 @@ void main() {
 
     final reopened = sqlite3.open(file.path);
     try {
-      expect(reopened.select('PRAGMA user_version').first['user_version'], 6);
+      expect(reopened.select('PRAGMA user_version').first['user_version'], 7);
     } finally {
       reopened.close();
     }

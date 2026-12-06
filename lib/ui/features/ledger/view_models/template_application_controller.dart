@@ -80,8 +80,14 @@ class TemplateApplicationController {
   final LedgerStore store;
 
   /// Visible templates for the picker, in stable order.
+  ///
+  /// Visible plan templates are included so the new entry picker offers them
+  /// exactly like ordinary ones; hidden ones stay reachable from their plan.
   Future<List<TransactionTemplateView>> loadTemplates() {
-    return store.templates.loadTemplates(includeHidden: false);
+    return store.templates.loadTemplates(
+      includeHidden: false,
+      includePlanOwned: true,
+    );
   }
 
   /// The instant applied to a new entry: the device current time and zone.

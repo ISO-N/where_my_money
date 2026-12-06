@@ -49,6 +49,35 @@ class DriftSettingsRepository implements SettingsRepository {
   }
 
   @override
+  Future<bool> loadAutoPostScheduledTransactions() async {
+    final row = await (database.select(
+      database.appSettings,
+    )..where((table) => table.id.equals(1))).getSingleOrNull();
+    // A missing settings row means the ledger predates the switch: the design
+    // default is enabled.
+    return row?.autoPostScheduledTransactions ?? true;
+  }
+
+  @override
+  Future<void> saveAutoPostScheduledTransactions(bool enabled) {
+    return writeQueue.run(() {
+      return database.transaction(() async {
+        final affected =
+            await (database.update(
+              database.appSettings,
+            )..where((table) => table.id.equals(1))).write(
+              AppSettingsCompanion(
+                autoPostScheduledTransactions: Value<bool>(enabled),
+              ),
+            );
+        if (affected == 0) {
+          throw LedgerFailure.notFound('账本设置不存在');
+        }
+      });
+    });
+  }
+
+  @override
   Future<void> saveCreditCardDisplay(CreditCardDisplay display) {
     return writeQueue.run(() {
       return database.transaction(() async {

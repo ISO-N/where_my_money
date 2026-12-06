@@ -7,10 +7,19 @@ class TemplateDependencyItem {
     required this.name,
     required this.roles,
     required this.hidden,
+    this.planId,
   });
 
   final int templateId;
   final String name;
+
+  /// Plan owning the template, null for an ordinary template.
+  ///
+  /// The dependency entry opens the plan when it is set, so handling a plan
+  /// reference never goes through the ordinary template editor.
+  final int? planId;
+
+  bool get isPlanTemplate => planId != null;
 
   /// Which sides or fields of the template reference the object.
   final Set<TemplateReferenceRole> roles;
@@ -48,7 +57,8 @@ class TemplateDependency {
   /// Human readable blockers for a delete confirmation.
   List<String> get blockers => <String>[
     for (final item in items)
-      '模板「${item.name}」${item.hidden ? '（已隐藏）' : ''}：${item.roleLabel}',
-    if (totalCount > items.length) '另有 ${totalCount - items.length} 个引用模板',
+      '${item.isPlanTemplate ? '计划' : '模板'}「${item.name}」'
+          '${item.hidden ? '（已隐藏）' : ''}：${item.roleLabel}',
+    if (totalCount > items.length) '另有 ${totalCount - items.length} 个引用项',
   ];
 }

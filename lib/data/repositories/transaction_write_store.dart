@@ -866,6 +866,7 @@ class TransactionWriteStore {
       isOpeningBalance: row.isOpeningBalance,
       createdAtMs: row.createdAtMs,
       updatedAtMs: row.updatedAtMs,
+      scheduleOccurrenceId: row.scheduleOccurrenceId,
     );
   }
 }

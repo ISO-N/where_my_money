@@ -2904,6 +2904,2957 @@ class CategoriesCompanion extends UpdateCompanion<CategoryRow> {
   }
 }
 
+class $TransactionTemplatesTable extends TransactionTemplates
+    with TableInfo<$TransactionTemplatesTable, TransactionTemplateRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $TransactionTemplatesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _kindMeta = const VerificationMeta('kind');
+  @override
+  late final GeneratedColumn<String> kind = GeneratedColumn<String>(
+    'kind',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _sourceAccountIdMeta = const VerificationMeta(
+    'sourceAccountId',
+  );
+  @override
+  late final GeneratedColumn<int> sourceAccountId = GeneratedColumn<int>(
+    'source_account_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES accounts (id) ON DELETE RESTRICT',
+    ),
+  );
+  static const VerificationMeta _amountMinorMeta = const VerificationMeta(
+    'amountMinor',
+  );
+  @override
+  late final GeneratedColumn<int> amountMinor = GeneratedColumn<int>(
+    'amount_minor',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _destinationAccountIdMeta =
+      const VerificationMeta('destinationAccountId');
+  @override
+  late final GeneratedColumn<int> destinationAccountId = GeneratedColumn<int>(
+    'destination_account_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES accounts (id) ON DELETE RESTRICT',
+    ),
+  );
+  static const VerificationMeta _destinationAmountMinorMeta =
+      const VerificationMeta('destinationAmountMinor');
+  @override
+  late final GeneratedColumn<int> destinationAmountMinor = GeneratedColumn<int>(
+    'destination_amount_minor',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _categoryIdMeta = const VerificationMeta(
+    'categoryId',
+  );
+  @override
+  late final GeneratedColumn<int> categoryId = GeneratedColumn<int>(
+    'category_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES categories (id) ON DELETE RESTRICT',
+    ),
+  );
+  static const VerificationMeta _noteMeta = const VerificationMeta('note');
+  @override
+  late final GeneratedColumn<String> note = GeneratedColumn<String>(
+    'note',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _hiddenMeta = const VerificationMeta('hidden');
+  @override
+  late final GeneratedColumn<bool> hidden = GeneratedColumn<bool>(
+    'hidden',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("hidden" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _sortOrderMeta = const VerificationMeta(
+    'sortOrder',
+  );
+  @override
+  late final GeneratedColumn<int> sortOrder = GeneratedColumn<int>(
+    'sort_order',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    name,
+    kind,
+    sourceAccountId,
+    amountMinor,
+    destinationAccountId,
+    destinationAmountMinor,
+    categoryId,
+    note,
+    hidden,
+    sortOrder,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'transaction_templates';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<TransactionTemplateRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('kind')) {
+      context.handle(
+        _kindMeta,
+        kind.isAcceptableOrUnknown(data['kind']!, _kindMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_kindMeta);
+    }
+    if (data.containsKey('source_account_id')) {
+      context.handle(
+        _sourceAccountIdMeta,
+        sourceAccountId.isAcceptableOrUnknown(
+          data['source_account_id']!,
+          _sourceAccountIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_sourceAccountIdMeta);
+    }
+    if (data.containsKey('amount_minor')) {
+      context.handle(
+        _amountMinorMeta,
+        amountMinor.isAcceptableOrUnknown(
+          data['amount_minor']!,
+          _amountMinorMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_amountMinorMeta);
+    }
+    if (data.containsKey('destination_account_id')) {
+      context.handle(
+        _destinationAccountIdMeta,
+        destinationAccountId.isAcceptableOrUnknown(
+          data['destination_account_id']!,
+          _destinationAccountIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('destination_amount_minor')) {
+      context.handle(
+        _destinationAmountMinorMeta,
+        destinationAmountMinor.isAcceptableOrUnknown(
+          data['destination_amount_minor']!,
+          _destinationAmountMinorMeta,
+        ),
+      );
+    }
+    if (data.containsKey('category_id')) {
+      context.handle(
+        _categoryIdMeta,
+        categoryId.isAcceptableOrUnknown(data['category_id']!, _categoryIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_categoryIdMeta);
+    }
+    if (data.containsKey('note')) {
+      context.handle(
+        _noteMeta,
+        note.isAcceptableOrUnknown(data['note']!, _noteMeta),
+      );
+    }
+    if (data.containsKey('hidden')) {
+      context.handle(
+        _hiddenMeta,
+        hidden.isAcceptableOrUnknown(data['hidden']!, _hiddenMeta),
+      );
+    }
+    if (data.containsKey('sort_order')) {
+      context.handle(
+        _sortOrderMeta,
+        sortOrder.isAcceptableOrUnknown(data['sort_order']!, _sortOrderMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_sortOrderMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  TransactionTemplateRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return TransactionTemplateRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      kind: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}kind'],
+      )!,
+      sourceAccountId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}source_account_id'],
+      )!,
+      amountMinor: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}amount_minor'],
+      )!,
+      destinationAccountId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}destination_account_id'],
+      ),
+      destinationAmountMinor: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}destination_amount_minor'],
+      ),
+      categoryId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}category_id'],
+      )!,
+      note: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}note'],
+      )!,
+      hidden: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}hidden'],
+      )!,
+      sortOrder: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}sort_order'],
+      )!,
+    );
+  }
+
+  @override
+  $TransactionTemplatesTable createAlias(String alias) {
+    return $TransactionTemplatesTable(attachedDatabase, alias);
+  }
+}
+
+class TransactionTemplateRow extends DataClass
+    implements Insertable<TransactionTemplateRow> {
+  final int id;
+  final String name;
+  final String kind;
+  final int sourceAccountId;
+  final int amountMinor;
+  final int? destinationAccountId;
+  final int? destinationAmountMinor;
+  final int categoryId;
+  final String note;
+  final bool hidden;
+  final int sortOrder;
+  const TransactionTemplateRow({
+    required this.id,
+    required this.name,
+    required this.kind,
+    required this.sourceAccountId,
+    required this.amountMinor,
+    this.destinationAccountId,
+    this.destinationAmountMinor,
+    required this.categoryId,
+    required this.note,
+    required this.hidden,
+    required this.sortOrder,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['name'] = Variable<String>(name);
+    map['kind'] = Variable<String>(kind);
+    map['source_account_id'] = Variable<int>(sourceAccountId);
+    map['amount_minor'] = Variable<int>(amountMinor);
+    if (!nullToAbsent || destinationAccountId != null) {
+      map['destination_account_id'] = Variable<int>(destinationAccountId);
+    }
+    if (!nullToAbsent || destinationAmountMinor != null) {
+      map['destination_amount_minor'] = Variable<int>(destinationAmountMinor);
+    }
+    map['category_id'] = Variable<int>(categoryId);
+    map['note'] = Variable<String>(note);
+    map['hidden'] = Variable<bool>(hidden);
+    map['sort_order'] = Variable<int>(sortOrder);
+    return map;
+  }
+
+  TransactionTemplatesCompanion toCompanion(bool nullToAbsent) {
+    return TransactionTemplatesCompanion(
+      id: Value(id),
+      name: Value(name),
+      kind: Value(kind),
+      sourceAccountId: Value(sourceAccountId),
+      amountMinor: Value(amountMinor),
+      destinationAccountId: destinationAccountId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(destinationAccountId),
+      destinationAmountMinor: destinationAmountMinor == null && nullToAbsent
+          ? const Value.absent()
+          : Value(destinationAmountMinor),
+      categoryId: Value(categoryId),
+      note: Value(note),
+      hidden: Value(hidden),
+      sortOrder: Value(sortOrder),
+    );
+  }
+
+  factory TransactionTemplateRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return TransactionTemplateRow(
+      id: serializer.fromJson<int>(json['id']),
+      name: serializer.fromJson<String>(json['name']),
+      kind: serializer.fromJson<String>(json['kind']),
+      sourceAccountId: serializer.fromJson<int>(json['sourceAccountId']),
+      amountMinor: serializer.fromJson<int>(json['amountMinor']),
+      destinationAccountId: serializer.fromJson<int?>(
+        json['destinationAccountId'],
+      ),
+      destinationAmountMinor: serializer.fromJson<int?>(
+        json['destinationAmountMinor'],
+      ),
+      categoryId: serializer.fromJson<int>(json['categoryId']),
+      note: serializer.fromJson<String>(json['note']),
+      hidden: serializer.fromJson<bool>(json['hidden']),
+      sortOrder: serializer.fromJson<int>(json['sortOrder']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'name': serializer.toJson<String>(name),
+      'kind': serializer.toJson<String>(kind),
+      'sourceAccountId': serializer.toJson<int>(sourceAccountId),
+      'amountMinor': serializer.toJson<int>(amountMinor),
+      'destinationAccountId': serializer.toJson<int?>(destinationAccountId),
+      'destinationAmountMinor': serializer.toJson<int?>(destinationAmountMinor),
+      'categoryId': serializer.toJson<int>(categoryId),
+      'note': serializer.toJson<String>(note),
+      'hidden': serializer.toJson<bool>(hidden),
+      'sortOrder': serializer.toJson<int>(sortOrder),
+    };
+  }
+
+  TransactionTemplateRow copyWith({
+    int? id,
+    String? name,
+    String? kind,
+    int? sourceAccountId,
+    int? amountMinor,
+    Value<int?> destinationAccountId = const Value.absent(),
+    Value<int?> destinationAmountMinor = const Value.absent(),
+    int? categoryId,
+    String? note,
+    bool? hidden,
+    int? sortOrder,
+  }) => TransactionTemplateRow(
+    id: id ?? this.id,
+    name: name ?? this.name,
+    kind: kind ?? this.kind,
+    sourceAccountId: sourceAccountId ?? this.sourceAccountId,
+    amountMinor: amountMinor ?? this.amountMinor,
+    destinationAccountId: destinationAccountId.present
+        ? destinationAccountId.value
+        : this.destinationAccountId,
+    destinationAmountMinor: destinationAmountMinor.present
+        ? destinationAmountMinor.value
+        : this.destinationAmountMinor,
+    categoryId: categoryId ?? this.categoryId,
+    note: note ?? this.note,
+    hidden: hidden ?? this.hidden,
+    sortOrder: sortOrder ?? this.sortOrder,
+  );
+  TransactionTemplateRow copyWithCompanion(TransactionTemplatesCompanion data) {
+    return TransactionTemplateRow(
+      id: data.id.present ? data.id.value : this.id,
+      name: data.name.present ? data.name.value : this.name,
+      kind: data.kind.present ? data.kind.value : this.kind,
+      sourceAccountId: data.sourceAccountId.present
+          ? data.sourceAccountId.value
+          : this.sourceAccountId,
+      amountMinor: data.amountMinor.present
+          ? data.amountMinor.value
+          : this.amountMinor,
+      destinationAccountId: data.destinationAccountId.present
+          ? data.destinationAccountId.value
+          : this.destinationAccountId,
+      destinationAmountMinor: data.destinationAmountMinor.present
+          ? data.destinationAmountMinor.value
+          : this.destinationAmountMinor,
+      categoryId: data.categoryId.present
+          ? data.categoryId.value
+          : this.categoryId,
+      note: data.note.present ? data.note.value : this.note,
+      hidden: data.hidden.present ? data.hidden.value : this.hidden,
+      sortOrder: data.sortOrder.present ? data.sortOrder.value : this.sortOrder,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TransactionTemplateRow(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('kind: $kind, ')
+          ..write('sourceAccountId: $sourceAccountId, ')
+          ..write('amountMinor: $amountMinor, ')
+          ..write('destinationAccountId: $destinationAccountId, ')
+          ..write('destinationAmountMinor: $destinationAmountMinor, ')
+          ..write('categoryId: $categoryId, ')
+          ..write('note: $note, ')
+          ..write('hidden: $hidden, ')
+          ..write('sortOrder: $sortOrder')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    name,
+    kind,
+    sourceAccountId,
+    amountMinor,
+    destinationAccountId,
+    destinationAmountMinor,
+    categoryId,
+    note,
+    hidden,
+    sortOrder,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is TransactionTemplateRow &&
+          other.id == this.id &&
+          other.name == this.name &&
+          other.kind == this.kind &&
+          other.sourceAccountId == this.sourceAccountId &&
+          other.amountMinor == this.amountMinor &&
+          other.destinationAccountId == this.destinationAccountId &&
+          other.destinationAmountMinor == this.destinationAmountMinor &&
+          other.categoryId == this.categoryId &&
+          other.note == this.note &&
+          other.hidden == this.hidden &&
+          other.sortOrder == this.sortOrder);
+}
+
+class TransactionTemplatesCompanion
+    extends UpdateCompanion<TransactionTemplateRow> {
+  final Value<int> id;
+  final Value<String> name;
+  final Value<String> kind;
+  final Value<int> sourceAccountId;
+  final Value<int> amountMinor;
+  final Value<int?> destinationAccountId;
+  final Value<int?> destinationAmountMinor;
+  final Value<int> categoryId;
+  final Value<String> note;
+  final Value<bool> hidden;
+  final Value<int> sortOrder;
+  const TransactionTemplatesCompanion({
+    this.id = const Value.absent(),
+    this.name = const Value.absent(),
+    this.kind = const Value.absent(),
+    this.sourceAccountId = const Value.absent(),
+    this.amountMinor = const Value.absent(),
+    this.destinationAccountId = const Value.absent(),
+    this.destinationAmountMinor = const Value.absent(),
+    this.categoryId = const Value.absent(),
+    this.note = const Value.absent(),
+    this.hidden = const Value.absent(),
+    this.sortOrder = const Value.absent(),
+  });
+  TransactionTemplatesCompanion.insert({
+    this.id = const Value.absent(),
+    required String name,
+    required String kind,
+    required int sourceAccountId,
+    required int amountMinor,
+    this.destinationAccountId = const Value.absent(),
+    this.destinationAmountMinor = const Value.absent(),
+    required int categoryId,
+    this.note = const Value.absent(),
+    this.hidden = const Value.absent(),
+    required int sortOrder,
+  }) : name = Value(name),
+       kind = Value(kind),
+       sourceAccountId = Value(sourceAccountId),
+       amountMinor = Value(amountMinor),
+       categoryId = Value(categoryId),
+       sortOrder = Value(sortOrder);
+  static Insertable<TransactionTemplateRow> custom({
+    Expression<int>? id,
+    Expression<String>? name,
+    Expression<String>? kind,
+    Expression<int>? sourceAccountId,
+    Expression<int>? amountMinor,
+    Expression<int>? destinationAccountId,
+    Expression<int>? destinationAmountMinor,
+    Expression<int>? categoryId,
+    Expression<String>? note,
+    Expression<bool>? hidden,
+    Expression<int>? sortOrder,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (name != null) 'name': name,
+      if (kind != null) 'kind': kind,
+      if (sourceAccountId != null) 'source_account_id': sourceAccountId,
+      if (amountMinor != null) 'amount_minor': amountMinor,
+      if (destinationAccountId != null)
+        'destination_account_id': destinationAccountId,
+      if (destinationAmountMinor != null)
+        'destination_amount_minor': destinationAmountMinor,
+      if (categoryId != null) 'category_id': categoryId,
+      if (note != null) 'note': note,
+      if (hidden != null) 'hidden': hidden,
+      if (sortOrder != null) 'sort_order': sortOrder,
+    });
+  }
+
+  TransactionTemplatesCompanion copyWith({
+    Value<int>? id,
+    Value<String>? name,
+    Value<String>? kind,
+    Value<int>? sourceAccountId,
+    Value<int>? amountMinor,
+    Value<int?>? destinationAccountId,
+    Value<int?>? destinationAmountMinor,
+    Value<int>? categoryId,
+    Value<String>? note,
+    Value<bool>? hidden,
+    Value<int>? sortOrder,
+  }) {
+    return TransactionTemplatesCompanion(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      kind: kind ?? this.kind,
+      sourceAccountId: sourceAccountId ?? this.sourceAccountId,
+      amountMinor: amountMinor ?? this.amountMinor,
+      destinationAccountId: destinationAccountId ?? this.destinationAccountId,
+      destinationAmountMinor:
+          destinationAmountMinor ?? this.destinationAmountMinor,
+      categoryId: categoryId ?? this.categoryId,
+      note: note ?? this.note,
+      hidden: hidden ?? this.hidden,
+      sortOrder: sortOrder ?? this.sortOrder,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (kind.present) {
+      map['kind'] = Variable<String>(kind.value);
+    }
+    if (sourceAccountId.present) {
+      map['source_account_id'] = Variable<int>(sourceAccountId.value);
+    }
+    if (amountMinor.present) {
+      map['amount_minor'] = Variable<int>(amountMinor.value);
+    }
+    if (destinationAccountId.present) {
+      map['destination_account_id'] = Variable<int>(destinationAccountId.value);
+    }
+    if (destinationAmountMinor.present) {
+      map['destination_amount_minor'] = Variable<int>(
+        destinationAmountMinor.value,
+      );
+    }
+    if (categoryId.present) {
+      map['category_id'] = Variable<int>(categoryId.value);
+    }
+    if (note.present) {
+      map['note'] = Variable<String>(note.value);
+    }
+    if (hidden.present) {
+      map['hidden'] = Variable<bool>(hidden.value);
+    }
+    if (sortOrder.present) {
+      map['sort_order'] = Variable<int>(sortOrder.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TransactionTemplatesCompanion(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('kind: $kind, ')
+          ..write('sourceAccountId: $sourceAccountId, ')
+          ..write('amountMinor: $amountMinor, ')
+          ..write('destinationAccountId: $destinationAccountId, ')
+          ..write('destinationAmountMinor: $destinationAmountMinor, ')
+          ..write('categoryId: $categoryId, ')
+          ..write('note: $note, ')
+          ..write('hidden: $hidden, ')
+          ..write('sortOrder: $sortOrder')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $ScheduledPlansTable extends ScheduledPlans
+    with TableInfo<$ScheduledPlansTable, ScheduledPlanRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ScheduledPlansTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _templateIdMeta = const VerificationMeta(
+    'templateId',
+  );
+  @override
+  late final GeneratedColumn<int> templateId = GeneratedColumn<int>(
+    'template_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES transaction_templates (id) ON DELETE RESTRICT',
+    ),
+  );
+  static const VerificationMeta _timezoneIdMeta = const VerificationMeta(
+    'timezoneId',
+  );
+  @override
+  late final GeneratedColumn<String> timezoneId = GeneratedColumn<String>(
+    'timezone_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _startDateMeta = const VerificationMeta(
+    'startDate',
+  );
+  @override
+  late final GeneratedColumn<String> startDate = GeneratedColumn<String>(
+    'start_date',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _endDateMeta = const VerificationMeta(
+    'endDate',
+  );
+  @override
+  late final GeneratedColumn<String> endDate = GeneratedColumn<String>(
+    'end_date',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _localMinuteOfDayMeta = const VerificationMeta(
+    'localMinuteOfDay',
+  );
+  @override
+  late final GeneratedColumn<int> localMinuteOfDay = GeneratedColumn<int>(
+    'local_minute_of_day',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _frequencyMeta = const VerificationMeta(
+    'frequency',
+  );
+  @override
+  late final GeneratedColumn<String> frequency = GeneratedColumn<String>(
+    'frequency',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _intervalDaysMeta = const VerificationMeta(
+    'intervalDays',
+  );
+  @override
+  late final GeneratedColumn<int> intervalDays = GeneratedColumn<int>(
+    'interval_days',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _pausedMeta = const VerificationMeta('paused');
+  @override
+  late final GeneratedColumn<bool> paused = GeneratedColumn<bool>(
+    'paused',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("paused" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _nextScanFromMsMeta = const VerificationMeta(
+    'nextScanFromMs',
+  );
+  @override
+  late final GeneratedColumn<int> nextScanFromMs = GeneratedColumn<int>(
+    'next_scan_from_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _deletedAtMsMeta = const VerificationMeta(
+    'deletedAtMs',
+  );
+  @override
+  late final GeneratedColumn<int> deletedAtMs = GeneratedColumn<int>(
+    'deleted_at_ms',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _createdAtMsMeta = const VerificationMeta(
+    'createdAtMs',
+  );
+  @override
+  late final GeneratedColumn<int> createdAtMs = GeneratedColumn<int>(
+    'created_at_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMsMeta = const VerificationMeta(
+    'updatedAtMs',
+  );
+  @override
+  late final GeneratedColumn<int> updatedAtMs = GeneratedColumn<int>(
+    'updated_at_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    templateId,
+    timezoneId,
+    startDate,
+    endDate,
+    localMinuteOfDay,
+    frequency,
+    intervalDays,
+    paused,
+    nextScanFromMs,
+    deletedAtMs,
+    createdAtMs,
+    updatedAtMs,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'scheduled_plans';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ScheduledPlanRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('template_id')) {
+      context.handle(
+        _templateIdMeta,
+        templateId.isAcceptableOrUnknown(data['template_id']!, _templateIdMeta),
+      );
+    }
+    if (data.containsKey('timezone_id')) {
+      context.handle(
+        _timezoneIdMeta,
+        timezoneId.isAcceptableOrUnknown(data['timezone_id']!, _timezoneIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_timezoneIdMeta);
+    }
+    if (data.containsKey('start_date')) {
+      context.handle(
+        _startDateMeta,
+        startDate.isAcceptableOrUnknown(data['start_date']!, _startDateMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_startDateMeta);
+    }
+    if (data.containsKey('end_date')) {
+      context.handle(
+        _endDateMeta,
+        endDate.isAcceptableOrUnknown(data['end_date']!, _endDateMeta),
+      );
+    }
+    if (data.containsKey('local_minute_of_day')) {
+      context.handle(
+        _localMinuteOfDayMeta,
+        localMinuteOfDay.isAcceptableOrUnknown(
+          data['local_minute_of_day']!,
+          _localMinuteOfDayMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_localMinuteOfDayMeta);
+    }
+    if (data.containsKey('frequency')) {
+      context.handle(
+        _frequencyMeta,
+        frequency.isAcceptableOrUnknown(data['frequency']!, _frequencyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_frequencyMeta);
+    }
+    if (data.containsKey('interval_days')) {
+      context.handle(
+        _intervalDaysMeta,
+        intervalDays.isAcceptableOrUnknown(
+          data['interval_days']!,
+          _intervalDaysMeta,
+        ),
+      );
+    }
+    if (data.containsKey('paused')) {
+      context.handle(
+        _pausedMeta,
+        paused.isAcceptableOrUnknown(data['paused']!, _pausedMeta),
+      );
+    }
+    if (data.containsKey('next_scan_from_ms')) {
+      context.handle(
+        _nextScanFromMsMeta,
+        nextScanFromMs.isAcceptableOrUnknown(
+          data['next_scan_from_ms']!,
+          _nextScanFromMsMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_nextScanFromMsMeta);
+    }
+    if (data.containsKey('deleted_at_ms')) {
+      context.handle(
+        _deletedAtMsMeta,
+        deletedAtMs.isAcceptableOrUnknown(
+          data['deleted_at_ms']!,
+          _deletedAtMsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('created_at_ms')) {
+      context.handle(
+        _createdAtMsMeta,
+        createdAtMs.isAcceptableOrUnknown(
+          data['created_at_ms']!,
+          _createdAtMsMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMsMeta);
+    }
+    if (data.containsKey('updated_at_ms')) {
+      context.handle(
+        _updatedAtMsMeta,
+        updatedAtMs.isAcceptableOrUnknown(
+          data['updated_at_ms']!,
+          _updatedAtMsMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMsMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  List<Set<GeneratedColumn>> get uniqueKeys => [
+    {templateId},
+  ];
+  @override
+  ScheduledPlanRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ScheduledPlanRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      templateId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}template_id'],
+      ),
+      timezoneId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}timezone_id'],
+      )!,
+      startDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}start_date'],
+      )!,
+      endDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}end_date'],
+      ),
+      localMinuteOfDay: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}local_minute_of_day'],
+      )!,
+      frequency: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}frequency'],
+      )!,
+      intervalDays: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}interval_days'],
+      ),
+      paused: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}paused'],
+      )!,
+      nextScanFromMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}next_scan_from_ms'],
+      )!,
+      deletedAtMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}deleted_at_ms'],
+      ),
+      createdAtMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}created_at_ms'],
+      )!,
+      updatedAtMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}updated_at_ms'],
+      )!,
+    );
+  }
+
+  @override
+  $ScheduledPlansTable createAlias(String alias) {
+    return $ScheduledPlansTable(attachedDatabase, alias);
+  }
+}
+
+class ScheduledPlanRow extends DataClass
+    implements Insertable<ScheduledPlanRow> {
+  final int id;
+
+  /// Ordinary template holding the transaction fields of this plan.
+  ///
+  /// Restricted so a template owned by a plan is never deleted by the ordinary
+  /// template maintenance path; deleting the plan clears the relation first.
+  final int? templateId;
+
+  /// Offline IANA identifier the rule is evaluated in.
+  final String timezoneId;
+
+  /// Inclusive first nominal day, fixed width `YYYY-MM-DD`.
+  final String startDate;
+
+  /// Inclusive last nominal day, null when the plan never ends.
+  final String? endDate;
+
+  /// Wall clock time of day in [timezoneId], minutes from local midnight.
+  final int localMinuteOfDay;
+
+  /// Calendar rule kind: `daily`, `weekly`, `monthly`, `yearly`, `every_n_days`.
+  final String frequency;
+
+  /// Positive day interval of `every_n_days`, null for every other rule.
+  final int? intervalDays;
+
+  /// Whether the plan itself is paused. The global switch stays separate.
+  final bool paused;
+
+  /// Inclusive UTC boundary the next scan starts from.
+  final int nextScanFromMs;
+
+  /// Soft delete marker: history stays readable, nothing is generated after it.
+  final int? deletedAtMs;
+  final int createdAtMs;
+  final int updatedAtMs;
+  const ScheduledPlanRow({
+    required this.id,
+    this.templateId,
+    required this.timezoneId,
+    required this.startDate,
+    this.endDate,
+    required this.localMinuteOfDay,
+    required this.frequency,
+    this.intervalDays,
+    required this.paused,
+    required this.nextScanFromMs,
+    this.deletedAtMs,
+    required this.createdAtMs,
+    required this.updatedAtMs,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    if (!nullToAbsent || templateId != null) {
+      map['template_id'] = Variable<int>(templateId);
+    }
+    map['timezone_id'] = Variable<String>(timezoneId);
+    map['start_date'] = Variable<String>(startDate);
+    if (!nullToAbsent || endDate != null) {
+      map['end_date'] = Variable<String>(endDate);
+    }
+    map['local_minute_of_day'] = Variable<int>(localMinuteOfDay);
+    map['frequency'] = Variable<String>(frequency);
+    if (!nullToAbsent || intervalDays != null) {
+      map['interval_days'] = Variable<int>(intervalDays);
+    }
+    map['paused'] = Variable<bool>(paused);
+    map['next_scan_from_ms'] = Variable<int>(nextScanFromMs);
+    if (!nullToAbsent || deletedAtMs != null) {
+      map['deleted_at_ms'] = Variable<int>(deletedAtMs);
+    }
+    map['created_at_ms'] = Variable<int>(createdAtMs);
+    map['updated_at_ms'] = Variable<int>(updatedAtMs);
+    return map;
+  }
+
+  ScheduledPlansCompanion toCompanion(bool nullToAbsent) {
+    return ScheduledPlansCompanion(
+      id: Value(id),
+      templateId: templateId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(templateId),
+      timezoneId: Value(timezoneId),
+      startDate: Value(startDate),
+      endDate: endDate == null && nullToAbsent
+          ? const Value.absent()
+          : Value(endDate),
+      localMinuteOfDay: Value(localMinuteOfDay),
+      frequency: Value(frequency),
+      intervalDays: intervalDays == null && nullToAbsent
+          ? const Value.absent()
+          : Value(intervalDays),
+      paused: Value(paused),
+      nextScanFromMs: Value(nextScanFromMs),
+      deletedAtMs: deletedAtMs == null && nullToAbsent
+          ? const Value.absent()
+          : Value(deletedAtMs),
+      createdAtMs: Value(createdAtMs),
+      updatedAtMs: Value(updatedAtMs),
+    );
+  }
+
+  factory ScheduledPlanRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ScheduledPlanRow(
+      id: serializer.fromJson<int>(json['id']),
+      templateId: serializer.fromJson<int?>(json['templateId']),
+      timezoneId: serializer.fromJson<String>(json['timezoneId']),
+      startDate: serializer.fromJson<String>(json['startDate']),
+      endDate: serializer.fromJson<String?>(json['endDate']),
+      localMinuteOfDay: serializer.fromJson<int>(json['localMinuteOfDay']),
+      frequency: serializer.fromJson<String>(json['frequency']),
+      intervalDays: serializer.fromJson<int?>(json['intervalDays']),
+      paused: serializer.fromJson<bool>(json['paused']),
+      nextScanFromMs: serializer.fromJson<int>(json['nextScanFromMs']),
+      deletedAtMs: serializer.fromJson<int?>(json['deletedAtMs']),
+      createdAtMs: serializer.fromJson<int>(json['createdAtMs']),
+      updatedAtMs: serializer.fromJson<int>(json['updatedAtMs']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'templateId': serializer.toJson<int?>(templateId),
+      'timezoneId': serializer.toJson<String>(timezoneId),
+      'startDate': serializer.toJson<String>(startDate),
+      'endDate': serializer.toJson<String?>(endDate),
+      'localMinuteOfDay': serializer.toJson<int>(localMinuteOfDay),
+      'frequency': serializer.toJson<String>(frequency),
+      'intervalDays': serializer.toJson<int?>(intervalDays),
+      'paused': serializer.toJson<bool>(paused),
+      'nextScanFromMs': serializer.toJson<int>(nextScanFromMs),
+      'deletedAtMs': serializer.toJson<int?>(deletedAtMs),
+      'createdAtMs': serializer.toJson<int>(createdAtMs),
+      'updatedAtMs': serializer.toJson<int>(updatedAtMs),
+    };
+  }
+
+  ScheduledPlanRow copyWith({
+    int? id,
+    Value<int?> templateId = const Value.absent(),
+    String? timezoneId,
+    String? startDate,
+    Value<String?> endDate = const Value.absent(),
+    int? localMinuteOfDay,
+    String? frequency,
+    Value<int?> intervalDays = const Value.absent(),
+    bool? paused,
+    int? nextScanFromMs,
+    Value<int?> deletedAtMs = const Value.absent(),
+    int? createdAtMs,
+    int? updatedAtMs,
+  }) => ScheduledPlanRow(
+    id: id ?? this.id,
+    templateId: templateId.present ? templateId.value : this.templateId,
+    timezoneId: timezoneId ?? this.timezoneId,
+    startDate: startDate ?? this.startDate,
+    endDate: endDate.present ? endDate.value : this.endDate,
+    localMinuteOfDay: localMinuteOfDay ?? this.localMinuteOfDay,
+    frequency: frequency ?? this.frequency,
+    intervalDays: intervalDays.present ? intervalDays.value : this.intervalDays,
+    paused: paused ?? this.paused,
+    nextScanFromMs: nextScanFromMs ?? this.nextScanFromMs,
+    deletedAtMs: deletedAtMs.present ? deletedAtMs.value : this.deletedAtMs,
+    createdAtMs: createdAtMs ?? this.createdAtMs,
+    updatedAtMs: updatedAtMs ?? this.updatedAtMs,
+  );
+  ScheduledPlanRow copyWithCompanion(ScheduledPlansCompanion data) {
+    return ScheduledPlanRow(
+      id: data.id.present ? data.id.value : this.id,
+      templateId: data.templateId.present
+          ? data.templateId.value
+          : this.templateId,
+      timezoneId: data.timezoneId.present
+          ? data.timezoneId.value
+          : this.timezoneId,
+      startDate: data.startDate.present ? data.startDate.value : this.startDate,
+      endDate: data.endDate.present ? data.endDate.value : this.endDate,
+      localMinuteOfDay: data.localMinuteOfDay.present
+          ? data.localMinuteOfDay.value
+          : this.localMinuteOfDay,
+      frequency: data.frequency.present ? data.frequency.value : this.frequency,
+      intervalDays: data.intervalDays.present
+          ? data.intervalDays.value
+          : this.intervalDays,
+      paused: data.paused.present ? data.paused.value : this.paused,
+      nextScanFromMs: data.nextScanFromMs.present
+          ? data.nextScanFromMs.value
+          : this.nextScanFromMs,
+      deletedAtMs: data.deletedAtMs.present
+          ? data.deletedAtMs.value
+          : this.deletedAtMs,
+      createdAtMs: data.createdAtMs.present
+          ? data.createdAtMs.value
+          : this.createdAtMs,
+      updatedAtMs: data.updatedAtMs.present
+          ? data.updatedAtMs.value
+          : this.updatedAtMs,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ScheduledPlanRow(')
+          ..write('id: $id, ')
+          ..write('templateId: $templateId, ')
+          ..write('timezoneId: $timezoneId, ')
+          ..write('startDate: $startDate, ')
+          ..write('endDate: $endDate, ')
+          ..write('localMinuteOfDay: $localMinuteOfDay, ')
+          ..write('frequency: $frequency, ')
+          ..write('intervalDays: $intervalDays, ')
+          ..write('paused: $paused, ')
+          ..write('nextScanFromMs: $nextScanFromMs, ')
+          ..write('deletedAtMs: $deletedAtMs, ')
+          ..write('createdAtMs: $createdAtMs, ')
+          ..write('updatedAtMs: $updatedAtMs')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    templateId,
+    timezoneId,
+    startDate,
+    endDate,
+    localMinuteOfDay,
+    frequency,
+    intervalDays,
+    paused,
+    nextScanFromMs,
+    deletedAtMs,
+    createdAtMs,
+    updatedAtMs,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ScheduledPlanRow &&
+          other.id == this.id &&
+          other.templateId == this.templateId &&
+          other.timezoneId == this.timezoneId &&
+          other.startDate == this.startDate &&
+          other.endDate == this.endDate &&
+          other.localMinuteOfDay == this.localMinuteOfDay &&
+          other.frequency == this.frequency &&
+          other.intervalDays == this.intervalDays &&
+          other.paused == this.paused &&
+          other.nextScanFromMs == this.nextScanFromMs &&
+          other.deletedAtMs == this.deletedAtMs &&
+          other.createdAtMs == this.createdAtMs &&
+          other.updatedAtMs == this.updatedAtMs);
+}
+
+class ScheduledPlansCompanion extends UpdateCompanion<ScheduledPlanRow> {
+  final Value<int> id;
+  final Value<int?> templateId;
+  final Value<String> timezoneId;
+  final Value<String> startDate;
+  final Value<String?> endDate;
+  final Value<int> localMinuteOfDay;
+  final Value<String> frequency;
+  final Value<int?> intervalDays;
+  final Value<bool> paused;
+  final Value<int> nextScanFromMs;
+  final Value<int?> deletedAtMs;
+  final Value<int> createdAtMs;
+  final Value<int> updatedAtMs;
+  const ScheduledPlansCompanion({
+    this.id = const Value.absent(),
+    this.templateId = const Value.absent(),
+    this.timezoneId = const Value.absent(),
+    this.startDate = const Value.absent(),
+    this.endDate = const Value.absent(),
+    this.localMinuteOfDay = const Value.absent(),
+    this.frequency = const Value.absent(),
+    this.intervalDays = const Value.absent(),
+    this.paused = const Value.absent(),
+    this.nextScanFromMs = const Value.absent(),
+    this.deletedAtMs = const Value.absent(),
+    this.createdAtMs = const Value.absent(),
+    this.updatedAtMs = const Value.absent(),
+  });
+  ScheduledPlansCompanion.insert({
+    this.id = const Value.absent(),
+    this.templateId = const Value.absent(),
+    required String timezoneId,
+    required String startDate,
+    this.endDate = const Value.absent(),
+    required int localMinuteOfDay,
+    required String frequency,
+    this.intervalDays = const Value.absent(),
+    this.paused = const Value.absent(),
+    required int nextScanFromMs,
+    this.deletedAtMs = const Value.absent(),
+    required int createdAtMs,
+    required int updatedAtMs,
+  }) : timezoneId = Value(timezoneId),
+       startDate = Value(startDate),
+       localMinuteOfDay = Value(localMinuteOfDay),
+       frequency = Value(frequency),
+       nextScanFromMs = Value(nextScanFromMs),
+       createdAtMs = Value(createdAtMs),
+       updatedAtMs = Value(updatedAtMs);
+  static Insertable<ScheduledPlanRow> custom({
+    Expression<int>? id,
+    Expression<int>? templateId,
+    Expression<String>? timezoneId,
+    Expression<String>? startDate,
+    Expression<String>? endDate,
+    Expression<int>? localMinuteOfDay,
+    Expression<String>? frequency,
+    Expression<int>? intervalDays,
+    Expression<bool>? paused,
+    Expression<int>? nextScanFromMs,
+    Expression<int>? deletedAtMs,
+    Expression<int>? createdAtMs,
+    Expression<int>? updatedAtMs,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (templateId != null) 'template_id': templateId,
+      if (timezoneId != null) 'timezone_id': timezoneId,
+      if (startDate != null) 'start_date': startDate,
+      if (endDate != null) 'end_date': endDate,
+      if (localMinuteOfDay != null) 'local_minute_of_day': localMinuteOfDay,
+      if (frequency != null) 'frequency': frequency,
+      if (intervalDays != null) 'interval_days': intervalDays,
+      if (paused != null) 'paused': paused,
+      if (nextScanFromMs != null) 'next_scan_from_ms': nextScanFromMs,
+      if (deletedAtMs != null) 'deleted_at_ms': deletedAtMs,
+      if (createdAtMs != null) 'created_at_ms': createdAtMs,
+      if (updatedAtMs != null) 'updated_at_ms': updatedAtMs,
+    });
+  }
+
+  ScheduledPlansCompanion copyWith({
+    Value<int>? id,
+    Value<int?>? templateId,
+    Value<String>? timezoneId,
+    Value<String>? startDate,
+    Value<String?>? endDate,
+    Value<int>? localMinuteOfDay,
+    Value<String>? frequency,
+    Value<int?>? intervalDays,
+    Value<bool>? paused,
+    Value<int>? nextScanFromMs,
+    Value<int?>? deletedAtMs,
+    Value<int>? createdAtMs,
+    Value<int>? updatedAtMs,
+  }) {
+    return ScheduledPlansCompanion(
+      id: id ?? this.id,
+      templateId: templateId ?? this.templateId,
+      timezoneId: timezoneId ?? this.timezoneId,
+      startDate: startDate ?? this.startDate,
+      endDate: endDate ?? this.endDate,
+      localMinuteOfDay: localMinuteOfDay ?? this.localMinuteOfDay,
+      frequency: frequency ?? this.frequency,
+      intervalDays: intervalDays ?? this.intervalDays,
+      paused: paused ?? this.paused,
+      nextScanFromMs: nextScanFromMs ?? this.nextScanFromMs,
+      deletedAtMs: deletedAtMs ?? this.deletedAtMs,
+      createdAtMs: createdAtMs ?? this.createdAtMs,
+      updatedAtMs: updatedAtMs ?? this.updatedAtMs,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (templateId.present) {
+      map['template_id'] = Variable<int>(templateId.value);
+    }
+    if (timezoneId.present) {
+      map['timezone_id'] = Variable<String>(timezoneId.value);
+    }
+    if (startDate.present) {
+      map['start_date'] = Variable<String>(startDate.value);
+    }
+    if (endDate.present) {
+      map['end_date'] = Variable<String>(endDate.value);
+    }
+    if (localMinuteOfDay.present) {
+      map['local_minute_of_day'] = Variable<int>(localMinuteOfDay.value);
+    }
+    if (frequency.present) {
+      map['frequency'] = Variable<String>(frequency.value);
+    }
+    if (intervalDays.present) {
+      map['interval_days'] = Variable<int>(intervalDays.value);
+    }
+    if (paused.present) {
+      map['paused'] = Variable<bool>(paused.value);
+    }
+    if (nextScanFromMs.present) {
+      map['next_scan_from_ms'] = Variable<int>(nextScanFromMs.value);
+    }
+    if (deletedAtMs.present) {
+      map['deleted_at_ms'] = Variable<int>(deletedAtMs.value);
+    }
+    if (createdAtMs.present) {
+      map['created_at_ms'] = Variable<int>(createdAtMs.value);
+    }
+    if (updatedAtMs.present) {
+      map['updated_at_ms'] = Variable<int>(updatedAtMs.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ScheduledPlansCompanion(')
+          ..write('id: $id, ')
+          ..write('templateId: $templateId, ')
+          ..write('timezoneId: $timezoneId, ')
+          ..write('startDate: $startDate, ')
+          ..write('endDate: $endDate, ')
+          ..write('localMinuteOfDay: $localMinuteOfDay, ')
+          ..write('frequency: $frequency, ')
+          ..write('intervalDays: $intervalDays, ')
+          ..write('paused: $paused, ')
+          ..write('nextScanFromMs: $nextScanFromMs, ')
+          ..write('deletedAtMs: $deletedAtMs, ')
+          ..write('createdAtMs: $createdAtMs, ')
+          ..write('updatedAtMs: $updatedAtMs')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $ScheduledOccurrencesTable extends ScheduledOccurrences
+    with TableInfo<$ScheduledOccurrencesTable, ScheduledOccurrenceRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ScheduledOccurrencesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _planIdMeta = const VerificationMeta('planId');
+  @override
+  late final GeneratedColumn<int> planId = GeneratedColumn<int>(
+    'plan_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES scheduled_plans (id) ON DELETE RESTRICT',
+    ),
+  );
+  static const VerificationMeta _scheduledLocalDateMeta =
+      const VerificationMeta('scheduledLocalDate');
+  @override
+  late final GeneratedColumn<String> scheduledLocalDate =
+      GeneratedColumn<String>(
+        'scheduled_local_date',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: true,
+      );
+  static const VerificationMeta _timezoneIdMeta = const VerificationMeta(
+    'timezoneId',
+  );
+  @override
+  late final GeneratedColumn<String> timezoneId = GeneratedColumn<String>(
+    'timezone_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _actualOccurredAtMsMeta =
+      const VerificationMeta('actualOccurredAtMs');
+  @override
+  late final GeneratedColumn<int> actualOccurredAtMs = GeneratedColumn<int>(
+    'actual_occurred_at_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _actualLocalDateMeta = const VerificationMeta(
+    'actualLocalDate',
+  );
+  @override
+  late final GeneratedColumn<String> actualLocalDate = GeneratedColumn<String>(
+    'actual_local_date',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _utcOffsetMinutesMeta = const VerificationMeta(
+    'utcOffsetMinutes',
+  );
+  @override
+  late final GeneratedColumn<int> utcOffsetMinutes = GeneratedColumn<int>(
+    'utc_offset_minutes',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _statusMeta = const VerificationMeta('status');
+  @override
+  late final GeneratedColumn<String> status = GeneratedColumn<String>(
+    'status',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _skipReasonMeta = const VerificationMeta(
+    'skipReason',
+  );
+  @override
+  late final GeneratedColumn<String> skipReason = GeneratedColumn<String>(
+    'skip_reason',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _planNameMeta = const VerificationMeta(
+    'planName',
+  );
+  @override
+  late final GeneratedColumn<String> planName = GeneratedColumn<String>(
+    'plan_name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _kindMeta = const VerificationMeta('kind');
+  @override
+  late final GeneratedColumn<String> kind = GeneratedColumn<String>(
+    'kind',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _sourceAccountIdMeta = const VerificationMeta(
+    'sourceAccountId',
+  );
+  @override
+  late final GeneratedColumn<int> sourceAccountId = GeneratedColumn<int>(
+    'source_account_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _amountMinorMeta = const VerificationMeta(
+    'amountMinor',
+  );
+  @override
+  late final GeneratedColumn<int> amountMinor = GeneratedColumn<int>(
+    'amount_minor',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _currencyCodeMeta = const VerificationMeta(
+    'currencyCode',
+  );
+  @override
+  late final GeneratedColumn<String> currencyCode = GeneratedColumn<String>(
+    'currency_code',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _destinationAccountIdMeta =
+      const VerificationMeta('destinationAccountId');
+  @override
+  late final GeneratedColumn<int> destinationAccountId = GeneratedColumn<int>(
+    'destination_account_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _destinationAmountMinorMeta =
+      const VerificationMeta('destinationAmountMinor');
+  @override
+  late final GeneratedColumn<int> destinationAmountMinor = GeneratedColumn<int>(
+    'destination_amount_minor',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _destinationCurrencyCodeMeta =
+      const VerificationMeta('destinationCurrencyCode');
+  @override
+  late final GeneratedColumn<String> destinationCurrencyCode =
+      GeneratedColumn<String>(
+        'destination_currency_code',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _categoryIdMeta = const VerificationMeta(
+    'categoryId',
+  );
+  @override
+  late final GeneratedColumn<int> categoryId = GeneratedColumn<int>(
+    'category_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _noteMeta = const VerificationMeta('note');
+  @override
+  late final GeneratedColumn<String> note = GeneratedColumn<String>(
+    'note',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _tagIdsJsonMeta = const VerificationMeta(
+    'tagIdsJson',
+  );
+  @override
+  late final GeneratedColumn<String> tagIdsJson = GeneratedColumn<String>(
+    'tag_ids_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('[]'),
+  );
+  static const VerificationMeta _failureCodeMeta = const VerificationMeta(
+    'failureCode',
+  );
+  @override
+  late final GeneratedColumn<String> failureCode = GeneratedColumn<String>(
+    'failure_code',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _failureFieldMeta = const VerificationMeta(
+    'failureField',
+  );
+  @override
+  late final GeneratedColumn<String> failureField = GeneratedColumn<String>(
+    'failure_field',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _failureMessageMeta = const VerificationMeta(
+    'failureMessage',
+  );
+  @override
+  late final GeneratedColumn<String> failureMessage = GeneratedColumn<String>(
+    'failure_message',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _createdAtMsMeta = const VerificationMeta(
+    'createdAtMs',
+  );
+  @override
+  late final GeneratedColumn<int> createdAtMs = GeneratedColumn<int>(
+    'created_at_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMsMeta = const VerificationMeta(
+    'updatedAtMs',
+  );
+  @override
+  late final GeneratedColumn<int> updatedAtMs = GeneratedColumn<int>(
+    'updated_at_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    planId,
+    scheduledLocalDate,
+    timezoneId,
+    actualOccurredAtMs,
+    actualLocalDate,
+    utcOffsetMinutes,
+    status,
+    skipReason,
+    planName,
+    kind,
+    sourceAccountId,
+    amountMinor,
+    currencyCode,
+    destinationAccountId,
+    destinationAmountMinor,
+    destinationCurrencyCode,
+    categoryId,
+    note,
+    tagIdsJson,
+    failureCode,
+    failureField,
+    failureMessage,
+    createdAtMs,
+    updatedAtMs,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'scheduled_occurrences';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ScheduledOccurrenceRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('plan_id')) {
+      context.handle(
+        _planIdMeta,
+        planId.isAcceptableOrUnknown(data['plan_id']!, _planIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_planIdMeta);
+    }
+    if (data.containsKey('scheduled_local_date')) {
+      context.handle(
+        _scheduledLocalDateMeta,
+        scheduledLocalDate.isAcceptableOrUnknown(
+          data['scheduled_local_date']!,
+          _scheduledLocalDateMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_scheduledLocalDateMeta);
+    }
+    if (data.containsKey('timezone_id')) {
+      context.handle(
+        _timezoneIdMeta,
+        timezoneId.isAcceptableOrUnknown(data['timezone_id']!, _timezoneIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_timezoneIdMeta);
+    }
+    if (data.containsKey('actual_occurred_at_ms')) {
+      context.handle(
+        _actualOccurredAtMsMeta,
+        actualOccurredAtMs.isAcceptableOrUnknown(
+          data['actual_occurred_at_ms']!,
+          _actualOccurredAtMsMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_actualOccurredAtMsMeta);
+    }
+    if (data.containsKey('actual_local_date')) {
+      context.handle(
+        _actualLocalDateMeta,
+        actualLocalDate.isAcceptableOrUnknown(
+          data['actual_local_date']!,
+          _actualLocalDateMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_actualLocalDateMeta);
+    }
+    if (data.containsKey('utc_offset_minutes')) {
+      context.handle(
+        _utcOffsetMinutesMeta,
+        utcOffsetMinutes.isAcceptableOrUnknown(
+          data['utc_offset_minutes']!,
+          _utcOffsetMinutesMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_utcOffsetMinutesMeta);
+    }
+    if (data.containsKey('status')) {
+      context.handle(
+        _statusMeta,
+        status.isAcceptableOrUnknown(data['status']!, _statusMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_statusMeta);
+    }
+    if (data.containsKey('skip_reason')) {
+      context.handle(
+        _skipReasonMeta,
+        skipReason.isAcceptableOrUnknown(data['skip_reason']!, _skipReasonMeta),
+      );
+    }
+    if (data.containsKey('plan_name')) {
+      context.handle(
+        _planNameMeta,
+        planName.isAcceptableOrUnknown(data['plan_name']!, _planNameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_planNameMeta);
+    }
+    if (data.containsKey('kind')) {
+      context.handle(
+        _kindMeta,
+        kind.isAcceptableOrUnknown(data['kind']!, _kindMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_kindMeta);
+    }
+    if (data.containsKey('source_account_id')) {
+      context.handle(
+        _sourceAccountIdMeta,
+        sourceAccountId.isAcceptableOrUnknown(
+          data['source_account_id']!,
+          _sourceAccountIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_sourceAccountIdMeta);
+    }
+    if (data.containsKey('amount_minor')) {
+      context.handle(
+        _amountMinorMeta,
+        amountMinor.isAcceptableOrUnknown(
+          data['amount_minor']!,
+          _amountMinorMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_amountMinorMeta);
+    }
+    if (data.containsKey('currency_code')) {
+      context.handle(
+        _currencyCodeMeta,
+        currencyCode.isAcceptableOrUnknown(
+          data['currency_code']!,
+          _currencyCodeMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_currencyCodeMeta);
+    }
+    if (data.containsKey('destination_account_id')) {
+      context.handle(
+        _destinationAccountIdMeta,
+        destinationAccountId.isAcceptableOrUnknown(
+          data['destination_account_id']!,
+          _destinationAccountIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('destination_amount_minor')) {
+      context.handle(
+        _destinationAmountMinorMeta,
+        destinationAmountMinor.isAcceptableOrUnknown(
+          data['destination_amount_minor']!,
+          _destinationAmountMinorMeta,
+        ),
+      );
+    }
+    if (data.containsKey('destination_currency_code')) {
+      context.handle(
+        _destinationCurrencyCodeMeta,
+        destinationCurrencyCode.isAcceptableOrUnknown(
+          data['destination_currency_code']!,
+          _destinationCurrencyCodeMeta,
+        ),
+      );
+    }
+    if (data.containsKey('category_id')) {
+      context.handle(
+        _categoryIdMeta,
+        categoryId.isAcceptableOrUnknown(data['category_id']!, _categoryIdMeta),
+      );
+    }
+    if (data.containsKey('note')) {
+      context.handle(
+        _noteMeta,
+        note.isAcceptableOrUnknown(data['note']!, _noteMeta),
+      );
+    }
+    if (data.containsKey('tag_ids_json')) {
+      context.handle(
+        _tagIdsJsonMeta,
+        tagIdsJson.isAcceptableOrUnknown(
+          data['tag_ids_json']!,
+          _tagIdsJsonMeta,
+        ),
+      );
+    }
+    if (data.containsKey('failure_code')) {
+      context.handle(
+        _failureCodeMeta,
+        failureCode.isAcceptableOrUnknown(
+          data['failure_code']!,
+          _failureCodeMeta,
+        ),
+      );
+    }
+    if (data.containsKey('failure_field')) {
+      context.handle(
+        _failureFieldMeta,
+        failureField.isAcceptableOrUnknown(
+          data['failure_field']!,
+          _failureFieldMeta,
+        ),
+      );
+    }
+    if (data.containsKey('failure_message')) {
+      context.handle(
+        _failureMessageMeta,
+        failureMessage.isAcceptableOrUnknown(
+          data['failure_message']!,
+          _failureMessageMeta,
+        ),
+      );
+    }
+    if (data.containsKey('created_at_ms')) {
+      context.handle(
+        _createdAtMsMeta,
+        createdAtMs.isAcceptableOrUnknown(
+          data['created_at_ms']!,
+          _createdAtMsMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMsMeta);
+    }
+    if (data.containsKey('updated_at_ms')) {
+      context.handle(
+        _updatedAtMsMeta,
+        updatedAtMs.isAcceptableOrUnknown(
+          data['updated_at_ms']!,
+          _updatedAtMsMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMsMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  ScheduledOccurrenceRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ScheduledOccurrenceRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      planId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}plan_id'],
+      )!,
+      scheduledLocalDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}scheduled_local_date'],
+      )!,
+      timezoneId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}timezone_id'],
+      )!,
+      actualOccurredAtMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}actual_occurred_at_ms'],
+      )!,
+      actualLocalDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}actual_local_date'],
+      )!,
+      utcOffsetMinutes: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}utc_offset_minutes'],
+      )!,
+      status: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}status'],
+      )!,
+      skipReason: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}skip_reason'],
+      ),
+      planName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}plan_name'],
+      )!,
+      kind: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}kind'],
+      )!,
+      sourceAccountId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}source_account_id'],
+      )!,
+      amountMinor: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}amount_minor'],
+      )!,
+      currencyCode: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}currency_code'],
+      )!,
+      destinationAccountId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}destination_account_id'],
+      ),
+      destinationAmountMinor: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}destination_amount_minor'],
+      ),
+      destinationCurrencyCode: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}destination_currency_code'],
+      ),
+      categoryId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}category_id'],
+      ),
+      note: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}note'],
+      )!,
+      tagIdsJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}tag_ids_json'],
+      )!,
+      failureCode: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}failure_code'],
+      ),
+      failureField: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}failure_field'],
+      ),
+      failureMessage: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}failure_message'],
+      ),
+      createdAtMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}created_at_ms'],
+      )!,
+      updatedAtMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}updated_at_ms'],
+      )!,
+    );
+  }
+
+  @override
+  $ScheduledOccurrencesTable createAlias(String alias) {
+    return $ScheduledOccurrencesTable(attachedDatabase, alias);
+  }
+}
+
+class ScheduledOccurrenceRow extends DataClass
+    implements Insertable<ScheduledOccurrenceRow> {
+  final int id;
+  final int planId;
+
+  /// Nominal day of the rule, `YYYY-MM-DD`; the de-duplication identity.
+  final String scheduledLocalDate;
+
+  /// Plan zone the nominal wall clock was resolved in.
+  final String timezoneId;
+
+  /// Resolved UTC instant actually recorded on the transaction.
+  final int actualOccurredAtMs;
+
+  /// Local calendar day of [actualOccurredAtMs] in [timezoneId].
+  final String actualLocalDate;
+  final int utcOffsetMinutes;
+
+  /// `pending`, `posted`, `skipped` or `cancelled`.
+  final String status;
+
+  /// Why a `skipped` row was not posted: `plan_paused` or `auto_post_disabled`.
+  final String? skipReason;
+  final String planName;
+  final String kind;
+  final int sourceAccountId;
+  final int amountMinor;
+
+  /// Source side currency this amount was captured with.
+  ///
+  /// Posting compares it with the latest account currency, so an amount is never
+  /// reinterpreted after the account gained or lost its currency lock.
+  final String currencyCode;
+  final int? destinationAccountId;
+  final int? destinationAmountMinor;
+
+  /// Destination side currency, present exactly when the target account is.
+  final String? destinationCurrencyCode;
+  final int? categoryId;
+  final String note;
+
+  /// Snapshot of the final tag set, as a JSON array of tag ids.
+  final String tagIdsJson;
+
+  /// Structured failure of the last posting attempt; null while clean.
+  final String? failureCode;
+
+  /// Field of the occurrence the failure points at, for the correction form.
+  final String? failureField;
+  final String? failureMessage;
+  final int createdAtMs;
+  final int updatedAtMs;
+  const ScheduledOccurrenceRow({
+    required this.id,
+    required this.planId,
+    required this.scheduledLocalDate,
+    required this.timezoneId,
+    required this.actualOccurredAtMs,
+    required this.actualLocalDate,
+    required this.utcOffsetMinutes,
+    required this.status,
+    this.skipReason,
+    required this.planName,
+    required this.kind,
+    required this.sourceAccountId,
+    required this.amountMinor,
+    required this.currencyCode,
+    this.destinationAccountId,
+    this.destinationAmountMinor,
+    this.destinationCurrencyCode,
+    this.categoryId,
+    required this.note,
+    required this.tagIdsJson,
+    this.failureCode,
+    this.failureField,
+    this.failureMessage,
+    required this.createdAtMs,
+    required this.updatedAtMs,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['plan_id'] = Variable<int>(planId);
+    map['scheduled_local_date'] = Variable<String>(scheduledLocalDate);
+    map['timezone_id'] = Variable<String>(timezoneId);
+    map['actual_occurred_at_ms'] = Variable<int>(actualOccurredAtMs);
+    map['actual_local_date'] = Variable<String>(actualLocalDate);
+    map['utc_offset_minutes'] = Variable<int>(utcOffsetMinutes);
+    map['status'] = Variable<String>(status);
+    if (!nullToAbsent || skipReason != null) {
+      map['skip_reason'] = Variable<String>(skipReason);
+    }
+    map['plan_name'] = Variable<String>(planName);
+    map['kind'] = Variable<String>(kind);
+    map['source_account_id'] = Variable<int>(sourceAccountId);
+    map['amount_minor'] = Variable<int>(amountMinor);
+    map['currency_code'] = Variable<String>(currencyCode);
+    if (!nullToAbsent || destinationAccountId != null) {
+      map['destination_account_id'] = Variable<int>(destinationAccountId);
+    }
+    if (!nullToAbsent || destinationAmountMinor != null) {
+      map['destination_amount_minor'] = Variable<int>(destinationAmountMinor);
+    }
+    if (!nullToAbsent || destinationCurrencyCode != null) {
+      map['destination_currency_code'] = Variable<String>(
+        destinationCurrencyCode,
+      );
+    }
+    if (!nullToAbsent || categoryId != null) {
+      map['category_id'] = Variable<int>(categoryId);
+    }
+    map['note'] = Variable<String>(note);
+    map['tag_ids_json'] = Variable<String>(tagIdsJson);
+    if (!nullToAbsent || failureCode != null) {
+      map['failure_code'] = Variable<String>(failureCode);
+    }
+    if (!nullToAbsent || failureField != null) {
+      map['failure_field'] = Variable<String>(failureField);
+    }
+    if (!nullToAbsent || failureMessage != null) {
+      map['failure_message'] = Variable<String>(failureMessage);
+    }
+    map['created_at_ms'] = Variable<int>(createdAtMs);
+    map['updated_at_ms'] = Variable<int>(updatedAtMs);
+    return map;
+  }
+
+  ScheduledOccurrencesCompanion toCompanion(bool nullToAbsent) {
+    return ScheduledOccurrencesCompanion(
+      id: Value(id),
+      planId: Value(planId),
+      scheduledLocalDate: Value(scheduledLocalDate),
+      timezoneId: Value(timezoneId),
+      actualOccurredAtMs: Value(actualOccurredAtMs),
+      actualLocalDate: Value(actualLocalDate),
+      utcOffsetMinutes: Value(utcOffsetMinutes),
+      status: Value(status),
+      skipReason: skipReason == null && nullToAbsent
+          ? const Value.absent()
+          : Value(skipReason),
+      planName: Value(planName),
+      kind: Value(kind),
+      sourceAccountId: Value(sourceAccountId),
+      amountMinor: Value(amountMinor),
+      currencyCode: Value(currencyCode),
+      destinationAccountId: destinationAccountId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(destinationAccountId),
+      destinationAmountMinor: destinationAmountMinor == null && nullToAbsent
+          ? const Value.absent()
+          : Value(destinationAmountMinor),
+      destinationCurrencyCode: destinationCurrencyCode == null && nullToAbsent
+          ? const Value.absent()
+          : Value(destinationCurrencyCode),
+      categoryId: categoryId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(categoryId),
+      note: Value(note),
+      tagIdsJson: Value(tagIdsJson),
+      failureCode: failureCode == null && nullToAbsent
+          ? const Value.absent()
+          : Value(failureCode),
+      failureField: failureField == null && nullToAbsent
+          ? const Value.absent()
+          : Value(failureField),
+      failureMessage: failureMessage == null && nullToAbsent
+          ? const Value.absent()
+          : Value(failureMessage),
+      createdAtMs: Value(createdAtMs),
+      updatedAtMs: Value(updatedAtMs),
+    );
+  }
+
+  factory ScheduledOccurrenceRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ScheduledOccurrenceRow(
+      id: serializer.fromJson<int>(json['id']),
+      planId: serializer.fromJson<int>(json['planId']),
+      scheduledLocalDate: serializer.fromJson<String>(
+        json['scheduledLocalDate'],
+      ),
+      timezoneId: serializer.fromJson<String>(json['timezoneId']),
+      actualOccurredAtMs: serializer.fromJson<int>(json['actualOccurredAtMs']),
+      actualLocalDate: serializer.fromJson<String>(json['actualLocalDate']),
+      utcOffsetMinutes: serializer.fromJson<int>(json['utcOffsetMinutes']),
+      status: serializer.fromJson<String>(json['status']),
+      skipReason: serializer.fromJson<String?>(json['skipReason']),
+      planName: serializer.fromJson<String>(json['planName']),
+      kind: serializer.fromJson<String>(json['kind']),
+      sourceAccountId: serializer.fromJson<int>(json['sourceAccountId']),
+      amountMinor: serializer.fromJson<int>(json['amountMinor']),
+      currencyCode: serializer.fromJson<String>(json['currencyCode']),
+      destinationAccountId: serializer.fromJson<int?>(
+        json['destinationAccountId'],
+      ),
+      destinationAmountMinor: serializer.fromJson<int?>(
+        json['destinationAmountMinor'],
+      ),
+      destinationCurrencyCode: serializer.fromJson<String?>(
+        json['destinationCurrencyCode'],
+      ),
+      categoryId: serializer.fromJson<int?>(json['categoryId']),
+      note: serializer.fromJson<String>(json['note']),
+      tagIdsJson: serializer.fromJson<String>(json['tagIdsJson']),
+      failureCode: serializer.fromJson<String?>(json['failureCode']),
+      failureField: serializer.fromJson<String?>(json['failureField']),
+      failureMessage: serializer.fromJson<String?>(json['failureMessage']),
+      createdAtMs: serializer.fromJson<int>(json['createdAtMs']),
+      updatedAtMs: serializer.fromJson<int>(json['updatedAtMs']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'planId': serializer.toJson<int>(planId),
+      'scheduledLocalDate': serializer.toJson<String>(scheduledLocalDate),
+      'timezoneId': serializer.toJson<String>(timezoneId),
+      'actualOccurredAtMs': serializer.toJson<int>(actualOccurredAtMs),
+      'actualLocalDate': serializer.toJson<String>(actualLocalDate),
+      'utcOffsetMinutes': serializer.toJson<int>(utcOffsetMinutes),
+      'status': serializer.toJson<String>(status),
+      'skipReason': serializer.toJson<String?>(skipReason),
+      'planName': serializer.toJson<String>(planName),
+      'kind': serializer.toJson<String>(kind),
+      'sourceAccountId': serializer.toJson<int>(sourceAccountId),
+      'amountMinor': serializer.toJson<int>(amountMinor),
+      'currencyCode': serializer.toJson<String>(currencyCode),
+      'destinationAccountId': serializer.toJson<int?>(destinationAccountId),
+      'destinationAmountMinor': serializer.toJson<int?>(destinationAmountMinor),
+      'destinationCurrencyCode': serializer.toJson<String?>(
+        destinationCurrencyCode,
+      ),
+      'categoryId': serializer.toJson<int?>(categoryId),
+      'note': serializer.toJson<String>(note),
+      'tagIdsJson': serializer.toJson<String>(tagIdsJson),
+      'failureCode': serializer.toJson<String?>(failureCode),
+      'failureField': serializer.toJson<String?>(failureField),
+      'failureMessage': serializer.toJson<String?>(failureMessage),
+      'createdAtMs': serializer.toJson<int>(createdAtMs),
+      'updatedAtMs': serializer.toJson<int>(updatedAtMs),
+    };
+  }
+
+  ScheduledOccurrenceRow copyWith({
+    int? id,
+    int? planId,
+    String? scheduledLocalDate,
+    String? timezoneId,
+    int? actualOccurredAtMs,
+    String? actualLocalDate,
+    int? utcOffsetMinutes,
+    String? status,
+    Value<String?> skipReason = const Value.absent(),
+    String? planName,
+    String? kind,
+    int? sourceAccountId,
+    int? amountMinor,
+    String? currencyCode,
+    Value<int?> destinationAccountId = const Value.absent(),
+    Value<int?> destinationAmountMinor = const Value.absent(),
+    Value<String?> destinationCurrencyCode = const Value.absent(),
+    Value<int?> categoryId = const Value.absent(),
+    String? note,
+    String? tagIdsJson,
+    Value<String?> failureCode = const Value.absent(),
+    Value<String?> failureField = const Value.absent(),
+    Value<String?> failureMessage = const Value.absent(),
+    int? createdAtMs,
+    int? updatedAtMs,
+  }) => ScheduledOccurrenceRow(
+    id: id ?? this.id,
+    planId: planId ?? this.planId,
+    scheduledLocalDate: scheduledLocalDate ?? this.scheduledLocalDate,
+    timezoneId: timezoneId ?? this.timezoneId,
+    actualOccurredAtMs: actualOccurredAtMs ?? this.actualOccurredAtMs,
+    actualLocalDate: actualLocalDate ?? this.actualLocalDate,
+    utcOffsetMinutes: utcOffsetMinutes ?? this.utcOffsetMinutes,
+    status: status ?? this.status,
+    skipReason: skipReason.present ? skipReason.value : this.skipReason,
+    planName: planName ?? this.planName,
+    kind: kind ?? this.kind,
+    sourceAccountId: sourceAccountId ?? this.sourceAccountId,
+    amountMinor: amountMinor ?? this.amountMinor,
+    currencyCode: currencyCode ?? this.currencyCode,
+    destinationAccountId: destinationAccountId.present
+        ? destinationAccountId.value
+        : this.destinationAccountId,
+    destinationAmountMinor: destinationAmountMinor.present
+        ? destinationAmountMinor.value
+        : this.destinationAmountMinor,
+    destinationCurrencyCode: destinationCurrencyCode.present
+        ? destinationCurrencyCode.value
+        : this.destinationCurrencyCode,
+    categoryId: categoryId.present ? categoryId.value : this.categoryId,
+    note: note ?? this.note,
+    tagIdsJson: tagIdsJson ?? this.tagIdsJson,
+    failureCode: failureCode.present ? failureCode.value : this.failureCode,
+    failureField: failureField.present ? failureField.value : this.failureField,
+    failureMessage: failureMessage.present
+        ? failureMessage.value
+        : this.failureMessage,
+    createdAtMs: createdAtMs ?? this.createdAtMs,
+    updatedAtMs: updatedAtMs ?? this.updatedAtMs,
+  );
+  ScheduledOccurrenceRow copyWithCompanion(ScheduledOccurrencesCompanion data) {
+    return ScheduledOccurrenceRow(
+      id: data.id.present ? data.id.value : this.id,
+      planId: data.planId.present ? data.planId.value : this.planId,
+      scheduledLocalDate: data.scheduledLocalDate.present
+          ? data.scheduledLocalDate.value
+          : this.scheduledLocalDate,
+      timezoneId: data.timezoneId.present
+          ? data.timezoneId.value
+          : this.timezoneId,
+      actualOccurredAtMs: data.actualOccurredAtMs.present
+          ? data.actualOccurredAtMs.value
+          : this.actualOccurredAtMs,
+      actualLocalDate: data.actualLocalDate.present
+          ? data.actualLocalDate.value
+          : this.actualLocalDate,
+      utcOffsetMinutes: data.utcOffsetMinutes.present
+          ? data.utcOffsetMinutes.value
+          : this.utcOffsetMinutes,
+      status: data.status.present ? data.status.value : this.status,
+      skipReason: data.skipReason.present
+          ? data.skipReason.value
+          : this.skipReason,
+      planName: data.planName.present ? data.planName.value : this.planName,
+      kind: data.kind.present ? data.kind.value : this.kind,
+      sourceAccountId: data.sourceAccountId.present
+          ? data.sourceAccountId.value
+          : this.sourceAccountId,
+      amountMinor: data.amountMinor.present
+          ? data.amountMinor.value
+          : this.amountMinor,
+      currencyCode: data.currencyCode.present
+          ? data.currencyCode.value
+          : this.currencyCode,
+      destinationAccountId: data.destinationAccountId.present
+          ? data.destinationAccountId.value
+          : this.destinationAccountId,
+      destinationAmountMinor: data.destinationAmountMinor.present
+          ? data.destinationAmountMinor.value
+          : this.destinationAmountMinor,
+      destinationCurrencyCode: data.destinationCurrencyCode.present
+          ? data.destinationCurrencyCode.value
+          : this.destinationCurrencyCode,
+      categoryId: data.categoryId.present
+          ? data.categoryId.value
+          : this.categoryId,
+      note: data.note.present ? data.note.value : this.note,
+      tagIdsJson: data.tagIdsJson.present
+          ? data.tagIdsJson.value
+          : this.tagIdsJson,
+      failureCode: data.failureCode.present
+          ? data.failureCode.value
+          : this.failureCode,
+      failureField: data.failureField.present
+          ? data.failureField.value
+          : this.failureField,
+      failureMessage: data.failureMessage.present
+          ? data.failureMessage.value
+          : this.failureMessage,
+      createdAtMs: data.createdAtMs.present
+          ? data.createdAtMs.value
+          : this.createdAtMs,
+      updatedAtMs: data.updatedAtMs.present
+          ? data.updatedAtMs.value
+          : this.updatedAtMs,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ScheduledOccurrenceRow(')
+          ..write('id: $id, ')
+          ..write('planId: $planId, ')
+          ..write('scheduledLocalDate: $scheduledLocalDate, ')
+          ..write('timezoneId: $timezoneId, ')
+          ..write('actualOccurredAtMs: $actualOccurredAtMs, ')
+          ..write('actualLocalDate: $actualLocalDate, ')
+          ..write('utcOffsetMinutes: $utcOffsetMinutes, ')
+          ..write('status: $status, ')
+          ..write('skipReason: $skipReason, ')
+          ..write('planName: $planName, ')
+          ..write('kind: $kind, ')
+          ..write('sourceAccountId: $sourceAccountId, ')
+          ..write('amountMinor: $amountMinor, ')
+          ..write('currencyCode: $currencyCode, ')
+          ..write('destinationAccountId: $destinationAccountId, ')
+          ..write('destinationAmountMinor: $destinationAmountMinor, ')
+          ..write('destinationCurrencyCode: $destinationCurrencyCode, ')
+          ..write('categoryId: $categoryId, ')
+          ..write('note: $note, ')
+          ..write('tagIdsJson: $tagIdsJson, ')
+          ..write('failureCode: $failureCode, ')
+          ..write('failureField: $failureField, ')
+          ..write('failureMessage: $failureMessage, ')
+          ..write('createdAtMs: $createdAtMs, ')
+          ..write('updatedAtMs: $updatedAtMs')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hashAll([
+    id,
+    planId,
+    scheduledLocalDate,
+    timezoneId,
+    actualOccurredAtMs,
+    actualLocalDate,
+    utcOffsetMinutes,
+    status,
+    skipReason,
+    planName,
+    kind,
+    sourceAccountId,
+    amountMinor,
+    currencyCode,
+    destinationAccountId,
+    destinationAmountMinor,
+    destinationCurrencyCode,
+    categoryId,
+    note,
+    tagIdsJson,
+    failureCode,
+    failureField,
+    failureMessage,
+    createdAtMs,
+    updatedAtMs,
+  ]);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ScheduledOccurrenceRow &&
+          other.id == this.id &&
+          other.planId == this.planId &&
+          other.scheduledLocalDate == this.scheduledLocalDate &&
+          other.timezoneId == this.timezoneId &&
+          other.actualOccurredAtMs == this.actualOccurredAtMs &&
+          other.actualLocalDate == this.actualLocalDate &&
+          other.utcOffsetMinutes == this.utcOffsetMinutes &&
+          other.status == this.status &&
+          other.skipReason == this.skipReason &&
+          other.planName == this.planName &&
+          other.kind == this.kind &&
+          other.sourceAccountId == this.sourceAccountId &&
+          other.amountMinor == this.amountMinor &&
+          other.currencyCode == this.currencyCode &&
+          other.destinationAccountId == this.destinationAccountId &&
+          other.destinationAmountMinor == this.destinationAmountMinor &&
+          other.destinationCurrencyCode == this.destinationCurrencyCode &&
+          other.categoryId == this.categoryId &&
+          other.note == this.note &&
+          other.tagIdsJson == this.tagIdsJson &&
+          other.failureCode == this.failureCode &&
+          other.failureField == this.failureField &&
+          other.failureMessage == this.failureMessage &&
+          other.createdAtMs == this.createdAtMs &&
+          other.updatedAtMs == this.updatedAtMs);
+}
+
+class ScheduledOccurrencesCompanion
+    extends UpdateCompanion<ScheduledOccurrenceRow> {
+  final Value<int> id;
+  final Value<int> planId;
+  final Value<String> scheduledLocalDate;
+  final Value<String> timezoneId;
+  final Value<int> actualOccurredAtMs;
+  final Value<String> actualLocalDate;
+  final Value<int> utcOffsetMinutes;
+  final Value<String> status;
+  final Value<String?> skipReason;
+  final Value<String> planName;
+  final Value<String> kind;
+  final Value<int> sourceAccountId;
+  final Value<int> amountMinor;
+  final Value<String> currencyCode;
+  final Value<int?> destinationAccountId;
+  final Value<int?> destinationAmountMinor;
+  final Value<String?> destinationCurrencyCode;
+  final Value<int?> categoryId;
+  final Value<String> note;
+  final Value<String> tagIdsJson;
+  final Value<String?> failureCode;
+  final Value<String?> failureField;
+  final Value<String?> failureMessage;
+  final Value<int> createdAtMs;
+  final Value<int> updatedAtMs;
+  const ScheduledOccurrencesCompanion({
+    this.id = const Value.absent(),
+    this.planId = const Value.absent(),
+    this.scheduledLocalDate = const Value.absent(),
+    this.timezoneId = const Value.absent(),
+    this.actualOccurredAtMs = const Value.absent(),
+    this.actualLocalDate = const Value.absent(),
+    this.utcOffsetMinutes = const Value.absent(),
+    this.status = const Value.absent(),
+    this.skipReason = const Value.absent(),
+    this.planName = const Value.absent(),
+    this.kind = const Value.absent(),
+    this.sourceAccountId = const Value.absent(),
+    this.amountMinor = const Value.absent(),
+    this.currencyCode = const Value.absent(),
+    this.destinationAccountId = const Value.absent(),
+    this.destinationAmountMinor = const Value.absent(),
+    this.destinationCurrencyCode = const Value.absent(),
+    this.categoryId = const Value.absent(),
+    this.note = const Value.absent(),
+    this.tagIdsJson = const Value.absent(),
+    this.failureCode = const Value.absent(),
+    this.failureField = const Value.absent(),
+    this.failureMessage = const Value.absent(),
+    this.createdAtMs = const Value.absent(),
+    this.updatedAtMs = const Value.absent(),
+  });
+  ScheduledOccurrencesCompanion.insert({
+    this.id = const Value.absent(),
+    required int planId,
+    required String scheduledLocalDate,
+    required String timezoneId,
+    required int actualOccurredAtMs,
+    required String actualLocalDate,
+    required int utcOffsetMinutes,
+    required String status,
+    this.skipReason = const Value.absent(),
+    required String planName,
+    required String kind,
+    required int sourceAccountId,
+    required int amountMinor,
+    required String currencyCode,
+    this.destinationAccountId = const Value.absent(),
+    this.destinationAmountMinor = const Value.absent(),
+    this.destinationCurrencyCode = const Value.absent(),
+    this.categoryId = const Value.absent(),
+    this.note = const Value.absent(),
+    this.tagIdsJson = const Value.absent(),
+    this.failureCode = const Value.absent(),
+    this.failureField = const Value.absent(),
+    this.failureMessage = const Value.absent(),
+    required int createdAtMs,
+    required int updatedAtMs,
+  }) : planId = Value(planId),
+       scheduledLocalDate = Value(scheduledLocalDate),
+       timezoneId = Value(timezoneId),
+       actualOccurredAtMs = Value(actualOccurredAtMs),
+       actualLocalDate = Value(actualLocalDate),
+       utcOffsetMinutes = Value(utcOffsetMinutes),
+       status = Value(status),
+       planName = Value(planName),
+       kind = Value(kind),
+       sourceAccountId = Value(sourceAccountId),
+       amountMinor = Value(amountMinor),
+       currencyCode = Value(currencyCode),
+       createdAtMs = Value(createdAtMs),
+       updatedAtMs = Value(updatedAtMs);
+  static Insertable<ScheduledOccurrenceRow> custom({
+    Expression<int>? id,
+    Expression<int>? planId,
+    Expression<String>? scheduledLocalDate,
+    Expression<String>? timezoneId,
+    Expression<int>? actualOccurredAtMs,
+    Expression<String>? actualLocalDate,
+    Expression<int>? utcOffsetMinutes,
+    Expression<String>? status,
+    Expression<String>? skipReason,
+    Expression<String>? planName,
+    Expression<String>? kind,
+    Expression<int>? sourceAccountId,
+    Expression<int>? amountMinor,
+    Expression<String>? currencyCode,
+    Expression<int>? destinationAccountId,
+    Expression<int>? destinationAmountMinor,
+    Expression<String>? destinationCurrencyCode,
+    Expression<int>? categoryId,
+    Expression<String>? note,
+    Expression<String>? tagIdsJson,
+    Expression<String>? failureCode,
+    Expression<String>? failureField,
+    Expression<String>? failureMessage,
+    Expression<int>? createdAtMs,
+    Expression<int>? updatedAtMs,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (planId != null) 'plan_id': planId,
+      if (scheduledLocalDate != null)
+        'scheduled_local_date': scheduledLocalDate,
+      if (timezoneId != null) 'timezone_id': timezoneId,
+      if (actualOccurredAtMs != null)
+        'actual_occurred_at_ms': actualOccurredAtMs,
+      if (actualLocalDate != null) 'actual_local_date': actualLocalDate,
+      if (utcOffsetMinutes != null) 'utc_offset_minutes': utcOffsetMinutes,
+      if (status != null) 'status': status,
+      if (skipReason != null) 'skip_reason': skipReason,
+      if (planName != null) 'plan_name': planName,
+      if (kind != null) 'kind': kind,
+      if (sourceAccountId != null) 'source_account_id': sourceAccountId,
+      if (amountMinor != null) 'amount_minor': amountMinor,
+      if (currencyCode != null) 'currency_code': currencyCode,
+      if (destinationAccountId != null)
+        'destination_account_id': destinationAccountId,
+      if (destinationAmountMinor != null)
+        'destination_amount_minor': destinationAmountMinor,
+      if (destinationCurrencyCode != null)
+        'destination_currency_code': destinationCurrencyCode,
+      if (categoryId != null) 'category_id': categoryId,
+      if (note != null) 'note': note,
+      if (tagIdsJson != null) 'tag_ids_json': tagIdsJson,
+      if (failureCode != null) 'failure_code': failureCode,
+      if (failureField != null) 'failure_field': failureField,
+      if (failureMessage != null) 'failure_message': failureMessage,
+      if (createdAtMs != null) 'created_at_ms': createdAtMs,
+      if (updatedAtMs != null) 'updated_at_ms': updatedAtMs,
+    });
+  }
+
+  ScheduledOccurrencesCompanion copyWith({
+    Value<int>? id,
+    Value<int>? planId,
+    Value<String>? scheduledLocalDate,
+    Value<String>? timezoneId,
+    Value<int>? actualOccurredAtMs,
+    Value<String>? actualLocalDate,
+    Value<int>? utcOffsetMinutes,
+    Value<String>? status,
+    Value<String?>? skipReason,
+    Value<String>? planName,
+    Value<String>? kind,
+    Value<int>? sourceAccountId,
+    Value<int>? amountMinor,
+    Value<String>? currencyCode,
+    Value<int?>? destinationAccountId,
+    Value<int?>? destinationAmountMinor,
+    Value<String?>? destinationCurrencyCode,
+    Value<int?>? categoryId,
+    Value<String>? note,
+    Value<String>? tagIdsJson,
+    Value<String?>? failureCode,
+    Value<String?>? failureField,
+    Value<String?>? failureMessage,
+    Value<int>? createdAtMs,
+    Value<int>? updatedAtMs,
+  }) {
+    return ScheduledOccurrencesCompanion(
+      id: id ?? this.id,
+      planId: planId ?? this.planId,
+      scheduledLocalDate: scheduledLocalDate ?? this.scheduledLocalDate,
+      timezoneId: timezoneId ?? this.timezoneId,
+      actualOccurredAtMs: actualOccurredAtMs ?? this.actualOccurredAtMs,
+      actualLocalDate: actualLocalDate ?? this.actualLocalDate,
+      utcOffsetMinutes: utcOffsetMinutes ?? this.utcOffsetMinutes,
+      status: status ?? this.status,
+      skipReason: skipReason ?? this.skipReason,
+      planName: planName ?? this.planName,
+      kind: kind ?? this.kind,
+      sourceAccountId: sourceAccountId ?? this.sourceAccountId,
+      amountMinor: amountMinor ?? this.amountMinor,
+      currencyCode: currencyCode ?? this.currencyCode,
+      destinationAccountId: destinationAccountId ?? this.destinationAccountId,
+      destinationAmountMinor:
+          destinationAmountMinor ?? this.destinationAmountMinor,
+      destinationCurrencyCode:
+          destinationCurrencyCode ?? this.destinationCurrencyCode,
+      categoryId: categoryId ?? this.categoryId,
+      note: note ?? this.note,
+      tagIdsJson: tagIdsJson ?? this.tagIdsJson,
+      failureCode: failureCode ?? this.failureCode,
+      failureField: failureField ?? this.failureField,
+      failureMessage: failureMessage ?? this.failureMessage,
+      createdAtMs: createdAtMs ?? this.createdAtMs,
+      updatedAtMs: updatedAtMs ?? this.updatedAtMs,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (planId.present) {
+      map['plan_id'] = Variable<int>(planId.value);
+    }
+    if (scheduledLocalDate.present) {
+      map['scheduled_local_date'] = Variable<String>(scheduledLocalDate.value);
+    }
+    if (timezoneId.present) {
+      map['timezone_id'] = Variable<String>(timezoneId.value);
+    }
+    if (actualOccurredAtMs.present) {
+      map['actual_occurred_at_ms'] = Variable<int>(actualOccurredAtMs.value);
+    }
+    if (actualLocalDate.present) {
+      map['actual_local_date'] = Variable<String>(actualLocalDate.value);
+    }
+    if (utcOffsetMinutes.present) {
+      map['utc_offset_minutes'] = Variable<int>(utcOffsetMinutes.value);
+    }
+    if (status.present) {
+      map['status'] = Variable<String>(status.value);
+    }
+    if (skipReason.present) {
+      map['skip_reason'] = Variable<String>(skipReason.value);
+    }
+    if (planName.present) {
+      map['plan_name'] = Variable<String>(planName.value);
+    }
+    if (kind.present) {
+      map['kind'] = Variable<String>(kind.value);
+    }
+    if (sourceAccountId.present) {
+      map['source_account_id'] = Variable<int>(sourceAccountId.value);
+    }
+    if (amountMinor.present) {
+      map['amount_minor'] = Variable<int>(amountMinor.value);
+    }
+    if (currencyCode.present) {
+      map['currency_code'] = Variable<String>(currencyCode.value);
+    }
+    if (destinationAccountId.present) {
+      map['destination_account_id'] = Variable<int>(destinationAccountId.value);
+    }
+    if (destinationAmountMinor.present) {
+      map['destination_amount_minor'] = Variable<int>(
+        destinationAmountMinor.value,
+      );
+    }
+    if (destinationCurrencyCode.present) {
+      map['destination_currency_code'] = Variable<String>(
+        destinationCurrencyCode.value,
+      );
+    }
+    if (categoryId.present) {
+      map['category_id'] = Variable<int>(categoryId.value);
+    }
+    if (note.present) {
+      map['note'] = Variable<String>(note.value);
+    }
+    if (tagIdsJson.present) {
+      map['tag_ids_json'] = Variable<String>(tagIdsJson.value);
+    }
+    if (failureCode.present) {
+      map['failure_code'] = Variable<String>(failureCode.value);
+    }
+    if (failureField.present) {
+      map['failure_field'] = Variable<String>(failureField.value);
+    }
+    if (failureMessage.present) {
+      map['failure_message'] = Variable<String>(failureMessage.value);
+    }
+    if (createdAtMs.present) {
+      map['created_at_ms'] = Variable<int>(createdAtMs.value);
+    }
+    if (updatedAtMs.present) {
+      map['updated_at_ms'] = Variable<int>(updatedAtMs.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ScheduledOccurrencesCompanion(')
+          ..write('id: $id, ')
+          ..write('planId: $planId, ')
+          ..write('scheduledLocalDate: $scheduledLocalDate, ')
+          ..write('timezoneId: $timezoneId, ')
+          ..write('actualOccurredAtMs: $actualOccurredAtMs, ')
+          ..write('actualLocalDate: $actualLocalDate, ')
+          ..write('utcOffsetMinutes: $utcOffsetMinutes, ')
+          ..write('status: $status, ')
+          ..write('skipReason: $skipReason, ')
+          ..write('planName: $planName, ')
+          ..write('kind: $kind, ')
+          ..write('sourceAccountId: $sourceAccountId, ')
+          ..write('amountMinor: $amountMinor, ')
+          ..write('currencyCode: $currencyCode, ')
+          ..write('destinationAccountId: $destinationAccountId, ')
+          ..write('destinationAmountMinor: $destinationAmountMinor, ')
+          ..write('destinationCurrencyCode: $destinationCurrencyCode, ')
+          ..write('categoryId: $categoryId, ')
+          ..write('note: $note, ')
+          ..write('tagIdsJson: $tagIdsJson, ')
+          ..write('failureCode: $failureCode, ')
+          ..write('failureField: $failureField, ')
+          ..write('failureMessage: $failureMessage, ')
+          ..write('createdAtMs: $createdAtMs, ')
+          ..write('updatedAtMs: $updatedAtMs')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $TransactionsTable extends Transactions
     with TableInfo<$TransactionsTable, TransactionRow> {
   @override
@@ -3113,6 +6064,19 @@ class $TransactionsTable extends Transactions
     type: DriftSqlType.int,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _scheduleOccurrenceIdMeta =
+      const VerificationMeta('scheduleOccurrenceId');
+  @override
+  late final GeneratedColumn<int> scheduleOccurrenceId = GeneratedColumn<int>(
+    'schedule_occurrence_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES scheduled_occurrences (id)',
+    ),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -3132,6 +6096,7 @@ class $TransactionsTable extends Transactions
     isOpeningBalance,
     createdAtMs,
     updatedAtMs,
+    scheduleOccurrenceId,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -3297,6 +6262,15 @@ class $TransactionsTable extends Transactions
     } else if (isInserting) {
       context.missing(_updatedAtMsMeta);
     }
+    if (data.containsKey('schedule_occurrence_id')) {
+      context.handle(
+        _scheduleOccurrenceIdMeta,
+        scheduleOccurrenceId.isAcceptableOrUnknown(
+          data['schedule_occurrence_id']!,
+          _scheduleOccurrenceIdMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -3374,6 +6348,10 @@ class $TransactionsTable extends Transactions
         DriftSqlType.int,
         data['${effectivePrefix}updated_at_ms'],
       )!,
+      scheduleOccurrenceId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}schedule_occurrence_id'],
+      ),
     );
   }
 
@@ -3408,6 +6386,12 @@ class TransactionRow extends DataClass implements Insertable<TransactionRow> {
   final bool isOpeningBalance;
   final int createdAtMs;
   final int updatedAtMs;
+
+  /// Occurrence that automatically produced this row, null for manual entries.
+  ///
+  /// A deleted transaction leaves its occurrence untouched, so the calendar can
+  /// keep showing "posted" and the history of the schedule stays readable.
+  final int? scheduleOccurrenceId;
   const TransactionRow({
     required this.id,
     required this.kind,
@@ -3426,6 +6410,7 @@ class TransactionRow extends DataClass implements Insertable<TransactionRow> {
     required this.isOpeningBalance,
     required this.createdAtMs,
     required this.updatedAtMs,
+    this.scheduleOccurrenceId,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -3457,6 +6442,9 @@ class TransactionRow extends DataClass implements Insertable<TransactionRow> {
     map['is_opening_balance'] = Variable<bool>(isOpeningBalance);
     map['created_at_ms'] = Variable<int>(createdAtMs);
     map['updated_at_ms'] = Variable<int>(updatedAtMs);
+    if (!nullToAbsent || scheduleOccurrenceId != null) {
+      map['schedule_occurrence_id'] = Variable<int>(scheduleOccurrenceId);
+    }
     return map;
   }
 
@@ -3487,6 +6475,9 @@ class TransactionRow extends DataClass implements Insertable<TransactionRow> {
       isOpeningBalance: Value(isOpeningBalance),
       createdAtMs: Value(createdAtMs),
       updatedAtMs: Value(updatedAtMs),
+      scheduleOccurrenceId: scheduleOccurrenceId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(scheduleOccurrenceId),
     );
   }
 
@@ -3519,6 +6510,9 @@ class TransactionRow extends DataClass implements Insertable<TransactionRow> {
       isOpeningBalance: serializer.fromJson<bool>(json['isOpeningBalance']),
       createdAtMs: serializer.fromJson<int>(json['createdAtMs']),
       updatedAtMs: serializer.fromJson<int>(json['updatedAtMs']),
+      scheduleOccurrenceId: serializer.fromJson<int?>(
+        json['scheduleOccurrenceId'],
+      ),
     );
   }
   @override
@@ -3544,6 +6538,7 @@ class TransactionRow extends DataClass implements Insertable<TransactionRow> {
       'isOpeningBalance': serializer.toJson<bool>(isOpeningBalance),
       'createdAtMs': serializer.toJson<int>(createdAtMs),
       'updatedAtMs': serializer.toJson<int>(updatedAtMs),
+      'scheduleOccurrenceId': serializer.toJson<int?>(scheduleOccurrenceId),
     };
   }
 
@@ -3565,6 +6560,7 @@ class TransactionRow extends DataClass implements Insertable<TransactionRow> {
     bool? isOpeningBalance,
     int? createdAtMs,
     int? updatedAtMs,
+    Value<int?> scheduleOccurrenceId = const Value.absent(),
   }) => TransactionRow(
     id: id ?? this.id,
     kind: kind ?? this.kind,
@@ -3589,6 +6585,9 @@ class TransactionRow extends DataClass implements Insertable<TransactionRow> {
     isOpeningBalance: isOpeningBalance ?? this.isOpeningBalance,
     createdAtMs: createdAtMs ?? this.createdAtMs,
     updatedAtMs: updatedAtMs ?? this.updatedAtMs,
+    scheduleOccurrenceId: scheduleOccurrenceId.present
+        ? scheduleOccurrenceId.value
+        : this.scheduleOccurrenceId,
   );
   TransactionRow copyWithCompanion(TransactionsCompanion data) {
     return TransactionRow(
@@ -3635,6 +6634,9 @@ class TransactionRow extends DataClass implements Insertable<TransactionRow> {
       updatedAtMs: data.updatedAtMs.present
           ? data.updatedAtMs.value
           : this.updatedAtMs,
+      scheduleOccurrenceId: data.scheduleOccurrenceId.present
+          ? data.scheduleOccurrenceId.value
+          : this.scheduleOccurrenceId,
     );
   }
 
@@ -3657,7 +6659,8 @@ class TransactionRow extends DataClass implements Insertable<TransactionRow> {
           ..write('note: $note, ')
           ..write('isOpeningBalance: $isOpeningBalance, ')
           ..write('createdAtMs: $createdAtMs, ')
-          ..write('updatedAtMs: $updatedAtMs')
+          ..write('updatedAtMs: $updatedAtMs, ')
+          ..write('scheduleOccurrenceId: $scheduleOccurrenceId')
           ..write(')'))
         .toString();
   }
@@ -3681,6 +6684,7 @@ class TransactionRow extends DataClass implements Insertable<TransactionRow> {
     isOpeningBalance,
     createdAtMs,
     updatedAtMs,
+    scheduleOccurrenceId,
   );
   @override
   bool operator ==(Object other) =>
@@ -3702,7 +6706,8 @@ class TransactionRow extends DataClass implements Insertable<TransactionRow> {
           other.note == this.note &&
           other.isOpeningBalance == this.isOpeningBalance &&
           other.createdAtMs == this.createdAtMs &&
-          other.updatedAtMs == this.updatedAtMs);
+          other.updatedAtMs == this.updatedAtMs &&
+          other.scheduleOccurrenceId == this.scheduleOccurrenceId);
 }
 
 class TransactionsCompanion extends UpdateCompanion<TransactionRow> {
@@ -3723,6 +6728,7 @@ class TransactionsCompanion extends UpdateCompanion<TransactionRow> {
   final Value<bool> isOpeningBalance;
   final Value<int> createdAtMs;
   final Value<int> updatedAtMs;
+  final Value<int?> scheduleOccurrenceId;
   const TransactionsCompanion({
     this.id = const Value.absent(),
     this.kind = const Value.absent(),
@@ -3741,6 +6747,7 @@ class TransactionsCompanion extends UpdateCompanion<TransactionRow> {
     this.isOpeningBalance = const Value.absent(),
     this.createdAtMs = const Value.absent(),
     this.updatedAtMs = const Value.absent(),
+    this.scheduleOccurrenceId = const Value.absent(),
   });
   TransactionsCompanion.insert({
     this.id = const Value.absent(),
@@ -3760,6 +6767,7 @@ class TransactionsCompanion extends UpdateCompanion<TransactionRow> {
     this.isOpeningBalance = const Value.absent(),
     required int createdAtMs,
     required int updatedAtMs,
+    this.scheduleOccurrenceId = const Value.absent(),
   }) : kind = Value(kind),
        sourceAccountId = Value(sourceAccountId),
        currencyCode = Value(currencyCode),
@@ -3788,6 +6796,7 @@ class TransactionsCompanion extends UpdateCompanion<TransactionRow> {
     Expression<bool>? isOpeningBalance,
     Expression<int>? createdAtMs,
     Expression<int>? updatedAtMs,
+    Expression<int>? scheduleOccurrenceId,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -3810,6 +6819,8 @@ class TransactionsCompanion extends UpdateCompanion<TransactionRow> {
       if (isOpeningBalance != null) 'is_opening_balance': isOpeningBalance,
       if (createdAtMs != null) 'created_at_ms': createdAtMs,
       if (updatedAtMs != null) 'updated_at_ms': updatedAtMs,
+      if (scheduleOccurrenceId != null)
+        'schedule_occurrence_id': scheduleOccurrenceId,
     });
   }
 
@@ -3831,6 +6842,7 @@ class TransactionsCompanion extends UpdateCompanion<TransactionRow> {
     Value<bool>? isOpeningBalance,
     Value<int>? createdAtMs,
     Value<int>? updatedAtMs,
+    Value<int?>? scheduleOccurrenceId,
   }) {
     return TransactionsCompanion(
       id: id ?? this.id,
@@ -3852,6 +6864,7 @@ class TransactionsCompanion extends UpdateCompanion<TransactionRow> {
       isOpeningBalance: isOpeningBalance ?? this.isOpeningBalance,
       createdAtMs: createdAtMs ?? this.createdAtMs,
       updatedAtMs: updatedAtMs ?? this.updatedAtMs,
+      scheduleOccurrenceId: scheduleOccurrenceId ?? this.scheduleOccurrenceId,
     );
   }
 
@@ -3913,6 +6926,9 @@ class TransactionsCompanion extends UpdateCompanion<TransactionRow> {
     if (updatedAtMs.present) {
       map['updated_at_ms'] = Variable<int>(updatedAtMs.value);
     }
+    if (scheduleOccurrenceId.present) {
+      map['schedule_occurrence_id'] = Variable<int>(scheduleOccurrenceId.value);
+    }
     return map;
   }
 
@@ -3935,7 +6951,8 @@ class TransactionsCompanion extends UpdateCompanion<TransactionRow> {
           ..write('note: $note, ')
           ..write('isOpeningBalance: $isOpeningBalance, ')
           ..write('createdAtMs: $createdAtMs, ')
-          ..write('updatedAtMs: $updatedAtMs')
+          ..write('updatedAtMs: $updatedAtMs, ')
+          ..write('scheduleOccurrenceId: $scheduleOccurrenceId')
           ..write(')'))
         .toString();
   }
@@ -5427,8 +8444,28 @@ class $AppSettingsTable extends AppSettings
     ),
     defaultValue: const Constant(true),
   );
+  static const VerificationMeta _autoPostScheduledTransactionsMeta =
+      const VerificationMeta('autoPostScheduledTransactions');
   @override
-  List<GeneratedColumn> get $columns => [id, creditCardDisplay, autoSaveDraft];
+  late final GeneratedColumn<bool> autoPostScheduledTransactions =
+      GeneratedColumn<bool>(
+        'auto_post_scheduled_transactions',
+        aliasedName,
+        false,
+        type: DriftSqlType.bool,
+        requiredDuringInsert: false,
+        defaultConstraints: GeneratedColumn.constraintIsAlways(
+          'CHECK ("auto_post_scheduled_transactions" IN (0, 1))',
+        ),
+        defaultValue: const Constant(true),
+      );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    creditCardDisplay,
+    autoSaveDraft,
+    autoPostScheduledTransactions,
+  ];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -5462,6 +8499,15 @@ class $AppSettingsTable extends AppSettings
         ),
       );
     }
+    if (data.containsKey('auto_post_scheduled_transactions')) {
+      context.handle(
+        _autoPostScheduledTransactionsMeta,
+        autoPostScheduledTransactions.isAcceptableOrUnknown(
+          data['auto_post_scheduled_transactions']!,
+          _autoPostScheduledTransactionsMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -5483,6 +8529,10 @@ class $AppSettingsTable extends AppSettings
         DriftSqlType.bool,
         data['${effectivePrefix}auto_save_draft'],
       )!,
+      autoPostScheduledTransactions: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}auto_post_scheduled_transactions'],
+      )!,
     );
   }
 
@@ -5498,10 +8548,17 @@ class AppSettingRow extends DataClass implements Insertable<AppSettingRow> {
 
   /// Whether form input is snapshotted to `transaction_drafts` automatically.
   final bool autoSaveDraft;
+
+  /// Whether due schedule occurrences are posted without asking.
+  ///
+  /// Enabled by default on a fresh ledger and when upgrading an older one; a
+  /// plan level pause stays independent of this switch.
+  final bool autoPostScheduledTransactions;
   const AppSettingRow({
     required this.id,
     required this.creditCardDisplay,
     required this.autoSaveDraft,
+    required this.autoPostScheduledTransactions,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -5509,6 +8566,9 @@ class AppSettingRow extends DataClass implements Insertable<AppSettingRow> {
     map['id'] = Variable<int>(id);
     map['credit_card_display'] = Variable<String>(creditCardDisplay);
     map['auto_save_draft'] = Variable<bool>(autoSaveDraft);
+    map['auto_post_scheduled_transactions'] = Variable<bool>(
+      autoPostScheduledTransactions,
+    );
     return map;
   }
 
@@ -5517,6 +8577,7 @@ class AppSettingRow extends DataClass implements Insertable<AppSettingRow> {
       id: Value(id),
       creditCardDisplay: Value(creditCardDisplay),
       autoSaveDraft: Value(autoSaveDraft),
+      autoPostScheduledTransactions: Value(autoPostScheduledTransactions),
     );
   }
 
@@ -5529,6 +8590,9 @@ class AppSettingRow extends DataClass implements Insertable<AppSettingRow> {
       id: serializer.fromJson<int>(json['id']),
       creditCardDisplay: serializer.fromJson<String>(json['creditCardDisplay']),
       autoSaveDraft: serializer.fromJson<bool>(json['autoSaveDraft']),
+      autoPostScheduledTransactions: serializer.fromJson<bool>(
+        json['autoPostScheduledTransactions'],
+      ),
     );
   }
   @override
@@ -5538,6 +8602,9 @@ class AppSettingRow extends DataClass implements Insertable<AppSettingRow> {
       'id': serializer.toJson<int>(id),
       'creditCardDisplay': serializer.toJson<String>(creditCardDisplay),
       'autoSaveDraft': serializer.toJson<bool>(autoSaveDraft),
+      'autoPostScheduledTransactions': serializer.toJson<bool>(
+        autoPostScheduledTransactions,
+      ),
     };
   }
 
@@ -5545,10 +8612,13 @@ class AppSettingRow extends DataClass implements Insertable<AppSettingRow> {
     int? id,
     String? creditCardDisplay,
     bool? autoSaveDraft,
+    bool? autoPostScheduledTransactions,
   }) => AppSettingRow(
     id: id ?? this.id,
     creditCardDisplay: creditCardDisplay ?? this.creditCardDisplay,
     autoSaveDraft: autoSaveDraft ?? this.autoSaveDraft,
+    autoPostScheduledTransactions:
+        autoPostScheduledTransactions ?? this.autoPostScheduledTransactions,
   );
   AppSettingRow copyWithCompanion(AppSettingsCompanion data) {
     return AppSettingRow(
@@ -5559,6 +8629,9 @@ class AppSettingRow extends DataClass implements Insertable<AppSettingRow> {
       autoSaveDraft: data.autoSaveDraft.present
           ? data.autoSaveDraft.value
           : this.autoSaveDraft,
+      autoPostScheduledTransactions: data.autoPostScheduledTransactions.present
+          ? data.autoPostScheduledTransactions.value
+          : this.autoPostScheduledTransactions,
     );
   }
 
@@ -5567,45 +8640,61 @@ class AppSettingRow extends DataClass implements Insertable<AppSettingRow> {
     return (StringBuffer('AppSettingRow(')
           ..write('id: $id, ')
           ..write('creditCardDisplay: $creditCardDisplay, ')
-          ..write('autoSaveDraft: $autoSaveDraft')
+          ..write('autoSaveDraft: $autoSaveDraft, ')
+          ..write(
+            'autoPostScheduledTransactions: $autoPostScheduledTransactions',
+          )
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, creditCardDisplay, autoSaveDraft);
+  int get hashCode => Object.hash(
+    id,
+    creditCardDisplay,
+    autoSaveDraft,
+    autoPostScheduledTransactions,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is AppSettingRow &&
           other.id == this.id &&
           other.creditCardDisplay == this.creditCardDisplay &&
-          other.autoSaveDraft == this.autoSaveDraft);
+          other.autoSaveDraft == this.autoSaveDraft &&
+          other.autoPostScheduledTransactions ==
+              this.autoPostScheduledTransactions);
 }
 
 class AppSettingsCompanion extends UpdateCompanion<AppSettingRow> {
   final Value<int> id;
   final Value<String> creditCardDisplay;
   final Value<bool> autoSaveDraft;
+  final Value<bool> autoPostScheduledTransactions;
   const AppSettingsCompanion({
     this.id = const Value.absent(),
     this.creditCardDisplay = const Value.absent(),
     this.autoSaveDraft = const Value.absent(),
+    this.autoPostScheduledTransactions = const Value.absent(),
   });
   AppSettingsCompanion.insert({
     this.id = const Value.absent(),
     this.creditCardDisplay = const Value.absent(),
     this.autoSaveDraft = const Value.absent(),
+    this.autoPostScheduledTransactions = const Value.absent(),
   });
   static Insertable<AppSettingRow> custom({
     Expression<int>? id,
     Expression<String>? creditCardDisplay,
     Expression<bool>? autoSaveDraft,
+    Expression<bool>? autoPostScheduledTransactions,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
       if (creditCardDisplay != null) 'credit_card_display': creditCardDisplay,
       if (autoSaveDraft != null) 'auto_save_draft': autoSaveDraft,
+      if (autoPostScheduledTransactions != null)
+        'auto_post_scheduled_transactions': autoPostScheduledTransactions,
     });
   }
 
@@ -5613,11 +8702,14 @@ class AppSettingsCompanion extends UpdateCompanion<AppSettingRow> {
     Value<int>? id,
     Value<String>? creditCardDisplay,
     Value<bool>? autoSaveDraft,
+    Value<bool>? autoPostScheduledTransactions,
   }) {
     return AppSettingsCompanion(
       id: id ?? this.id,
       creditCardDisplay: creditCardDisplay ?? this.creditCardDisplay,
       autoSaveDraft: autoSaveDraft ?? this.autoSaveDraft,
+      autoPostScheduledTransactions:
+          autoPostScheduledTransactions ?? this.autoPostScheduledTransactions,
     );
   }
 
@@ -5633,6 +8725,11 @@ class AppSettingsCompanion extends UpdateCompanion<AppSettingRow> {
     if (autoSaveDraft.present) {
       map['auto_save_draft'] = Variable<bool>(autoSaveDraft.value);
     }
+    if (autoPostScheduledTransactions.present) {
+      map['auto_post_scheduled_transactions'] = Variable<bool>(
+        autoPostScheduledTransactions.value,
+      );
+    }
     return map;
   }
 
@@ -5641,7 +8738,10 @@ class AppSettingsCompanion extends UpdateCompanion<AppSettingRow> {
     return (StringBuffer('AppSettingsCompanion(')
           ..write('id: $id, ')
           ..write('creditCardDisplay: $creditCardDisplay, ')
-          ..write('autoSaveDraft: $autoSaveDraft')
+          ..write('autoSaveDraft: $autoSaveDraft, ')
+          ..write(
+            'autoPostScheduledTransactions: $autoPostScheduledTransactions',
+          )
           ..write(')'))
         .toString();
   }
@@ -6644,689 +9744,6 @@ class DraftAttachmentsCompanion extends UpdateCompanion<DraftAttachmentRow> {
   }
 }
 
-class $TransactionTemplatesTable extends TransactionTemplates
-    with TableInfo<$TransactionTemplatesTable, TransactionTemplateRow> {
-  @override
-  final GeneratedDatabase attachedDatabase;
-  final String? _alias;
-  $TransactionTemplatesTable(this.attachedDatabase, [this._alias]);
-  static const VerificationMeta _idMeta = const VerificationMeta('id');
-  @override
-  late final GeneratedColumn<int> id = GeneratedColumn<int>(
-    'id',
-    aliasedName,
-    false,
-    hasAutoIncrement: true,
-    type: DriftSqlType.int,
-    requiredDuringInsert: false,
-    defaultConstraints: GeneratedColumn.constraintIsAlways(
-      'PRIMARY KEY AUTOINCREMENT',
-    ),
-  );
-  static const VerificationMeta _nameMeta = const VerificationMeta('name');
-  @override
-  late final GeneratedColumn<String> name = GeneratedColumn<String>(
-    'name',
-    aliasedName,
-    false,
-    type: DriftSqlType.string,
-    requiredDuringInsert: true,
-  );
-  static const VerificationMeta _kindMeta = const VerificationMeta('kind');
-  @override
-  late final GeneratedColumn<String> kind = GeneratedColumn<String>(
-    'kind',
-    aliasedName,
-    false,
-    type: DriftSqlType.string,
-    requiredDuringInsert: true,
-  );
-  static const VerificationMeta _sourceAccountIdMeta = const VerificationMeta(
-    'sourceAccountId',
-  );
-  @override
-  late final GeneratedColumn<int> sourceAccountId = GeneratedColumn<int>(
-    'source_account_id',
-    aliasedName,
-    false,
-    type: DriftSqlType.int,
-    requiredDuringInsert: true,
-    defaultConstraints: GeneratedColumn.constraintIsAlways(
-      'REFERENCES accounts (id) ON DELETE RESTRICT',
-    ),
-  );
-  static const VerificationMeta _amountMinorMeta = const VerificationMeta(
-    'amountMinor',
-  );
-  @override
-  late final GeneratedColumn<int> amountMinor = GeneratedColumn<int>(
-    'amount_minor',
-    aliasedName,
-    false,
-    type: DriftSqlType.int,
-    requiredDuringInsert: true,
-  );
-  static const VerificationMeta _destinationAccountIdMeta =
-      const VerificationMeta('destinationAccountId');
-  @override
-  late final GeneratedColumn<int> destinationAccountId = GeneratedColumn<int>(
-    'destination_account_id',
-    aliasedName,
-    true,
-    type: DriftSqlType.int,
-    requiredDuringInsert: false,
-    defaultConstraints: GeneratedColumn.constraintIsAlways(
-      'REFERENCES accounts (id) ON DELETE RESTRICT',
-    ),
-  );
-  static const VerificationMeta _destinationAmountMinorMeta =
-      const VerificationMeta('destinationAmountMinor');
-  @override
-  late final GeneratedColumn<int> destinationAmountMinor = GeneratedColumn<int>(
-    'destination_amount_minor',
-    aliasedName,
-    true,
-    type: DriftSqlType.int,
-    requiredDuringInsert: false,
-  );
-  static const VerificationMeta _categoryIdMeta = const VerificationMeta(
-    'categoryId',
-  );
-  @override
-  late final GeneratedColumn<int> categoryId = GeneratedColumn<int>(
-    'category_id',
-    aliasedName,
-    false,
-    type: DriftSqlType.int,
-    requiredDuringInsert: true,
-    defaultConstraints: GeneratedColumn.constraintIsAlways(
-      'REFERENCES categories (id) ON DELETE RESTRICT',
-    ),
-  );
-  static const VerificationMeta _noteMeta = const VerificationMeta('note');
-  @override
-  late final GeneratedColumn<String> note = GeneratedColumn<String>(
-    'note',
-    aliasedName,
-    false,
-    type: DriftSqlType.string,
-    requiredDuringInsert: false,
-    defaultValue: const Constant(''),
-  );
-  static const VerificationMeta _hiddenMeta = const VerificationMeta('hidden');
-  @override
-  late final GeneratedColumn<bool> hidden = GeneratedColumn<bool>(
-    'hidden',
-    aliasedName,
-    false,
-    type: DriftSqlType.bool,
-    requiredDuringInsert: false,
-    defaultConstraints: GeneratedColumn.constraintIsAlways(
-      'CHECK ("hidden" IN (0, 1))',
-    ),
-    defaultValue: const Constant(false),
-  );
-  static const VerificationMeta _sortOrderMeta = const VerificationMeta(
-    'sortOrder',
-  );
-  @override
-  late final GeneratedColumn<int> sortOrder = GeneratedColumn<int>(
-    'sort_order',
-    aliasedName,
-    false,
-    type: DriftSqlType.int,
-    requiredDuringInsert: true,
-  );
-  @override
-  List<GeneratedColumn> get $columns => [
-    id,
-    name,
-    kind,
-    sourceAccountId,
-    amountMinor,
-    destinationAccountId,
-    destinationAmountMinor,
-    categoryId,
-    note,
-    hidden,
-    sortOrder,
-  ];
-  @override
-  String get aliasedName => _alias ?? actualTableName;
-  @override
-  String get actualTableName => $name;
-  static const String $name = 'transaction_templates';
-  @override
-  VerificationContext validateIntegrity(
-    Insertable<TransactionTemplateRow> instance, {
-    bool isInserting = false,
-  }) {
-    final context = VerificationContext();
-    final data = instance.toColumns(true);
-    if (data.containsKey('id')) {
-      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
-    }
-    if (data.containsKey('name')) {
-      context.handle(
-        _nameMeta,
-        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
-      );
-    } else if (isInserting) {
-      context.missing(_nameMeta);
-    }
-    if (data.containsKey('kind')) {
-      context.handle(
-        _kindMeta,
-        kind.isAcceptableOrUnknown(data['kind']!, _kindMeta),
-      );
-    } else if (isInserting) {
-      context.missing(_kindMeta);
-    }
-    if (data.containsKey('source_account_id')) {
-      context.handle(
-        _sourceAccountIdMeta,
-        sourceAccountId.isAcceptableOrUnknown(
-          data['source_account_id']!,
-          _sourceAccountIdMeta,
-        ),
-      );
-    } else if (isInserting) {
-      context.missing(_sourceAccountIdMeta);
-    }
-    if (data.containsKey('amount_minor')) {
-      context.handle(
-        _amountMinorMeta,
-        amountMinor.isAcceptableOrUnknown(
-          data['amount_minor']!,
-          _amountMinorMeta,
-        ),
-      );
-    } else if (isInserting) {
-      context.missing(_amountMinorMeta);
-    }
-    if (data.containsKey('destination_account_id')) {
-      context.handle(
-        _destinationAccountIdMeta,
-        destinationAccountId.isAcceptableOrUnknown(
-          data['destination_account_id']!,
-          _destinationAccountIdMeta,
-        ),
-      );
-    }
-    if (data.containsKey('destination_amount_minor')) {
-      context.handle(
-        _destinationAmountMinorMeta,
-        destinationAmountMinor.isAcceptableOrUnknown(
-          data['destination_amount_minor']!,
-          _destinationAmountMinorMeta,
-        ),
-      );
-    }
-    if (data.containsKey('category_id')) {
-      context.handle(
-        _categoryIdMeta,
-        categoryId.isAcceptableOrUnknown(data['category_id']!, _categoryIdMeta),
-      );
-    } else if (isInserting) {
-      context.missing(_categoryIdMeta);
-    }
-    if (data.containsKey('note')) {
-      context.handle(
-        _noteMeta,
-        note.isAcceptableOrUnknown(data['note']!, _noteMeta),
-      );
-    }
-    if (data.containsKey('hidden')) {
-      context.handle(
-        _hiddenMeta,
-        hidden.isAcceptableOrUnknown(data['hidden']!, _hiddenMeta),
-      );
-    }
-    if (data.containsKey('sort_order')) {
-      context.handle(
-        _sortOrderMeta,
-        sortOrder.isAcceptableOrUnknown(data['sort_order']!, _sortOrderMeta),
-      );
-    } else if (isInserting) {
-      context.missing(_sortOrderMeta);
-    }
-    return context;
-  }
-
-  @override
-  Set<GeneratedColumn> get $primaryKey => {id};
-  @override
-  TransactionTemplateRow map(Map<String, dynamic> data, {String? tablePrefix}) {
-    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
-    return TransactionTemplateRow(
-      id: attachedDatabase.typeMapping.read(
-        DriftSqlType.int,
-        data['${effectivePrefix}id'],
-      )!,
-      name: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}name'],
-      )!,
-      kind: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}kind'],
-      )!,
-      sourceAccountId: attachedDatabase.typeMapping.read(
-        DriftSqlType.int,
-        data['${effectivePrefix}source_account_id'],
-      )!,
-      amountMinor: attachedDatabase.typeMapping.read(
-        DriftSqlType.int,
-        data['${effectivePrefix}amount_minor'],
-      )!,
-      destinationAccountId: attachedDatabase.typeMapping.read(
-        DriftSqlType.int,
-        data['${effectivePrefix}destination_account_id'],
-      ),
-      destinationAmountMinor: attachedDatabase.typeMapping.read(
-        DriftSqlType.int,
-        data['${effectivePrefix}destination_amount_minor'],
-      ),
-      categoryId: attachedDatabase.typeMapping.read(
-        DriftSqlType.int,
-        data['${effectivePrefix}category_id'],
-      )!,
-      note: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}note'],
-      )!,
-      hidden: attachedDatabase.typeMapping.read(
-        DriftSqlType.bool,
-        data['${effectivePrefix}hidden'],
-      )!,
-      sortOrder: attachedDatabase.typeMapping.read(
-        DriftSqlType.int,
-        data['${effectivePrefix}sort_order'],
-      )!,
-    );
-  }
-
-  @override
-  $TransactionTemplatesTable createAlias(String alias) {
-    return $TransactionTemplatesTable(attachedDatabase, alias);
-  }
-}
-
-class TransactionTemplateRow extends DataClass
-    implements Insertable<TransactionTemplateRow> {
-  final int id;
-  final String name;
-  final String kind;
-  final int sourceAccountId;
-  final int amountMinor;
-  final int? destinationAccountId;
-  final int? destinationAmountMinor;
-  final int categoryId;
-  final String note;
-  final bool hidden;
-  final int sortOrder;
-  const TransactionTemplateRow({
-    required this.id,
-    required this.name,
-    required this.kind,
-    required this.sourceAccountId,
-    required this.amountMinor,
-    this.destinationAccountId,
-    this.destinationAmountMinor,
-    required this.categoryId,
-    required this.note,
-    required this.hidden,
-    required this.sortOrder,
-  });
-  @override
-  Map<String, Expression> toColumns(bool nullToAbsent) {
-    final map = <String, Expression>{};
-    map['id'] = Variable<int>(id);
-    map['name'] = Variable<String>(name);
-    map['kind'] = Variable<String>(kind);
-    map['source_account_id'] = Variable<int>(sourceAccountId);
-    map['amount_minor'] = Variable<int>(amountMinor);
-    if (!nullToAbsent || destinationAccountId != null) {
-      map['destination_account_id'] = Variable<int>(destinationAccountId);
-    }
-    if (!nullToAbsent || destinationAmountMinor != null) {
-      map['destination_amount_minor'] = Variable<int>(destinationAmountMinor);
-    }
-    map['category_id'] = Variable<int>(categoryId);
-    map['note'] = Variable<String>(note);
-    map['hidden'] = Variable<bool>(hidden);
-    map['sort_order'] = Variable<int>(sortOrder);
-    return map;
-  }
-
-  TransactionTemplatesCompanion toCompanion(bool nullToAbsent) {
-    return TransactionTemplatesCompanion(
-      id: Value(id),
-      name: Value(name),
-      kind: Value(kind),
-      sourceAccountId: Value(sourceAccountId),
-      amountMinor: Value(amountMinor),
-      destinationAccountId: destinationAccountId == null && nullToAbsent
-          ? const Value.absent()
-          : Value(destinationAccountId),
-      destinationAmountMinor: destinationAmountMinor == null && nullToAbsent
-          ? const Value.absent()
-          : Value(destinationAmountMinor),
-      categoryId: Value(categoryId),
-      note: Value(note),
-      hidden: Value(hidden),
-      sortOrder: Value(sortOrder),
-    );
-  }
-
-  factory TransactionTemplateRow.fromJson(
-    Map<String, dynamic> json, {
-    ValueSerializer? serializer,
-  }) {
-    serializer ??= driftRuntimeOptions.defaultSerializer;
-    return TransactionTemplateRow(
-      id: serializer.fromJson<int>(json['id']),
-      name: serializer.fromJson<String>(json['name']),
-      kind: serializer.fromJson<String>(json['kind']),
-      sourceAccountId: serializer.fromJson<int>(json['sourceAccountId']),
-      amountMinor: serializer.fromJson<int>(json['amountMinor']),
-      destinationAccountId: serializer.fromJson<int?>(
-        json['destinationAccountId'],
-      ),
-      destinationAmountMinor: serializer.fromJson<int?>(
-        json['destinationAmountMinor'],
-      ),
-      categoryId: serializer.fromJson<int>(json['categoryId']),
-      note: serializer.fromJson<String>(json['note']),
-      hidden: serializer.fromJson<bool>(json['hidden']),
-      sortOrder: serializer.fromJson<int>(json['sortOrder']),
-    );
-  }
-  @override
-  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
-    serializer ??= driftRuntimeOptions.defaultSerializer;
-    return <String, dynamic>{
-      'id': serializer.toJson<int>(id),
-      'name': serializer.toJson<String>(name),
-      'kind': serializer.toJson<String>(kind),
-      'sourceAccountId': serializer.toJson<int>(sourceAccountId),
-      'amountMinor': serializer.toJson<int>(amountMinor),
-      'destinationAccountId': serializer.toJson<int?>(destinationAccountId),
-      'destinationAmountMinor': serializer.toJson<int?>(destinationAmountMinor),
-      'categoryId': serializer.toJson<int>(categoryId),
-      'note': serializer.toJson<String>(note),
-      'hidden': serializer.toJson<bool>(hidden),
-      'sortOrder': serializer.toJson<int>(sortOrder),
-    };
-  }
-
-  TransactionTemplateRow copyWith({
-    int? id,
-    String? name,
-    String? kind,
-    int? sourceAccountId,
-    int? amountMinor,
-    Value<int?> destinationAccountId = const Value.absent(),
-    Value<int?> destinationAmountMinor = const Value.absent(),
-    int? categoryId,
-    String? note,
-    bool? hidden,
-    int? sortOrder,
-  }) => TransactionTemplateRow(
-    id: id ?? this.id,
-    name: name ?? this.name,
-    kind: kind ?? this.kind,
-    sourceAccountId: sourceAccountId ?? this.sourceAccountId,
-    amountMinor: amountMinor ?? this.amountMinor,
-    destinationAccountId: destinationAccountId.present
-        ? destinationAccountId.value
-        : this.destinationAccountId,
-    destinationAmountMinor: destinationAmountMinor.present
-        ? destinationAmountMinor.value
-        : this.destinationAmountMinor,
-    categoryId: categoryId ?? this.categoryId,
-    note: note ?? this.note,
-    hidden: hidden ?? this.hidden,
-    sortOrder: sortOrder ?? this.sortOrder,
-  );
-  TransactionTemplateRow copyWithCompanion(TransactionTemplatesCompanion data) {
-    return TransactionTemplateRow(
-      id: data.id.present ? data.id.value : this.id,
-      name: data.name.present ? data.name.value : this.name,
-      kind: data.kind.present ? data.kind.value : this.kind,
-      sourceAccountId: data.sourceAccountId.present
-          ? data.sourceAccountId.value
-          : this.sourceAccountId,
-      amountMinor: data.amountMinor.present
-          ? data.amountMinor.value
-          : this.amountMinor,
-      destinationAccountId: data.destinationAccountId.present
-          ? data.destinationAccountId.value
-          : this.destinationAccountId,
-      destinationAmountMinor: data.destinationAmountMinor.present
-          ? data.destinationAmountMinor.value
-          : this.destinationAmountMinor,
-      categoryId: data.categoryId.present
-          ? data.categoryId.value
-          : this.categoryId,
-      note: data.note.present ? data.note.value : this.note,
-      hidden: data.hidden.present ? data.hidden.value : this.hidden,
-      sortOrder: data.sortOrder.present ? data.sortOrder.value : this.sortOrder,
-    );
-  }
-
-  @override
-  String toString() {
-    return (StringBuffer('TransactionTemplateRow(')
-          ..write('id: $id, ')
-          ..write('name: $name, ')
-          ..write('kind: $kind, ')
-          ..write('sourceAccountId: $sourceAccountId, ')
-          ..write('amountMinor: $amountMinor, ')
-          ..write('destinationAccountId: $destinationAccountId, ')
-          ..write('destinationAmountMinor: $destinationAmountMinor, ')
-          ..write('categoryId: $categoryId, ')
-          ..write('note: $note, ')
-          ..write('hidden: $hidden, ')
-          ..write('sortOrder: $sortOrder')
-          ..write(')'))
-        .toString();
-  }
-
-  @override
-  int get hashCode => Object.hash(
-    id,
-    name,
-    kind,
-    sourceAccountId,
-    amountMinor,
-    destinationAccountId,
-    destinationAmountMinor,
-    categoryId,
-    note,
-    hidden,
-    sortOrder,
-  );
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      (other is TransactionTemplateRow &&
-          other.id == this.id &&
-          other.name == this.name &&
-          other.kind == this.kind &&
-          other.sourceAccountId == this.sourceAccountId &&
-          other.amountMinor == this.amountMinor &&
-          other.destinationAccountId == this.destinationAccountId &&
-          other.destinationAmountMinor == this.destinationAmountMinor &&
-          other.categoryId == this.categoryId &&
-          other.note == this.note &&
-          other.hidden == this.hidden &&
-          other.sortOrder == this.sortOrder);
-}
-
-class TransactionTemplatesCompanion
-    extends UpdateCompanion<TransactionTemplateRow> {
-  final Value<int> id;
-  final Value<String> name;
-  final Value<String> kind;
-  final Value<int> sourceAccountId;
-  final Value<int> amountMinor;
-  final Value<int?> destinationAccountId;
-  final Value<int?> destinationAmountMinor;
-  final Value<int> categoryId;
-  final Value<String> note;
-  final Value<bool> hidden;
-  final Value<int> sortOrder;
-  const TransactionTemplatesCompanion({
-    this.id = const Value.absent(),
-    this.name = const Value.absent(),
-    this.kind = const Value.absent(),
-    this.sourceAccountId = const Value.absent(),
-    this.amountMinor = const Value.absent(),
-    this.destinationAccountId = const Value.absent(),
-    this.destinationAmountMinor = const Value.absent(),
-    this.categoryId = const Value.absent(),
-    this.note = const Value.absent(),
-    this.hidden = const Value.absent(),
-    this.sortOrder = const Value.absent(),
-  });
-  TransactionTemplatesCompanion.insert({
-    this.id = const Value.absent(),
-    required String name,
-    required String kind,
-    required int sourceAccountId,
-    required int amountMinor,
-    this.destinationAccountId = const Value.absent(),
-    this.destinationAmountMinor = const Value.absent(),
-    required int categoryId,
-    this.note = const Value.absent(),
-    this.hidden = const Value.absent(),
-    required int sortOrder,
-  }) : name = Value(name),
-       kind = Value(kind),
-       sourceAccountId = Value(sourceAccountId),
-       amountMinor = Value(amountMinor),
-       categoryId = Value(categoryId),
-       sortOrder = Value(sortOrder);
-  static Insertable<TransactionTemplateRow> custom({
-    Expression<int>? id,
-    Expression<String>? name,
-    Expression<String>? kind,
-    Expression<int>? sourceAccountId,
-    Expression<int>? amountMinor,
-    Expression<int>? destinationAccountId,
-    Expression<int>? destinationAmountMinor,
-    Expression<int>? categoryId,
-    Expression<String>? note,
-    Expression<bool>? hidden,
-    Expression<int>? sortOrder,
-  }) {
-    return RawValuesInsertable({
-      if (id != null) 'id': id,
-      if (name != null) 'name': name,
-      if (kind != null) 'kind': kind,
-      if (sourceAccountId != null) 'source_account_id': sourceAccountId,
-      if (amountMinor != null) 'amount_minor': amountMinor,
-      if (destinationAccountId != null)
-        'destination_account_id': destinationAccountId,
-      if (destinationAmountMinor != null)
-        'destination_amount_minor': destinationAmountMinor,
-      if (categoryId != null) 'category_id': categoryId,
-      if (note != null) 'note': note,
-      if (hidden != null) 'hidden': hidden,
-      if (sortOrder != null) 'sort_order': sortOrder,
-    });
-  }
-
-  TransactionTemplatesCompanion copyWith({
-    Value<int>? id,
-    Value<String>? name,
-    Value<String>? kind,
-    Value<int>? sourceAccountId,
-    Value<int>? amountMinor,
-    Value<int?>? destinationAccountId,
-    Value<int?>? destinationAmountMinor,
-    Value<int>? categoryId,
-    Value<String>? note,
-    Value<bool>? hidden,
-    Value<int>? sortOrder,
-  }) {
-    return TransactionTemplatesCompanion(
-      id: id ?? this.id,
-      name: name ?? this.name,
-      kind: kind ?? this.kind,
-      sourceAccountId: sourceAccountId ?? this.sourceAccountId,
-      amountMinor: amountMinor ?? this.amountMinor,
-      destinationAccountId: destinationAccountId ?? this.destinationAccountId,
-      destinationAmountMinor:
-          destinationAmountMinor ?? this.destinationAmountMinor,
-      categoryId: categoryId ?? this.categoryId,
-      note: note ?? this.note,
-      hidden: hidden ?? this.hidden,
-      sortOrder: sortOrder ?? this.sortOrder,
-    );
-  }
-
-  @override
-  Map<String, Expression> toColumns(bool nullToAbsent) {
-    final map = <String, Expression>{};
-    if (id.present) {
-      map['id'] = Variable<int>(id.value);
-    }
-    if (name.present) {
-      map['name'] = Variable<String>(name.value);
-    }
-    if (kind.present) {
-      map['kind'] = Variable<String>(kind.value);
-    }
-    if (sourceAccountId.present) {
-      map['source_account_id'] = Variable<int>(sourceAccountId.value);
-    }
-    if (amountMinor.present) {
-      map['amount_minor'] = Variable<int>(amountMinor.value);
-    }
-    if (destinationAccountId.present) {
-      map['destination_account_id'] = Variable<int>(destinationAccountId.value);
-    }
-    if (destinationAmountMinor.present) {
-      map['destination_amount_minor'] = Variable<int>(
-        destinationAmountMinor.value,
-      );
-    }
-    if (categoryId.present) {
-      map['category_id'] = Variable<int>(categoryId.value);
-    }
-    if (note.present) {
-      map['note'] = Variable<String>(note.value);
-    }
-    if (hidden.present) {
-      map['hidden'] = Variable<bool>(hidden.value);
-    }
-    if (sortOrder.present) {
-      map['sort_order'] = Variable<int>(sortOrder.value);
-    }
-    return map;
-  }
-
-  @override
-  String toString() {
-    return (StringBuffer('TransactionTemplatesCompanion(')
-          ..write('id: $id, ')
-          ..write('name: $name, ')
-          ..write('kind: $kind, ')
-          ..write('sourceAccountId: $sourceAccountId, ')
-          ..write('amountMinor: $amountMinor, ')
-          ..write('destinationAccountId: $destinationAccountId, ')
-          ..write('destinationAmountMinor: $destinationAmountMinor, ')
-          ..write('categoryId: $categoryId, ')
-          ..write('note: $note, ')
-          ..write('hidden: $hidden, ')
-          ..write('sortOrder: $sortOrder')
-          ..write(')'))
-        .toString();
-  }
-}
-
 class $TemplateTagsTable extends TemplateTags
     with TableInfo<$TemplateTagsTable, TemplateTagRow> {
   @override
@@ -7550,6 +9967,276 @@ class TemplateTagsCompanion extends UpdateCompanion<TemplateTagRow> {
   }
 }
 
+class $ScheduledPlanRuleValuesTable extends ScheduledPlanRuleValues
+    with TableInfo<$ScheduledPlanRuleValuesTable, ScheduledPlanRuleValueRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ScheduledPlanRuleValuesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _planIdMeta = const VerificationMeta('planId');
+  @override
+  late final GeneratedColumn<int> planId = GeneratedColumn<int>(
+    'plan_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES scheduled_plans (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _kindMeta = const VerificationMeta('kind');
+  @override
+  late final GeneratedColumn<String> kind = GeneratedColumn<String>(
+    'kind',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _valueMeta = const VerificationMeta('value');
+  @override
+  late final GeneratedColumn<int> value = GeneratedColumn<int>(
+    'value',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [planId, kind, value];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'scheduled_plan_rule_values';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ScheduledPlanRuleValueRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('plan_id')) {
+      context.handle(
+        _planIdMeta,
+        planId.isAcceptableOrUnknown(data['plan_id']!, _planIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_planIdMeta);
+    }
+    if (data.containsKey('kind')) {
+      context.handle(
+        _kindMeta,
+        kind.isAcceptableOrUnknown(data['kind']!, _kindMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_kindMeta);
+    }
+    if (data.containsKey('value')) {
+      context.handle(
+        _valueMeta,
+        value.isAcceptableOrUnknown(data['value']!, _valueMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_valueMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {planId, kind, value};
+  @override
+  ScheduledPlanRuleValueRow map(
+    Map<String, dynamic> data, {
+    String? tablePrefix,
+  }) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ScheduledPlanRuleValueRow(
+      planId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}plan_id'],
+      )!,
+      kind: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}kind'],
+      )!,
+      value: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}value'],
+      )!,
+    );
+  }
+
+  @override
+  $ScheduledPlanRuleValuesTable createAlias(String alias) {
+    return $ScheduledPlanRuleValuesTable(attachedDatabase, alias);
+  }
+}
+
+class ScheduledPlanRuleValueRow extends DataClass
+    implements Insertable<ScheduledPlanRuleValueRow> {
+  final int planId;
+  final String kind;
+  final int value;
+  const ScheduledPlanRuleValueRow({
+    required this.planId,
+    required this.kind,
+    required this.value,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['plan_id'] = Variable<int>(planId);
+    map['kind'] = Variable<String>(kind);
+    map['value'] = Variable<int>(value);
+    return map;
+  }
+
+  ScheduledPlanRuleValuesCompanion toCompanion(bool nullToAbsent) {
+    return ScheduledPlanRuleValuesCompanion(
+      planId: Value(planId),
+      kind: Value(kind),
+      value: Value(value),
+    );
+  }
+
+  factory ScheduledPlanRuleValueRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ScheduledPlanRuleValueRow(
+      planId: serializer.fromJson<int>(json['planId']),
+      kind: serializer.fromJson<String>(json['kind']),
+      value: serializer.fromJson<int>(json['value']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'planId': serializer.toJson<int>(planId),
+      'kind': serializer.toJson<String>(kind),
+      'value': serializer.toJson<int>(value),
+    };
+  }
+
+  ScheduledPlanRuleValueRow copyWith({int? planId, String? kind, int? value}) =>
+      ScheduledPlanRuleValueRow(
+        planId: planId ?? this.planId,
+        kind: kind ?? this.kind,
+        value: value ?? this.value,
+      );
+  ScheduledPlanRuleValueRow copyWithCompanion(
+    ScheduledPlanRuleValuesCompanion data,
+  ) {
+    return ScheduledPlanRuleValueRow(
+      planId: data.planId.present ? data.planId.value : this.planId,
+      kind: data.kind.present ? data.kind.value : this.kind,
+      value: data.value.present ? data.value.value : this.value,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ScheduledPlanRuleValueRow(')
+          ..write('planId: $planId, ')
+          ..write('kind: $kind, ')
+          ..write('value: $value')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(planId, kind, value);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ScheduledPlanRuleValueRow &&
+          other.planId == this.planId &&
+          other.kind == this.kind &&
+          other.value == this.value);
+}
+
+class ScheduledPlanRuleValuesCompanion
+    extends UpdateCompanion<ScheduledPlanRuleValueRow> {
+  final Value<int> planId;
+  final Value<String> kind;
+  final Value<int> value;
+  final Value<int> rowid;
+  const ScheduledPlanRuleValuesCompanion({
+    this.planId = const Value.absent(),
+    this.kind = const Value.absent(),
+    this.value = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ScheduledPlanRuleValuesCompanion.insert({
+    required int planId,
+    required String kind,
+    required int value,
+    this.rowid = const Value.absent(),
+  }) : planId = Value(planId),
+       kind = Value(kind),
+       value = Value(value);
+  static Insertable<ScheduledPlanRuleValueRow> custom({
+    Expression<int>? planId,
+    Expression<String>? kind,
+    Expression<int>? value,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (planId != null) 'plan_id': planId,
+      if (kind != null) 'kind': kind,
+      if (value != null) 'value': value,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ScheduledPlanRuleValuesCompanion copyWith({
+    Value<int>? planId,
+    Value<String>? kind,
+    Value<int>? value,
+    Value<int>? rowid,
+  }) {
+    return ScheduledPlanRuleValuesCompanion(
+      planId: planId ?? this.planId,
+      kind: kind ?? this.kind,
+      value: value ?? this.value,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (planId.present) {
+      map['plan_id'] = Variable<int>(planId.value);
+    }
+    if (kind.present) {
+      map['kind'] = Variable<String>(kind.value);
+    }
+    if (value.present) {
+      map['value'] = Variable<int>(value.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ScheduledPlanRuleValuesCompanion(')
+          ..write('planId: $planId, ')
+          ..write('kind: $kind, ')
+          ..write('value: $value, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -7560,6 +10247,11 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $AccountGroupsTable accountGroups = $AccountGroupsTable(this);
   late final $AccountsTable accounts = $AccountsTable(this);
   late final $CategoriesTable categories = $CategoriesTable(this);
+  late final $TransactionTemplatesTable transactionTemplates =
+      $TransactionTemplatesTable(this);
+  late final $ScheduledPlansTable scheduledPlans = $ScheduledPlansTable(this);
+  late final $ScheduledOccurrencesTable scheduledOccurrences =
+      $ScheduledOccurrencesTable(this);
   late final $TransactionsTable transactions = $TransactionsTable(this);
   late final $TagGroupsTable tagGroups = $TagGroupsTable(this);
   late final $TagsTable tags = $TagsTable(this);
@@ -7576,9 +10268,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $DraftAttachmentsTable draftAttachments = $DraftAttachmentsTable(
     this,
   );
-  late final $TransactionTemplatesTable transactionTemplates =
-      $TransactionTemplatesTable(this);
   late final $TemplateTagsTable templateTags = $TemplateTagsTable(this);
+  late final $ScheduledPlanRuleValuesTable scheduledPlanRuleValues =
+      $ScheduledPlanRuleValuesTable(this);
   late final Index accountGroupsSort = Index(
     'account_groups_sort',
     'CREATE INDEX account_groups_sort ON account_groups (sort_order, id)',
@@ -7626,6 +10318,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final Index transactionsCategoryTime = Index(
     'transactions_category_time',
     'CREATE INDEX transactions_category_time ON transactions (category_id, occurred_at_ms, id)',
+  );
+  late final Index transactionsScheduleOccurrence = Index(
+    'transactions_schedule_occurrence',
+    'CREATE UNIQUE INDEX transactions_schedule_occurrence ON transactions (schedule_occurrence_id) WHERE schedule_occurrence_id IS NOT NULL',
   );
   late final Index tagGroupsSort = Index(
     'tag_groups_sort',
@@ -7683,6 +10379,30 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     'template_tags_tag_template',
     'CREATE INDEX template_tags_tag_template ON template_tags (tag_id, template_id)',
   );
+  late final Index scheduledPlansTemplate = Index(
+    'scheduled_plans_template',
+    'CREATE INDEX scheduled_plans_template ON scheduled_plans (template_id)',
+  );
+  late final Index scheduledPlansScan = Index(
+    'scheduled_plans_scan',
+    'CREATE INDEX scheduled_plans_scan ON scheduled_plans (deleted_at_ms, next_scan_from_ms)',
+  );
+  late final Index scheduledOccurrencesNominalDay = Index(
+    'scheduled_occurrences_nominal_day',
+    'CREATE UNIQUE INDEX scheduled_occurrences_nominal_day ON scheduled_occurrences (plan_id, scheduled_local_date)',
+  );
+  late final Index scheduledOccurrencesStatusTime = Index(
+    'scheduled_occurrences_status_time',
+    'CREATE INDEX scheduled_occurrences_status_time ON scheduled_occurrences (status, actual_occurred_at_ms)',
+  );
+  late final Index scheduledOccurrencesActualDate = Index(
+    'scheduled_occurrences_actual_date',
+    'CREATE INDEX scheduled_occurrences_actual_date ON scheduled_occurrences (actual_local_date)',
+  );
+  late final Index scheduledOccurrencesNominal = Index(
+    'scheduled_occurrences_nominal',
+    'CREATE INDEX scheduled_occurrences_nominal ON scheduled_occurrences (scheduled_local_date)',
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -7695,6 +10415,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     accountGroups,
     accounts,
     categories,
+    transactionTemplates,
+    scheduledPlans,
+    scheduledOccurrences,
     transactions,
     tagGroups,
     tags,
@@ -7704,8 +10427,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     transactionAttachments,
     transactionDrafts,
     draftAttachments,
-    transactionTemplates,
     templateTags,
+    scheduledPlanRuleValues,
     accountGroupsSort,
     accountsGroupSort,
     accountsTypeSort,
@@ -7718,6 +10441,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     transactionsSourceTime,
     transactionsDestinationTime,
     transactionsCategoryTime,
+    transactionsScheduleOccurrence,
     tagGroupsSort,
     tagGroupsNameKey,
     tagsGroupSort,
@@ -7732,6 +10456,12 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     transactionTemplatesDestination,
     transactionTemplatesCategory,
     templateTagsTagTemplate,
+    scheduledPlansTemplate,
+    scheduledPlansScan,
+    scheduledOccurrencesNominalDay,
+    scheduledOccurrencesStatusTime,
+    scheduledOccurrencesActualDate,
+    scheduledOccurrencesNominal,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -7769,6 +10499,15 @@ abstract class _$AppDatabase extends GeneratedDatabase {
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('template_tags', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'scheduled_plans',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [
+        TableUpdate('scheduled_plan_rule_values', kind: UpdateKind.delete),
+      ],
     ),
   ]);
 }
@@ -10066,6 +12805,53 @@ final class $$AccountsTableReferences
     );
   }
 
+  static MultiTypedResultKey<
+    $TransactionTemplatesTable,
+    List<TransactionTemplateRow>
+  >
+  _sourceTemplatesTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.transactionTemplates,
+    aliasName: 'accounts__id__transaction_templates__source_account_id',
+  );
+
+  $$TransactionTemplatesTableProcessedTableManager get sourceTemplates {
+    final manager = $$TransactionTemplatesTableTableManager(
+      $_db,
+      $_db.transactionTemplates,
+    ).filter((f) => f.sourceAccountId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_sourceTemplatesTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<
+    $TransactionTemplatesTable,
+    List<TransactionTemplateRow>
+  >
+  _destinationTemplatesTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.transactionTemplates,
+    aliasName: 'accounts__id__transaction_templates__destination_account_id',
+  );
+
+  $$TransactionTemplatesTableProcessedTableManager get destinationTemplates {
+    final manager =
+        $$TransactionTemplatesTableTableManager(
+          $_db,
+          $_db.transactionTemplates,
+        ).filter(
+          (f) => f.destinationAccountId.id.sqlEquals($_itemColumn<int>('id')!),
+        );
+
+    final cache = $_typedResult.readTableOrNull(
+      _destinationTemplatesTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
   static MultiTypedResultKey<$TransactionsTable, List<TransactionRow>>
   _sourceTransactionsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
     db.transactions,
@@ -10124,53 +12910,6 @@ final class $$AccountsTableReferences
 
     final cache = $_typedResult.readTableOrNull(
       _accountReconciliationsRefsTable($_db),
-    );
-    return ProcessedTableManager(
-      manager.$state.copyWith(prefetchedData: cache),
-    );
-  }
-
-  static MultiTypedResultKey<
-    $TransactionTemplatesTable,
-    List<TransactionTemplateRow>
-  >
-  _sourceTemplatesTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
-    db.transactionTemplates,
-    aliasName: 'accounts__id__transaction_templates__source_account_id',
-  );
-
-  $$TransactionTemplatesTableProcessedTableManager get sourceTemplates {
-    final manager = $$TransactionTemplatesTableTableManager(
-      $_db,
-      $_db.transactionTemplates,
-    ).filter((f) => f.sourceAccountId.id.sqlEquals($_itemColumn<int>('id')!));
-
-    final cache = $_typedResult.readTableOrNull(_sourceTemplatesTable($_db));
-    return ProcessedTableManager(
-      manager.$state.copyWith(prefetchedData: cache),
-    );
-  }
-
-  static MultiTypedResultKey<
-    $TransactionTemplatesTable,
-    List<TransactionTemplateRow>
-  >
-  _destinationTemplatesTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
-    db.transactionTemplates,
-    aliasName: 'accounts__id__transaction_templates__destination_account_id',
-  );
-
-  $$TransactionTemplatesTableProcessedTableManager get destinationTemplates {
-    final manager =
-        $$TransactionTemplatesTableTableManager(
-          $_db,
-          $_db.transactionTemplates,
-        ).filter(
-          (f) => f.destinationAccountId.id.sqlEquals($_itemColumn<int>('id')!),
-        );
-
-    final cache = $_typedResult.readTableOrNull(
-      _destinationTemplatesTable($_db),
     );
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: cache),
@@ -10319,6 +13058,56 @@ class $$AccountsTableFilterComposer
     return composer;
   }
 
+  Expression<bool> sourceTemplates(
+    Expression<bool> Function($$TransactionTemplatesTableFilterComposer f) f,
+  ) {
+    final $$TransactionTemplatesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.transactionTemplates,
+      getReferencedColumn: (t) => t.sourceAccountId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TransactionTemplatesTableFilterComposer(
+            $db: $db,
+            $table: $db.transactionTemplates,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> destinationTemplates(
+    Expression<bool> Function($$TransactionTemplatesTableFilterComposer f) f,
+  ) {
+    final $$TransactionTemplatesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.transactionTemplates,
+      getReferencedColumn: (t) => t.destinationAccountId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TransactionTemplatesTableFilterComposer(
+            $db: $db,
+            $table: $db.transactionTemplates,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
   Expression<bool> sourceTransactions(
     Expression<bool> Function($$TransactionsTableFilterComposer f) f,
   ) {
@@ -10392,56 +13181,6 @@ class $$AccountsTableFilterComposer
                     $removeJoinBuilderFromRootComposer,
               ),
         );
-    return f(composer);
-  }
-
-  Expression<bool> sourceTemplates(
-    Expression<bool> Function($$TransactionTemplatesTableFilterComposer f) f,
-  ) {
-    final $$TransactionTemplatesTableFilterComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.id,
-      referencedTable: $db.transactionTemplates,
-      getReferencedColumn: (t) => t.sourceAccountId,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$TransactionTemplatesTableFilterComposer(
-            $db: $db,
-            $table: $db.transactionTemplates,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return f(composer);
-  }
-
-  Expression<bool> destinationTemplates(
-    Expression<bool> Function($$TransactionTemplatesTableFilterComposer f) f,
-  ) {
-    final $$TransactionTemplatesTableFilterComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.id,
-      referencedTable: $db.transactionTemplates,
-      getReferencedColumn: (t) => t.destinationAccountId,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$TransactionTemplatesTableFilterComposer(
-            $db: $db,
-            $table: $db.transactionTemplates,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
     return f(composer);
   }
 }
@@ -10721,6 +13460,58 @@ class $$AccountsTableAnnotationComposer
     return composer;
   }
 
+  Expression<T> sourceTemplates<T extends Object>(
+    Expression<T> Function($$TransactionTemplatesTableAnnotationComposer a) f,
+  ) {
+    final $$TransactionTemplatesTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.transactionTemplates,
+          getReferencedColumn: (t) => t.sourceAccountId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$TransactionTemplatesTableAnnotationComposer(
+                $db: $db,
+                $table: $db.transactionTemplates,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
+
+  Expression<T> destinationTemplates<T extends Object>(
+    Expression<T> Function($$TransactionTemplatesTableAnnotationComposer a) f,
+  ) {
+    final $$TransactionTemplatesTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.transactionTemplates,
+          getReferencedColumn: (t) => t.destinationAccountId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$TransactionTemplatesTableAnnotationComposer(
+                $db: $db,
+                $table: $db.transactionTemplates,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
+
   Expression<T> sourceTransactions<T extends Object>(
     Expression<T> Function($$TransactionsTableAnnotationComposer a) f,
   ) {
@@ -10796,58 +13587,6 @@ class $$AccountsTableAnnotationComposer
         );
     return f(composer);
   }
-
-  Expression<T> sourceTemplates<T extends Object>(
-    Expression<T> Function($$TransactionTemplatesTableAnnotationComposer a) f,
-  ) {
-    final $$TransactionTemplatesTableAnnotationComposer composer =
-        $composerBuilder(
-          composer: this,
-          getCurrentColumn: (t) => t.id,
-          referencedTable: $db.transactionTemplates,
-          getReferencedColumn: (t) => t.sourceAccountId,
-          builder:
-              (
-                joinBuilder, {
-                $addJoinBuilderToRootComposer,
-                $removeJoinBuilderFromRootComposer,
-              }) => $$TransactionTemplatesTableAnnotationComposer(
-                $db: $db,
-                $table: $db.transactionTemplates,
-                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-                joinBuilder: joinBuilder,
-                $removeJoinBuilderFromRootComposer:
-                    $removeJoinBuilderFromRootComposer,
-              ),
-        );
-    return f(composer);
-  }
-
-  Expression<T> destinationTemplates<T extends Object>(
-    Expression<T> Function($$TransactionTemplatesTableAnnotationComposer a) f,
-  ) {
-    final $$TransactionTemplatesTableAnnotationComposer composer =
-        $composerBuilder(
-          composer: this,
-          getCurrentColumn: (t) => t.id,
-          referencedTable: $db.transactionTemplates,
-          getReferencedColumn: (t) => t.destinationAccountId,
-          builder:
-              (
-                joinBuilder, {
-                $addJoinBuilderToRootComposer,
-                $removeJoinBuilderFromRootComposer,
-              }) => $$TransactionTemplatesTableAnnotationComposer(
-                $db: $db,
-                $table: $db.transactionTemplates,
-                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-                joinBuilder: joinBuilder,
-                $removeJoinBuilderFromRootComposer:
-                    $removeJoinBuilderFromRootComposer,
-              ),
-        );
-    return f(composer);
-  }
 }
 
 class $$AccountsTableTableManager
@@ -10868,11 +13607,11 @@ class $$AccountsTableTableManager
             bool typeCode,
             bool currencyCode,
             bool customIconId,
+            bool sourceTemplates,
+            bool destinationTemplates,
             bool sourceTransactions,
             bool destinationTransactions,
             bool accountReconciliationsRefs,
-            bool sourceTemplates,
-            bool destinationTemplates,
           })
         > {
   $$AccountsTableTableManager(_$AppDatabase db, $AccountsTable table)
@@ -10956,20 +13695,20 @@ class $$AccountsTableTableManager
                 typeCode = false,
                 currencyCode = false,
                 customIconId = false,
+                sourceTemplates = false,
+                destinationTemplates = false,
                 sourceTransactions = false,
                 destinationTransactions = false,
                 accountReconciliationsRefs = false,
-                sourceTemplates = false,
-                destinationTemplates = false,
               }) {
                 return PrefetchHooks(
                   db: db,
                   explicitlyWatchedTables: [
+                    if (sourceTemplates) db.transactionTemplates,
+                    if (destinationTemplates) db.transactionTemplates,
                     if (sourceTransactions) db.transactions,
                     if (destinationTransactions) db.transactions,
                     if (accountReconciliationsRefs) db.accountReconciliations,
-                    if (sourceTemplates) db.transactionTemplates,
-                    if (destinationTemplates) db.transactionTemplates,
                   ],
                   addJoins:
                       <
@@ -11036,6 +13775,46 @@ class $$AccountsTableTableManager
                       },
                   getPrefetchedDataCallback: (items) async {
                     return [
+                      if (sourceTemplates)
+                        await $_getPrefetchedDataByColumns<
+                          AccountRow,
+                          $AccountsTable,
+                          TransactionTemplateRow,
+                          $TransactionTemplatesTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$AccountsTableReferences
+                              ._sourceTemplatesTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$AccountsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).sourceTemplates,
+                          currentColumn: 'id',
+                          referencedColumn: 'source_account_id',
+                          typedResults: items,
+                        ),
+                      if (destinationTemplates)
+                        await $_getPrefetchedDataByColumns<
+                          AccountRow,
+                          $AccountsTable,
+                          TransactionTemplateRow,
+                          $TransactionTemplatesTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$AccountsTableReferences
+                              ._destinationTemplatesTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$AccountsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).destinationTemplates,
+                          currentColumn: 'id',
+                          referencedColumn: 'destination_account_id',
+                          typedResults: items,
+                        ),
                       if (sourceTransactions)
                         await $_getPrefetchedDataByColumns<
                           AccountRow,
@@ -11096,46 +13875,6 @@ class $$AccountsTableTableManager
                           referencedColumn: 'account_id',
                           typedResults: items,
                         ),
-                      if (sourceTemplates)
-                        await $_getPrefetchedDataByColumns<
-                          AccountRow,
-                          $AccountsTable,
-                          TransactionTemplateRow,
-                          $TransactionTemplatesTable
-                        >(
-                          currentTable: table,
-                          referencedTable: $$AccountsTableReferences
-                              ._sourceTemplatesTable(db),
-                          managerFromTypedResult: (p0) =>
-                              $$AccountsTableReferences(
-                                db,
-                                table,
-                                p0,
-                              ).sourceTemplates,
-                          currentColumn: 'id',
-                          referencedColumn: 'source_account_id',
-                          typedResults: items,
-                        ),
-                      if (destinationTemplates)
-                        await $_getPrefetchedDataByColumns<
-                          AccountRow,
-                          $AccountsTable,
-                          TransactionTemplateRow,
-                          $TransactionTemplatesTable
-                        >(
-                          currentTable: table,
-                          referencedTable: $$AccountsTableReferences
-                              ._destinationTemplatesTable(db),
-                          managerFromTypedResult: (p0) =>
-                              $$AccountsTableReferences(
-                                db,
-                                table,
-                                p0,
-                              ).destinationTemplates,
-                          currentColumn: 'id',
-                          referencedColumn: 'destination_account_id',
-                          typedResults: items,
-                        ),
                     ];
                   },
                 );
@@ -11161,11 +13900,11 @@ typedef $$AccountsTableProcessedTableManager =
         bool typeCode,
         bool currencyCode,
         bool customIconId,
+        bool sourceTemplates,
+        bool destinationTemplates,
         bool sourceTransactions,
         bool destinationTransactions,
         bool accountReconciliationsRefs,
-        bool sourceTemplates,
-        bool destinationTemplates,
       })
     >;
 typedef $$CategoriesTableCreateCompanionBuilder = CategoriesCompanion Function({
@@ -11232,24 +13971,6 @@ final class $$CategoriesTableReferences
     );
   }
 
-  static MultiTypedResultKey<$TransactionsTable, List<TransactionRow>>
-  _transactionsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
-    db.transactions,
-    aliasName: 'categories__id__transactions__category_id',
-  );
-
-  $$TransactionsTableProcessedTableManager get transactionsRefs {
-    final manager = $$TransactionsTableTableManager(
-      $_db,
-      $_db.transactions,
-    ).filter((f) => f.categoryId.id.sqlEquals($_itemColumn<int>('id')!));
-
-    final cache = $_typedResult.readTableOrNull(_transactionsRefsTable($_db));
-    return ProcessedTableManager(
-      manager.$state.copyWith(prefetchedData: cache),
-    );
-  }
-
   static MultiTypedResultKey<
     $TransactionTemplatesTable,
     List<TransactionTemplateRow>
@@ -11266,6 +13987,24 @@ final class $$CategoriesTableReferences
     ).filter((f) => f.categoryId.id.sqlEquals($_itemColumn<int>('id')!));
 
     final cache = $_typedResult.readTableOrNull(_categoryTemplatesTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$TransactionsTable, List<TransactionRow>>
+  _transactionsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.transactions,
+    aliasName: 'categories__id__transactions__category_id',
+  );
+
+  $$TransactionsTableProcessedTableManager get transactionsRefs {
+    final manager = $$TransactionsTableTableManager(
+      $_db,
+      $_db.transactions,
+    ).filter((f) => f.categoryId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_transactionsRefsTable($_db));
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: cache),
     );
@@ -11367,31 +14106,6 @@ class $$CategoriesTableFilterComposer
     return composer;
   }
 
-  Expression<bool> transactionsRefs(
-    Expression<bool> Function($$TransactionsTableFilterComposer f) f,
-  ) {
-    final $$TransactionsTableFilterComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.id,
-      referencedTable: $db.transactions,
-      getReferencedColumn: (t) => t.categoryId,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$TransactionsTableFilterComposer(
-            $db: $db,
-            $table: $db.transactions,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return f(composer);
-  }
-
   Expression<bool> categoryTemplates(
     Expression<bool> Function($$TransactionTemplatesTableFilterComposer f) f,
   ) {
@@ -11408,6 +14122,31 @@ class $$CategoriesTableFilterComposer
           }) => $$TransactionTemplatesTableFilterComposer(
             $db: $db,
             $table: $db.transactionTemplates,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> transactionsRefs(
+    Expression<bool> Function($$TransactionsTableFilterComposer f) f,
+  ) {
+    final $$TransactionsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.transactions,
+      getReferencedColumn: (t) => t.categoryId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TransactionsTableFilterComposer(
+            $db: $db,
+            $table: $db.transactions,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -11595,31 +14334,6 @@ class $$CategoriesTableAnnotationComposer
     return composer;
   }
 
-  Expression<T> transactionsRefs<T extends Object>(
-    Expression<T> Function($$TransactionsTableAnnotationComposer a) f,
-  ) {
-    final $$TransactionsTableAnnotationComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.id,
-      referencedTable: $db.transactions,
-      getReferencedColumn: (t) => t.categoryId,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$TransactionsTableAnnotationComposer(
-            $db: $db,
-            $table: $db.transactions,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return f(composer);
-  }
-
   Expression<T> categoryTemplates<T extends Object>(
     Expression<T> Function($$TransactionTemplatesTableAnnotationComposer a) f,
   ) {
@@ -11645,6 +14359,31 @@ class $$CategoriesTableAnnotationComposer
         );
     return f(composer);
   }
+
+  Expression<T> transactionsRefs<T extends Object>(
+    Expression<T> Function($$TransactionsTableAnnotationComposer a) f,
+  ) {
+    final $$TransactionsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.transactions,
+      getReferencedColumn: (t) => t.categoryId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TransactionsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.transactions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$CategoriesTableTableManager
@@ -11663,8 +14402,8 @@ class $$CategoriesTableTableManager
           PrefetchHooks Function({
             bool parentId,
             bool customIconId,
-            bool transactionsRefs,
             bool categoryTemplates,
+            bool transactionsRefs,
           })
         > {
   $$CategoriesTableTableManager(_$AppDatabase db, $CategoriesTable table)
@@ -11738,14 +14477,14 @@ class $$CategoriesTableTableManager
               ({
                 parentId = false,
                 customIconId = false,
-                transactionsRefs = false,
                 categoryTemplates = false,
+                transactionsRefs = false,
               }) {
                 return PrefetchHooks(
                   db: db,
                   explicitlyWatchedTables: [
-                    if (transactionsRefs) db.transactions,
                     if (categoryTemplates) db.transactionTemplates,
+                    if (transactionsRefs) db.transactions,
                   ],
                   addJoins:
                       <
@@ -11790,26 +14529,6 @@ class $$CategoriesTableTableManager
                       },
                   getPrefetchedDataCallback: (items) async {
                     return [
-                      if (transactionsRefs)
-                        await $_getPrefetchedDataByColumns<
-                          CategoryRow,
-                          $CategoriesTable,
-                          TransactionRow,
-                          $TransactionsTable
-                        >(
-                          currentTable: table,
-                          referencedTable: $$CategoriesTableReferences
-                              ._transactionsRefsTable(db),
-                          managerFromTypedResult: (p0) =>
-                              $$CategoriesTableReferences(
-                                db,
-                                table,
-                                p0,
-                              ).transactionsRefs,
-                          currentColumn: 'id',
-                          referencedColumn: 'category_id',
-                          typedResults: items,
-                        ),
                       if (categoryTemplates)
                         await $_getPrefetchedDataByColumns<
                           CategoryRow,
@@ -11826,6 +14545,26 @@ class $$CategoriesTableTableManager
                                 table,
                                 p0,
                               ).categoryTemplates,
+                          currentColumn: 'id',
+                          referencedColumn: 'category_id',
+                          typedResults: items,
+                        ),
+                      if (transactionsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          CategoryRow,
+                          $CategoriesTable,
+                          TransactionRow,
+                          $TransactionsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$CategoriesTableReferences
+                              ._transactionsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$CategoriesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).transactionsRefs,
                           currentColumn: 'id',
                           referencedColumn: 'category_id',
                           typedResults: items,
@@ -11853,9 +14592,2375 @@ typedef $$CategoriesTableProcessedTableManager =
       PrefetchHooks Function({
         bool parentId,
         bool customIconId,
-        bool transactionsRefs,
         bool categoryTemplates,
+        bool transactionsRefs,
       })
+    >;
+typedef $$TransactionTemplatesTableCreateCompanionBuilder =
+    TransactionTemplatesCompanion Function({
+      Value<int> id,
+      required String name,
+      required String kind,
+      required int sourceAccountId,
+      required int amountMinor,
+      Value<int?> destinationAccountId,
+      Value<int?> destinationAmountMinor,
+      required int categoryId,
+      Value<String> note,
+      Value<bool> hidden,
+      required int sortOrder,
+    });
+typedef $$TransactionTemplatesTableUpdateCompanionBuilder =
+    TransactionTemplatesCompanion Function({
+      Value<int> id,
+      Value<String> name,
+      Value<String> kind,
+      Value<int> sourceAccountId,
+      Value<int> amountMinor,
+      Value<int?> destinationAccountId,
+      Value<int?> destinationAmountMinor,
+      Value<int> categoryId,
+      Value<String> note,
+      Value<bool> hidden,
+      Value<int> sortOrder,
+    });
+
+final class $$TransactionTemplatesTableReferences
+    extends
+        BaseReferences<
+          _$AppDatabase,
+          $TransactionTemplatesTable,
+          TransactionTemplateRow
+        > {
+  $$TransactionTemplatesTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $AccountsTable _sourceAccountIdTable(_$AppDatabase db) => db.accounts
+      .createAlias('transaction_templates__source_account_id__accounts__id');
+
+  $$AccountsTableProcessedTableManager get sourceAccountId {
+    final $_column = $_itemColumn<int>('source_account_id')!;
+
+    final manager = $$AccountsTableTableManager(
+      $_db,
+      $_db.accounts,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_sourceAccountIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $AccountsTable _destinationAccountIdTable(_$AppDatabase db) =>
+      db.accounts.createAlias(
+        'transaction_templates__destination_account_id__accounts__id',
+      );
+
+  $$AccountsTableProcessedTableManager? get destinationAccountId {
+    final $_column = $_itemColumn<int>('destination_account_id');
+    if ($_column == null) return null;
+    final manager = $$AccountsTableTableManager(
+      $_db,
+      $_db.accounts,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(
+      _destinationAccountIdTable($_db),
+    );
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $CategoriesTable _categoryIdTable(_$AppDatabase db) => db.categories
+      .createAlias('transaction_templates__category_id__categories__id');
+
+  $$CategoriesTableProcessedTableManager get categoryId {
+    final $_column = $_itemColumn<int>('category_id')!;
+
+    final manager = $$CategoriesTableTableManager(
+      $_db,
+      $_db.categories,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_categoryIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static MultiTypedResultKey<$ScheduledPlansTable, List<ScheduledPlanRow>>
+  _scheduledPlansRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.scheduledPlans,
+    aliasName: 'transaction_templates__id__scheduled_plans__template_id',
+  );
+
+  $$ScheduledPlansTableProcessedTableManager get scheduledPlansRefs {
+    final manager = $$ScheduledPlansTableTableManager(
+      $_db,
+      $_db.scheduledPlans,
+    ).filter((f) => f.templateId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_scheduledPlansRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$TemplateTagsTable, List<TemplateTagRow>>
+  _templateTagsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.templateTags,
+    aliasName: 'transaction_templates__id__template_tags__template_id',
+  );
+
+  $$TemplateTagsTableProcessedTableManager get templateTagsRefs {
+    final manager = $$TemplateTagsTableTableManager(
+      $_db,
+      $_db.templateTags,
+    ).filter((f) => f.templateId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_templateTagsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
+
+class $$TransactionTemplatesTableFilterComposer
+    extends Composer<_$AppDatabase, $TransactionTemplatesTable> {
+  $$TransactionTemplatesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get amountMinor => $composableBuilder(
+    column: $table.amountMinor,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get destinationAmountMinor => $composableBuilder(
+    column: $table.destinationAmountMinor,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get note => $composableBuilder(
+    column: $table.note,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get hidden => $composableBuilder(
+    column: $table.hidden,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get sortOrder => $composableBuilder(
+    column: $table.sortOrder,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$AccountsTableFilterComposer get sourceAccountId {
+    final $$AccountsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.sourceAccountId,
+      referencedTable: $db.accounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountsTableFilterComposer(
+            $db: $db,
+            $table: $db.accounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$AccountsTableFilterComposer get destinationAccountId {
+    final $$AccountsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.destinationAccountId,
+      referencedTable: $db.accounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountsTableFilterComposer(
+            $db: $db,
+            $table: $db.accounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CategoriesTableFilterComposer get categoryId {
+    final $$CategoriesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.categoryId,
+      referencedTable: $db.categories,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CategoriesTableFilterComposer(
+            $db: $db,
+            $table: $db.categories,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<bool> scheduledPlansRefs(
+    Expression<bool> Function($$ScheduledPlansTableFilterComposer f) f,
+  ) {
+    final $$ScheduledPlansTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.scheduledPlans,
+      getReferencedColumn: (t) => t.templateId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ScheduledPlansTableFilterComposer(
+            $db: $db,
+            $table: $db.scheduledPlans,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> templateTagsRefs(
+    Expression<bool> Function($$TemplateTagsTableFilterComposer f) f,
+  ) {
+    final $$TemplateTagsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.templateTags,
+      getReferencedColumn: (t) => t.templateId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TemplateTagsTableFilterComposer(
+            $db: $db,
+            $table: $db.templateTags,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$TransactionTemplatesTableOrderingComposer
+    extends Composer<_$AppDatabase, $TransactionTemplatesTable> {
+  $$TransactionTemplatesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get amountMinor => $composableBuilder(
+    column: $table.amountMinor,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get destinationAmountMinor => $composableBuilder(
+    column: $table.destinationAmountMinor,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get note => $composableBuilder(
+    column: $table.note,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get hidden => $composableBuilder(
+    column: $table.hidden,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get sortOrder => $composableBuilder(
+    column: $table.sortOrder,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$AccountsTableOrderingComposer get sourceAccountId {
+    final $$AccountsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.sourceAccountId,
+      referencedTable: $db.accounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountsTableOrderingComposer(
+            $db: $db,
+            $table: $db.accounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$AccountsTableOrderingComposer get destinationAccountId {
+    final $$AccountsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.destinationAccountId,
+      referencedTable: $db.accounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountsTableOrderingComposer(
+            $db: $db,
+            $table: $db.accounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CategoriesTableOrderingComposer get categoryId {
+    final $$CategoriesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.categoryId,
+      referencedTable: $db.categories,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CategoriesTableOrderingComposer(
+            $db: $db,
+            $table: $db.categories,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$TransactionTemplatesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $TransactionTemplatesTable> {
+  $$TransactionTemplatesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<String> get kind =>
+      $composableBuilder(column: $table.kind, builder: (column) => column);
+
+  GeneratedColumn<int> get amountMinor => $composableBuilder(
+    column: $table.amountMinor,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get destinationAmountMinor => $composableBuilder(
+    column: $table.destinationAmountMinor,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get note =>
+      $composableBuilder(column: $table.note, builder: (column) => column);
+
+  GeneratedColumn<bool> get hidden =>
+      $composableBuilder(column: $table.hidden, builder: (column) => column);
+
+  GeneratedColumn<int> get sortOrder =>
+      $composableBuilder(column: $table.sortOrder, builder: (column) => column);
+
+  $$AccountsTableAnnotationComposer get sourceAccountId {
+    final $$AccountsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.sourceAccountId,
+      referencedTable: $db.accounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.accounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$AccountsTableAnnotationComposer get destinationAccountId {
+    final $$AccountsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.destinationAccountId,
+      referencedTable: $db.accounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.accounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CategoriesTableAnnotationComposer get categoryId {
+    final $$CategoriesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.categoryId,
+      referencedTable: $db.categories,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CategoriesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.categories,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<T> scheduledPlansRefs<T extends Object>(
+    Expression<T> Function($$ScheduledPlansTableAnnotationComposer a) f,
+  ) {
+    final $$ScheduledPlansTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.scheduledPlans,
+      getReferencedColumn: (t) => t.templateId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ScheduledPlansTableAnnotationComposer(
+            $db: $db,
+            $table: $db.scheduledPlans,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<T> templateTagsRefs<T extends Object>(
+    Expression<T> Function($$TemplateTagsTableAnnotationComposer a) f,
+  ) {
+    final $$TemplateTagsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.templateTags,
+      getReferencedColumn: (t) => t.templateId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TemplateTagsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.templateTags,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$TransactionTemplatesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $TransactionTemplatesTable,
+          TransactionTemplateRow,
+          $$TransactionTemplatesTableFilterComposer,
+          $$TransactionTemplatesTableOrderingComposer,
+          $$TransactionTemplatesTableAnnotationComposer,
+          $$TransactionTemplatesTableCreateCompanionBuilder,
+          $$TransactionTemplatesTableUpdateCompanionBuilder,
+          (TransactionTemplateRow, $$TransactionTemplatesTableReferences),
+          TransactionTemplateRow,
+          PrefetchHooks Function({
+            bool sourceAccountId,
+            bool destinationAccountId,
+            bool categoryId,
+            bool scheduledPlansRefs,
+            bool templateTagsRefs,
+          })
+        > {
+  $$TransactionTemplatesTableTableManager(
+    _$AppDatabase db,
+    $TransactionTemplatesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$TransactionTemplatesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$TransactionTemplatesTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$TransactionTemplatesTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<String> kind = const Value.absent(),
+                Value<int> sourceAccountId = const Value.absent(),
+                Value<int> amountMinor = const Value.absent(),
+                Value<int?> destinationAccountId = const Value.absent(),
+                Value<int?> destinationAmountMinor = const Value.absent(),
+                Value<int> categoryId = const Value.absent(),
+                Value<String> note = const Value.absent(),
+                Value<bool> hidden = const Value.absent(),
+                Value<int> sortOrder = const Value.absent(),
+              }) => TransactionTemplatesCompanion(
+                id: id,
+                name: name,
+                kind: kind,
+                sourceAccountId: sourceAccountId,
+                amountMinor: amountMinor,
+                destinationAccountId: destinationAccountId,
+                destinationAmountMinor: destinationAmountMinor,
+                categoryId: categoryId,
+                note: note,
+                hidden: hidden,
+                sortOrder: sortOrder,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required String name,
+                required String kind,
+                required int sourceAccountId,
+                required int amountMinor,
+                Value<int?> destinationAccountId = const Value.absent(),
+                Value<int?> destinationAmountMinor = const Value.absent(),
+                required int categoryId,
+                Value<String> note = const Value.absent(),
+                Value<bool> hidden = const Value.absent(),
+                required int sortOrder,
+              }) => TransactionTemplatesCompanion.insert(
+                id: id,
+                name: name,
+                kind: kind,
+                sourceAccountId: sourceAccountId,
+                amountMinor: amountMinor,
+                destinationAccountId: destinationAccountId,
+                destinationAmountMinor: destinationAmountMinor,
+                categoryId: categoryId,
+                note: note,
+                hidden: hidden,
+                sortOrder: sortOrder,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<
+                    $TransactionTemplatesTable,
+                    TransactionTemplateRow
+                  >(table),
+                  $$TransactionTemplatesTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback:
+              ({
+                sourceAccountId = false,
+                destinationAccountId = false,
+                categoryId = false,
+                scheduledPlansRefs = false,
+                templateTagsRefs = false,
+              }) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (scheduledPlansRefs) db.scheduledPlans,
+                    if (templateTagsRefs) db.templateTags,
+                  ],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (sourceAccountId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.sourceAccountId,
+                            referencedTable:
+                                $$TransactionTemplatesTableReferences
+                                    ._sourceAccountIdTable(db),
+                            referencedColumn:
+                                $$TransactionTemplatesTableReferences
+                                    ._sourceAccountIdTable(db)
+                                    .id,
+                          ) as T;
+                        }
+                        if (destinationAccountId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.destinationAccountId,
+                            referencedTable:
+                                $$TransactionTemplatesTableReferences
+                                    ._destinationAccountIdTable(db),
+                            referencedColumn:
+                                $$TransactionTemplatesTableReferences
+                                    ._destinationAccountIdTable(db)
+                                    .id,
+                          ) as T;
+                        }
+                        if (categoryId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.categoryId,
+                            referencedTable:
+                                $$TransactionTemplatesTableReferences
+                                    ._categoryIdTable(db),
+                            referencedColumn:
+                                $$TransactionTemplatesTableReferences
+                                    ._categoryIdTable(db)
+                                    .id,
+                          ) as T;
+                        }
+
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (scheduledPlansRefs)
+                        await $_getPrefetchedDataByColumns<
+                          TransactionTemplateRow,
+                          $TransactionTemplatesTable,
+                          ScheduledPlanRow,
+                          $ScheduledPlansTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$TransactionTemplatesTableReferences
+                              ._scheduledPlansRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$TransactionTemplatesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).scheduledPlansRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'template_id',
+                          typedResults: items,
+                        ),
+                      if (templateTagsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          TransactionTemplateRow,
+                          $TransactionTemplatesTable,
+                          TemplateTagRow,
+                          $TemplateTagsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$TransactionTemplatesTableReferences
+                              ._templateTagsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$TransactionTemplatesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).templateTagsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'template_id',
+                          typedResults: items,
+                        ),
+                    ];
+                  },
+                );
+              },
+        ),
+      );
+}
+
+typedef $$TransactionTemplatesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $TransactionTemplatesTable,
+      TransactionTemplateRow,
+      $$TransactionTemplatesTableFilterComposer,
+      $$TransactionTemplatesTableOrderingComposer,
+      $$TransactionTemplatesTableAnnotationComposer,
+      $$TransactionTemplatesTableCreateCompanionBuilder,
+      $$TransactionTemplatesTableUpdateCompanionBuilder,
+      (TransactionTemplateRow, $$TransactionTemplatesTableReferences),
+      TransactionTemplateRow,
+      PrefetchHooks Function({
+        bool sourceAccountId,
+        bool destinationAccountId,
+        bool categoryId,
+        bool scheduledPlansRefs,
+        bool templateTagsRefs,
+      })
+    >;
+typedef $$ScheduledPlansTableCreateCompanionBuilder =
+    ScheduledPlansCompanion Function({
+      Value<int> id,
+      Value<int?> templateId,
+      required String timezoneId,
+      required String startDate,
+      Value<String?> endDate,
+      required int localMinuteOfDay,
+      required String frequency,
+      Value<int?> intervalDays,
+      Value<bool> paused,
+      required int nextScanFromMs,
+      Value<int?> deletedAtMs,
+      required int createdAtMs,
+      required int updatedAtMs,
+    });
+typedef $$ScheduledPlansTableUpdateCompanionBuilder =
+    ScheduledPlansCompanion Function({
+      Value<int> id,
+      Value<int?> templateId,
+      Value<String> timezoneId,
+      Value<String> startDate,
+      Value<String?> endDate,
+      Value<int> localMinuteOfDay,
+      Value<String> frequency,
+      Value<int?> intervalDays,
+      Value<bool> paused,
+      Value<int> nextScanFromMs,
+      Value<int?> deletedAtMs,
+      Value<int> createdAtMs,
+      Value<int> updatedAtMs,
+    });
+
+final class $$ScheduledPlansTableReferences
+    extends
+        BaseReferences<_$AppDatabase, $ScheduledPlansTable, ScheduledPlanRow> {
+  $$ScheduledPlansTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $TransactionTemplatesTable _templateIdTable(_$AppDatabase db) => db
+      .transactionTemplates
+      .createAlias('scheduled_plans__template_id__transaction_templates__id');
+
+  $$TransactionTemplatesTableProcessedTableManager? get templateId {
+    final $_column = $_itemColumn<int>('template_id');
+    if ($_column == null) return null;
+    final manager = $$TransactionTemplatesTableTableManager(
+      $_db,
+      $_db.transactionTemplates,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_templateIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static MultiTypedResultKey<
+    $ScheduledOccurrencesTable,
+    List<ScheduledOccurrenceRow>
+  >
+  _scheduledOccurrencesRefsTable(_$AppDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.scheduledOccurrences,
+        aliasName: 'scheduled_plans__id__scheduled_occurrences__plan_id',
+      );
+
+  $$ScheduledOccurrencesTableProcessedTableManager
+  get scheduledOccurrencesRefs {
+    final manager = $$ScheduledOccurrencesTableTableManager(
+      $_db,
+      $_db.scheduledOccurrences,
+    ).filter((f) => f.planId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _scheduledOccurrencesRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<
+    $ScheduledPlanRuleValuesTable,
+    List<ScheduledPlanRuleValueRow>
+  >
+  _scheduledPlanRuleValuesRefsTable(_$AppDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.scheduledPlanRuleValues,
+        aliasName: 'scheduled_plans__id__scheduled_plan_rule_values__plan_id',
+      );
+
+  $$ScheduledPlanRuleValuesTableProcessedTableManager
+  get scheduledPlanRuleValuesRefs {
+    final manager = $$ScheduledPlanRuleValuesTableTableManager(
+      $_db,
+      $_db.scheduledPlanRuleValues,
+    ).filter((f) => f.planId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _scheduledPlanRuleValuesRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
+
+class $$ScheduledPlansTableFilterComposer
+    extends Composer<_$AppDatabase, $ScheduledPlansTable> {
+  $$ScheduledPlansTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get timezoneId => $composableBuilder(
+    column: $table.timezoneId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get startDate => $composableBuilder(
+    column: $table.startDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get endDate => $composableBuilder(
+    column: $table.endDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get localMinuteOfDay => $composableBuilder(
+    column: $table.localMinuteOfDay,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get frequency => $composableBuilder(
+    column: $table.frequency,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get intervalDays => $composableBuilder(
+    column: $table.intervalDays,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get paused => $composableBuilder(
+    column: $table.paused,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get nextScanFromMs => $composableBuilder(
+    column: $table.nextScanFromMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get deletedAtMs => $composableBuilder(
+    column: $table.deletedAtMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get createdAtMs => $composableBuilder(
+    column: $table.createdAtMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get updatedAtMs => $composableBuilder(
+    column: $table.updatedAtMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$TransactionTemplatesTableFilterComposer get templateId {
+    final $$TransactionTemplatesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.templateId,
+      referencedTable: $db.transactionTemplates,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TransactionTemplatesTableFilterComposer(
+            $db: $db,
+            $table: $db.transactionTemplates,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<bool> scheduledOccurrencesRefs(
+    Expression<bool> Function($$ScheduledOccurrencesTableFilterComposer f) f,
+  ) {
+    final $$ScheduledOccurrencesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.scheduledOccurrences,
+      getReferencedColumn: (t) => t.planId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ScheduledOccurrencesTableFilterComposer(
+            $db: $db,
+            $table: $db.scheduledOccurrences,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> scheduledPlanRuleValuesRefs(
+    Expression<bool> Function($$ScheduledPlanRuleValuesTableFilterComposer f) f,
+  ) {
+    final $$ScheduledPlanRuleValuesTableFilterComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.scheduledPlanRuleValues,
+          getReferencedColumn: (t) => t.planId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$ScheduledPlanRuleValuesTableFilterComposer(
+                $db: $db,
+                $table: $db.scheduledPlanRuleValues,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
+}
+
+class $$ScheduledPlansTableOrderingComposer
+    extends Composer<_$AppDatabase, $ScheduledPlansTable> {
+  $$ScheduledPlansTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get timezoneId => $composableBuilder(
+    column: $table.timezoneId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get startDate => $composableBuilder(
+    column: $table.startDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get endDate => $composableBuilder(
+    column: $table.endDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get localMinuteOfDay => $composableBuilder(
+    column: $table.localMinuteOfDay,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get frequency => $composableBuilder(
+    column: $table.frequency,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get intervalDays => $composableBuilder(
+    column: $table.intervalDays,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get paused => $composableBuilder(
+    column: $table.paused,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get nextScanFromMs => $composableBuilder(
+    column: $table.nextScanFromMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get deletedAtMs => $composableBuilder(
+    column: $table.deletedAtMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get createdAtMs => $composableBuilder(
+    column: $table.createdAtMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get updatedAtMs => $composableBuilder(
+    column: $table.updatedAtMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$TransactionTemplatesTableOrderingComposer get templateId {
+    final $$TransactionTemplatesTableOrderingComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.templateId,
+          referencedTable: $db.transactionTemplates,
+          getReferencedColumn: (t) => t.id,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$TransactionTemplatesTableOrderingComposer(
+                $db: $db,
+                $table: $db.transactionTemplates,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return composer;
+  }
+}
+
+class $$ScheduledPlansTableAnnotationComposer
+    extends Composer<_$AppDatabase, $ScheduledPlansTable> {
+  $$ScheduledPlansTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get timezoneId => $composableBuilder(
+    column: $table.timezoneId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get startDate =>
+      $composableBuilder(column: $table.startDate, builder: (column) => column);
+
+  GeneratedColumn<String> get endDate =>
+      $composableBuilder(column: $table.endDate, builder: (column) => column);
+
+  GeneratedColumn<int> get localMinuteOfDay => $composableBuilder(
+    column: $table.localMinuteOfDay,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get frequency =>
+      $composableBuilder(column: $table.frequency, builder: (column) => column);
+
+  GeneratedColumn<int> get intervalDays => $composableBuilder(
+    column: $table.intervalDays,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get paused =>
+      $composableBuilder(column: $table.paused, builder: (column) => column);
+
+  GeneratedColumn<int> get nextScanFromMs => $composableBuilder(
+    column: $table.nextScanFromMs,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get deletedAtMs => $composableBuilder(
+    column: $table.deletedAtMs,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get createdAtMs => $composableBuilder(
+    column: $table.createdAtMs,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get updatedAtMs => $composableBuilder(
+    column: $table.updatedAtMs,
+    builder: (column) => column,
+  );
+
+  $$TransactionTemplatesTableAnnotationComposer get templateId {
+    final $$TransactionTemplatesTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.templateId,
+          referencedTable: $db.transactionTemplates,
+          getReferencedColumn: (t) => t.id,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$TransactionTemplatesTableAnnotationComposer(
+                $db: $db,
+                $table: $db.transactionTemplates,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return composer;
+  }
+
+  Expression<T> scheduledOccurrencesRefs<T extends Object>(
+    Expression<T> Function($$ScheduledOccurrencesTableAnnotationComposer a) f,
+  ) {
+    final $$ScheduledOccurrencesTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.scheduledOccurrences,
+          getReferencedColumn: (t) => t.planId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$ScheduledOccurrencesTableAnnotationComposer(
+                $db: $db,
+                $table: $db.scheduledOccurrences,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
+
+  Expression<T> scheduledPlanRuleValuesRefs<T extends Object>(
+    Expression<T> Function($$ScheduledPlanRuleValuesTableAnnotationComposer a)
+    f,
+  ) {
+    final $$ScheduledPlanRuleValuesTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.scheduledPlanRuleValues,
+          getReferencedColumn: (t) => t.planId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$ScheduledPlanRuleValuesTableAnnotationComposer(
+                $db: $db,
+                $table: $db.scheduledPlanRuleValues,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
+}
+
+class $$ScheduledPlansTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $ScheduledPlansTable,
+          ScheduledPlanRow,
+          $$ScheduledPlansTableFilterComposer,
+          $$ScheduledPlansTableOrderingComposer,
+          $$ScheduledPlansTableAnnotationComposer,
+          $$ScheduledPlansTableCreateCompanionBuilder,
+          $$ScheduledPlansTableUpdateCompanionBuilder,
+          (ScheduledPlanRow, $$ScheduledPlansTableReferences),
+          ScheduledPlanRow,
+          PrefetchHooks Function({
+            bool templateId,
+            bool scheduledOccurrencesRefs,
+            bool scheduledPlanRuleValuesRefs,
+          })
+        > {
+  $$ScheduledPlansTableTableManager(
+    _$AppDatabase db,
+    $ScheduledPlansTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ScheduledPlansTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$ScheduledPlansTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$ScheduledPlansTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<int?> templateId = const Value.absent(),
+                Value<String> timezoneId = const Value.absent(),
+                Value<String> startDate = const Value.absent(),
+                Value<String?> endDate = const Value.absent(),
+                Value<int> localMinuteOfDay = const Value.absent(),
+                Value<String> frequency = const Value.absent(),
+                Value<int?> intervalDays = const Value.absent(),
+                Value<bool> paused = const Value.absent(),
+                Value<int> nextScanFromMs = const Value.absent(),
+                Value<int?> deletedAtMs = const Value.absent(),
+                Value<int> createdAtMs = const Value.absent(),
+                Value<int> updatedAtMs = const Value.absent(),
+              }) => ScheduledPlansCompanion(
+                id: id,
+                templateId: templateId,
+                timezoneId: timezoneId,
+                startDate: startDate,
+                endDate: endDate,
+                localMinuteOfDay: localMinuteOfDay,
+                frequency: frequency,
+                intervalDays: intervalDays,
+                paused: paused,
+                nextScanFromMs: nextScanFromMs,
+                deletedAtMs: deletedAtMs,
+                createdAtMs: createdAtMs,
+                updatedAtMs: updatedAtMs,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<int?> templateId = const Value.absent(),
+                required String timezoneId,
+                required String startDate,
+                Value<String?> endDate = const Value.absent(),
+                required int localMinuteOfDay,
+                required String frequency,
+                Value<int?> intervalDays = const Value.absent(),
+                Value<bool> paused = const Value.absent(),
+                required int nextScanFromMs,
+                Value<int?> deletedAtMs = const Value.absent(),
+                required int createdAtMs,
+                required int updatedAtMs,
+              }) => ScheduledPlansCompanion.insert(
+                id: id,
+                templateId: templateId,
+                timezoneId: timezoneId,
+                startDate: startDate,
+                endDate: endDate,
+                localMinuteOfDay: localMinuteOfDay,
+                frequency: frequency,
+                intervalDays: intervalDays,
+                paused: paused,
+                nextScanFromMs: nextScanFromMs,
+                deletedAtMs: deletedAtMs,
+                createdAtMs: createdAtMs,
+                updatedAtMs: updatedAtMs,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$ScheduledPlansTable, ScheduledPlanRow>(table),
+                  $$ScheduledPlansTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback:
+              ({
+                templateId = false,
+                scheduledOccurrencesRefs = false,
+                scheduledPlanRuleValuesRefs = false,
+              }) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (scheduledOccurrencesRefs) db.scheduledOccurrences,
+                    if (scheduledPlanRuleValuesRefs) db.scheduledPlanRuleValues,
+                  ],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (templateId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.templateId,
+                            referencedTable: $$ScheduledPlansTableReferences
+                                ._templateIdTable(db),
+                            referencedColumn: $$ScheduledPlansTableReferences
+                                ._templateIdTable(db)
+                                .id,
+                          ) as T;
+                        }
+
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (scheduledOccurrencesRefs)
+                        await $_getPrefetchedDataByColumns<
+                          ScheduledPlanRow,
+                          $ScheduledPlansTable,
+                          ScheduledOccurrenceRow,
+                          $ScheduledOccurrencesTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$ScheduledPlansTableReferences
+                              ._scheduledOccurrencesRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$ScheduledPlansTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).scheduledOccurrencesRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'plan_id',
+                          typedResults: items,
+                        ),
+                      if (scheduledPlanRuleValuesRefs)
+                        await $_getPrefetchedDataByColumns<
+                          ScheduledPlanRow,
+                          $ScheduledPlansTable,
+                          ScheduledPlanRuleValueRow,
+                          $ScheduledPlanRuleValuesTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$ScheduledPlansTableReferences
+                              ._scheduledPlanRuleValuesRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$ScheduledPlansTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).scheduledPlanRuleValuesRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'plan_id',
+                          typedResults: items,
+                        ),
+                    ];
+                  },
+                );
+              },
+        ),
+      );
+}
+
+typedef $$ScheduledPlansTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $ScheduledPlansTable,
+      ScheduledPlanRow,
+      $$ScheduledPlansTableFilterComposer,
+      $$ScheduledPlansTableOrderingComposer,
+      $$ScheduledPlansTableAnnotationComposer,
+      $$ScheduledPlansTableCreateCompanionBuilder,
+      $$ScheduledPlansTableUpdateCompanionBuilder,
+      (ScheduledPlanRow, $$ScheduledPlansTableReferences),
+      ScheduledPlanRow,
+      PrefetchHooks Function({
+        bool templateId,
+        bool scheduledOccurrencesRefs,
+        bool scheduledPlanRuleValuesRefs,
+      })
+    >;
+typedef $$ScheduledOccurrencesTableCreateCompanionBuilder =
+    ScheduledOccurrencesCompanion Function({
+      Value<int> id,
+      required int planId,
+      required String scheduledLocalDate,
+      required String timezoneId,
+      required int actualOccurredAtMs,
+      required String actualLocalDate,
+      required int utcOffsetMinutes,
+      required String status,
+      Value<String?> skipReason,
+      required String planName,
+      required String kind,
+      required int sourceAccountId,
+      required int amountMinor,
+      required String currencyCode,
+      Value<int?> destinationAccountId,
+      Value<int?> destinationAmountMinor,
+      Value<String?> destinationCurrencyCode,
+      Value<int?> categoryId,
+      Value<String> note,
+      Value<String> tagIdsJson,
+      Value<String?> failureCode,
+      Value<String?> failureField,
+      Value<String?> failureMessage,
+      required int createdAtMs,
+      required int updatedAtMs,
+    });
+typedef $$ScheduledOccurrencesTableUpdateCompanionBuilder =
+    ScheduledOccurrencesCompanion Function({
+      Value<int> id,
+      Value<int> planId,
+      Value<String> scheduledLocalDate,
+      Value<String> timezoneId,
+      Value<int> actualOccurredAtMs,
+      Value<String> actualLocalDate,
+      Value<int> utcOffsetMinutes,
+      Value<String> status,
+      Value<String?> skipReason,
+      Value<String> planName,
+      Value<String> kind,
+      Value<int> sourceAccountId,
+      Value<int> amountMinor,
+      Value<String> currencyCode,
+      Value<int?> destinationAccountId,
+      Value<int?> destinationAmountMinor,
+      Value<String?> destinationCurrencyCode,
+      Value<int?> categoryId,
+      Value<String> note,
+      Value<String> tagIdsJson,
+      Value<String?> failureCode,
+      Value<String?> failureField,
+      Value<String?> failureMessage,
+      Value<int> createdAtMs,
+      Value<int> updatedAtMs,
+    });
+
+final class $$ScheduledOccurrencesTableReferences
+    extends
+        BaseReferences<
+          _$AppDatabase,
+          $ScheduledOccurrencesTable,
+          ScheduledOccurrenceRow
+        > {
+  $$ScheduledOccurrencesTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $ScheduledPlansTable _planIdTable(_$AppDatabase db) => db
+      .scheduledPlans
+      .createAlias('scheduled_occurrences__plan_id__scheduled_plans__id');
+
+  $$ScheduledPlansTableProcessedTableManager get planId {
+    final $_column = $_itemColumn<int>('plan_id')!;
+
+    final manager = $$ScheduledPlansTableTableManager(
+      $_db,
+      $_db.scheduledPlans,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_planIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static MultiTypedResultKey<$TransactionsTable, List<TransactionRow>>
+  _scheduledTransactionsTable(_$AppDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.transactions,
+        aliasName:
+            'scheduled_occurrences__id__transactions__schedule_occurrence_id',
+      );
+
+  $$TransactionsTableProcessedTableManager get scheduledTransactions {
+    final manager = $$TransactionsTableTableManager($_db, $_db.transactions)
+        .filter(
+          (f) => f.scheduleOccurrenceId.id.sqlEquals($_itemColumn<int>('id')!),
+        );
+
+    final cache = $_typedResult.readTableOrNull(
+      _scheduledTransactionsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
+
+class $$ScheduledOccurrencesTableFilterComposer
+    extends Composer<_$AppDatabase, $ScheduledOccurrencesTable> {
+  $$ScheduledOccurrencesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get scheduledLocalDate => $composableBuilder(
+    column: $table.scheduledLocalDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get timezoneId => $composableBuilder(
+    column: $table.timezoneId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get actualOccurredAtMs => $composableBuilder(
+    column: $table.actualOccurredAtMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get actualLocalDate => $composableBuilder(
+    column: $table.actualLocalDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get utcOffsetMinutes => $composableBuilder(
+    column: $table.utcOffsetMinutes,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get skipReason => $composableBuilder(
+    column: $table.skipReason,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get planName => $composableBuilder(
+    column: $table.planName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get sourceAccountId => $composableBuilder(
+    column: $table.sourceAccountId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get amountMinor => $composableBuilder(
+    column: $table.amountMinor,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get currencyCode => $composableBuilder(
+    column: $table.currencyCode,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get destinationAccountId => $composableBuilder(
+    column: $table.destinationAccountId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get destinationAmountMinor => $composableBuilder(
+    column: $table.destinationAmountMinor,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get destinationCurrencyCode => $composableBuilder(
+    column: $table.destinationCurrencyCode,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get categoryId => $composableBuilder(
+    column: $table.categoryId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get note => $composableBuilder(
+    column: $table.note,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get tagIdsJson => $composableBuilder(
+    column: $table.tagIdsJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get failureCode => $composableBuilder(
+    column: $table.failureCode,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get failureField => $composableBuilder(
+    column: $table.failureField,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get failureMessage => $composableBuilder(
+    column: $table.failureMessage,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get createdAtMs => $composableBuilder(
+    column: $table.createdAtMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get updatedAtMs => $composableBuilder(
+    column: $table.updatedAtMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$ScheduledPlansTableFilterComposer get planId {
+    final $$ScheduledPlansTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.planId,
+      referencedTable: $db.scheduledPlans,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ScheduledPlansTableFilterComposer(
+            $db: $db,
+            $table: $db.scheduledPlans,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<bool> scheduledTransactions(
+    Expression<bool> Function($$TransactionsTableFilterComposer f) f,
+  ) {
+    final $$TransactionsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.transactions,
+      getReferencedColumn: (t) => t.scheduleOccurrenceId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TransactionsTableFilterComposer(
+            $db: $db,
+            $table: $db.transactions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$ScheduledOccurrencesTableOrderingComposer
+    extends Composer<_$AppDatabase, $ScheduledOccurrencesTable> {
+  $$ScheduledOccurrencesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get scheduledLocalDate => $composableBuilder(
+    column: $table.scheduledLocalDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get timezoneId => $composableBuilder(
+    column: $table.timezoneId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get actualOccurredAtMs => $composableBuilder(
+    column: $table.actualOccurredAtMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get actualLocalDate => $composableBuilder(
+    column: $table.actualLocalDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get utcOffsetMinutes => $composableBuilder(
+    column: $table.utcOffsetMinutes,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get skipReason => $composableBuilder(
+    column: $table.skipReason,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get planName => $composableBuilder(
+    column: $table.planName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get sourceAccountId => $composableBuilder(
+    column: $table.sourceAccountId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get amountMinor => $composableBuilder(
+    column: $table.amountMinor,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get currencyCode => $composableBuilder(
+    column: $table.currencyCode,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get destinationAccountId => $composableBuilder(
+    column: $table.destinationAccountId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get destinationAmountMinor => $composableBuilder(
+    column: $table.destinationAmountMinor,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get destinationCurrencyCode => $composableBuilder(
+    column: $table.destinationCurrencyCode,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get categoryId => $composableBuilder(
+    column: $table.categoryId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get note => $composableBuilder(
+    column: $table.note,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get tagIdsJson => $composableBuilder(
+    column: $table.tagIdsJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get failureCode => $composableBuilder(
+    column: $table.failureCode,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get failureField => $composableBuilder(
+    column: $table.failureField,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get failureMessage => $composableBuilder(
+    column: $table.failureMessage,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get createdAtMs => $composableBuilder(
+    column: $table.createdAtMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get updatedAtMs => $composableBuilder(
+    column: $table.updatedAtMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$ScheduledPlansTableOrderingComposer get planId {
+    final $$ScheduledPlansTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.planId,
+      referencedTable: $db.scheduledPlans,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ScheduledPlansTableOrderingComposer(
+            $db: $db,
+            $table: $db.scheduledPlans,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ScheduledOccurrencesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $ScheduledOccurrencesTable> {
+  $$ScheduledOccurrencesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get scheduledLocalDate => $composableBuilder(
+    column: $table.scheduledLocalDate,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get timezoneId => $composableBuilder(
+    column: $table.timezoneId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get actualOccurredAtMs => $composableBuilder(
+    column: $table.actualOccurredAtMs,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get actualLocalDate => $composableBuilder(
+    column: $table.actualLocalDate,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get utcOffsetMinutes => $composableBuilder(
+    column: $table.utcOffsetMinutes,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get status =>
+      $composableBuilder(column: $table.status, builder: (column) => column);
+
+  GeneratedColumn<String> get skipReason => $composableBuilder(
+    column: $table.skipReason,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get planName =>
+      $composableBuilder(column: $table.planName, builder: (column) => column);
+
+  GeneratedColumn<String> get kind =>
+      $composableBuilder(column: $table.kind, builder: (column) => column);
+
+  GeneratedColumn<int> get sourceAccountId => $composableBuilder(
+    column: $table.sourceAccountId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get amountMinor => $composableBuilder(
+    column: $table.amountMinor,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get currencyCode => $composableBuilder(
+    column: $table.currencyCode,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get destinationAccountId => $composableBuilder(
+    column: $table.destinationAccountId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get destinationAmountMinor => $composableBuilder(
+    column: $table.destinationAmountMinor,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get destinationCurrencyCode => $composableBuilder(
+    column: $table.destinationCurrencyCode,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get categoryId => $composableBuilder(
+    column: $table.categoryId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get note =>
+      $composableBuilder(column: $table.note, builder: (column) => column);
+
+  GeneratedColumn<String> get tagIdsJson => $composableBuilder(
+    column: $table.tagIdsJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get failureCode => $composableBuilder(
+    column: $table.failureCode,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get failureField => $composableBuilder(
+    column: $table.failureField,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get failureMessage => $composableBuilder(
+    column: $table.failureMessage,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get createdAtMs => $composableBuilder(
+    column: $table.createdAtMs,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get updatedAtMs => $composableBuilder(
+    column: $table.updatedAtMs,
+    builder: (column) => column,
+  );
+
+  $$ScheduledPlansTableAnnotationComposer get planId {
+    final $$ScheduledPlansTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.planId,
+      referencedTable: $db.scheduledPlans,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ScheduledPlansTableAnnotationComposer(
+            $db: $db,
+            $table: $db.scheduledPlans,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<T> scheduledTransactions<T extends Object>(
+    Expression<T> Function($$TransactionsTableAnnotationComposer a) f,
+  ) {
+    final $$TransactionsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.transactions,
+      getReferencedColumn: (t) => t.scheduleOccurrenceId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TransactionsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.transactions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$ScheduledOccurrencesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $ScheduledOccurrencesTable,
+          ScheduledOccurrenceRow,
+          $$ScheduledOccurrencesTableFilterComposer,
+          $$ScheduledOccurrencesTableOrderingComposer,
+          $$ScheduledOccurrencesTableAnnotationComposer,
+          $$ScheduledOccurrencesTableCreateCompanionBuilder,
+          $$ScheduledOccurrencesTableUpdateCompanionBuilder,
+          (ScheduledOccurrenceRow, $$ScheduledOccurrencesTableReferences),
+          ScheduledOccurrenceRow,
+          PrefetchHooks Function({bool planId, bool scheduledTransactions})
+        > {
+  $$ScheduledOccurrencesTableTableManager(
+    _$AppDatabase db,
+    $ScheduledOccurrencesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ScheduledOccurrencesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$ScheduledOccurrencesTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$ScheduledOccurrencesTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<int> planId = const Value.absent(),
+                Value<String> scheduledLocalDate = const Value.absent(),
+                Value<String> timezoneId = const Value.absent(),
+                Value<int> actualOccurredAtMs = const Value.absent(),
+                Value<String> actualLocalDate = const Value.absent(),
+                Value<int> utcOffsetMinutes = const Value.absent(),
+                Value<String> status = const Value.absent(),
+                Value<String?> skipReason = const Value.absent(),
+                Value<String> planName = const Value.absent(),
+                Value<String> kind = const Value.absent(),
+                Value<int> sourceAccountId = const Value.absent(),
+                Value<int> amountMinor = const Value.absent(),
+                Value<String> currencyCode = const Value.absent(),
+                Value<int?> destinationAccountId = const Value.absent(),
+                Value<int?> destinationAmountMinor = const Value.absent(),
+                Value<String?> destinationCurrencyCode = const Value.absent(),
+                Value<int?> categoryId = const Value.absent(),
+                Value<String> note = const Value.absent(),
+                Value<String> tagIdsJson = const Value.absent(),
+                Value<String?> failureCode = const Value.absent(),
+                Value<String?> failureField = const Value.absent(),
+                Value<String?> failureMessage = const Value.absent(),
+                Value<int> createdAtMs = const Value.absent(),
+                Value<int> updatedAtMs = const Value.absent(),
+              }) => ScheduledOccurrencesCompanion(
+                id: id,
+                planId: planId,
+                scheduledLocalDate: scheduledLocalDate,
+                timezoneId: timezoneId,
+                actualOccurredAtMs: actualOccurredAtMs,
+                actualLocalDate: actualLocalDate,
+                utcOffsetMinutes: utcOffsetMinutes,
+                status: status,
+                skipReason: skipReason,
+                planName: planName,
+                kind: kind,
+                sourceAccountId: sourceAccountId,
+                amountMinor: amountMinor,
+                currencyCode: currencyCode,
+                destinationAccountId: destinationAccountId,
+                destinationAmountMinor: destinationAmountMinor,
+                destinationCurrencyCode: destinationCurrencyCode,
+                categoryId: categoryId,
+                note: note,
+                tagIdsJson: tagIdsJson,
+                failureCode: failureCode,
+                failureField: failureField,
+                failureMessage: failureMessage,
+                createdAtMs: createdAtMs,
+                updatedAtMs: updatedAtMs,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required int planId,
+                required String scheduledLocalDate,
+                required String timezoneId,
+                required int actualOccurredAtMs,
+                required String actualLocalDate,
+                required int utcOffsetMinutes,
+                required String status,
+                Value<String?> skipReason = const Value.absent(),
+                required String planName,
+                required String kind,
+                required int sourceAccountId,
+                required int amountMinor,
+                required String currencyCode,
+                Value<int?> destinationAccountId = const Value.absent(),
+                Value<int?> destinationAmountMinor = const Value.absent(),
+                Value<String?> destinationCurrencyCode = const Value.absent(),
+                Value<int?> categoryId = const Value.absent(),
+                Value<String> note = const Value.absent(),
+                Value<String> tagIdsJson = const Value.absent(),
+                Value<String?> failureCode = const Value.absent(),
+                Value<String?> failureField = const Value.absent(),
+                Value<String?> failureMessage = const Value.absent(),
+                required int createdAtMs,
+                required int updatedAtMs,
+              }) => ScheduledOccurrencesCompanion.insert(
+                id: id,
+                planId: planId,
+                scheduledLocalDate: scheduledLocalDate,
+                timezoneId: timezoneId,
+                actualOccurredAtMs: actualOccurredAtMs,
+                actualLocalDate: actualLocalDate,
+                utcOffsetMinutes: utcOffsetMinutes,
+                status: status,
+                skipReason: skipReason,
+                planName: planName,
+                kind: kind,
+                sourceAccountId: sourceAccountId,
+                amountMinor: amountMinor,
+                currencyCode: currencyCode,
+                destinationAccountId: destinationAccountId,
+                destinationAmountMinor: destinationAmountMinor,
+                destinationCurrencyCode: destinationCurrencyCode,
+                categoryId: categoryId,
+                note: note,
+                tagIdsJson: tagIdsJson,
+                failureCode: failureCode,
+                failureField: failureField,
+                failureMessage: failureMessage,
+                createdAtMs: createdAtMs,
+                updatedAtMs: updatedAtMs,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<
+                    $ScheduledOccurrencesTable,
+                    ScheduledOccurrenceRow
+                  >(table),
+                  $$ScheduledOccurrencesTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback:
+              ({planId = false, scheduledTransactions = false}) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (scheduledTransactions) db.transactions,
+                  ],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (planId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.planId,
+                            referencedTable:
+                                $$ScheduledOccurrencesTableReferences
+                                    ._planIdTable(db),
+                            referencedColumn:
+                                $$ScheduledOccurrencesTableReferences
+                                    ._planIdTable(db)
+                                    .id,
+                          ) as T;
+                        }
+
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (scheduledTransactions)
+                        await $_getPrefetchedDataByColumns<
+                          ScheduledOccurrenceRow,
+                          $ScheduledOccurrencesTable,
+                          TransactionRow,
+                          $TransactionsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$ScheduledOccurrencesTableReferences
+                              ._scheduledTransactionsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$ScheduledOccurrencesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).scheduledTransactions,
+                          currentColumn: 'id',
+                          referencedColumn: 'schedule_occurrence_id',
+                          typedResults: items,
+                        ),
+                    ];
+                  },
+                );
+              },
+        ),
+      );
+}
+
+typedef $$ScheduledOccurrencesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $ScheduledOccurrencesTable,
+      ScheduledOccurrenceRow,
+      $$ScheduledOccurrencesTableFilterComposer,
+      $$ScheduledOccurrencesTableOrderingComposer,
+      $$ScheduledOccurrencesTableAnnotationComposer,
+      $$ScheduledOccurrencesTableCreateCompanionBuilder,
+      $$ScheduledOccurrencesTableUpdateCompanionBuilder,
+      (ScheduledOccurrenceRow, $$ScheduledOccurrencesTableReferences),
+      ScheduledOccurrenceRow,
+      PrefetchHooks Function({bool planId, bool scheduledTransactions})
     >;
 typedef $$TransactionsTableCreateCompanionBuilder =
     TransactionsCompanion Function({
@@ -11876,6 +16981,7 @@ typedef $$TransactionsTableCreateCompanionBuilder =
       Value<bool> isOpeningBalance,
       required int createdAtMs,
       required int updatedAtMs,
+      Value<int?> scheduleOccurrenceId,
     });
 typedef $$TransactionsTableUpdateCompanionBuilder =
     TransactionsCompanion Function({
@@ -11896,6 +17002,7 @@ typedef $$TransactionsTableUpdateCompanionBuilder =
       Value<bool> isOpeningBalance,
       Value<int> createdAtMs,
       Value<int> updatedAtMs,
+      Value<int?> scheduleOccurrenceId,
     });
 
 final class $$TransactionsTableReferences
@@ -11987,6 +17094,28 @@ final class $$TransactionsTableReferences
       $_db.categories,
     ).filter((f) => f.id.sqlEquals($_column));
     final item = $_typedResult.readTableOrNull(_categoryIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $ScheduledOccurrencesTable _scheduleOccurrenceIdTable(
+    _$AppDatabase db,
+  ) => db.scheduledOccurrences.createAlias(
+    'transactions__schedule_occurrence_id__scheduled_occurrences__id',
+  );
+
+  $$ScheduledOccurrencesTableProcessedTableManager? get scheduleOccurrenceId {
+    final $_column = $_itemColumn<int>('schedule_occurrence_id');
+    if ($_column == null) return null;
+    final manager = $$ScheduledOccurrencesTableTableManager(
+      $_db,
+      $_db.scheduledOccurrences,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(
+      _scheduleOccurrenceIdTable($_db),
+    );
     if (item == null) return manager;
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: [item]),
@@ -12214,6 +17343,29 @@ class $$TransactionsTableFilterComposer
           }) => $$CategoriesTableFilterComposer(
             $db: $db,
             $table: $db.categories,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$ScheduledOccurrencesTableFilterComposer get scheduleOccurrenceId {
+    final $$ScheduledOccurrencesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.scheduleOccurrenceId,
+      referencedTable: $db.scheduledOccurrences,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ScheduledOccurrencesTableFilterComposer(
+            $db: $db,
+            $table: $db.scheduledOccurrences,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -12458,6 +17610,30 @@ class $$TransactionsTableOrderingComposer
     );
     return composer;
   }
+
+  $$ScheduledOccurrencesTableOrderingComposer get scheduleOccurrenceId {
+    final $$ScheduledOccurrencesTableOrderingComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.scheduleOccurrenceId,
+          referencedTable: $db.scheduledOccurrences,
+          getReferencedColumn: (t) => t.id,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$ScheduledOccurrencesTableOrderingComposer(
+                $db: $db,
+                $table: $db.scheduledOccurrences,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return composer;
+  }
 }
 
 class $$TransactionsTableAnnotationComposer
@@ -12636,6 +17812,30 @@ class $$TransactionsTableAnnotationComposer
     return composer;
   }
 
+  $$ScheduledOccurrencesTableAnnotationComposer get scheduleOccurrenceId {
+    final $$ScheduledOccurrencesTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.scheduleOccurrenceId,
+          referencedTable: $db.scheduledOccurrences,
+          getReferencedColumn: (t) => t.id,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$ScheduledOccurrencesTableAnnotationComposer(
+                $db: $db,
+                $table: $db.scheduledOccurrences,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return composer;
+  }
+
   Expression<T> transactionTagsRefs<T extends Object>(
     Expression<T> Function($$TransactionTagsTableAnnotationComposer a) f,
   ) {
@@ -12707,6 +17907,7 @@ class $$TransactionsTableTableManager
             bool destinationAccountId,
             bool destinationCurrencyCode,
             bool categoryId,
+            bool scheduleOccurrenceId,
             bool transactionTagsRefs,
             bool transactionAttachmentsRefs,
           })
@@ -12741,6 +17942,7 @@ class $$TransactionsTableTableManager
                 Value<bool> isOpeningBalance = const Value.absent(),
                 Value<int> createdAtMs = const Value.absent(),
                 Value<int> updatedAtMs = const Value.absent(),
+                Value<int?> scheduleOccurrenceId = const Value.absent(),
               }) => TransactionsCompanion(
                 id: id,
                 kind: kind,
@@ -12759,6 +17961,7 @@ class $$TransactionsTableTableManager
                 isOpeningBalance: isOpeningBalance,
                 createdAtMs: createdAtMs,
                 updatedAtMs: updatedAtMs,
+                scheduleOccurrenceId: scheduleOccurrenceId,
               ),
           createCompanionCallback:
               ({
@@ -12779,6 +17982,7 @@ class $$TransactionsTableTableManager
                 Value<bool> isOpeningBalance = const Value.absent(),
                 required int createdAtMs,
                 required int updatedAtMs,
+                Value<int?> scheduleOccurrenceId = const Value.absent(),
               }) => TransactionsCompanion.insert(
                 id: id,
                 kind: kind,
@@ -12797,6 +18001,7 @@ class $$TransactionsTableTableManager
                 isOpeningBalance: isOpeningBalance,
                 createdAtMs: createdAtMs,
                 updatedAtMs: updatedAtMs,
+                scheduleOccurrenceId: scheduleOccurrenceId,
               ),
           withReferenceMapper: (p0) => p0
               .map(
@@ -12813,6 +18018,7 @@ class $$TransactionsTableTableManager
                 destinationAccountId = false,
                 destinationCurrencyCode = false,
                 categoryId = false,
+                scheduleOccurrenceId = false,
                 transactionTagsRefs = false,
                 transactionAttachmentsRefs = false,
               }) {
@@ -12893,6 +18099,17 @@ class $$TransactionsTableTableManager
                                 .id,
                           ) as T;
                         }
+                        if (scheduleOccurrenceId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.scheduleOccurrenceId,
+                            referencedTable: $$TransactionsTableReferences
+                                ._scheduleOccurrenceIdTable(db),
+                            referencedColumn: $$TransactionsTableReferences
+                                ._scheduleOccurrenceIdTable(db)
+                                .id,
+                          ) as T;
+                        }
 
                         return state;
                       },
@@ -12964,6 +18181,7 @@ typedef $$TransactionsTableProcessedTableManager =
         bool destinationAccountId,
         bool destinationCurrencyCode,
         bool categoryId,
+        bool scheduleOccurrenceId,
         bool transactionTagsRefs,
         bool transactionAttachmentsRefs,
       })
@@ -14499,12 +19717,14 @@ typedef $$AppSettingsTableCreateCompanionBuilder =
       Value<int> id,
       Value<String> creditCardDisplay,
       Value<bool> autoSaveDraft,
+      Value<bool> autoPostScheduledTransactions,
     });
 typedef $$AppSettingsTableUpdateCompanionBuilder =
     AppSettingsCompanion Function({
       Value<int> id,
       Value<String> creditCardDisplay,
       Value<bool> autoSaveDraft,
+      Value<bool> autoPostScheduledTransactions,
     });
 
 class $$AppSettingsTableFilterComposer
@@ -14528,6 +19748,11 @@ class $$AppSettingsTableFilterComposer
 
   ColumnFilters<bool> get autoSaveDraft => $composableBuilder(
     column: $table.autoSaveDraft,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get autoPostScheduledTransactions => $composableBuilder(
+    column: $table.autoPostScheduledTransactions,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -14555,6 +19780,11 @@ class $$AppSettingsTableOrderingComposer
     column: $table.autoSaveDraft,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<bool> get autoPostScheduledTransactions => $composableBuilder(
+    column: $table.autoPostScheduledTransactions,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$AppSettingsTableAnnotationComposer
@@ -14576,6 +19806,11 @@ class $$AppSettingsTableAnnotationComposer
 
   GeneratedColumn<bool> get autoSaveDraft => $composableBuilder(
     column: $table.autoSaveDraft,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get autoPostScheduledTransactions => $composableBuilder(
+    column: $table.autoPostScheduledTransactions,
     builder: (column) => column,
   );
 }
@@ -14614,20 +19849,26 @@ class $$AppSettingsTableTableManager
                 Value<int> id = const Value.absent(),
                 Value<String> creditCardDisplay = const Value.absent(),
                 Value<bool> autoSaveDraft = const Value.absent(),
+                Value<bool> autoPostScheduledTransactions =
+                    const Value.absent(),
               }) => AppSettingsCompanion(
                 id: id,
                 creditCardDisplay: creditCardDisplay,
                 autoSaveDraft: autoSaveDraft,
+                autoPostScheduledTransactions: autoPostScheduledTransactions,
               ),
           createCompanionCallback:
               ({
                 Value<int> id = const Value.absent(),
                 Value<String> creditCardDisplay = const Value.absent(),
                 Value<bool> autoSaveDraft = const Value.absent(),
+                Value<bool> autoPostScheduledTransactions =
+                    const Value.absent(),
               }) => AppSettingsCompanion.insert(
                 id: id,
                 creditCardDisplay: creditCardDisplay,
                 autoSaveDraft: autoSaveDraft,
+                autoPostScheduledTransactions: autoPostScheduledTransactions,
               ),
           withReferenceMapper: (p0) => p0
               .map(
@@ -15772,738 +21013,6 @@ typedef $$DraftAttachmentsTableProcessedTableManager =
       DraftAttachmentRow,
       PrefetchHooks Function({bool draftId, bool mediaFileId})
     >;
-typedef $$TransactionTemplatesTableCreateCompanionBuilder =
-    TransactionTemplatesCompanion Function({
-      Value<int> id,
-      required String name,
-      required String kind,
-      required int sourceAccountId,
-      required int amountMinor,
-      Value<int?> destinationAccountId,
-      Value<int?> destinationAmountMinor,
-      required int categoryId,
-      Value<String> note,
-      Value<bool> hidden,
-      required int sortOrder,
-    });
-typedef $$TransactionTemplatesTableUpdateCompanionBuilder =
-    TransactionTemplatesCompanion Function({
-      Value<int> id,
-      Value<String> name,
-      Value<String> kind,
-      Value<int> sourceAccountId,
-      Value<int> amountMinor,
-      Value<int?> destinationAccountId,
-      Value<int?> destinationAmountMinor,
-      Value<int> categoryId,
-      Value<String> note,
-      Value<bool> hidden,
-      Value<int> sortOrder,
-    });
-
-final class $$TransactionTemplatesTableReferences
-    extends
-        BaseReferences<
-          _$AppDatabase,
-          $TransactionTemplatesTable,
-          TransactionTemplateRow
-        > {
-  $$TransactionTemplatesTableReferences(
-    super.$_db,
-    super.$_table,
-    super.$_typedResult,
-  );
-
-  static $AccountsTable _sourceAccountIdTable(_$AppDatabase db) => db.accounts
-      .createAlias('transaction_templates__source_account_id__accounts__id');
-
-  $$AccountsTableProcessedTableManager get sourceAccountId {
-    final $_column = $_itemColumn<int>('source_account_id')!;
-
-    final manager = $$AccountsTableTableManager(
-      $_db,
-      $_db.accounts,
-    ).filter((f) => f.id.sqlEquals($_column));
-    final item = $_typedResult.readTableOrNull(_sourceAccountIdTable($_db));
-    if (item == null) return manager;
-    return ProcessedTableManager(
-      manager.$state.copyWith(prefetchedData: [item]),
-    );
-  }
-
-  static $AccountsTable _destinationAccountIdTable(_$AppDatabase db) =>
-      db.accounts.createAlias(
-        'transaction_templates__destination_account_id__accounts__id',
-      );
-
-  $$AccountsTableProcessedTableManager? get destinationAccountId {
-    final $_column = $_itemColumn<int>('destination_account_id');
-    if ($_column == null) return null;
-    final manager = $$AccountsTableTableManager(
-      $_db,
-      $_db.accounts,
-    ).filter((f) => f.id.sqlEquals($_column));
-    final item = $_typedResult.readTableOrNull(
-      _destinationAccountIdTable($_db),
-    );
-    if (item == null) return manager;
-    return ProcessedTableManager(
-      manager.$state.copyWith(prefetchedData: [item]),
-    );
-  }
-
-  static $CategoriesTable _categoryIdTable(_$AppDatabase db) => db.categories
-      .createAlias('transaction_templates__category_id__categories__id');
-
-  $$CategoriesTableProcessedTableManager get categoryId {
-    final $_column = $_itemColumn<int>('category_id')!;
-
-    final manager = $$CategoriesTableTableManager(
-      $_db,
-      $_db.categories,
-    ).filter((f) => f.id.sqlEquals($_column));
-    final item = $_typedResult.readTableOrNull(_categoryIdTable($_db));
-    if (item == null) return manager;
-    return ProcessedTableManager(
-      manager.$state.copyWith(prefetchedData: [item]),
-    );
-  }
-
-  static MultiTypedResultKey<$TemplateTagsTable, List<TemplateTagRow>>
-  _templateTagsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
-    db.templateTags,
-    aliasName: 'transaction_templates__id__template_tags__template_id',
-  );
-
-  $$TemplateTagsTableProcessedTableManager get templateTagsRefs {
-    final manager = $$TemplateTagsTableTableManager(
-      $_db,
-      $_db.templateTags,
-    ).filter((f) => f.templateId.id.sqlEquals($_itemColumn<int>('id')!));
-
-    final cache = $_typedResult.readTableOrNull(_templateTagsRefsTable($_db));
-    return ProcessedTableManager(
-      manager.$state.copyWith(prefetchedData: cache),
-    );
-  }
-}
-
-class $$TransactionTemplatesTableFilterComposer
-    extends Composer<_$AppDatabase, $TransactionTemplatesTable> {
-  $$TransactionTemplatesTableFilterComposer({
-    required super.$db,
-    required super.$table,
-    super.joinBuilder,
-    super.$addJoinBuilderToRootComposer,
-    super.$removeJoinBuilderFromRootComposer,
-  });
-  ColumnFilters<int> get id => $composableBuilder(
-    column: $table.id,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<String> get name => $composableBuilder(
-    column: $table.name,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<String> get kind => $composableBuilder(
-    column: $table.kind,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<int> get amountMinor => $composableBuilder(
-    column: $table.amountMinor,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<int> get destinationAmountMinor => $composableBuilder(
-    column: $table.destinationAmountMinor,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<String> get note => $composableBuilder(
-    column: $table.note,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<bool> get hidden => $composableBuilder(
-    column: $table.hidden,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<int> get sortOrder => $composableBuilder(
-    column: $table.sortOrder,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  $$AccountsTableFilterComposer get sourceAccountId {
-    final $$AccountsTableFilterComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.sourceAccountId,
-      referencedTable: $db.accounts,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$AccountsTableFilterComposer(
-            $db: $db,
-            $table: $db.accounts,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
-
-  $$AccountsTableFilterComposer get destinationAccountId {
-    final $$AccountsTableFilterComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.destinationAccountId,
-      referencedTable: $db.accounts,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$AccountsTableFilterComposer(
-            $db: $db,
-            $table: $db.accounts,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
-
-  $$CategoriesTableFilterComposer get categoryId {
-    final $$CategoriesTableFilterComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.categoryId,
-      referencedTable: $db.categories,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$CategoriesTableFilterComposer(
-            $db: $db,
-            $table: $db.categories,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
-
-  Expression<bool> templateTagsRefs(
-    Expression<bool> Function($$TemplateTagsTableFilterComposer f) f,
-  ) {
-    final $$TemplateTagsTableFilterComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.id,
-      referencedTable: $db.templateTags,
-      getReferencedColumn: (t) => t.templateId,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$TemplateTagsTableFilterComposer(
-            $db: $db,
-            $table: $db.templateTags,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return f(composer);
-  }
-}
-
-class $$TransactionTemplatesTableOrderingComposer
-    extends Composer<_$AppDatabase, $TransactionTemplatesTable> {
-  $$TransactionTemplatesTableOrderingComposer({
-    required super.$db,
-    required super.$table,
-    super.joinBuilder,
-    super.$addJoinBuilderToRootComposer,
-    super.$removeJoinBuilderFromRootComposer,
-  });
-  ColumnOrderings<int> get id => $composableBuilder(
-    column: $table.id,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<String> get name => $composableBuilder(
-    column: $table.name,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<String> get kind => $composableBuilder(
-    column: $table.kind,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<int> get amountMinor => $composableBuilder(
-    column: $table.amountMinor,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<int> get destinationAmountMinor => $composableBuilder(
-    column: $table.destinationAmountMinor,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<String> get note => $composableBuilder(
-    column: $table.note,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<bool> get hidden => $composableBuilder(
-    column: $table.hidden,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<int> get sortOrder => $composableBuilder(
-    column: $table.sortOrder,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  $$AccountsTableOrderingComposer get sourceAccountId {
-    final $$AccountsTableOrderingComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.sourceAccountId,
-      referencedTable: $db.accounts,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$AccountsTableOrderingComposer(
-            $db: $db,
-            $table: $db.accounts,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
-
-  $$AccountsTableOrderingComposer get destinationAccountId {
-    final $$AccountsTableOrderingComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.destinationAccountId,
-      referencedTable: $db.accounts,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$AccountsTableOrderingComposer(
-            $db: $db,
-            $table: $db.accounts,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
-
-  $$CategoriesTableOrderingComposer get categoryId {
-    final $$CategoriesTableOrderingComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.categoryId,
-      referencedTable: $db.categories,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$CategoriesTableOrderingComposer(
-            $db: $db,
-            $table: $db.categories,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
-}
-
-class $$TransactionTemplatesTableAnnotationComposer
-    extends Composer<_$AppDatabase, $TransactionTemplatesTable> {
-  $$TransactionTemplatesTableAnnotationComposer({
-    required super.$db,
-    required super.$table,
-    super.joinBuilder,
-    super.$addJoinBuilderToRootComposer,
-    super.$removeJoinBuilderFromRootComposer,
-  });
-  GeneratedColumn<int> get id =>
-      $composableBuilder(column: $table.id, builder: (column) => column);
-
-  GeneratedColumn<String> get name =>
-      $composableBuilder(column: $table.name, builder: (column) => column);
-
-  GeneratedColumn<String> get kind =>
-      $composableBuilder(column: $table.kind, builder: (column) => column);
-
-  GeneratedColumn<int> get amountMinor => $composableBuilder(
-    column: $table.amountMinor,
-    builder: (column) => column,
-  );
-
-  GeneratedColumn<int> get destinationAmountMinor => $composableBuilder(
-    column: $table.destinationAmountMinor,
-    builder: (column) => column,
-  );
-
-  GeneratedColumn<String> get note =>
-      $composableBuilder(column: $table.note, builder: (column) => column);
-
-  GeneratedColumn<bool> get hidden =>
-      $composableBuilder(column: $table.hidden, builder: (column) => column);
-
-  GeneratedColumn<int> get sortOrder =>
-      $composableBuilder(column: $table.sortOrder, builder: (column) => column);
-
-  $$AccountsTableAnnotationComposer get sourceAccountId {
-    final $$AccountsTableAnnotationComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.sourceAccountId,
-      referencedTable: $db.accounts,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$AccountsTableAnnotationComposer(
-            $db: $db,
-            $table: $db.accounts,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
-
-  $$AccountsTableAnnotationComposer get destinationAccountId {
-    final $$AccountsTableAnnotationComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.destinationAccountId,
-      referencedTable: $db.accounts,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$AccountsTableAnnotationComposer(
-            $db: $db,
-            $table: $db.accounts,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
-
-  $$CategoriesTableAnnotationComposer get categoryId {
-    final $$CategoriesTableAnnotationComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.categoryId,
-      referencedTable: $db.categories,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$CategoriesTableAnnotationComposer(
-            $db: $db,
-            $table: $db.categories,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
-
-  Expression<T> templateTagsRefs<T extends Object>(
-    Expression<T> Function($$TemplateTagsTableAnnotationComposer a) f,
-  ) {
-    final $$TemplateTagsTableAnnotationComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.id,
-      referencedTable: $db.templateTags,
-      getReferencedColumn: (t) => t.templateId,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$TemplateTagsTableAnnotationComposer(
-            $db: $db,
-            $table: $db.templateTags,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return f(composer);
-  }
-}
-
-class $$TransactionTemplatesTableTableManager
-    extends
-        RootTableManager<
-          _$AppDatabase,
-          $TransactionTemplatesTable,
-          TransactionTemplateRow,
-          $$TransactionTemplatesTableFilterComposer,
-          $$TransactionTemplatesTableOrderingComposer,
-          $$TransactionTemplatesTableAnnotationComposer,
-          $$TransactionTemplatesTableCreateCompanionBuilder,
-          $$TransactionTemplatesTableUpdateCompanionBuilder,
-          (TransactionTemplateRow, $$TransactionTemplatesTableReferences),
-          TransactionTemplateRow,
-          PrefetchHooks Function({
-            bool sourceAccountId,
-            bool destinationAccountId,
-            bool categoryId,
-            bool templateTagsRefs,
-          })
-        > {
-  $$TransactionTemplatesTableTableManager(
-    _$AppDatabase db,
-    $TransactionTemplatesTable table,
-  ) : super(
-        TableManagerState(
-          db: db,
-          table: table,
-          createFilteringComposer: () =>
-              $$TransactionTemplatesTableFilterComposer($db: db, $table: table),
-          createOrderingComposer: () =>
-              $$TransactionTemplatesTableOrderingComposer(
-                $db: db,
-                $table: table,
-              ),
-          createComputedFieldComposer: () =>
-              $$TransactionTemplatesTableAnnotationComposer(
-                $db: db,
-                $table: table,
-              ),
-          updateCompanionCallback:
-              ({
-                Value<int> id = const Value.absent(),
-                Value<String> name = const Value.absent(),
-                Value<String> kind = const Value.absent(),
-                Value<int> sourceAccountId = const Value.absent(),
-                Value<int> amountMinor = const Value.absent(),
-                Value<int?> destinationAccountId = const Value.absent(),
-                Value<int?> destinationAmountMinor = const Value.absent(),
-                Value<int> categoryId = const Value.absent(),
-                Value<String> note = const Value.absent(),
-                Value<bool> hidden = const Value.absent(),
-                Value<int> sortOrder = const Value.absent(),
-              }) => TransactionTemplatesCompanion(
-                id: id,
-                name: name,
-                kind: kind,
-                sourceAccountId: sourceAccountId,
-                amountMinor: amountMinor,
-                destinationAccountId: destinationAccountId,
-                destinationAmountMinor: destinationAmountMinor,
-                categoryId: categoryId,
-                note: note,
-                hidden: hidden,
-                sortOrder: sortOrder,
-              ),
-          createCompanionCallback:
-              ({
-                Value<int> id = const Value.absent(),
-                required String name,
-                required String kind,
-                required int sourceAccountId,
-                required int amountMinor,
-                Value<int?> destinationAccountId = const Value.absent(),
-                Value<int?> destinationAmountMinor = const Value.absent(),
-                required int categoryId,
-                Value<String> note = const Value.absent(),
-                Value<bool> hidden = const Value.absent(),
-                required int sortOrder,
-              }) => TransactionTemplatesCompanion.insert(
-                id: id,
-                name: name,
-                kind: kind,
-                sourceAccountId: sourceAccountId,
-                amountMinor: amountMinor,
-                destinationAccountId: destinationAccountId,
-                destinationAmountMinor: destinationAmountMinor,
-                categoryId: categoryId,
-                note: note,
-                hidden: hidden,
-                sortOrder: sortOrder,
-              ),
-          withReferenceMapper: (p0) => p0
-              .map(
-                (e) => (
-                  e.readTable<
-                    $TransactionTemplatesTable,
-                    TransactionTemplateRow
-                  >(table),
-                  $$TransactionTemplatesTableReferences(db, table, e),
-                ),
-              )
-              .toList(),
-          prefetchHooksCallback:
-              ({
-                sourceAccountId = false,
-                destinationAccountId = false,
-                categoryId = false,
-                templateTagsRefs = false,
-              }) {
-                return PrefetchHooks(
-                  db: db,
-                  explicitlyWatchedTables: [
-                    if (templateTagsRefs) db.templateTags,
-                  ],
-                  addJoins:
-                      <
-                        T extends TableManagerState<
-                          dynamic,
-                          dynamic,
-                          dynamic,
-                          dynamic,
-                          dynamic,
-                          dynamic,
-                          dynamic,
-                          dynamic,
-                          dynamic,
-                          dynamic,
-                          dynamic
-                        >
-                      >(state) {
-                        if (sourceAccountId) {
-                          state = state.withJoin(
-                            currentTable: table,
-                            currentColumn: table.sourceAccountId,
-                            referencedTable:
-                                $$TransactionTemplatesTableReferences
-                                    ._sourceAccountIdTable(db),
-                            referencedColumn:
-                                $$TransactionTemplatesTableReferences
-                                    ._sourceAccountIdTable(db)
-                                    .id,
-                          ) as T;
-                        }
-                        if (destinationAccountId) {
-                          state = state.withJoin(
-                            currentTable: table,
-                            currentColumn: table.destinationAccountId,
-                            referencedTable:
-                                $$TransactionTemplatesTableReferences
-                                    ._destinationAccountIdTable(db),
-                            referencedColumn:
-                                $$TransactionTemplatesTableReferences
-                                    ._destinationAccountIdTable(db)
-                                    .id,
-                          ) as T;
-                        }
-                        if (categoryId) {
-                          state = state.withJoin(
-                            currentTable: table,
-                            currentColumn: table.categoryId,
-                            referencedTable:
-                                $$TransactionTemplatesTableReferences
-                                    ._categoryIdTable(db),
-                            referencedColumn:
-                                $$TransactionTemplatesTableReferences
-                                    ._categoryIdTable(db)
-                                    .id,
-                          ) as T;
-                        }
-
-                        return state;
-                      },
-                  getPrefetchedDataCallback: (items) async {
-                    return [
-                      if (templateTagsRefs)
-                        await $_getPrefetchedDataByColumns<
-                          TransactionTemplateRow,
-                          $TransactionTemplatesTable,
-                          TemplateTagRow,
-                          $TemplateTagsTable
-                        >(
-                          currentTable: table,
-                          referencedTable: $$TransactionTemplatesTableReferences
-                              ._templateTagsRefsTable(db),
-                          managerFromTypedResult: (p0) =>
-                              $$TransactionTemplatesTableReferences(
-                                db,
-                                table,
-                                p0,
-                              ).templateTagsRefs,
-                          currentColumn: 'id',
-                          referencedColumn: 'template_id',
-                          typedResults: items,
-                        ),
-                    ];
-                  },
-                );
-              },
-        ),
-      );
-}
-
-typedef $$TransactionTemplatesTableProcessedTableManager =
-    ProcessedTableManager<
-      _$AppDatabase,
-      $TransactionTemplatesTable,
-      TransactionTemplateRow,
-      $$TransactionTemplatesTableFilterComposer,
-      $$TransactionTemplatesTableOrderingComposer,
-      $$TransactionTemplatesTableAnnotationComposer,
-      $$TransactionTemplatesTableCreateCompanionBuilder,
-      $$TransactionTemplatesTableUpdateCompanionBuilder,
-      (TransactionTemplateRow, $$TransactionTemplatesTableReferences),
-      TransactionTemplateRow,
-      PrefetchHooks Function({
-        bool sourceAccountId,
-        bool destinationAccountId,
-        bool categoryId,
-        bool templateTagsRefs,
-      })
-    >;
 typedef $$TemplateTagsTableCreateCompanionBuilder =
     TemplateTagsCompanion Function({
       required int templateId,
@@ -16849,6 +21358,309 @@ typedef $$TemplateTagsTableProcessedTableManager =
       TemplateTagRow,
       PrefetchHooks Function({bool templateId, bool tagId})
     >;
+typedef $$ScheduledPlanRuleValuesTableCreateCompanionBuilder =
+    ScheduledPlanRuleValuesCompanion Function({
+      required int planId,
+      required String kind,
+      required int value,
+      Value<int> rowid,
+    });
+typedef $$ScheduledPlanRuleValuesTableUpdateCompanionBuilder =
+    ScheduledPlanRuleValuesCompanion Function({
+      Value<int> planId,
+      Value<String> kind,
+      Value<int> value,
+      Value<int> rowid,
+    });
+
+final class $$ScheduledPlanRuleValuesTableReferences
+    extends
+        BaseReferences<
+          _$AppDatabase,
+          $ScheduledPlanRuleValuesTable,
+          ScheduledPlanRuleValueRow
+        > {
+  $$ScheduledPlanRuleValuesTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $ScheduledPlansTable _planIdTable(_$AppDatabase db) => db
+      .scheduledPlans
+      .createAlias('scheduled_plan_rule_values__plan_id__scheduled_plans__id');
+
+  $$ScheduledPlansTableProcessedTableManager get planId {
+    final $_column = $_itemColumn<int>('plan_id')!;
+
+    final manager = $$ScheduledPlansTableTableManager(
+      $_db,
+      $_db.scheduledPlans,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_planIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$ScheduledPlanRuleValuesTableFilterComposer
+    extends Composer<_$AppDatabase, $ScheduledPlanRuleValuesTable> {
+  $$ScheduledPlanRuleValuesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get value => $composableBuilder(
+    column: $table.value,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$ScheduledPlansTableFilterComposer get planId {
+    final $$ScheduledPlansTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.planId,
+      referencedTable: $db.scheduledPlans,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ScheduledPlansTableFilterComposer(
+            $db: $db,
+            $table: $db.scheduledPlans,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ScheduledPlanRuleValuesTableOrderingComposer
+    extends Composer<_$AppDatabase, $ScheduledPlanRuleValuesTable> {
+  $$ScheduledPlanRuleValuesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get value => $composableBuilder(
+    column: $table.value,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$ScheduledPlansTableOrderingComposer get planId {
+    final $$ScheduledPlansTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.planId,
+      referencedTable: $db.scheduledPlans,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ScheduledPlansTableOrderingComposer(
+            $db: $db,
+            $table: $db.scheduledPlans,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ScheduledPlanRuleValuesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $ScheduledPlanRuleValuesTable> {
+  $$ScheduledPlanRuleValuesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get kind =>
+      $composableBuilder(column: $table.kind, builder: (column) => column);
+
+  GeneratedColumn<int> get value =>
+      $composableBuilder(column: $table.value, builder: (column) => column);
+
+  $$ScheduledPlansTableAnnotationComposer get planId {
+    final $$ScheduledPlansTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.planId,
+      referencedTable: $db.scheduledPlans,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ScheduledPlansTableAnnotationComposer(
+            $db: $db,
+            $table: $db.scheduledPlans,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ScheduledPlanRuleValuesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $ScheduledPlanRuleValuesTable,
+          ScheduledPlanRuleValueRow,
+          $$ScheduledPlanRuleValuesTableFilterComposer,
+          $$ScheduledPlanRuleValuesTableOrderingComposer,
+          $$ScheduledPlanRuleValuesTableAnnotationComposer,
+          $$ScheduledPlanRuleValuesTableCreateCompanionBuilder,
+          $$ScheduledPlanRuleValuesTableUpdateCompanionBuilder,
+          (ScheduledPlanRuleValueRow, $$ScheduledPlanRuleValuesTableReferences),
+          ScheduledPlanRuleValueRow,
+          PrefetchHooks Function({bool planId})
+        > {
+  $$ScheduledPlanRuleValuesTableTableManager(
+    _$AppDatabase db,
+    $ScheduledPlanRuleValuesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ScheduledPlanRuleValuesTableFilterComposer(
+                $db: db,
+                $table: table,
+              ),
+          createOrderingComposer: () =>
+              $$ScheduledPlanRuleValuesTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$ScheduledPlanRuleValuesTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<int> planId = const Value.absent(),
+                Value<String> kind = const Value.absent(),
+                Value<int> value = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ScheduledPlanRuleValuesCompanion(
+                planId: planId,
+                kind: kind,
+                value: value,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required int planId,
+                required String kind,
+                required int value,
+                Value<int> rowid = const Value.absent(),
+              }) => ScheduledPlanRuleValuesCompanion.insert(
+                planId: planId,
+                kind: kind,
+                value: value,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<
+                    $ScheduledPlanRuleValuesTable,
+                    ScheduledPlanRuleValueRow
+                  >(table),
+                  $$ScheduledPlanRuleValuesTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({planId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (planId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.planId,
+                        referencedTable:
+                            $$ScheduledPlanRuleValuesTableReferences
+                                ._planIdTable(db),
+                        referencedColumn:
+                            $$ScheduledPlanRuleValuesTableReferences
+                                ._planIdTable(db)
+                                .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$ScheduledPlanRuleValuesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $ScheduledPlanRuleValuesTable,
+      ScheduledPlanRuleValueRow,
+      $$ScheduledPlanRuleValuesTableFilterComposer,
+      $$ScheduledPlanRuleValuesTableOrderingComposer,
+      $$ScheduledPlanRuleValuesTableAnnotationComposer,
+      $$ScheduledPlanRuleValuesTableCreateCompanionBuilder,
+      $$ScheduledPlanRuleValuesTableUpdateCompanionBuilder,
+      (ScheduledPlanRuleValueRow, $$ScheduledPlanRuleValuesTableReferences),
+      ScheduledPlanRuleValueRow,
+      PrefetchHooks Function({bool planId})
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -16867,6 +21679,12 @@ class $AppDatabaseManager {
       $$AccountsTableTableManager(_db, _db.accounts);
   $$CategoriesTableTableManager get categories =>
       $$CategoriesTableTableManager(_db, _db.categories);
+  $$TransactionTemplatesTableTableManager get transactionTemplates =>
+      $$TransactionTemplatesTableTableManager(_db, _db.transactionTemplates);
+  $$ScheduledPlansTableTableManager get scheduledPlans =>
+      $$ScheduledPlansTableTableManager(_db, _db.scheduledPlans);
+  $$ScheduledOccurrencesTableTableManager get scheduledOccurrences =>
+      $$ScheduledOccurrencesTableTableManager(_db, _db.scheduledOccurrences);
   $$TransactionsTableTableManager get transactions =>
       $$TransactionsTableTableManager(_db, _db.transactions);
   $$TagGroupsTableTableManager get tagGroups =>
@@ -16890,8 +21708,11 @@ class $AppDatabaseManager {
       $$TransactionDraftsTableTableManager(_db, _db.transactionDrafts);
   $$DraftAttachmentsTableTableManager get draftAttachments =>
       $$DraftAttachmentsTableTableManager(_db, _db.draftAttachments);
-  $$TransactionTemplatesTableTableManager get transactionTemplates =>
-      $$TransactionTemplatesTableTableManager(_db, _db.transactionTemplates);
   $$TemplateTagsTableTableManager get templateTags =>
       $$TemplateTagsTableTableManager(_db, _db.templateTags);
+  $$ScheduledPlanRuleValuesTableTableManager get scheduledPlanRuleValues =>
+      $$ScheduledPlanRuleValuesTableTableManager(
+        _db,
+        _db.scheduledPlanRuleValues,
+      );
 }

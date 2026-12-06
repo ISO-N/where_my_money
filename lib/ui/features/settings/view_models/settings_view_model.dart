@@ -11,6 +11,7 @@ class SettingsViewModel extends ChangeNotifier {
 
   CreditCardDisplay _display = CreditCardDisplay.debt;
   bool _autoSaveDraft = true;
+  bool _autoPostScheduled = true;
   bool _loading = true;
   String? _message;
 
@@ -18,6 +19,9 @@ class SettingsViewModel extends ChangeNotifier {
 
   /// Whether form input is snapshotted automatically.
   bool get autoSaveDraft => _autoSaveDraft;
+
+  /// Whether due plan occurrences are posted without asking.
+  bool get autoPostScheduled => _autoPostScheduled;
 
   bool get isLoading => _loading;
 
@@ -28,6 +32,8 @@ class SettingsViewModel extends ChangeNotifier {
     notifyListeners();
     _display = await store.settings.loadCreditCardDisplay();
     _autoSaveDraft = await store.settings.loadAutoSaveDraft();
+    _autoPostScheduled =
+        await store.settings.loadAutoPostScheduledTransactions();
     _loading = false;
     notifyListeners();
   }
@@ -41,6 +47,19 @@ class SettingsViewModel extends ChangeNotifier {
     // Previously saved drafts stay available: only future automatic snapshots
     // stop, so the user can still continue or discard them explicitly.
     _message = enabled ? '已开启自动保存草稿' : '已关闭自动保存，已有草稿仍可继续或丢弃';
+    notifyListeners();
+  }
+
+  Future<void> setAutoPostScheduled(bool enabled) async {
+    if (_autoPostScheduled == enabled) {
+      return;
+    }
+    await store.settings.saveAutoPostScheduledTransactions(enabled);
+    _autoPostScheduled = enabled;
+    // The switch changes what the next trigger does; the due timer is recomputed
+    // so enabling it takes effect without waiting for a restart.
+    await store.scheduler.refreshTimer();
+    _message = enabled ? '已开启计划自动入账' : '已关闭计划自动入账，期间到期期次会记为已跳过';
     notifyListeners();
   }
 

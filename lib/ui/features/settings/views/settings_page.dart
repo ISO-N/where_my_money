@@ -140,6 +140,21 @@ class _SettingsPageState extends State<SettingsPage> {
                           ? null
                           : (bool value) => _viewModel.setAutoSaveDraft(value),
                     ),
+                    const Divider(height: 1),
+                    SwitchListTile(
+                      key: const Key('settingsAutoPostScheduled'),
+                      secondary: const Icon(Icons.event_available_outlined),
+                      title: const Text('计划自动入账'),
+                      subtitle: const Text(
+                        '到期期次自动生成流水。关闭后到期期次记为已跳过，'
+                        '暂停单个计划仍会保留；打开后从开启时刻继续。',
+                      ),
+                      value: _viewModel.autoPostScheduled,
+                      onChanged: _viewModel.isLoading
+                          ? null
+                          : (bool value) =>
+                                _viewModel.setAutoPostScheduled(value),
+                    ),
                   ],
                 ),
               ),

@@ -9,7 +9,7 @@ import 'tables.dart';
 
 part 'app_database.g.dart';
 
-/// The version 5 ledger database.
+/// The version 6 ledger database.
 ///
 /// One instance owns a single SQLite connection (opened on a background
 /// isolate by [LedgerDatabaseOpener]). Every business write goes through
@@ -34,13 +34,16 @@ part 'app_database.g.dart';
     CustomIcons,
     TransactionTemplates,
     TemplateTags,
+    ScheduledPlans,
+    ScheduledPlanRuleValues,
+    ScheduledOccurrences,
   ],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -109,6 +112,13 @@ class AppDatabase extends _$AppDatabase {
   /// reconciliation state are left untouched, so an upgraded ledger starts with
   /// an empty template collection and no inferred template.
   ///
+  /// Version 6 adds recurring plans, their selected rule values and the due
+  /// occurrences. It also adds the default-on global auto posting switch and a
+  /// nullable, unique occurrence reference on transactions. Nothing is inferred:
+  /// every existing transaction keeps a null source, no ordinary template is
+  /// turned into a plan and the plan collection starts empty, so a v5 ledger can
+  /// be upgraded without rewriting any stored row.
+  ///
   /// Version 4 adds the media registry, transaction attachments, drafts, draft
   /// attachments and shared custom icons. Account groups, accounts and
   /// categories gain a nullable custom icon reference and an exactly-one icon
@@ -151,6 +161,37 @@ class AppDatabase extends _$AppDatabase {
           await m.createIndex(schema.transactionTemplatesDestination);
           await m.createIndex(schema.transactionTemplatesCategory);
           await m.createIndex(schema.templateTagsTagTemplate);
+        },
+        from5To6: (Migrator m, Schema6 schema) async {
+          // Occurrences reference plans, and transactions reference
+          // occurrences, so the referenced tables are created first.
+          await m.createTable(schema.scheduledPlans);
+          await m.createIndex(schema.scheduledPlansTemplate);
+          await m.createIndex(schema.scheduledPlansScan);
+          await m.createTable(schema.scheduledOccurrences);
+          await m.createIndex(schema.scheduledOccurrencesNominalDay);
+          await m.createIndex(schema.scheduledOccurrencesStatusTime);
+          await m.createIndex(schema.scheduledOccurrencesActualDate);
+          await m.createTable(schema.scheduledPlanRuleValues);
+          // A ledger upgraded from v5 has no occurrence history: every existing
+          // transaction keeps a null source and no plan exists.
+          await m.alterTable(
+            TableMigration(
+              schema.transactions,
+              newColumns: <GeneratedColumn<Object>>[
+                schema.transactions.scheduleOccurrenceId,
+              ],
+            ),
+          );
+          await m.createIndex(schema.transactionsScheduleOccurrence);
+          await m.alterTable(
+            TableMigration(
+              schema.appSettings,
+              newColumns: <GeneratedColumn<Object>>[
+                schema.appSettings.autoPostScheduledTransactions,
+              ],
+            ),
+          );
         },
         from3To4: (Migrator m, Schema4 schema) async {
           await m.createTable(schema.mediaFiles);
