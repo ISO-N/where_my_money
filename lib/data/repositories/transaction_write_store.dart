@@ -8,13 +8,13 @@ import '../../domain/models/ledger_time.dart';
 import '../../domain/models/transaction_change.dart';
 import '../../domain/models/transaction_kind.dart';
 import '../../domain/models/transaction_record.dart';
-import '../../domain/money/money.dart';
 import '../../domain/services/adjustment_rules.dart';
 import '../../domain/services/reconciliation_rules.dart';
 import '../../domain/services/transaction_field_rules.dart';
 import '../../domain/services/transaction_rules.dart';
 import '../database/app_database.dart';
 import 'account_reconciliation_store.dart';
+import 'account_balance_reader.dart';
 import 'row_mappers.dart';
 import 'transaction_tag_store.dart';
 
@@ -104,7 +104,8 @@ class TransactionWriteStore {
     required this.database,
     required this.currencies,
     this.queryChunkSize = kTransactionQueryChunkSize,
-  }) : tagStore = TransactionTagStore(database),
+  }) : balanceReader = AccountBalanceReader(database),
+       tagStore = TransactionTagStore(database),
        reconciliationStore = AccountReconciliationStore(
          database: database,
          queryChunkSize: queryChunkSize,
@@ -112,6 +113,7 @@ class TransactionWriteStore {
 
   final AppDatabase database;
   final CurrencyLookup currencies;
+  final AccountBalanceReader balanceReader;
   final TransactionTagStore tagStore;
   final AccountReconciliationStore reconciliationStore;
 
@@ -148,8 +150,19 @@ class TransactionWriteStore {
     final result = <int, Account>{};
     for (final chunk in _chunks(unique)) {
       final accountRows = await _accountRows(chunk);
+      final groups = await _groupRows(
+        <int>{
+          for (final row in accountRows)
+            if (row.groupId != null) row.groupId!,
+        }.toList(),
+      );
       for (final row in accountRows) {
-        result[row.id] = await _accountFromRow(row);
+        result[row.id] = accountFromRow(
+          row: row,
+          group: row.groupId == null ? null : groups[row.groupId],
+          currency: currencyFor(row.currencyCode),
+          balance: BigInt.zero,
+        );
       }
     }
     return result;
@@ -227,14 +240,14 @@ class TransactionWriteStore {
           sortOrder: row.read<int>('sort_order'),
           hidden: row.read<int>('hidden') == 1,
           builtinIconKey: row.readNullable<String>('builtin_icon_key'),
-          parentHidden: hiddenParents.contains(row.readNullable<int>('parent_id')),
+          parentHidden: hiddenParents.contains(
+            row.readNullable<int>('parent_id'),
+          ),
         );
       }
     }
     return result;
   }
-
-  Future<TransactionRow?> findRow(int id) => _transactionRow(id);
 
   Future<TransactionRecord?> findRecord(int id) async {
     final row = await _transactionRow(id);
@@ -246,9 +259,9 @@ class TransactionWriteStore {
     final unique = <int>{...ids}.toList();
     final result = <int, TransactionRecord>{};
     for (final chunk in _chunks(unique)) {
-      final rows = await (database.select(database.transactions)
-            ..where((table) => table.id.isIn(chunk)))
-          .get();
+      final rows = await (database.select(
+        database.transactions,
+      )..where((table) => table.id.isIn(chunk))).get();
       for (final row in rows) {
         result[row.id] = _recordFromRow(row);
       }
@@ -264,9 +277,7 @@ class TransactionWriteStore {
     Iterable<int> transactionIds,
   ) async {
     final unique = <int>{...transactionIds}.toList();
-    final result = <int, Set<int>>{
-      for (final id in unique) id: <int>{},
-    };
+    final result = <int, Set<int>>{for (final id in unique) id: <int>{}};
     for (final chunk in _chunks(unique)) {
       final rows = await database
           .customSelect(
@@ -288,18 +299,17 @@ class TransactionWriteStore {
   ///
   /// Used by the batch balance planner: it needs the whole history of the
   /// accounts a batch touches, not just a page.
-  Future<List<TransactionRow>> rowsForAccounts(
-    Iterable<int> accountIds,
-  ) async {
+  Future<List<TransactionRow>> rowsForAccounts(Iterable<int> accountIds) async {
     final unique = <int>{...accountIds.where((id) => id > 0)}.toList();
     final result = <TransactionRow>[];
     for (final chunk in _chunks(unique)) {
-      final rows = await (database.select(database.transactions)..where(
-            (table) =>
-                table.sourceAccountId.isIn(chunk) |
-                table.destinationAccountId.isIn(chunk),
-          ))
-          .get();
+      final rows =
+          await (database.select(database.transactions)..where(
+                (table) =>
+                    table.sourceAccountId.isIn(chunk) |
+                    table.destinationAccountId.isIn(chunk),
+              ))
+              .get();
       result.addAll(rows);
     }
     return result;
@@ -388,10 +398,7 @@ class TransactionWriteStore {
     required Set<int> tagIds,
     required Set<int> savedTagIds,
   }) {
-    return tagStore.validateSelection(
-      tagIds: tagIds,
-      savedTagIds: savedTagIds,
-    );
+    return tagStore.validateSelection(tagIds: tagIds, savedTagIds: savedTagIds);
   }
 
   /// Same currency transfers store both sides as the same amount.
@@ -634,15 +641,10 @@ class TransactionWriteStore {
   // ---------------------------------------------------------------------------
 
   Future<int> insertPrepared(TransactionWritePreparation preparation) {
-    return database
-        .into(database.transactions)
-        .insert(preparation.companion);
+    return database.into(database.transactions).insert(preparation.companion);
   }
 
-  Future<void> writePrepared(
-    int id,
-    TransactionWritePreparation preparation,
-  ) {
+  Future<void> writePrepared(int id, TransactionWritePreparation preparation) {
     return (database.update(
       database.transactions,
     )..where((table) => table.id.equals(id))).write(preparation.companion);
@@ -688,9 +690,7 @@ class TransactionWriteStore {
     required Iterable<int> revisionAccountIds,
   }) async {
     final changeList = changes.toList();
-    final revisionIds = <int>{
-      ...revisionAccountIds.where((id) => id > 0),
-    };
+    final revisionIds = <int>{...revisionAccountIds.where((id) => id > 0)};
     final actualChanges = <TransactionWriteChange>[
       for (final change in changeList)
         if (change.changesStoredRow) change,
@@ -722,14 +722,11 @@ class TransactionWriteStore {
   }
 
   /// Reads one committed row or throws when it disappeared.
-  Future<TransactionRecord> requireRecord(int id) async =>
-      _requireRecord(id);
+  Future<TransactionRecord> requireRecord(int id) async => _requireRecord(id);
 
   // ---------------------------------------------------------------------------
   // Row mapping
   // ---------------------------------------------------------------------------
-
-  TransactionRecord recordFromRow(TransactionRow row) => _recordFromRow(row);
 
   static BigInt transactionDeltaForRow(QueryRow row, int accountId) {
     var delta = BigInt.zero;
@@ -740,8 +737,8 @@ class TransactionWriteStore {
       delta += switch (kind) {
         TransactionKind.income ||
         TransactionKind.adjustment => BigInt.from(amount),
-        TransactionKind.expense || TransactionKind.transfer =>
-          -BigInt.from(amount),
+        TransactionKind.expense ||
+        TransactionKind.transfer => -BigInt.from(amount),
       };
     }
     if (row.readNullable<int>('destination_account_id') == accountId) {
@@ -759,28 +756,8 @@ class TransactionWriteStore {
   }
 
   /// Signed balance of one account computed from committed transactions.
-  Future<BigInt> accountBalance(int accountId) async {
-    final rows = await database
-        .customSelect(
-          'SELECT t.id, t.kind, t.source_account_id, t.amount_minor, '
-          't.destination_account_id, t.destination_amount_minor, '
-          't.occurred_at_ms FROM transactions t '
-          'WHERE t.source_account_id = ? OR t.destination_account_id = ?',
-          variables: <Variable<Object>>[
-            Variable<int>(accountId),
-            Variable<int>(accountId),
-          ],
-        )
-        .get();
-    var total = BigInt.zero;
-    for (final row in rows) {
-      total += transactionDeltaForRow(row, accountId);
-    }
-    return total;
-  }
-
-  int? storedDifferenceOf(TransactionRecord record) =>
-      record.kind == TransactionKind.adjustment ? record.amountMinor : null;
+  Future<BigInt> accountBalance(int accountId) =>
+      balanceReader.balanceOf(accountId);
 
   static String _placeholders(int count) =>
       List<String>.filled(count, '?').join(', ');
@@ -813,6 +790,21 @@ class TransactionWriteStore {
     return (database.select(
       database.accounts,
     )..where((table) => table.id.isIn(ids))).get();
+  }
+
+  /// Account groups by id, read in chunks so one account list costs one
+  /// query per group chunk instead of one query per account.
+  Future<Map<int, AccountGroupRow>> _groupRows(List<int> ids) async {
+    final result = <int, AccountGroupRow>{};
+    for (final chunk in _chunks(ids)) {
+      final rows = await (database.select(
+        database.accountGroups,
+      )..where((table) => table.id.isIn(chunk))).get();
+      for (final row in rows) {
+        result[row.id] = row;
+      }
+    }
+    return result;
   }
 
   Future<AccountGroupRow?> _groupRow(int id) async {
@@ -870,7 +862,3 @@ class TransactionWriteStore {
     );
   }
 }
-
-/// Absolute amount limit guard shared by the batch writer.
-bool isStorableDifference(BigInt difference) =>
-    difference.abs() <= BigInt.from(kMaxMinorAmount);

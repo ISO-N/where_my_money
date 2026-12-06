@@ -12,10 +12,10 @@ import '../../domain/money/money.dart';
 import '../../domain/repositories/account_repository.dart';
 import '../../domain/services/account_rules.dart';
 import '../../domain/services/icon_selection.dart';
-import '../../domain/services/balance_rules.dart';
 import '../../domain/time/ledger_time_service.dart';
 import '../database/app_database.dart';
 import '../database/ledger_write_queue.dart';
+import 'account_balance_reader.dart';
 import 'row_mappers.dart';
 import 'template_reference_store.dart';
 import 'transaction_write_store.dart';
@@ -31,7 +31,8 @@ class DriftAccountRepository implements AccountRepository {
          database: database,
          currencies: currencies,
        ),
-       _templateReferences = TemplateReferenceStore(database);
+       _templateReferences = TemplateReferenceStore(database),
+       _balances = AccountBalanceReader(database);
 
   final AppDatabase database;
   final LedgerWriteQueue writeQueue;
@@ -39,6 +40,7 @@ class DriftAccountRepository implements AccountRepository {
   final CurrencyLookup currencies;
   final TransactionWriteStore _writeStore;
   final TemplateReferenceStore _templateReferences;
+  final AccountBalanceReader _balances;
 
   @override
   Future<List<AccountType>> loadTypeOrder() async {
@@ -101,6 +103,14 @@ class DriftAccountRepository implements AccountRepository {
   }
 
   @override
+  Future<bool> hasAccounts() async {
+    final row = await database
+        .customSelect('SELECT EXISTS(SELECT 1 FROM accounts) AS present')
+        .getSingle();
+    return row.read<int>('present') == 1;
+  }
+
+  @override
   Future<AccountsOverview> loadOverview() async {
     final groups = await loadGroups();
     final accounts = await loadAccounts();
@@ -143,7 +153,7 @@ class DriftAccountRepository implements AccountRepository {
       return null;
     }
     final group = row.groupId == null ? null : await _groupRow(row.groupId!);
-    final balance = await accountBalance(id);
+    final balance = await _balances.balanceOf(id);
     return accountFromRow(
       row: row,
       group: group,
@@ -431,9 +441,9 @@ class DriftAccountRepository implements AccountRepository {
   Future<TemplateDependency> groupTemplateDependencies(int id) async {
     final children = await _accountRowsInGroup(id);
     return database.transaction(
-      () => _templateReferences.forAccounts(
-        <int>[for (final child in children) child.id],
-      ),
+      () => _templateReferences.forAccounts(<int>[
+        for (final child in children) child.id,
+      ]),
     );
   }
 
@@ -562,35 +572,7 @@ class DriftAccountRepository implements AccountRepository {
   }
 
   @override
-  Future<BigInt> accountBalance(int id) async {
-    final rows = await database
-        .customSelect(
-          'SELECT kind, amount_minor, source_account_id, '
-          'destination_account_id, destination_amount_minor '
-          'FROM transactions '
-          'WHERE source_account_id = ? OR destination_account_id = ?',
-          variables: <Variable<int>>[Variable<int>(id), Variable<int>(id)],
-        )
-        .get();
-    var total = BigInt.zero;
-    for (final row in rows) {
-      final sourceId = row.read<int>('source_account_id');
-      final kindCode = row.read<String>('kind');
-      final kind = TransactionKind.fromCode(kindCode);
-      if (kind == null) {
-        continue;
-      }
-      if (sourceId == id) {
-        total += BalanceRules.sourceDelta(kind, row.read<int>('amount_minor'));
-      }
-      if (row.readNullable<int>('destination_account_id') == id) {
-        total += BalanceRules.destinationDelta(
-          row.read<int>('destination_amount_minor'),
-        );
-      }
-    }
-    return total;
-  }
+  Future<BigInt> accountBalance(int id) => _balances.balanceOf(id);
 
   @override
   Future<bool> isCurrencyLocked(int id) async {
@@ -615,32 +597,8 @@ class DriftAccountRepository implements AccountRepository {
     return row != null;
   }
 
-  Future<Map<int, BigInt>> _balancesByAccount() async {
-    final rows = await database.customSelect('''
-SELECT account_id, delta FROM (
-  SELECT source_account_id AS account_id,
-    CASE kind
-      WHEN 'income' THEN amount_minor
-      WHEN 'expense' THEN -amount_minor
-      WHEN 'transfer' THEN -amount_minor
-      ELSE amount_minor
-    END AS delta
-  FROM transactions
-  UNION ALL
-  SELECT destination_account_id AS account_id,
-         destination_amount_minor AS delta
-  FROM transactions
-  WHERE destination_account_id IS NOT NULL
-)
-''').get();
-    final totals = <int, BigInt>{};
-    for (final row in rows) {
-      final accountId = row.read<int>('account_id');
-      final delta = BigInt.from(row.read<int>('delta'));
-      totals.update(accountId, (value) => value + delta, ifAbsent: () => delta);
-    }
-    return totals;
-  }
+  Future<Map<int, BigInt>> _balancesByAccount() =>
+      _balances.balancesByAccount();
 
   Future<List<String>> _referenceLines(List<int> accountIds) async {
     final placeholders = List<String>.filled(accountIds.length, '?').join(', ');
@@ -740,9 +698,10 @@ SELECT account_id, delta FROM (
       fallbackBuiltinIconKey: fallbackBuiltinIconKey,
     );
     if (icon.isCustom) {
-      final exists = await (database.select(
-        database.customIcons,
-      )..where((table) => table.id.equals(icon.customIconId!))).getSingleOrNull();
+      final exists =
+          await (database.select(database.customIcons)
+                ..where((table) => table.id.equals(icon.customIconId!)))
+              .getSingleOrNull();
       if (exists == null) {
         throw LedgerFailure.notFound('自定义图标不存在');
       }

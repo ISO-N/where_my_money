@@ -62,6 +62,12 @@ abstract interface class AccountRepository {
 
   Future<List<Account>> loadAccounts();
 
+  /// Whether the ledger owns at least one account, hidden ones included.
+  ///
+  /// Callers that only need the empty state use this instead of
+  /// [loadAccounts]: reading every balance costs one row per transaction.
+  Future<bool> hasAccounts();
+
   Future<AccountsOverview> loadOverview();
 
   Future<Account?> findAccount(int id);
