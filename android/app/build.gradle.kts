@@ -1,8 +1,27 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+// Release signing is optional on purpose: the keystore and its passwords live in the
+// untracked `android/key.properties`, so a plain clone still builds `--release` and only
+// ships the debug-signed package for local experiments. The release workflow writes the
+// same file from repository secrets and fails before building when a secret is empty.
+val keyPropertiesFile = rootProject.file("key.properties")
+val keyProperties = Properties()
+if (keyPropertiesFile.exists()) {
+    keyPropertiesFile.inputStream().use { keyProperties.load(it) }
+}
+val hasReleaseSigning = keyPropertiesFile.exists()
+
+fun Properties.required(name: String): String =
+    getProperty(name) ?: throw GradleException(
+        "android/key.properties exists but has no `$name` entry; " +
+            "see android/key.properties.example.",
+    )
 
 android {
     namespace = "top.kariscode.wmm"
@@ -34,6 +53,17 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = rootProject.file(keyProperties.required("storeFile"))
+                storePassword = keyProperties.required("storePassword")
+                keyAlias = keyProperties.required("keyAlias")
+                keyPassword = keyProperties.required("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         // Debug and profile installs get their own application id, so their ledger,
         // media copies and drafts live in a private directory next to the release
@@ -50,9 +80,13 @@ android {
             manifestPlaceholders["appName"] = "WMM Debug"
         }
         getByName("release") {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // Reads android/key.properties when present; without it the debug keys keep
+            // `flutter run --release` working on a fresh clone. A package signed with the
+            // debug key is never a distributable release, which is why the release
+            // workflow checks its signing secrets before it gets here.
+            signingConfig = signingConfigs.getByName(
+                if (hasReleaseSigning) "release" else "debug",
+            )
         }
     }
 }

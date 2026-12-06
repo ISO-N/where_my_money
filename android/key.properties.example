@@ -1,0 +1,25 @@
+# Template for release signing. Copy it to `android/key.properties` and fill in your
+# own values; the real file is git-ignored and must never be committed.
+#
+#   cp android/key.properties.example android/key.properties
+#
+# Our `android/app/build.gradle.kts` reads exactly these four entries. With the file
+# absent the release build falls back to the debug keystore, which is fine for local
+# `flutter run --release` but is never a distributable package.
+#
+# Generate the key pair once, then store the `.jks` and these passwords offline:
+#
+#   keytool -genkeypair -v -keystore ~/wmm-release.jks -alias wmm \
+#     -keyalg RSA -keysize 4096 -validity 10000
+#
+# Losing the keystore makes in-place updates impossible for every installed user:
+# Android refuses to replace an app whose signature differs, and there is no recovery.
+#
+# The CI release workflow writes this file from the repository secrets
+# KEYSTORE_BASE64 / KEYSTORE_PASSWORD / KEY_ALIAS / KEY_PASSWORD instead.
+
+# Path to the keystore, absolute or relative to the `android/` directory.
+storeFile=/absolute/path/to/wmm-release.jks
+storePassword=<keystore password>
+keyAlias=<key alias, e.g. wmm>
+keyPassword=<key password>

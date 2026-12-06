@@ -180,6 +180,54 @@ timeout 30s flutter test integration_test/ledger_flow_test.dart -d <device-id>
 > [!WARNING]
 > 仓库约定（见仓库根的 `AGENTS.md`）：默认不跑测试；需要时只运行受影响的最小范围，命令一律加 `timeout`，单次不超过 30 秒，禁止执行无过滤的全量测试。超时（退出码 124）即停止并报告卡住的位置，不要放大超时重跑。
 
+## 构建与发布
+
+### 版本只由标签决定
+
+推送 `v<主>.<次>.<修订>` 标签触发发布，标签之外没有第二个版本来源：
+
+- 版本名是标签去掉 `v`：`v1.2.3` → `1.2.3`。
+- 版本号由版本名推导：`主*10000 + 次*100 + 修订`，`v1.2.3` → `10203`；按 ABI 分割构建时 Flutter 再给每个 ABI 加固定偏移（`armeabi-v7a` +1000、`arm64-v8a` +2000）。
+- `pubspec.yaml` 的 `version:` 只服务本地开发（`flutter run` 显示的版本与本地构建的版本号），不参与发布；发布流程用 `--build-name` / `--build-number` 覆盖它。
+
+发布前有三道守卫，任一不满足都在开始构建前失败：标签必须是 `v<主>.<次>.<修订>`；标签所指提交必须在 `master` 历史上；版本必须高于当前最新的 release。
+
+### 发布的产物
+
+一次成功发布恰好包含三个资产：
+
+- `where-my-money-<版本>-armeabi-v7a.apk`
+- `where-my-money-<版本>-arm64-v8a.apk`
+- `SHA256SUMS.txt`（在下载目录里 `sha256sum -c SHA256SUMS.txt` 校验）
+
+不产出 `x86_64`（只对模拟器有意义）。所有发布包都用同一把 release 密钥签名，因此能覆盖安装同应用标识的既有版本，并保留原应用私有目录里的账本。
+
+### 本地配置 release 签名
+
+仓库里没有密钥文件，干净克隆可以直接构建，只是 release 包由调试密钥签名，不能分发：
+
+```bash
+cp android/key.properties.example android/key.properties
+# 按文件内注释填入 storeFile / storePassword / keyAlias / keyPassword
+flutter build apk --release
+```
+
+`android/key.properties` 已被 git 忽略；`android/app/build.gradle.kts` 在它存在时构造 release 签名配置，不存在时回退到调试密钥。
+
+> [!CAUTION]
+> 发布密钥只生成一次，必须离线备份 `.jks` 与全部口令。密钥丢失后已安装用户再也无法覆盖升级——Android 拒绝签名不一致的安装包，没有任何技术补救手段。
+
+CI 从仓库 secrets 注入同一把密钥（`KEYSTORE_BASE64`、`KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_PASSWORD`）；任一为空时发布在构建前失败，不会发出调试签名的包。
+
+### 自动化
+
+| workflow | 触发 | 做什么 |
+| --- | --- | --- |
+| `.github/workflows/ci.yml` | 推送 `master`、手动触发 | JDK 21 + Flutter 3.50.1 + 系统 `libsqlite3-dev`，依次执行 `flutter pub get`、`flutter analyze`、`flutter test` |
+| `.github/workflows/release.yml` | 推送 `v*` 标签 | 三道守卫 → 写入 `key.properties` → 按 ABI 构建并签名 → 重命名产物、生成 `SHA256SUMS.txt` → 创建 GitHub Release |
+
+`flutter test` 不带路径参数时只收集 `test/`，所以 `integration_test/` 不参与 CI：那些流程仍然需要真机或模拟器，只在本地或验收时运行。CI 跑全量 `test/` 与上文"默认不跑全量测试"的约定不冲突，那条约定约束的是开发机上的手工命令。
+
 ## 内置资源生成
 
 `lib/data/resources/currencies.dart` 与 `category_presets.dart` 由脚本从本地参考项目生成，不要手改：
