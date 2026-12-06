@@ -1,6 +1,12 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/models/template_dependency.dart';
+import 'layout.dart';
+import 'modals.dart';
+import 'motion.dart';
+import 'tokens.dart';
 
 /// How a state widget uses the space it receives.
 enum StateLayout {
@@ -41,16 +47,14 @@ class EmptyState extends StatelessWidget {
     final content = Column(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        Icon(
-          icon,
-          size: compact ? 32 : 56,
-          color: theme.colorScheme.primary,
-        ),
+        Icon(icon, size: compact ? 32 : 56, color: theme.colorScheme.primary),
         SizedBox(height: compact ? 8 : 16),
         Text(
           title,
           textAlign: TextAlign.center,
-          style: compact ? theme.textTheme.titleSmall : theme.textTheme.titleLarge,
+          style: compact
+              ? theme.textTheme.titleSmall
+              : theme.textTheme.titleLarge,
         ),
         SizedBox(height: compact ? 4 : 8),
         Text(
@@ -113,7 +117,9 @@ class ErrorView extends StatelessWidget {
         Text(
           message,
           textAlign: TextAlign.center,
-          style: compact ? theme.textTheme.bodyMedium : theme.textTheme.bodyLarge,
+          style: compact
+              ? theme.textTheme.bodyMedium
+              : theme.textTheme.bodyLarge,
         ),
         for (final detail in details) ...<Widget>[
           SizedBox(height: compact ? 4 : 8),
@@ -195,26 +201,34 @@ class AsyncSection extends StatelessWidget {
 }
 
 /// Small "已隐藏" marker used for history references.
+///
+/// The low saturation cool grey green keeps it in the third visual tier, below
+/// the entity name and the amount.
 class HiddenBadge extends StatelessWidget {
   const HiddenBadge({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
-        color: scheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(6),
+        color: kHiddenBadgeTokens.background,
+        borderRadius: BorderRadius.circular(kRadiusBadge),
       ),
       child: Text(
         '已隐藏',
         style: Theme.of(context).textTheme.labelSmall
-            ?.copyWith(color: scheme.onSurfaceVariant),
+            ?.copyWith(color: kHiddenBadgeTokens.foreground),
       ),
     );
   }
 }
+
+/// Smallest width of the label column of an [InfoRow].
+const double kInfoRowMinLabelWidth = 72;
+
+/// Largest share of the row width the label column of an [InfoRow] may take.
+const double kInfoRowLabelMaxFactor = 0.32;
 
 /// Field level error text shown under inputs.
 class FieldErrorText extends StatelessWidget {
@@ -268,6 +282,45 @@ Future<BlockerAction> showBlockersDialog(
   String migrationLabel = '迁移全部流水',
   TemplateDependency templates = const TemplateDependency(),
 }) async {
+  // A blocked action always warns the hand as well as the eye.
+  blockedHaptic();
+  if (blockers.length > kBlockerListThreshold) {
+    // A long blocker list keeps every entry readable and reachable; the same
+    // follow-up actions stay in the pinned bottom area.
+    final action = await showBlockerListModal<BlockerAction>(
+      context,
+      title: title,
+      message: message,
+      items: <BlockerListItem>[
+        for (final blocker in blockers) BlockerListItem(message: blocker),
+      ],
+      actions: <Widget>[
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(BlockerAction.closed),
+          child: const Text('关闭'),
+        ),
+        if (!templates.isEmpty)
+          OutlinedButton(
+            key: const Key('blockerOpenTemplates'),
+            onPressed: () =>
+                Navigator.of(context).pop(BlockerAction.openTemplates),
+            child: Text('查看相关模板（${templates.totalCount}）'),
+          ),
+        if (offerMigration)
+          OutlinedButton(
+            onPressed: () => Navigator.of(context).pop(BlockerAction.migrate),
+            child: Text(migrationLabel),
+          ),
+        if (offerTransactionEntry)
+          FilledButton(
+            onPressed: () =>
+                Navigator.of(context).pop(BlockerAction.openTransactions),
+            child: Text(actionLabel),
+          ),
+      ],
+    );
+    return action ?? BlockerAction.closed;
+  }
   final result = await showDialog<BlockerAction>(
     context: context,
     builder: (BuildContext context) {
@@ -351,6 +404,10 @@ Future<bool> confirmDestructive(
 }
 
 /// Simple key/value row used by detail pages.
+///
+/// The label column is elastic: at least [kInfoRowMinLabelWidth] and at most
+/// [kInfoRowLabelMaxFactor] of the row width. A long value therefore wraps
+/// instead of squeezing the label.
 class InfoRow extends StatelessWidget {
   const InfoRow({
     super.key,
@@ -368,13 +425,27 @@ class InfoRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    // Derived from the window width instead of a LayoutBuilder: a detail card
+    // can sit inside an IntrinsicWidth (an AlertDialog), which cannot lay out a
+    // LayoutBuilder child.
+    final pageWidth = math.min(
+      MediaQuery.sizeOf(context).width,
+      kPageContentMaxWidth,
+    );
+    final maxLabel = math.max(
+      kInfoRowMinLabelWidth,
+      pageWidth * kInfoRowLabelMaxFactor,
+    );
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          SizedBox(
-            width: 96,
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              minWidth: kInfoRowMinLabelWidth,
+              maxWidth: maxLabel,
+            ),
             child: Text(
               label,
               style: theme.textTheme.bodyMedium?.copyWith(
@@ -382,6 +453,7 @@ class InfoRow extends StatelessWidget {
               ),
             ),
           ),
+          const SizedBox(width: 12),
           Expanded(
             child: Text(
               value,
@@ -389,6 +461,218 @@ class InfoRow extends StatelessWidget {
             ),
           ),
           ?trailing,
+        ],
+      ),
+    );
+  }
+}
+
+/// Visual weight of an [InlineBannerCard].
+enum BannerTone {
+  /// Neutral information, e.g. a paused schedule note.
+  info,
+
+  /// Something needs attention but does not block, e.g. pending occurrences.
+  warning,
+
+  /// A failed write or a conflicting item.
+  error,
+}
+
+/// Inline banner used instead of a page level alert.
+///
+/// It has no border: the semantic container color alone carries the weight.
+/// The optional action is a text button or a chevron.
+class InlineBannerCard extends StatelessWidget {
+  const InlineBannerCard({
+    super.key,
+    required this.message,
+    this.tone = BannerTone.warning,
+    this.title,
+    this.actionLabel,
+    this.onAction,
+    this.onTap,
+    this.showChevron,
+    this.icon,
+  });
+
+  final String message;
+  final BannerTone tone;
+  final String? title;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+  final VoidCallback? onTap;
+
+  /// Shows a chevron instead of a text button; defaults to true when
+  /// [onTap] is set and no [actionLabel] is given.
+  final bool? showChevron;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final (
+      Color background,
+      Color foreground,
+      IconData defaultIcon,
+    ) = switch (tone) {
+      BannerTone.info => (
+        scheme.surfaceContainer,
+        scheme.onSurfaceVariant,
+        Icons.info_outline,
+      ),
+      BannerTone.warning => (
+        kWarningContainer,
+        kWarningColor,
+        Icons.warning_amber,
+      ),
+      BannerTone.error => (
+        scheme.errorContainer,
+        scheme.error,
+        Icons.error_outline,
+      ),
+    };
+    final textStyle = theme.textTheme.bodyMedium?.copyWith(
+      fontSize: 13,
+      color: foreground,
+    );
+    final actionLabel = this.actionLabel;
+    final chevron = showChevron ?? (onTap != null && actionLabel == null);
+    final body = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: <Widget>[
+          Icon(icon ?? defaultIcon, size: 20, color: foreground),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                if (title != null && title!.isNotEmpty)
+                  Text(
+                    title!,
+                    style: textStyle?.copyWith(fontWeight: FontWeight.w600),
+                  ),
+                Text(
+                  message,
+                  style: textStyle,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+          if (actionLabel != null)
+            TextButton(
+              onPressed: onAction,
+              style: TextButton.styleFrom(
+                foregroundColor: foreground,
+                minimumSize: const Size(kMinTouchTarget, kMinTouchTarget),
+              ),
+              child: Text(actionLabel),
+            )
+          else if (chevron) ...<Widget>[
+            const SizedBox(width: 4),
+            Icon(Icons.chevron_right, size: 20, color: foreground),
+          ],
+        ],
+      ),
+    );
+    final decorated = DecoratedBox(
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(kRadiusControl),
+      ),
+      child: body,
+    );
+    if (onTap == null) {
+      return decorated;
+    }
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(kRadiusControl),
+      child: decorated,
+    );
+  }
+}
+
+/// Horizontal row of active filter capsules with a fixed clear button.
+///
+/// The bar only exists while at least one condition is active, so a filtered
+/// list reads the same as an unfiltered one when nothing is applied.
+class FilterChipBar extends StatelessWidget {
+  const FilterChipBar({
+    super.key,
+    required this.labels,
+    this.onClear,
+    this.onTap,
+    this.clearLabel = '清除',
+    this.height = 44,
+  });
+
+  final List<String> labels;
+  final VoidCallback? onClear;
+  final VoidCallback? onTap;
+  final String clearLabel;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    if (labels.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return SizedBox(
+      height: height,
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              itemCount: labels.length,
+              separatorBuilder: (BuildContext context, int index) =>
+                  const SizedBox(width: 8),
+              itemBuilder: (BuildContext context, int index) {
+                return Center(
+                  child: InkWell(
+                    onTap: onTap,
+                    borderRadius: BorderRadius.circular(kRadiusMedia),
+                    child: Container(
+                      constraints: const BoxConstraints(minHeight: 30),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: scheme.surfaceContainer,
+                        borderRadius: BorderRadius.circular(kRadiusMedia),
+                      ),
+                      child: Text(
+                        labels[index],
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+          if (onClear != null)
+            IconButton(
+              key: const Key('filterChipBarClear'),
+              onPressed: onClear,
+              tooltip: clearLabel,
+              icon: const Icon(Icons.filter_alt_off_outlined),
+            ),
         ],
       ),
     );

@@ -6,6 +6,7 @@ import '../../../core/widgets.dart';
 import 'scheduled_plan_detail_page.dart';
 import 'template_application_entry.dart';
 import 'template_detail_page.dart';
+import '../../../core/motion.dart';
 
 /// Opens the templates blocking a delete, starting at the referenced identity.
 ///
@@ -27,7 +28,7 @@ Future<void> openTemplateDependency(
       return;
     }
     await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
+      ledgerPageRoute<void>(
         builder: (BuildContext context) => TemplateDetailPage(
           store: store,
           templateId: item.templateId,
@@ -38,11 +39,9 @@ Future<void> openTemplateDependency(
     return;
   }
   await Navigator.of(context).push<void>(
-    MaterialPageRoute<void>(
-      builder: (BuildContext context) => TemplateDependencyPage(
-        store: store,
-        dependency: dependency,
-      ),
+    ledgerPageRoute<void>(
+      builder: (BuildContext context) =>
+          TemplateDependencyPage(store: store, dependency: dependency),
     ),
   );
 }
@@ -57,11 +56,9 @@ Future<void> _openPlan(
   int planId,
 ) async {
   await Navigator.of(context).push<bool>(
-    MaterialPageRoute<bool>(
-      builder: (BuildContext context) => ScheduledPlanDetailPage(
-        store: store,
-        planId: planId,
-      ),
+    ledgerPageRoute<bool>(
+      builder: (BuildContext context) =>
+          ScheduledPlanDetailPage(store: store, planId: planId),
     ),
   );
 }
@@ -119,10 +116,7 @@ class TemplateDependencyPage extends StatelessWidget {
             title: Row(
               children: <Widget>[
                 Flexible(
-                  child: Text(
-                    item.name,
-                    overflow: TextOverflow.ellipsis,
-                  ),
+                  child: Text(item.name, overflow: TextOverflow.ellipsis),
                 ),
                 if (item.hidden) ...<Widget>[
                   const SizedBox(width: 8),
@@ -131,9 +125,7 @@ class TemplateDependencyPage extends StatelessWidget {
               ],
             ),
             subtitle: Text(
-              item.isPlanTemplate
-                  ? '${item.roleLabel} · 计划模板'
-                  : item.roleLabel,
+              item.isPlanTemplate ? '${item.roleLabel} · 计划模板' : item.roleLabel,
             ),
             trailing: const Icon(Icons.chevron_right),
             onTap: () async {
@@ -142,7 +134,7 @@ class TemplateDependencyPage extends StatelessWidget {
                 return;
               }
               await Navigator.of(context).push<void>(
-                MaterialPageRoute<void>(
+                ledgerPageRoute<void>(
                   builder: (BuildContext context) => TemplateDetailPage(
                     store: store,
                     templateId: item.templateId,

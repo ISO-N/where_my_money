@@ -1,14 +1,20 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../app/ledger_store.dart';
+import '../../../core/layout.dart';
+import '../../../core/motion.dart';
+import '../../../core/tokens.dart';
 import '../../../core/widgets.dart';
 import '../view_models/app_update_view_model.dart';
 
 /// Checks the latest release, downloads its APK and hands it to the installer.
 ///
-/// The page renders exactly one [AppUpdateStage] at a time, so a progress bar
-/// and a download button can never be visible together. It checks once when it
-/// opens; every later check is an explicit user action.
+/// The version status and the action card are pinned at the top of the first
+/// screen, so a long release note can never push the only action away. The
+/// action card holds exactly one [AppUpdateStage] at a time inside a fixed
+/// minimum height, so switching stage does not shift what is below it. Once a
+/// stage other than "已是最新版本" is active, the manual re-check moves into the
+/// app bar and keeps its stable key.
 class AppUpdatePage extends StatefulWidget {
   const AppUpdatePage({super.key, required this.store});
 
@@ -20,6 +26,12 @@ class AppUpdatePage extends StatefulWidget {
 
 class _AppUpdatePageState extends State<AppUpdatePage> {
   late final AppUpdateViewModel _viewModel;
+
+  /// Duration of the stage swap inside the action card.
+  static const Duration _stageSwap = Duration(milliseconds: 200);
+
+  /// Minimum height of the action card, so a stage swap never moves the notes.
+  static const double _actionMinHeight = 88;
 
   @override
   void initState() {
@@ -40,24 +52,65 @@ class _AppUpdatePageState extends State<AppUpdatePage> {
     return ListenableBuilder(
       listenable: _viewModel,
       builder: (BuildContext context, Widget? child) {
+        final expanded = Breakpoints.isExpanded(context);
         return Scaffold(
-          appBar: AppBar(title: const Text('版本与更新')),
-          body: ListView(
-            padding: const EdgeInsets.all(12),
-            children: <Widget>[
-              _versionsCard(context),
-              const SizedBox(height: 12),
-              _actionCard(context),
-              if (_notesText != null) ...<Widget>[
-                const SizedBox(height: 12),
-                _notesCard(context),
-              ],
-              const SizedBox(height: 12),
-              _footerCard(context),
+          appBar: AppBar(
+            title: const Text('版本与更新'),
+            actions: <Widget>[
+              // With nothing to download the check stays on the page itself,
+              // every other stage keeps it one tap away in the app bar.
+              if (_viewModel.stage != AppUpdateStage.upToDate)
+                IconButton(
+                  key: const Key('appUpdateCheck'),
+                  tooltip: '重新检查更新',
+                  onPressed: _viewModel.canCheck ? _viewModel.check : null,
+                  icon: const Icon(Icons.refresh),
+                ),
             ],
           ),
+          body: expanded ? _expandedBody(context) : _compactBody(context),
         );
       },
+    );
+  }
+
+  Widget _compactBody(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.all(12),
+      children: <Widget>[
+        _statusCard(context),
+        const SizedBox(height: kSectionGap),
+        _actionCard(context),
+        const SizedBox(height: kSectionGap),
+        _notesCard(context),
+        const SizedBox(height: kSectionGap),
+        _footerCard(context),
+      ],
+    );
+  }
+
+  Widget _expandedBody(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          SizedBox(
+            width: 360,
+            child: ListView(
+              children: <Widget>[
+                _statusCard(context),
+                const SizedBox(height: kSectionGap),
+                _actionCard(context),
+                const SizedBox(height: kSectionGap),
+                _footerCard(context),
+              ],
+            ),
+          ),
+          const SizedBox(width: 16),
+          Expanded(child: _notesPane(context)),
+        ],
+      ),
     );
   }
 
@@ -70,13 +123,34 @@ class _AppUpdatePageState extends State<AppUpdatePage> {
     return release.notes.trim().isEmpty ? '本次发布没有填写说明。' : release.notes;
   }
 
-  Widget _versionsCard(BuildContext context) {
+  Widget _statusCard(BuildContext context) {
+    final theme = Theme.of(context);
     return Card(
+      margin: EdgeInsets.zero,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
+            Row(
+              children: <Widget>[
+                Icon(
+                  Icons.smartphone_outlined,
+                  size: 20,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '版本状态',
+                    style: theme.textTheme.titleSmall,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
             InfoRow(
               label: '当前版本',
               value: _viewModel.currentVersionText ?? '检查中…',
@@ -89,19 +163,32 @@ class _AppUpdatePageState extends State<AppUpdatePage> {
     );
   }
 
+  /// Pinned action card holding exactly one stage.
   Widget _actionCard(BuildContext context) {
     return Card(
+      margin: EdgeInsets.zero,
       child: Padding(
         padding: const EdgeInsets.all(16),
-        child: switch (_viewModel.stage) {
-          AppUpdateStage.checking => _checking(context),
-          AppUpdateStage.upToDate => _upToDate(context),
-          AppUpdateStage.updateAvailable => _updateAvailable(context),
-          AppUpdateStage.downloading => _downloading(context),
-          AppUpdateStage.downloaded ||
-          AppUpdateStage.installing => _downloaded(context),
-          AppUpdateStage.failed => _failed(context),
-        },
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: _actionMinHeight),
+          child: AnimatedSwitcher(
+            duration: motionDuration(context, _stageSwap),
+            switchInCurve: kMotionEmphasizedDecelerate,
+            switchOutCurve: kMotionEmphasizedAccelerate,
+            child: KeyedSubtree(
+              key: ValueKey<AppUpdateStage>(_viewModel.stage),
+              child: switch (_viewModel.stage) {
+                AppUpdateStage.checking => _checking(context),
+                AppUpdateStage.upToDate => _upToDate(context),
+                AppUpdateStage.updateAvailable => _updateAvailable(context),
+                AppUpdateStage.downloading => _downloading(context),
+                AppUpdateStage.downloaded ||
+                AppUpdateStage.installing => _downloaded(context),
+                AppUpdateStage.failed => _failed(context),
+              },
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -167,6 +254,7 @@ class _AppUpdatePageState extends State<AppUpdatePage> {
       );
     }
     return Column(
+      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         Text('有新版本可用', style: theme.textTheme.titleSmall),
@@ -193,16 +281,19 @@ class _AppUpdatePageState extends State<AppUpdatePage> {
     final progress = _viewModel.progress;
     final fraction = progress?.fraction;
     return Column(
+      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         Text('正在下载安装包', style: theme.textTheme.titleSmall),
         const SizedBox(height: 8),
-        LinearProgressIndicator(value: fraction),
+        _SmoothProgress(fraction: fraction),
         const SizedBox(height: 8),
         Text(
           fraction == null ? '已接收数据…' : '已完成 ${(fraction * 100).round()}%',
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
+          style: withTabularFigures(
+            theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
           ),
         ),
         const SizedBox(height: 12),
@@ -221,6 +312,7 @@ class _AppUpdatePageState extends State<AppUpdatePage> {
     final installing = _viewModel.stage == AppUpdateStage.installing;
     final message = _viewModel.installMessage;
     return Column(
+      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         Text('安装包已下载', style: theme.textTheme.titleSmall),
@@ -230,8 +322,10 @@ class _AppUpdatePageState extends State<AppUpdatePage> {
               ? '退出应用后安装包仍会保留。'
               : '版本 ${saved.version}，${_formatBytes(saved.byteSize)}；'
                     '退出应用后仍会保留。',
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
+          style: withTabularFigures(
+            theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
           ),
         ),
         if (message != null) ...<Widget>[
@@ -271,6 +365,7 @@ class _AppUpdatePageState extends State<AppUpdatePage> {
   Widget _failed(BuildContext context) {
     final theme = Theme.of(context);
     return Column(
+      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         Row(
@@ -299,6 +394,7 @@ class _AppUpdatePageState extends State<AppUpdatePage> {
   Widget _notesCard(BuildContext context) {
     final theme = Theme.of(context);
     return Card(
+      margin: EdgeInsets.zero,
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -306,9 +402,56 @@ class _AppUpdatePageState extends State<AppUpdatePage> {
           children: <Widget>[
             Text('发布说明', style: theme.textTheme.titleSmall),
             const SizedBox(height: 8),
-            Text(_notesText!, style: theme.textTheme.bodyMedium),
+            Text(
+              _notesText ?? '检查完成后显示本次发布的说明。',
+              style: theme.textTheme.bodyMedium,
+            ),
           ],
         ),
+      ),
+    );
+  }
+
+  /// Full height reading pane used next to the status column.
+  Widget _notesPane(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+            child: Row(
+              children: <Widget>[
+                Icon(
+                  Icons.article_outlined,
+                  size: 20,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '发布说明',
+                    style: theme.textTheme.titleSmall,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const Divider(height: 1),
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+              child: Text(
+                _notesText ?? '检查完成后显示本次发布的说明。',
+                style: theme.textTheme.bodyMedium,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -316,6 +459,7 @@ class _AppUpdatePageState extends State<AppUpdatePage> {
   Widget _footerCard(BuildContext context) {
     final theme = Theme.of(context);
     return Card(
+      margin: EdgeInsets.zero,
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -337,12 +481,14 @@ class _AppUpdatePageState extends State<AppUpdatePage> {
                 ),
               ),
             ],
-            const SizedBox(height: 12),
-            OutlinedButton(
-              key: const Key('appUpdateCheck'),
-              onPressed: _viewModel.canCheck ? _viewModel.check : null,
-              child: const Text('重新检查更新'),
-            ),
+            if (_viewModel.stage == AppUpdateStage.upToDate) ...<Widget>[
+              const SizedBox(height: 12),
+              OutlinedButton(
+                key: const Key('appUpdateCheck'),
+                onPressed: _viewModel.canCheck ? _viewModel.check : null,
+                child: const Text('重新检查更新'),
+              ),
+            ],
           ],
         ),
       ),
@@ -379,5 +525,39 @@ class _AppUpdatePageState extends State<AppUpdatePage> {
       return '${(bytes / kilo).toStringAsFixed(0)} KB';
     }
     return '${(bytes / (kilo * kilo)).toStringAsFixed(1)} MB';
+  }
+}
+
+/// Progress bar that catches up to every new fraction instead of jumping.
+///
+/// Network chunks arrive in bursts; interpolating each step over 150ms keeps
+/// the bar moving smoothly and the percentage below it stable. With animations
+/// removed the bar follows the value directly.
+class _SmoothProgress extends StatelessWidget {
+  const _SmoothProgress({required this.fraction});
+
+  final double? fraction;
+
+  @override
+  Widget build(BuildContext context) {
+    final value = fraction;
+    if (value == null) {
+      return const LinearProgressIndicator(
+        minHeight: 8,
+        borderRadius: BorderRadius.all(Radius.circular(4)),
+      );
+    }
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: 0, end: value),
+      duration: motionDuration(context, const Duration(milliseconds: 150)),
+      curve: Curves.linear,
+      builder: (BuildContext context, double animated, Widget? child) {
+        return LinearProgressIndicator(
+          value: animated,
+          minHeight: 8,
+          borderRadius: const BorderRadius.all(Radius.circular(4)),
+        );
+      },
+    );
   }
 }

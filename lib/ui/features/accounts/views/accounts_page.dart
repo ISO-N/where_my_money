@@ -8,14 +8,23 @@ import '../../../../domain/money/money.dart';
 import '../../../../domain/services/account_rules.dart';
 import '../../../core/builtin_icons.dart';
 import '../../../core/custom_icons.dart';
+import '../../../core/layout.dart';
 import '../../../core/list_rows.dart';
 import '../../../core/sortable_list_page.dart';
+import '../../../core/tokens.dart';
 import '../../../core/widgets.dart';
 import '../../plans/views/template_dependency_page.dart';
 import '../../statistics/views/statistics_page.dart';
 import '../view_models/accounts_view_model.dart';
 import 'account_detail_page.dart';
 import 'account_form_page.dart';
+import '../../../core/motion.dart';
+
+/// Vertical gap between two group cards below the expanded class.
+const double _kGroupGap = 14;
+
+/// Vertical and horizontal gap of the expanded two column arrangement.
+const double _kGridGap = 16;
 
 /// Account groups and funding accounts with balances.
 class AccountsPage extends StatefulWidget {
@@ -35,6 +44,13 @@ class AccountsPage extends StatefulWidget {
 
 class _AccountsPageState extends State<AccountsPage> {
   late final AccountsViewModel _viewModel;
+
+  /// Groups folded by the user.
+  ///
+  /// The shell keeps this partition alive in an `IndexedStack`, so holding the
+  /// folded set here makes both the folding and the scroll position survive a
+  /// partition switch without a second source of truth.
+  final Set<int> _collapsedGroups = <int>{};
 
   @override
   void initState() {
@@ -57,9 +73,17 @@ class _AccountsPageState extends State<AccountsPage> {
     }
   }
 
+  void _toggleGroup(int groupId) {
+    setState(() {
+      if (!_collapsedGroups.remove(groupId)) {
+        _collapsedGroups.add(groupId);
+      }
+    });
+  }
+
   Future<void> _createAccount({int? groupId}) async {
     final created = await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(
+      ledgerPageRoute<bool>(
         builder: (BuildContext context) =>
             AccountFormPage(store: widget.store, initialGroupId: groupId),
       ),
@@ -70,32 +94,29 @@ class _AccountsPageState extends State<AccountsPage> {
   }
 
   Future<void> _createGroup() async {
-    final created = await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(
-        builder: (BuildContext context) =>
-            AccountGroupFormPage(store: widget.store),
-      ),
+    final created = await showAccountGroupFormModal(
+      context,
+      store: widget.store,
     );
-    if (created == true) {
+    if (created) {
       await _viewModel.load();
     }
   }
 
   Future<void> _editGroup(AccountGroup group) async {
-    final changed = await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(
-        builder: (BuildContext context) =>
-            AccountGroupFormPage(store: widget.store, groupId: group.id),
-      ),
+    final changed = await showAccountGroupFormModal(
+      context,
+      store: widget.store,
+      groupId: group.id,
     );
-    if (changed == true) {
+    if (changed) {
       await _viewModel.load();
     }
   }
 
   Future<void> _openAccount(Account account) async {
     final changed = await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(
+      ledgerPageRoute<bool>(
         builder: (BuildContext context) =>
             AccountDetailPage(store: widget.store, accountId: account.id),
       ),
@@ -107,7 +128,7 @@ class _AccountsPageState extends State<AccountsPage> {
 
   Future<void> _openStatistics() async {
     await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
+      ledgerPageRoute<void>(
         builder: (BuildContext context) => StatisticsPage(store: widget.store),
       ),
     );
@@ -197,9 +218,96 @@ class _AccountsPageState extends State<AccountsPage> {
     await _viewModel.load();
   }
 
+  /// Group actions, reached by long pressing a group header.
+  ///
+  /// The header row itself only folds the group and shows the aligned totals, so
+  /// the management entries live in this sheet and in the page menu instead of
+  /// taking a slot next to the amounts.
+  Future<void> _showGroupActions(AccountGroup group) async {
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (BuildContext context) => SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Text(
+                group.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+            ListTile(
+              key: const Key('groupEdit'),
+              leading: const Icon(Icons.edit_outlined),
+              title: const Text('编辑账户组'),
+              onTap: () => Navigator.of(context).pop('edit'),
+            ),
+            ListTile(
+              key: const Key('groupSort'),
+              leading: const Icon(Icons.sort),
+              title: const Text('组内排序'),
+              onTap: () => Navigator.of(context).pop('sort'),
+            ),
+            ListTile(
+              key: const Key('groupToggleHidden'),
+              leading: Icon(
+                group.hidden
+                    ? Icons.visibility_outlined
+                    : Icons.visibility_off_outlined,
+              ),
+              title: Text(group.hidden ? '恢复账户组' : '隐藏账户组'),
+              onTap: () => Navigator.of(context).pop('hidden'),
+            ),
+            ListTile(
+              key: const Key('groupDelete'),
+              leading: Icon(
+                Icons.delete_outline,
+                color: Theme.of(context).colorScheme.error,
+              ),
+              title: Text(
+                '删除账户组',
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+              onTap: () => Navigator.of(context).pop('delete'),
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+    if (!mounted) {
+      return;
+    }
+    switch (action) {
+      case 'edit':
+        await _editGroup(group);
+      case 'sort':
+        final accounts = await widget.store.accounts.loadAccounts();
+        if (!mounted) {
+          return;
+        }
+        await _sortAccounts(
+          accounts
+              .where((Account account) => account.groupId == group.id)
+              .toList(),
+          groupId: group.id,
+        );
+      case 'hidden':
+        await _toggleGroupHidden(group);
+      case 'delete':
+        await _deleteGroup(group);
+    }
+  }
+
   Future<void> _sortTypes(List<AccountType> order) async {
     final saved = await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(
+      ledgerPageRoute<bool>(
         builder: (BuildContext context) => SortableListPage(
           title: '账户类型排序',
           entries: <SortEntry>[
@@ -222,7 +330,7 @@ class _AccountsPageState extends State<AccountsPage> {
 
   Future<void> _sortGroups(List<AccountGroup> groups) async {
     final saved = await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(
+      ledgerPageRoute<bool>(
         builder: (BuildContext context) => SortableListPage(
           title: '账户组排序',
           entries: <SortEntry>[
@@ -241,7 +349,7 @@ class _AccountsPageState extends State<AccountsPage> {
 
   Future<void> _sortAccounts(List<Account> accounts, {int? groupId}) async {
     final saved = await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(
+      ledgerPageRoute<bool>(
         builder: (BuildContext context) => SortableListPage(
           title: groupId == null ? '独立账户排序' : '组内账户排序',
           entries: <SortEntry>[
@@ -272,6 +380,8 @@ class _AccountsPageState extends State<AccountsPage> {
             title: const Text('账户'),
             actions: <Widget>[
               PopupMenuButton<String>(
+                key: const Key('accountsStructureMenu'),
+                tooltip: '管理结构',
                 onSelected: (String value) async {
                   switch (value) {
                     case 'group':
@@ -356,37 +466,69 @@ class _AccountsPageState extends State<AccountsPage> {
     }
 
     final overview = _viewModel.overview!;
+    // Only the expanded class pairs two group cards per row; the header then
+    // also spends one more line on the second currency of a multi currency
+    // group, which the narrower arrangement cannot hold.
+    final expanded = Breakpoints.isExpanded(context);
+    final gap = expanded ? _kGridGap : _kGroupGap;
+    final groupCards = <Widget>[
+      for (final section in overview.sections)
+        _GroupCard(
+          key: ValueKey<int>(section.group.id),
+          store: widget.store,
+          summary: section,
+          display: _viewModel.creditCardDisplay,
+          collapsed: _collapsedGroups.contains(section.group.id),
+          currencyRows: expanded ? 2 : 1,
+          gap: gap,
+          onToggle: () => _toggleGroup(section.group.id),
+          onManage: () => _showGroupActions(section.group),
+          onOpenAccount: _openAccount,
+          onAddChild: () => _createAccount(groupId: section.group.id),
+        ),
+    ];
     return ListView(
       key: const Key('accountsList'),
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 96),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
       children: <Widget>[
-        Card(
-          margin: const EdgeInsets.only(bottom: 12),
-          child: ListTile(
-            key: const Key('openStatistics'),
-            leading: const Icon(Icons.insights_outlined),
-            title: const Text('统计'),
-            subtitle: const Text('按期间查看收入、支出、净额与分类构成'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: _openStatistics,
-          ),
-        ),
-        for (final section in overview.sections)
-          _GroupSection(
-            store: widget.store,
-            summary: section,
-            display: _viewModel.creditCardDisplay,
-            onOpenAccount: _openAccount,
-            onAddChild: () => _createAccount(groupId: section.group.id),
-            onEdit: () => _editGroup(section.group),
-            onToggleHidden: () => _toggleGroupHidden(section.group),
-            onSortChildren: () =>
-                _sortAccounts(section.accounts, groupId: section.group.id),
-            onDelete: () => _deleteGroup(section.group),
-          ),
-        if (overview.standaloneAccounts.isNotEmpty) ...<Widget>[
+        _buildStatisticsEntry(context, gap),
+        if (expanded)
+          _TwoColumnCards(spacing: _kGridGap, children: groupCards)
+        else
+          ...groupCards,
+        if (overview.standaloneAccounts.isNotEmpty)
+          _buildStandaloneSection(context, overview, gap),
+      ],
+    );
+  }
+
+  Widget _buildStatisticsEntry(BuildContext context, double gap) {
+    return Card(
+      margin: EdgeInsets.only(bottom: gap),
+      child: ListTile(
+        key: const Key('openStatistics'),
+        leading: const Icon(Icons.insights_outlined),
+        title: const Text('统计'),
+        subtitle: const Text('按期间查看收入、支出、净额与分类构成'),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: _openStatistics,
+      ),
+    );
+  }
+
+  Widget _buildStandaloneSection(
+    BuildContext context,
+    AccountsOverview overview,
+    double gap,
+  ) {
+    return Card(
+      margin: EdgeInsets.only(bottom: gap),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 8, 4),
+            padding: const EdgeInsets.fromLTRB(16, 8, 8, 0),
             child: Row(
               children: <Widget>[
                 Text('独立账户', style: Theme.of(context).textTheme.titleSmall),
@@ -399,159 +541,250 @@ class _AccountsPageState extends State<AccountsPage> {
               ],
             ),
           ),
-          Card(
-            child: Column(
-              children: <Widget>[
-                for (final account in overview.standaloneAccounts)
-                  _AccountTile(
-                    store: widget.store,
-                    account: account,
-                    display: _viewModel.creditCardDisplay,
-                    onTap: () => _openAccount(account),
-                  ),
-              ],
+          for (final account in overview.standaloneAccounts)
+            _AccountTile(
+              store: widget.store,
+              account: account,
+              display: _viewModel.creditCardDisplay,
+              onTap: () => _openAccount(account),
             ),
-          ),
+          const SizedBox(height: 4),
         ],
-      ],
+      ),
     );
   }
 }
 
-class _GroupSection extends StatefulWidget {
-  const _GroupSection({
+/// One account group as an outlined card with a foldable body.
+///
+/// The header carries no row menu: folding is a single tap on the header and the
+/// group actions open on a long press, so the totals can end on the same right
+/// edge as every child balance.
+class _GroupCard extends StatelessWidget {
+  const _GroupCard({
+    super.key,
     required this.store,
     required this.summary,
     required this.display,
+    required this.collapsed,
+    required this.currencyRows,
+    required this.gap,
+    required this.onToggle,
+    required this.onManage,
     required this.onOpenAccount,
     required this.onAddChild,
-    required this.onEdit,
-    required this.onToggleHidden,
-    required this.onSortChildren,
-    required this.onDelete,
   });
 
   final LedgerStore store;
   final AccountGroupSummary summary;
   final CreditCardDisplay display;
+  final bool collapsed;
+
+  /// How many currency totals the header shows before it counts the rest.
+  final int currencyRows;
+  final double gap;
+  final VoidCallback onToggle;
+  final VoidCallback onManage;
   final ValueChanged<Account> onOpenAccount;
   final VoidCallback onAddChild;
-  final VoidCallback onEdit;
-  final VoidCallback onToggleHidden;
-  final VoidCallback onSortChildren;
-  final VoidCallback onDelete;
-
-  @override
-  State<_GroupSection> createState() => _GroupSectionState();
-}
-
-class _GroupSectionState extends State<_GroupSection> {
-  bool _expanded = true;
 
   @override
   Widget build(BuildContext context) {
-    final group = widget.summary.group;
     final theme = Theme.of(context);
+    final group = summary.group;
     return Card(
-      margin: const EdgeInsets.only(bottom: 12),
+      margin: EdgeInsets.only(bottom: gap),
+      clipBehavior: Clip.antiAlias,
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           EntityListRow(
-            onTap: () => setState(() => _expanded = !_expanded),
+            onTap: onToggle,
+            onLongPress: onManage,
             hidden: group.hidden,
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
             leading: IconSelectionView(
-              store: widget.store,
+              store: store,
               builtinIconKey: group.builtinIconKey,
               customIconId: group.customIconId,
               fallback: Icons.folder,
             ),
             title: group.name,
-            subtitle: _totalsText(),
-            subtitleStyle: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.primary,
-              fontWeight: FontWeight.w600,
+            titleTrailing: Padding(
+              padding: const EdgeInsets.only(left: 4),
+              child: Icon(
+                collapsed ? Icons.expand_more : Icons.expand_less,
+                size: 20,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
             ),
-            menu: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                PopupMenuButton<String>(
-                  onSelected: (String value) {
-                    switch (value) {
-                      case 'edit':
-                        widget.onEdit();
-                      case 'sort':
-                        widget.onSortChildren();
-                      case 'hidden':
-                        widget.onToggleHidden();
-                      case 'delete':
-                        widget.onDelete();
-                    }
-                  },
-                  itemBuilder: (BuildContext context) =>
-                      <PopupMenuEntry<String>>[
-                        const PopupMenuItem<String>(
-                          value: 'edit',
-                          child: Text('编辑账户组'),
-                        ),
-                        const PopupMenuItem<String>(
-                          value: 'sort',
-                          child: Text('组内排序'),
-                        ),
-                        PopupMenuItem<String>(
-                          value: 'hidden',
-                          child: Text(group.hidden ? '恢复账户组' : '隐藏账户组'),
-                        ),
-                        const PopupMenuItem<String>(
-                          value: 'delete',
-                          child: Text('删除账户组'),
-                        ),
-                      ],
-                ),
-                IconButton(
-                  onPressed: () => setState(() => _expanded = !_expanded),
-                  icon: Icon(_expanded ? Icons.expand_less : Icons.expand_more),
-                ),
-              ],
+            subtitle: '${summary.accounts.length} 个账户',
+            trailing: _GroupTotals(
+              store: store,
+              summary: summary,
+              maxCurrencies: currencyRows,
             ),
           ),
-          if (_expanded) ...<Widget>[
-            for (final account in widget.summary.accounts)
-              _AccountTile(
-                store: widget.store,
-                account: account,
-                display: widget.display,
-                onTap: () => widget.onOpenAccount(account),
-              ),
-            TextButton.icon(
-              onPressed: widget.onAddChild,
-              icon: const Icon(Icons.add),
-              label: const Text('添加子账户'),
-            ),
-          ],
+          MotionAnimatedSize(
+            expanded: !collapsed,
+            child: collapsed
+                ? const SizedBox(width: double.infinity)
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      for (final account in summary.accounts)
+                        _AccountTile(
+                          store: store,
+                          account: account,
+                          display: display,
+                          onTap: () => onOpenAccount(account),
+                        ),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                          child: TextButton.icon(
+                            onPressed: onAddChild,
+                            icon: const Icon(Icons.add),
+                            label: const Text('添加子账户'),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+          ),
         ],
       ),
     );
   }
+}
 
-  /// One currency or a compact count instead of an unbounded joined list, so
-  /// the group header never grows with the number of currencies.
-  String _totalsText() {
-    final balances = widget.summary.balancesByCurrency;
-    if (balances.isEmpty) {
-      return '暂无资金账户';
+/// Right aligned totals of a group header.
+///
+/// Each shown currency takes exactly one line, so the header height never grows
+/// with the number of currencies; the remaining ones are counted in a badge.
+class _GroupTotals extends StatelessWidget {
+  const _GroupTotals({
+    required this.store,
+    required this.summary,
+    required this.maxCurrencies,
+  });
+
+  final LedgerStore store;
+  final AccountGroupSummary summary;
+  final int maxCurrencies;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final entries = summary.balancesByCurrency.entries.toList(growable: false);
+    if (entries.isEmpty) {
+      return Text(
+        '暂无账户',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: theme.textTheme.labelSmall?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
+      );
     }
-    final entries = balances.entries.toList(growable: false);
-    return entries.length == 1
-        ? _formatBalance(entries.single.key, entries.single.value)
-        : '${_formatBalance(entries.first.key, entries.first.value)}'
-              ' 等 ${entries.length} 种币种';
+    final shown = entries.take(maxCurrencies).toList(growable: false);
+    final hidden = entries.length - shown.length;
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: <Widget>[
+        for (int index = 0; index < shown.length; index++)
+          Padding(
+            padding: EdgeInsets.only(top: index == 0 ? 0 : 2),
+            child: _balanceText(theme, shown[index].key, shown[index].value),
+          ),
+        if (hidden > 0)
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: _CurrencyCountBadge(count: entries.length),
+          ),
+      ],
+    );
   }
 
-  String _formatBalance(String code, BigInt minor) {
-    final currency = widget.store.currencies.find(code);
-    return currency == null
-        ? '$minor $code'
-        : Money.formatWithSymbol(minor, currency);
+  Widget _balanceText(ThemeData theme, String code, BigInt minor) {
+    final currency = store.currencies.find(code);
+    if (currency == null) {
+      return Text(
+        '$minor $code',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: withTabularFigures(theme.textTheme.titleSmall),
+      );
+    }
+    return MoneyText(minor, currency: currency);
+  }
+}
+
+/// Small badge counting the currencies a group header does not show.
+class _CurrencyCountBadge extends StatelessWidget {
+  const _CurrencyCountBadge({required this.count});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+      decoration: BoxDecoration(
+        color: kSurfaceContainer,
+        borderRadius: BorderRadius.circular(kRadiusBadge),
+      ),
+      child: Text(
+        '等 $count 种币种',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: theme.textTheme.labelSmall?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
+          fontWeight: FontWeight.w500,
+        ),
+      ),
+    );
+  }
+}
+
+/// Two equal columns of cards with a natural card height.
+///
+/// A fixed extent grid would clip a folded or unfolded group card, so the cards
+/// of the expanded class are distributed over two balanced columns instead.
+class _TwoColumnCards extends StatelessWidget {
+  const _TwoColumnCards({required this.children, required this.spacing});
+
+  final List<Widget> children;
+  final double spacing;
+
+  @override
+  Widget build(BuildContext context) {
+    final left = <Widget>[];
+    final right = <Widget>[];
+    for (int index = 0; index < children.length; index++) {
+      (index.isEven ? left : right).add(children[index]);
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: left,
+          ),
+        ),
+        SizedBox(width: spacing),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: right,
+          ),
+        ),
+      ],
+    );
   }
 }
 
@@ -570,24 +803,24 @@ class _AccountTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
     final currency = account.currency;
     final isAvailableView =
         account.isCreditCard &&
         display == CreditCardDisplay.availableCredit &&
         account.availableCreditMinor != null;
-    final isDebtView = account.isCreditCard && !isAvailableView;
-    final label = isDebtView
-        ? '欠款'
-        : isAvailableView
-        ? '可用'
-        : null;
+    final label = switch ((account.isCreditCard, isAvailableView)) {
+      (false, _) => null,
+      (true, true) => '可用',
+      (true, false) => '欠款',
+    };
     final negative =
-        isDebtView ||
+        (account.isCreditCard && !isAvailableView) ||
         (!account.isCreditCard && account.balanceMinor.isNegative);
     return EntityListRow(
       onTap: onTap,
       hidden: account.effectivelyHidden,
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
       leading: IconSelectionView(
         store: store,
         builtinIconKey: account.builtinIconKey,
@@ -595,21 +828,42 @@ class _AccountTile extends StatelessWidget {
         fallback: iconForKey(account.type.iconKey),
       ),
       title: account.name,
-      subtitle: '${account.type.label} · ${currency.code}',
+      subtitle: _subtitle(),
       trailing: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.end,
         children: <Widget>[
-          if (label != null)
-            Text(label, style: Theme.of(context).textTheme.labelSmall),
+          if (label != null) Text(label, style: theme.textTheme.labelSmall),
           MoneyText(
             _headlineMinor(),
             currency: currency,
-            color: negative ? scheme.error : scheme.onSurface,
+            color: negative ? kExpenseMoneyColor : theme.colorScheme.onSurface,
           ),
         ],
       ),
     );
+  }
+
+  /// Type and currency, plus the credit card metric the right side omits.
+  ///
+  /// A credit card only ever shows the one amount the setting selected; the
+  /// other metric moves to this muted summary line instead of a second amount.
+  String _subtitle() {
+    final base = '${account.type.label} · ${account.currency.code}';
+    if (!account.isCreditCard) {
+      return base;
+    }
+    final currency = account.currency;
+    final available = account.availableCreditMinor;
+    final String? other;
+    if (available != null && display == CreditCardDisplay.availableCredit) {
+      other = '欠款 ${Money.formatWithSymbol(account.debtMinor, currency)}';
+    } else if (available != null) {
+      other = '可用 ${Money.formatWithSymbol(available, currency)}';
+    } else {
+      other = null;
+    }
+    return other == null ? base : '$base · $other';
   }
 
   /// The single primary amount of this account, matching the credit card view.

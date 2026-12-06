@@ -33,6 +33,9 @@ ROOT="no_backup"
 ACCEPT_DIR="$ROOT/template_acceptance"
 OUT="build/template_acceptance"
 REPORT="$OUT/report.md"
+TEST_FILE="integration_test/template_interruption_acceptance_test.dart"
+VERIFY_FILE="integration_test/template_interruption_verify_test.dart"
+DRIVER="test_driver/integration_test.dart"
 ADR(){ adb -s "$DEVICE" "$@"; }
 RUN_AS(){ ADR shell run-as "$PKG" "$@"; }
 
@@ -52,7 +55,8 @@ failures=0
 
 record_result() {
   local stage="$1" result="$2" detail="$3"
-  if [[ "$result" != "通过" ]]; then
+  # A deliberately skipped optional stage (整机重启) is not a failure.
+  if [[ "$result" != "通过" && "$result" != "未执行" ]]; then
     failures=$((failures + 1))
   fi
   {
@@ -79,15 +83,33 @@ write_killed_evidence() {
   RUN_AS sh -c "mkdir -p $ACCEPT_DIR && echo killed > $ACCEPT_DIR/killed" >/dev/null 2>&1
 }
 
+# `flutter drive` installs over the existing application instead of running
+# `adb uninstall` first, so the ledger a killed process left behind is still on
+# the device when the verification run starts.
+run_inject() {
+  local stage="$1" log="$2"
+  flutter drive --driver="$DRIVER" --target="$TEST_FILE" -d "$DEVICE" \
+    --keep-app-running \
+    --dart-define=TEMPLATE_INTERRUPT_STAGE="$stage" >"$log" 2>&1
+}
+
+run_verify() {
+  local stage="$1" log="$2"
+  # `--keep-app-running` keeps the installed ledger across the driver teardown;
+  # without it the app (and this stage's data) would be removed before the next
+  # stage or the reopen check reads it.
+  timeout 600s flutter drive --driver="$DRIVER" --target="$VERIFY_FILE" \
+    -d "$DEVICE" --keep-app-running \
+    --dart-define=TEMPLATE_INTERRUPT_STAGE="$stage" >"$log" 2>&1
+}
+
 run_stage() {
   local stage="$1"
   local log="$OUT/$stage-injection.log"
   echo "==> [$stage] 注入并等待屏障"
   clear_ledger
   # The acceptance run is expected to die with the application.
-  flutter test integration_test/template_interruption_acceptance_test.dart \
-    -d "$DEVICE" --dart-define=TEMPLATE_INTERRUPT_STAGE="$stage" \
-    >"$log" 2>&1 &
+  run_inject "$stage" "$log" &
   local driver=$!
 
   local waited=0
@@ -124,6 +146,11 @@ run_stage() {
   # The kill evidence and the ledger both stay on the device for the verify run;
   # only the next stage clears them.
   write_killed_evidence
+  # The driver cannot finish once its application is gone: stop it explicitly so
+  # the stage never blocks on a dead VM service connection.
+  sleep 2
+  kill "$driver" >/dev/null 2>&1 || true
+  pkill -P "$driver" >/dev/null 2>&1 || true
   wait "$driver" >/dev/null 2>&1 || true
 
   if (( gone == 0 )); then
@@ -133,9 +160,7 @@ run_stage() {
   record_result "$stage 强杀" "通过" "屏障就绪后 force-stop，PID 由「${pid_before:-空}」变为空，属真实进程终止。"
 
   local verify_log="$OUT/$stage-verify.log"
-  if timeout 600s flutter test integration_test/template_interruption_verify_test.dart \
-      -d "$DEVICE" --dart-define=TEMPLATE_INTERRUPT_STAGE="$stage" \
-      >"$verify_log" 2>&1; then
+  if run_verify "$stage" "$verify_log"; then
     record_result "$stage 重开后核对" "通过" "重开账本仅见完整前/后状态，无自动重放；日志 \`$verify_log\`。"
   else
     record_result "$stage 重开后核对" "未通过" "重开后核对失败，详见 \`$verify_log\`。"
@@ -158,9 +183,7 @@ done
 echo "==> [reopen] 正常启动应用后重开核对"
 ADR shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
 sleep 5
-if timeout 600s flutter test integration_test/template_interruption_verify_test.dart \
-    -d "$DEVICE" --dart-define=TEMPLATE_INTERRUPT_STAGE=before-feedback \
-    >"$OUT/reopen-verify.log" 2>&1; then
+if run_verify before-feedback "$OUT/reopen-verify.log"; then
   record_result "关闭重开" "通过" "正常启动后已提交流水与草稿仍在；日志 \`$OUT/reopen-verify.log\`。"
 else
   record_result "关闭重开" "未通过" "正常启动后核对失败，详见 \`$OUT/reopen-verify.log\`。"
@@ -184,9 +207,7 @@ if (( WITH_REBOOT == 1 )); then
   done
   if (( reconnected == 0 )); then
     record_result "整机重启" "未通过" "重启后 300 秒内未能重新连接设备，需人工重新授权调试。"
-  elif timeout 600s flutter test integration_test/template_interruption_verify_test.dart \
-      -d "$DEVICE" --dart-define=TEMPLATE_INTERRUPT_STAGE=before-feedback \
-      >"$OUT/reboot-verify.log" 2>&1; then
+  elif run_verify before-feedback "$OUT/reboot-verify.log"; then
     record_result "整机重启" "通过" "重启后已提交流水、草稿与模板完整；日志 \`$OUT/reboot-verify.log\`。"
   else
     record_result "整机重启" "未通过" "重启后核对失败，详见 \`$OUT/reboot-verify.log\`。"

@@ -5,19 +5,22 @@ import '../../domain/time/ledger_time_service.dart';
 import 'selectors.dart';
 
 /// Palette offered when creating or editing categories.
+///
+/// Stored as 24 bit RGB because `Category.colorRgb` persists the value; the
+/// list mirrors [kCategoryPalette].
 const List<int> kCategoryColors = <int>[
-  0xFF6B22,
-  0xFF9500,
-  0xFFCC00,
-  0x4CD964,
-  0x009688,
-  0x2196F3,
-  0x673AB7,
-  0x9C27B0,
-  0xFF2D55,
-  0xFF3B30,
-  0x8E8E93,
-  0x000000,
+  0xD94336,
+  0xE07A16,
+  0xC29200,
+  0xC93B76,
+  0x2E7D32,
+  0x008378,
+  0x1967D2,
+  0x3F51B5,
+  0x7B42BC,
+  0x9A3B86,
+  0x795548,
+  0x546E7A,
 ];
 
 /// Searchable currency selection page.

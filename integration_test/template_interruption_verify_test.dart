@@ -40,7 +40,7 @@ void main() {
     final version = await database
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 5);
+    expect(version.read<int>('user_version'), 6);
     final violations = await database
         .customSelect('PRAGMA foreign_key_check')
         .get();

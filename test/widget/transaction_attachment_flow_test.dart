@@ -5,6 +5,7 @@ import 'package:where_my_money/domain/models/transaction_filter.dart';
 import 'package:where_my_money/domain/repositories/account_repository.dart';
 
 import '../support/attachment_flow_harness.dart';
+import '../support/viewport.dart';
 
 /// Creating a transaction with a picked image, and the opening balance that never
 /// gets one.
@@ -12,6 +13,7 @@ import '../support/attachment_flow_harness.dart';
 /// The image heavy cases live in their own files because they leave real async
 /// work behind that stalls a later test in the same isolate.
 void main() {
+  useCompactFileViewport();
   late AttachmentFlowHarness harness;
 
   setUp(() {
@@ -38,12 +40,24 @@ void main() {
     await harness.addFromGallery(tester, 1);
     expect(find.text('图片 1/10'), findsOneWidget);
     expect(find.byKey(const Key('attachmentCard_0')), findsOneWidget);
-    // The unsaved marker lives in the card's action sheet.
+    // A tap opens the image full screen instead of an action sheet.
     await tester.tap(find.byKey(const Key('attachmentCard_0')));
     await harness.settleImages(tester);
-    expect(find.textContaining('待保存'), findsOneWidget);
-    await tester.pageBack();
-    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('attachmentPreviewPage')), findsOneWidget);
+    expect(find.text('1 / 1'), findsOneWidget);
+    // Opened from the manager, the viewer offers replace and remove.
+    expect(find.byKey(const Key('attachmentPreviewReplace')), findsOneWidget);
+    expect(find.byKey(const Key('attachmentPreviewRemove')), findsOneWidget);
+    // The viewer is on top of the manager, so its own back button is used.
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const Key('attachmentPreviewPage')),
+        matching: find.byTooltip('Back'),
+      ),
+    );
+    // The viewer route runs a 260ms reverse transition.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
     expect(harness.ledger.picker.pickImagesCalls, 1);
 
     await tester.pageBack();

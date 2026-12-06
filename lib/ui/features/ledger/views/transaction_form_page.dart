@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../app/ledger_store.dart';
 import '../../../../domain/models/ledger_failure.dart';
 import '../../../../domain/models/ledger_time.dart';
-import '../../../../domain/models/category.dart';
 import '../../../../domain/models/batch_transaction.dart';
 import '../../../../domain/models/tag.dart';
 import '../../../../domain/models/transaction_kind.dart';
@@ -23,6 +22,8 @@ import '../view_models/template_application_controller.dart';
 import '../../tags/views/tag_picker_page.dart';
 import 'attachment_manager_page.dart';
 import '../view_models/transaction_form_controller.dart';
+import '../../../core/motion.dart';
+import '../../../core/tokens.dart';
 
 /// Create or edit one transaction of any kind.
 ///
@@ -79,6 +80,13 @@ class TransactionFormPage extends StatefulWidget {
 class _TransactionFormPageState extends State<TransactionFormPage> {
   late final TransactionFormController _controller;
   bool _allowPop = false;
+
+  /// Incremented on every blocked save so the body shakes once.
+  int _shakeTrigger = 0;
+  final GlobalKey _sourceFieldKey = GlobalKey();
+  final GlobalKey _amountFieldKey = GlobalKey();
+  final GlobalKey _categoryFieldKey = GlobalKey();
+  final GlobalKey _tagFieldKey = GlobalKey();
 
   @override
   void initState() {
@@ -142,12 +150,7 @@ class _TransactionFormPageState extends State<TransactionFormPage> {
 
   /// Opens the template picker of an already open new entry form.
   Future<void> _pickTemplate() async {
-    final templateId = await Navigator.of(context).push<int>(
-      MaterialPageRoute<int>(
-        builder: (BuildContext context) =>
-            TemplatePickerPage(store: widget.store),
-      ),
-    );
+    final templateId = await showTemplatePicker(context, store: widget.store);
     if (!mounted || templateId == null) {
       return;
     }
@@ -227,7 +230,8 @@ class _TransactionFormPageState extends State<TransactionFormPage> {
       final replace = await confirmDestructive(
         context,
         title: '替换当前输入',
-        message: '将用「${seed.templateName}」替换已填写的交易字段和发生时间，'
+        message:
+            '将用「${seed.templateName}」替换已填写的交易字段和发生时间，'
             '已选图片会保留。',
         confirmLabel: '替换',
       );
@@ -255,9 +259,7 @@ class _TransactionFormPageState extends State<TransactionFormPage> {
       barrierDismissible: false,
       builder: (BuildContext context) => AlertDialog(
         title: const Text('已有未完成的记账草稿'),
-        content: const Text(
-          '新建流水已保存过草稿。请选择继续旧草稿、丢弃后套用模板，或取消本次套用。',
-        ),
+        content: const Text('新建流水已保存过草稿。请选择继续旧草稿、丢弃后套用模板，或取消本次套用。'),
         actions: <Widget>[
           TextButton(
             key: const Key('templateDraftCancel'),
@@ -267,14 +269,14 @@ class _TransactionFormPageState extends State<TransactionFormPage> {
           ),
           TextButton(
             key: const Key('templateDraftContinue'),
-            onPressed: () => Navigator.of(context)
-                .pop(TemplateDraftChoice.continueOldDraft),
+            onPressed: () =>
+                Navigator.of(context).pop(TemplateDraftChoice.continueOldDraft),
             child: const Text('继续旧草稿'),
           ),
           FilledButton(
             key: const Key('templateDraftDiscard'),
-            onPressed: () => Navigator.of(context)
-                .pop(TemplateDraftChoice.discardAndApply),
+            onPressed: () =>
+                Navigator.of(context).pop(TemplateDraftChoice.discardAndApply),
             child: const Text('丢弃后套用'),
           ),
         ],
@@ -355,7 +357,7 @@ class _TransactionFormPageState extends State<TransactionFormPage> {
 
   Future<void> _pickTimezone() async {
     final zone = await Navigator.of(context).push<String>(
-      MaterialPageRoute<String>(
+      ledgerPageRoute<String>(
         builder: (BuildContext context) => TimeZonePickerPage(
           timeService: widget.store.timeService,
           selectedZoneId: _controller.timezoneId,
@@ -368,14 +370,11 @@ class _TransactionFormPageState extends State<TransactionFormPage> {
   }
 
   Future<void> _pickCategory() async {
-    final category = await Navigator.of(context).push<Category>(
-      MaterialPageRoute<Category>(
-        builder: (BuildContext context) => CategoryPickerPage(
-          store: widget.store,
-          kind: _controller.kind,
-          selectedId: _controller.category?.id,
-        ),
-      ),
+    final category = await showCategoryPicker(
+      context,
+      store: widget.store,
+      kind: _controller.kind,
+      selectedId: _controller.category?.id,
     );
     await _controller.reloadCategories();
     if (category != null) {
@@ -389,15 +388,12 @@ class _TransactionFormPageState extends State<TransactionFormPage> {
           in _controller.existingItem?.tags ?? const <TransactionTag>[])
         if (tag.hidden) tag.id,
     };
-    final selected = await Navigator.of(context).push<Set<int>>(
-      MaterialPageRoute<Set<int>>(
-        builder: (BuildContext context) => TagPickerPage(
-          store: widget.store,
-          selectedIds: _controller.tagIds,
-          originalHiddenIds: originalHiddenIds,
-          maxSelection: kMaxTransactionTags,
-        ),
-      ),
+    final selected = await showTagPicker(
+      context,
+      store: widget.store,
+      selectedIds: _controller.tagIds,
+      originalHiddenIds: originalHiddenIds,
+      maxSelection: kMaxTransactionTags,
     );
     await _controller.reloadTags();
     if (selected != null) {
@@ -433,13 +429,43 @@ class _TransactionFormPageState extends State<TransactionFormPage> {
       attempts++;
     }
     if (!result.succeeded) {
+      _onSaveBlocked();
       return;
     }
     if (!mounted) {
       return;
     }
+    landedHaptic();
     setState(() => _allowPop = true);
     Navigator.of(context).pop(true);
+  }
+
+  /// Reports a blocked save: one heavy tick, the first offending field scrolled
+  /// to the golden zone and one short damping shake of the form body.
+  void _onSaveBlocked() {
+    blockedHaptic();
+    final errors = _controller.fieldErrors;
+    final GlobalKey? target = switch (true) {
+      _
+          when errors.containsKey('amount') ||
+              errors.containsKey('targetBalance') ||
+              errors.containsKey('destinationAmount') =>
+        _amountFieldKey,
+      _ when errors.containsKey('sourceAccountId') => _sourceFieldKey,
+      _ when errors.containsKey('categoryId') => _categoryFieldKey,
+      _ when errors.containsKey('tagIds') => _tagFieldKey,
+      _ => null,
+    };
+    setState(() => _shakeTrigger++);
+    final fieldContext = target?.currentContext;
+    if (fieldContext != null) {
+      Scrollable.ensureVisible(
+        fieldContext,
+        alignment: 0.3,
+        duration: const Duration(milliseconds: 250),
+        curve: kMotionEmphasizedDecelerate,
+      );
+    }
   }
 
   Future<bool> _confirmAdjustment(AdjustmentPreview preview) async {
@@ -523,7 +549,8 @@ class _TransactionFormPageState extends State<TransactionFormPage> {
           onSubmit: _save,
           submitting: _controller.isSubmitting,
           formError: _controller.formError,
-          canLeave: _allowPop || (!_controller.isDirty && !_controller.isSubmitting),
+          canLeave:
+              _allowPop || (!_controller.isDirty && !_controller.isSubmitting),
           onLeaveBlocked: _confirmLeave,
           actions: <Widget>[
             if (!widget.collectOnly &&
@@ -560,217 +587,267 @@ class _TransactionFormPageState extends State<TransactionFormPage> {
     final normalizedNote = !occurred.localWall.isAtSameMomentAs(selectedWall);
     final selectedTags = _controller.selectedTags;
 
-    return ListView(
-      key: const Key('transactionFormList'),
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-      children: <Widget>[
-        if (_controller.templateIssueMessage != null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Card(
-              key: const Key('transactionTemplateIssues'),
-              color: scheme.errorContainer,
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Icon(Icons.info_outline, color: scheme.onErrorContainer),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        _controller.templateIssueMessage!,
-                        style: TextStyle(color: scheme.onErrorContainer),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        if (_controller.currencyReviewMessage != null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Card(
-              key: const Key('transactionCurrencyReview'),
-              color: scheme.errorContainer,
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Row(
-                  children: <Widget>[
-                    Icon(Icons.info_outline, color: scheme.onErrorContainer),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        _controller.currencyReviewMessage!,
-                        style: TextStyle(color: scheme.onErrorContainer),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: SegmentedButton<TransactionKind>(
-            segments: <ButtonSegment<TransactionKind>>[
-              for (final kind in TransactionKind.values)
-                ButtonSegment<TransactionKind>(
-                  value: kind,
-                  label: Text(kind.label),
-                  icon: Icon(_iconForKind(kind), size: 18),
-                ),
-            ],
-            selected: <TransactionKind>{_controller.kind},
-            onSelectionChanged: _controller.isSubmitting
-                ? null
-                : (Set<TransactionKind> selection) =>
-                      _controller.setKind(selection.first),
-          ),
-        ),
-        const SizedBox(height: 16),
-        AccountSelectorField(
-          fieldKey: const Key('transactionSource'),
-          label: _accountLabel(),
-          accounts: _controller.accounts,
-          value: _controller.sourceId,
-          onChanged: _controller.isSubmitting ? null : _controller.setSource,
-          error: _controller.fieldErrors['sourceAccountId'],
-          enabled: !_controller.isSubmitting,
-        ),
-        if (_controller.requiresDestination) ...<Widget>[
-          const SizedBox(height: 16),
-          AccountSelectorField(
-            fieldKey: const Key('transactionDestination'),
-            label: '转入账户',
-            accounts: _controller.accounts,
-            value: _controller.destinationId,
-            onChanged: _controller.isSubmitting
-                ? null
-                : _controller.setDestination,
-            error: _controller.fieldErrors['destinationAccountId'],
-            excludeId: _controller.sourceId,
-            enabled: !_controller.isSubmitting,
-          ),
-        ],
-        const SizedBox(height: 16),
-        if (_controller.isAdjustment)
-          _amountField(
-            fieldKey: const Key('transactionTarget'),
-            controller: _controller.targetController,
-            label: '目标余额',
-            currency: currency,
-            error: _controller.fieldErrors['targetBalance'],
-            helper: '目标余额可以为零或负数',
-          )
-        else ...<Widget>[
-          _amountField(
-            fieldKey: const Key('transactionAmount'),
-            controller: _controller.amountController,
-            label: _controller.kind == TransactionKind.transfer ? '转出金额' : '金额',
-            currency: currency,
-            error: _controller.fieldErrors['amount'],
-          ),
-          if (_controller.requiresDestination && _controller.isCrossCurrency)
+    return MotionShake(
+      trigger: _shakeTrigger,
+      child: ListView(
+        key: const Key('transactionFormList'),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        children: <Widget>[
+          if (_controller.templateIssueMessage != null)
             Padding(
-              padding: const EdgeInsets.only(top: 16),
-              child: _amountField(
-                fieldKey: const Key('transactionDestinationAmount'),
-                controller: _controller.destinationAmountController,
-                label: '实收金额',
-                currency: _controller.destination?.currency,
-                error: _controller.fieldErrors['destinationAmount'],
-                helper: _rateText(),
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Card(
+                key: const Key('transactionTemplateIssues'),
+                color: scheme.errorContainer,
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Icon(Icons.info_outline, color: scheme.onErrorContainer),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          _controller.templateIssueMessage!,
+                          style: TextStyle(color: scheme.onErrorContainer),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
-        ],
-        if (_controller.isAdjustment) ...<Widget>[
-          const SizedBox(height: 12),
-          _AdjustmentPreviewCard(
-            controller: _controller,
-            collectMode: widget.collectOnly,
-          ),
-        ],
-        if (_controller.requiresCategory) ...<Widget>[
-          const SizedBox(height: 16),
-          CategoryField(
-            fieldKey: const Key('transactionCategory'),
-            category: _controller.category,
-            placeholder: '选择${_controller.kind.label}分类',
-            enabled: !_controller.isSubmitting,
-            error: _controller.fieldErrors['categoryId'],
-            onTap: _pickCategory,
-          ),
-          if (!_controller.hasSelectableCategories)
+          if (_controller.currencyReviewMessage != null)
             Padding(
-              padding: const EdgeInsets.only(top: 6, left: 12),
-              child: Text(
-                '当前类型暂无可用分类，可在选择器中添加预设或新建。',
-                style: Theme.of(context).textTheme.bodySmall,
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Card(
+                key: const Key('transactionCurrencyReview'),
+                color: scheme.errorContainer,
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Row(
+                    children: <Widget>[
+                      Icon(Icons.info_outline, color: scheme.onErrorContainer),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          _controller.currencyReviewMessage!,
+                          style: TextStyle(color: scheme.onErrorContainer),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
-        ],
-        const SizedBox(height: 16),
-        TagField(
-          fieldKey: const Key('transactionTags'),
-          tags: selectedTags,
-          enabled: !_controller.isSubmitting,
-          error: _controller.fieldErrors['tagIds'],
-          helper: selectedTags.isEmpty
-              ? '可选，最多 $kMaxTransactionTags 个'
-              : '已选 ${selectedTags.length} / $kMaxTransactionTags',
-          onTap: _pickTags,
-        ),
-        const SizedBox(height: 16),
-        InkWell(
-          onTap: _controller.isSubmitting ? null : _pickDateTime,
-          borderRadius: BorderRadius.circular(8),
-          child: InputDecorator(
-            decoration: const InputDecoration(
-              labelText: '发生时间',
-              suffixIcon: Icon(Icons.event),
-            ),
-            child: Text(
-              '${occurred.localDate} ${occurred.localTimeLabel}'
-              '${normalizedNote ? '（按所选时区）' : ''}',
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: SegmentedButton<TransactionKind>(
+              segments: <ButtonSegment<TransactionKind>>[
+                for (final kind in TransactionKind.values)
+                  ButtonSegment<TransactionKind>(
+                    value: kind,
+                    label: Text(kind.label),
+                    icon: Icon(_iconForKind(kind), size: 18),
+                  ),
+              ],
+              selected: <TransactionKind>{_controller.kind},
+              onSelectionChanged: _controller.isSubmitting
+                  ? null
+                  : (Set<TransactionKind> selection) {
+                      selectionHaptic();
+                      _controller.setKind(selection.first);
+                    },
             ),
           ),
-        ),
-        const SizedBox(height: 16),
-        FormSection(
-          sectionKey: const Key('transactionMoreSection'),
-          title: '时区、备注与图片',
-          summary: _lowFrequencySummary(),
-          icon: Icons.more_horiz,
-          collapsible: true,
-          initiallyExpanded: false,
-          children: <Widget>[
-            InkWell(
-              key: const Key('transactionTimezone'),
-              onTap: _controller.isSubmitting ? null : _pickTimezone,
-              borderRadius: BorderRadius.circular(8),
-              child: InputDecorator(
-                decoration: const InputDecoration(
-                  labelText: '记录时区',
-                  suffixIcon: Icon(Icons.public),
-                ),
-                child: Text(
-                  '${_controller.timezoneId} (UTC${occurred.offsetLabel})',
-                ),
-              ),
-            ),
-            TextField(
-              key: const Key('transactionNote'),
-              controller: _controller.noteController,
+          const SizedBox(height: 16),
+          KeyedSubtree(
+            key: _sourceFieldKey,
+            child: AccountSelectorField(
+              fieldKey: const Key('transactionSource'),
+              label: _accountLabel(),
+              accounts: _controller.accounts,
+              value: _controller.sourceId,
+              onChanged: _controller.isSubmitting
+                  ? null
+                  : _controller.setSource,
+              error: _controller.fieldErrors['sourceAccountId'],
               enabled: !_controller.isSubmitting,
-              decoration: const InputDecoration(labelText: '备注（可选）'),
-              maxLines: 2,
             ),
-            _attachmentField(context),
-          ],
-        ),
-      ],
+          ),
+          // The destination account only exists for a transfer; the reveal keeps
+          // the fields below sliding instead of jumping.
+          MotionAnimatedSize(
+            child: _controller.requiresDestination
+                ? Padding(
+                    padding: const EdgeInsets.only(top: 16),
+                    child: AccountSelectorField(
+                      fieldKey: const Key('transactionDestination'),
+                      label: '转入账户',
+                      accounts: _controller.accounts,
+                      value: _controller.destinationId,
+                      onChanged: _controller.isSubmitting
+                          ? null
+                          : _controller.setDestination,
+                      error: _controller.fieldErrors['destinationAccountId'],
+                      excludeId: _controller.sourceId,
+                      enabled: !_controller.isSubmitting,
+                    ),
+                  )
+                : const SizedBox.shrink(),
+          ),
+          const SizedBox(height: 16),
+          KeyedSubtree(
+            key: _amountFieldKey,
+            child: _controller.isAdjustment
+                ? _amountField(
+                    fieldKey: const Key('transactionTarget'),
+                    controller: _controller.targetController,
+                    label: '目标余额',
+                    currency: currency,
+                    error: _controller.fieldErrors['targetBalance'],
+                    helper: '目标余额可以为零或负数',
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      _amountField(
+                        fieldKey: const Key('transactionAmount'),
+                        controller: _controller.amountController,
+                        label: _controller.kind == TransactionKind.transfer
+                            ? '转出金额'
+                            : '金额',
+                        currency: currency,
+                        error: _controller.fieldErrors['amount'],
+                      ),
+                      MotionAnimatedSize(
+                        child:
+                            _controller.requiresDestination &&
+                                _controller.isCrossCurrency
+                            ? Padding(
+                                padding: const EdgeInsets.only(top: 16),
+                                child: _amountField(
+                                  fieldKey: const Key(
+                                    'transactionDestinationAmount',
+                                  ),
+                                  controller:
+                                      _controller.destinationAmountController,
+                                  label: '实收金额',
+                                  currency: _controller.destination?.currency,
+                                  error: _controller
+                                      .fieldErrors['destinationAmount'],
+                                  helper: _rateText(),
+                                ),
+                              )
+                            : const SizedBox.shrink(),
+                      ),
+                    ],
+                  ),
+          ),
+          MotionAnimatedSize(
+            child: _controller.isAdjustment
+                ? Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: _AdjustmentPreviewCard(
+                      controller: _controller,
+                      collectMode: widget.collectOnly,
+                    ),
+                  )
+                : const SizedBox.shrink(),
+          ),
+          MotionAnimatedSize(
+            child: _controller.requiresCategory
+                ? Padding(
+                    key: _categoryFieldKey,
+                    padding: const EdgeInsets.only(top: 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        CategoryField(
+                          fieldKey: const Key('transactionCategory'),
+                          category: _controller.category,
+                          placeholder: '选择${_controller.kind.label}分类',
+                          enabled: !_controller.isSubmitting,
+                          error: _controller.fieldErrors['categoryId'],
+                          onTap: _pickCategory,
+                        ),
+                        if (!_controller.hasSelectableCategories)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 6, left: 12),
+                            child: Text(
+                              '当前类型暂无可用分类，可在选择器中添加预设或新建。',
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                          ),
+                      ],
+                    ),
+                  )
+                : const SizedBox.shrink(),
+          ),
+          const SizedBox(height: 16),
+          KeyedSubtree(
+            key: _tagFieldKey,
+            child: TagField(
+              fieldKey: const Key('transactionTags'),
+              tags: selectedTags,
+              enabled: !_controller.isSubmitting,
+              error: _controller.fieldErrors['tagIds'],
+              helper: selectedTags.isEmpty
+                  ? '可选，最多 $kMaxTransactionTags 个'
+                  : '已选 ${selectedTags.length} / $kMaxTransactionTags',
+              onTap: _pickTags,
+            ),
+          ),
+          const SizedBox(height: 16),
+          InkWell(
+            onTap: _controller.isSubmitting ? null : _pickDateTime,
+            borderRadius: BorderRadius.circular(8),
+            child: InputDecorator(
+              decoration: const InputDecoration(
+                labelText: '发生时间',
+                suffixIcon: Icon(Icons.event),
+              ),
+              child: Text(
+                '${occurred.localDate} ${occurred.localTimeLabel}'
+                '${normalizedNote ? '（按所选时区）' : ''}',
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          FormSection(
+            sectionKey: const Key('transactionMoreSection'),
+            title: '时区、备注与图片',
+            summary: _lowFrequencySummary(),
+            icon: Icons.more_horiz,
+            collapsible: true,
+            initiallyExpanded: false,
+            children: <Widget>[
+              InkWell(
+                key: const Key('transactionTimezone'),
+                onTap: _controller.isSubmitting ? null : _pickTimezone,
+                borderRadius: BorderRadius.circular(8),
+                child: InputDecorator(
+                  decoration: const InputDecoration(
+                    labelText: '记录时区',
+                    suffixIcon: Icon(Icons.public),
+                  ),
+                  child: Text(
+                    '${_controller.timezoneId} (UTC${occurred.offsetLabel})',
+                  ),
+                ),
+              ),
+              TextField(
+                key: const Key('transactionNote'),
+                controller: _controller.noteController,
+                enabled: !_controller.isSubmitting,
+                decoration: const InputDecoration(labelText: '备注（可选）'),
+                maxLines: 2,
+              ),
+              _attachmentField(context),
+            ],
+          ),
+        ],
+      ),
     );
   }
 
@@ -802,10 +879,7 @@ class _TransactionFormPageState extends State<TransactionFormPage> {
           helperText: '可选，最多 $kMaxTransactionAttachments 张',
         ),
         child: attachments.isEmpty
-            ? Text(
-                '添加图片',
-                style: TextStyle(color: scheme.onSurfaceVariant),
-              )
+            ? Text('添加图片', style: TextStyle(color: scheme.onSurfaceVariant))
             : Row(
                 children: <Widget>[
                   Expanded(
@@ -814,9 +888,8 @@ class _TransactionFormPageState extends State<TransactionFormPage> {
                       child: ListView.separated(
                         scrollDirection: Axis.horizontal,
                         itemCount: attachments.length,
-                        separatorBuilder:
-                            (BuildContext context, int index) =>
-                                const SizedBox(width: 8),
+                        separatorBuilder: (BuildContext context, int index) =>
+                            const SizedBox(width: 8),
                         itemBuilder: (BuildContext context, int index) {
                           return MediaThumbnailTile(
                             key: Key('formAttachment_$index'),
@@ -825,7 +898,7 @@ class _TransactionFormPageState extends State<TransactionFormPage> {
                             mimeType: attachments[index].mimeType,
                             size: 56,
                             onTap: () => Navigator.of(context).push<void>(
-                              MaterialPageRoute<void>(
+                              ledgerPageRoute<void>(
                                 builder: (BuildContext context) =>
                                     AttachmentPreviewPage(
                                       store: widget.store,
@@ -853,11 +926,9 @@ class _TransactionFormPageState extends State<TransactionFormPage> {
 
   Future<void> _openAttachments(BuildContext context) async {
     await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (BuildContext context) => AttachmentManagerPage(
-          store: widget.store,
-          controller: _controller,
-        ),
+      ledgerPageRoute<void>(
+        builder: (BuildContext context) =>
+            AttachmentManagerPage(store: widget.store, controller: _controller),
       ),
     );
     if (mounted) {
@@ -873,20 +944,39 @@ class _TransactionFormPageState extends State<TransactionFormPage> {
     String? helper,
     Key? fieldKey,
   }) {
-    return TextField(
-      key: fieldKey,
-      controller: controller,
-      keyboardType: const TextInputType.numberWithOptions(
-        decimal: true,
-        signed: true,
-      ),
-      enabled: !_controller.isSubmitting,
-      decoration: InputDecoration(
-        labelText: label,
-        suffixText: currency?.code,
-        errorText: error,
-        helperText: helper,
-      ),
+    // The amount text carries the transaction type color and crossfades when the
+    // type changes, so the switch never flashes a different color.
+    final scheme = Theme.of(context).colorScheme;
+    final tone = switch (_controller.kind) {
+      TransactionKind.income => kIncomeMoneyColor,
+      TransactionKind.expense => kExpenseMoneyColor,
+      TransactionKind.transfer ||
+      TransactionKind.adjustment => scheme.onSurface,
+    };
+    return TweenAnimationBuilder<Color?>(
+      tween: ColorTween(end: tone),
+      duration: motionDuration(context, const Duration(milliseconds: 150)),
+      curve: kMotionStandard,
+      builder: (BuildContext context, Color? color, Widget? child) {
+        return TextField(
+          key: fieldKey,
+          controller: controller,
+          keyboardType: const TextInputType.numberWithOptions(
+            decimal: true,
+            signed: true,
+          ),
+          enabled: !_controller.isSubmitting,
+          style: withTabularFigures(
+            Theme.of(context).textTheme.bodyLarge?.copyWith(color: color),
+          ),
+          decoration: InputDecoration(
+            labelText: label,
+            suffixText: currency?.code,
+            errorText: error,
+            helperText: helper,
+          ),
+        );
+      },
     );
   }
 

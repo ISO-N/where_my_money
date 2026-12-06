@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../app/ledger_store.dart';
-import '../../../../domain/models/category.dart';
 import '../../../../domain/models/transaction_kind.dart';
 import '../../../../domain/models/transaction_template.dart';
 import '../../../core/layout.dart';
@@ -63,14 +62,11 @@ class _TemplateFormPageState extends State<TemplateFormPage> {
   }
 
   Future<void> _pickCategory() async {
-    final category = await Navigator.of(context).push<Category>(
-      MaterialPageRoute<Category>(
-        builder: (BuildContext context) => CategoryPickerPage(
-          store: widget.store,
-          kind: _controller.kind,
-          selectedId: _controller.category?.id,
-        ),
-      ),
+    final category = await showCategoryPicker(
+      context,
+      store: widget.store,
+      kind: _controller.kind,
+      selectedId: _controller.category?.id,
     );
     if (!mounted) {
       return;
@@ -85,15 +81,12 @@ class _TemplateFormPageState extends State<TemplateFormPage> {
       for (final tag in _controller.selectedTags)
         if (tag.hidden) tag.id,
     };
-    final selected = await Navigator.of(context).push<Set<int>>(
-      MaterialPageRoute<Set<int>>(
-        builder: (BuildContext context) => TagPickerPage(
-          store: widget.store,
-          selectedIds: _controller.tagIds,
-          originalHiddenIds: hiddenOwned,
-          maxSelection: 10,
-        ),
-      ),
+    final selected = await showTagPicker(
+      context,
+      store: widget.store,
+      selectedIds: _controller.tagIds,
+      originalHiddenIds: hiddenOwned,
+      maxSelection: 10,
     );
     if (!mounted || selected == null) {
       return;
@@ -137,10 +130,13 @@ class _TemplateFormPageState extends State<TemplateFormPage> {
       title: _controller.isEditing ? '编辑模板' : '新建模板',
       submitKey: const Key('templateSave'),
       submitLabel: '保存模板',
-      onSubmit: _controller.isSubmitting || _controller.isLoading ? null : _save,
+      onSubmit: _controller.isSubmitting || _controller.isLoading
+          ? null
+          : _save,
       submitting: _controller.isSubmitting,
       formError: _controller.formError,
-      canLeave: _allowPop || (!_controller.isDirty && !_controller.isSubmitting),
+      canLeave:
+          _allowPop || (!_controller.isDirty && !_controller.isSubmitting),
       onLeaveBlocked: _confirmLeave,
       body: _body(context),
     );
@@ -157,121 +153,146 @@ class _TemplateFormPageState extends State<TemplateFormPage> {
       );
     }
     final existing = _controller.existing;
+    // The transaction content stays on the left; the references a template
+    // records on top of it sit on the right once the window is wide enough.
+    final content = <Widget>[
+      TextField(
+        key: const Key('templateName'),
+        controller: _controller.nameController,
+        enabled: !_controller.isSubmitting,
+        decoration: InputDecoration(
+          labelText: '模板名称',
+          errorText: _controller.fieldErrors['name'],
+        ),
+      ),
+      SegmentedButton<TransactionKind>(
+        segments: const <ButtonSegment<TransactionKind>>[
+          ButtonSegment<TransactionKind>(
+            value: TransactionKind.expense,
+            label: Text('支出'),
+          ),
+          ButtonSegment<TransactionKind>(
+            value: TransactionKind.income,
+            label: Text('收入'),
+          ),
+          ButtonSegment<TransactionKind>(
+            value: TransactionKind.transfer,
+            label: Text('转账'),
+          ),
+        ],
+        // Three two-character labels fit a 320dp window once the redundant
+        // selected tick is gone, so no horizontal scrolling is needed.
+        showSelectedIcon: false,
+        selected: <TransactionKind>{_controller.kind},
+        onSelectionChanged: _controller.isSubmitting
+            ? null
+            : (Set<TransactionKind> selection) =>
+                  _controller.setKind(selection.first),
+      ),
+      AccountSelectorField(
+        fieldKey: const Key('templateSource'),
+        label: _controller.isTransfer ? '转出账户' : '账户',
+        accounts: _controller.accounts,
+        value: _controller.sourceId,
+        error: _controller.fieldErrors['sourceAccountId'],
+        onChanged: _controller.isSubmitting ? null : _controller.setSource,
+        enabled: !_controller.isSubmitting,
+      ),
+      if (_controller.requiresDestination)
+        AccountSelectorField(
+          fieldKey: const Key('templateDestination'),
+          label: '转入账户',
+          accounts: _controller.accounts,
+          value: _controller.destinationId,
+          error: _controller.fieldErrors['destinationAccountId'],
+          excludeId: _controller.sourceId,
+          onChanged: _controller.isSubmitting
+              ? null
+              : _controller.setDestination,
+          enabled: !_controller.isSubmitting,
+        ),
+      TextField(
+        key: const Key('templateAmount'),
+        controller: _controller.amountController,
+        enabled: !_controller.isSubmitting,
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        decoration: InputDecoration(
+          labelText: _controller.isTransfer ? '转出金额' : '金额',
+          suffixText: _controller.source?.currency.code,
+          errorText: _controller.fieldErrors['amount'],
+        ),
+      ),
+      if (_controller.requiresDestination && _controller.isCrossCurrency)
+        TextField(
+          key: const Key('templateDestinationAmount'),
+          controller: _controller.destinationAmountController,
+          enabled: !_controller.isSubmitting,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: InputDecoration(
+            labelText: '实收金额',
+            suffixText: _controller.destination?.currency.code,
+            errorText: _controller.fieldErrors['destinationAmount'],
+          ),
+        ),
+    ];
+    final references = <Widget>[
+      CategoryField(
+        fieldKey: const Key('templateCategory'),
+        category: _controller.category,
+        placeholder: '选择分类',
+        enabled: !_controller.isSubmitting,
+        error: _controller.fieldErrors['categoryId'],
+        onTap: _pickCategory,
+      ),
+      TagField(
+        fieldKey: const Key('templateTags'),
+        tags: _controller.selectedTags,
+        enabled: !_controller.isSubmitting,
+        error: _controller.fieldErrors['tagIds'],
+        helper: '可选，最多 10 个',
+        onTap: _pickTags,
+      ),
+      TextField(
+        key: const Key('templateNote'),
+        controller: _controller.noteController,
+        enabled: !_controller.isSubmitting,
+        minLines: 1,
+        maxLines: 3,
+        decoration: const InputDecoration(labelText: '备注'),
+      ),
+    ];
+    final twoColumn = Breakpoints.of(context) != ResponsiveClass.compact;
     return ListView(
       padding: const EdgeInsets.all(16),
       children: <Widget>[
         if (existing != null && existing.hasUnavailableReference)
           _HiddenReferenceCard(view: existing),
-        TextField(
-          key: const Key('templateName'),
-          controller: _controller.nameController,
-          enabled: !_controller.isSubmitting,
-          decoration: InputDecoration(
-            labelText: '模板名称',
-            errorText: _controller.fieldErrors['name'],
-          ),
-        ),
-        const SizedBox(height: 16),
-        SegmentedButton<TransactionKind>(
-          segments: const <ButtonSegment<TransactionKind>>[
-            ButtonSegment<TransactionKind>(
-              value: TransactionKind.expense,
-              label: Text('支出'),
-            ),
-            ButtonSegment<TransactionKind>(
-              value: TransactionKind.income,
-              label: Text('收入'),
-            ),
-            ButtonSegment<TransactionKind>(
-              value: TransactionKind.transfer,
-              label: Text('转账'),
-            ),
-          ],
-          selected: <TransactionKind>{_controller.kind},
-          onSelectionChanged: _controller.isSubmitting
-              ? null
-              : (Set<TransactionKind> selection) =>
-                    _controller.setKind(selection.first),
-        ),
-        const SizedBox(height: 16),
-        AccountSelectorField(
-          fieldKey: const Key('templateSource'),
-          label: _controller.isTransfer ? '转出账户' : '账户',
-          accounts: _controller.accounts,
-          value: _controller.sourceId,
-          error: _controller.fieldErrors['sourceAccountId'],
-          onChanged: _controller.isSubmitting ? null : _controller.setSource,
-          enabled: !_controller.isSubmitting,
-        ),
-        if (_controller.requiresDestination) ...<Widget>[
-          const SizedBox(height: 16),
-          AccountSelectorField(
-            fieldKey: const Key('templateDestination'),
-            label: '转入账户',
-            accounts: _controller.accounts,
-            value: _controller.destinationId,
-            error: _controller.fieldErrors['destinationAccountId'],
-            excludeId: _controller.sourceId,
-            onChanged: _controller.isSubmitting
-                ? null
-                : _controller.setDestination,
-            enabled: !_controller.isSubmitting,
-          ),
+        if (twoColumn)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Expanded(child: _column(content)),
+              const SizedBox(width: 20),
+              Expanded(child: _column(references)),
+            ],
+          )
+        else
+          _column(<Widget>[...content, ...references]),
+      ],
+    );
+  }
+
+  /// Stacks [children] with the standard gap, so one and two column bodies
+  /// share the same rhythm.
+  Widget _column(List<Widget> children) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        for (var index = 0; index < children.length; index++) ...<Widget>[
+          if (index > 0) const SizedBox(height: 16),
+          children[index],
         ],
-        const SizedBox(height: 16),
-        TextField(
-          key: const Key('templateAmount'),
-          controller: _controller.amountController,
-          enabled: !_controller.isSubmitting,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: InputDecoration(
-            labelText: _controller.isTransfer ? '转出金额' : '金额',
-            suffixText: _controller.source?.currency.code,
-            errorText: _controller.fieldErrors['amount'],
-          ),
-        ),
-        if (_controller.requiresDestination &&
-            _controller.isCrossCurrency) ...<Widget>[
-          const SizedBox(height: 16),
-          TextField(
-            key: const Key('templateDestinationAmount'),
-            controller: _controller.destinationAmountController,
-            enabled: !_controller.isSubmitting,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: InputDecoration(
-              labelText: '实收金额',
-              suffixText: _controller.destination?.currency.code,
-              errorText: _controller.fieldErrors['destinationAmount'],
-            ),
-          ),
-        ],
-        const SizedBox(height: 16),
-        CategoryField(
-          fieldKey: const Key('templateCategory'),
-          category: _controller.category,
-          placeholder: '选择分类',
-          enabled: !_controller.isSubmitting,
-          error: _controller.fieldErrors['categoryId'],
-          onTap: _pickCategory,
-        ),
-        const SizedBox(height: 16),
-        TagField(
-          fieldKey: const Key('templateTags'),
-          tags: _controller.selectedTags,
-          enabled: !_controller.isSubmitting,
-          error: _controller.fieldErrors['tagIds'],
-          helper: '可选，最多 10 个',
-          onTap: _pickTags,
-        ),
-        const SizedBox(height: 16),
-        TextField(
-          key: const Key('templateNote'),
-          controller: _controller.noteController,
-          enabled: !_controller.isSubmitting,
-          minLines: 1,
-          maxLines: 3,
-          decoration: const InputDecoration(labelText: '备注'),
-        ),
       ],
     );
   }

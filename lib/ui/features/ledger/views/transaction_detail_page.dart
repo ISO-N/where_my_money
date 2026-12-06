@@ -14,6 +14,7 @@ import '../../../core/media_widgets.dart';
 import '../../../core/widgets.dart';
 import 'attachment_manager_page.dart';
 import 'transaction_form_page.dart';
+import '../../../core/motion.dart';
 
 /// Read only transaction detail with edit and delete entry points.
 class TransactionDetailPage extends StatefulWidget {
@@ -21,10 +22,19 @@ class TransactionDetailPage extends StatefulWidget {
     super.key,
     required this.store,
     required this.transactionId,
+    this.embedded = false,
+    this.onDeleted,
   });
 
   final LedgerStore store;
   final int transactionId;
+
+  /// Whether the page is the detail pane of a master-detail layout instead of
+  /// its own route. An embedded page never pops the shell route.
+  final bool embedded;
+
+  /// Called after a successful delete while [embedded].
+  final VoidCallback? onDeleted;
 
   @override
   State<TransactionDetailPage> createState() => _TransactionDetailPageState();
@@ -65,7 +75,7 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
 
   Future<void> _edit() async {
     final changed = await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(
+      ledgerPageRoute<bool>(
         builder: (BuildContext context) => TransactionFormPage(
           store: widget.store,
           transactionId: widget.transactionId,
@@ -89,7 +99,12 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
     }
     try {
       await widget.store.transactions.deleteTransaction(widget.transactionId);
-      if (mounted) {
+      if (!mounted) {
+        return;
+      }
+      if (widget.embedded) {
+        widget.onDeleted?.call();
+      } else {
         Navigator.of(context).pop(true);
       }
     } on Object catch (error) {
@@ -106,6 +121,59 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
 
   @override
   Widget build(BuildContext context) {
+    final content = Scaffold(
+      appBar: AppBar(
+        title: const Text('流水详情'),
+        actions: <Widget>[
+          if (_item != null) ...<Widget>[
+            IconButton(
+              key: const Key('transactionEdit'),
+              tooltip: '编辑',
+              onPressed: _edit,
+              icon: const Icon(Icons.edit_outlined),
+            ),
+            PopupMenuButton<String>(
+              key: const Key('transactionOverflowMenu'),
+              tooltip: '更多操作',
+              onSelected: (String value) async {
+                if (value == 'delete') {
+                  await _delete();
+                }
+              },
+              itemBuilder: (BuildContext context) => <PopupMenuEntry<String>>[
+                PopupMenuItem<String>(
+                  key: const Key('transactionDelete'),
+                  value: 'delete',
+                  child: Row(
+                    children: <Widget>[
+                      Icon(
+                        Icons.delete_outline,
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        '删除流水',
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : _item == null
+          ? const ErrorView(message: '流水不存在')
+          : _buildBody(context),
+    );
+    if (widget.embedded) {
+      return content;
+    }
     return PopScope<Object?>(
       canPop: false,
       onPopInvokedWithResult: (bool didPop, Object? result) {
@@ -114,57 +182,7 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
         }
         Navigator.of(context).pop(_changed);
       },
-      child: Scaffold(
-        appBar: AppBar(
-          title: const Text('流水详情'),
-          actions: <Widget>[
-            if (_item != null) ...<Widget>[
-              IconButton(
-                key: const Key('transactionEdit'),
-                tooltip: '编辑',
-                onPressed: _edit,
-                icon: const Icon(Icons.edit_outlined),
-              ),
-              PopupMenuButton<String>(
-                key: const Key('transactionOverflowMenu'),
-                tooltip: '更多操作',
-                onSelected: (String value) async {
-                  if (value == 'delete') {
-                    await _delete();
-                  }
-                },
-                itemBuilder: (BuildContext context) =>
-                    <PopupMenuEntry<String>>[
-                      PopupMenuItem<String>(
-                        key: const Key('transactionDelete'),
-                        value: 'delete',
-                        child: Row(
-                          children: <Widget>[
-                            Icon(
-                              Icons.delete_outline,
-                              color: Theme.of(context).colorScheme.error,
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              '删除流水',
-                              style: TextStyle(
-                                color: Theme.of(context).colorScheme.error,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-              ),
-            ],
-          ],
-        ),
-        body: _loading
-            ? const Center(child: CircularProgressIndicator())
-            : _item == null
-            ? const ErrorView(message: '流水不存在')
-            : _buildBody(context),
-      ),
+      child: content,
     );
   }
 
@@ -367,7 +385,11 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
                     spacing: 8,
                     runSpacing: 8,
                     children: <Widget>[
-                      for (var index = 0; index < item.attachments.length; index++)
+                      for (
+                        var index = 0;
+                        index < item.attachments.length;
+                        index++
+                      )
                         MediaThumbnailTile(
                           key: Key('detailAttachment_$index'),
                           store: widget.store.mediaFiles,
@@ -375,7 +397,7 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
                           mimeType: item.attachments[index].mimeType,
                           size: 88,
                           onTap: () => Navigator.of(context).push<void>(
-                            MaterialPageRoute<void>(
+                            ledgerPageRoute<void>(
                               builder: (BuildContext context) =>
                                   AttachmentPreviewPage(
                                     store: widget.store,
@@ -407,8 +429,8 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
             currency: currency,
             tone: switch (record.kind) {
               TransactionKind.income => MoneyTone.income,
-              TransactionKind.expense || TransactionKind.transfer =>
-                MoneyTone.expense,
+              TransactionKind.expense ||
+              TransactionKind.transfer => MoneyTone.expense,
               TransactionKind.adjustment => MoneyTone.neutral,
             },
             style: Theme.of(context).textTheme.headlineMedium,
@@ -450,7 +472,8 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
             style: Theme.of(context).textTheme.headlineSmall,
             textAlign: TextAlign.left,
           ),
-        if (destinationCurrency != null && record.destinationAmountMinor != null)
+        if (destinationCurrency != null &&
+            record.destinationAmountMinor != null)
           MoneyText(
             BigInt.from(record.destinationAmountMinor!),
             currency: destinationCurrency,

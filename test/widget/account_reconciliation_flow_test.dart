@@ -10,21 +10,19 @@ import 'package:where_my_money/ui/features/accounts/views/account_migration_page
 import 'package:where_my_money/ui/features/accounts/views/account_reconciliation_page.dart';
 
 import '../support/test_ledger.dart';
+import '../support/viewport.dart';
 
 const String kZone = 'Asia/Shanghai';
 
 void main() {
+  useCompactFileViewport();
   late TestLedger ledger;
   late int cnyA;
   late int cnyB;
   late int expenseCategory;
 
-  int ms(int month, int day, {int hour = 10}) => DateTime.utc(
-    2026,
-    month,
-    day,
-    hour - 8,
-  ).millisecondsSinceEpoch;
+  int ms(int month, int day, {int hour = 10}) =>
+      DateTime.utc(2026, month, day, hour - 8).millisecondsSinceEpoch;
 
   Future<int> newAccount({
     String currency = 'CNY',
@@ -101,27 +99,21 @@ void main() {
   Future<void> pumpPage(WidgetTester tester, Widget page) async {
     // A taller surface keeps the reconciliation header, the pinned balance bar
     // and the lazy entry rows visible in one viewport.
-    tester.view.physicalSize = const Size(1080, 2600);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
     await tester.pumpWidget(MaterialApp(home: page));
     await tester.pumpAndSettle();
   }
 
   /// Host with an 'open' button so a page can pop back to something.
   Future<void> pumpHosted(WidgetTester tester, Widget page) async {
-    tester.view.physicalSize = const Size(1080, 2600);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: Builder(
             builder: (BuildContext context) => Center(
               child: TextButton(
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(builder: (_) => page),
-                ),
+                onPressed: () =>
+                    Navigator.of(context)
+                        .push(MaterialPageRoute<void>(builder: (_) => page)),
                 child: const Text('open'),
               ),
             ),
@@ -143,11 +135,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<void> enterDate(
-    WidgetTester tester,
-    Key field,
-    String value,
-  ) async {
+  Future<void> enterDate(WidgetTester tester, Key field, String value) async {
     await tester.enterText(find.byKey(field), value);
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
@@ -171,8 +159,9 @@ void main() {
   }
 
   group('account detail summary', () {
-    testWidgets('a never reconciled account shows the count and both entries',
-        (WidgetTester tester) async {
+    testWidgets('a never reconciled account shows the count and both entries', (
+      WidgetTester tester,
+    ) async {
       await openLedger();
       await addExpense();
       await addExpense(amount: 2000, day: 12);
@@ -192,8 +181,9 @@ void main() {
       expect(find.text('迁移全部流水'), findsOne);
     });
 
-    testWidgets('a review reminder stays visible with zero pending rows',
-        (WidgetTester tester) async {
+    testWidgets('a review reminder stays visible with zero pending rows', (
+      WidgetTester tester,
+    ) async {
       await openLedger();
       await confirmUpTo(cnyA, '2026-06-30');
       await markReview(cnyA, ms(6, 3));
@@ -208,8 +198,9 @@ void main() {
       expect(find.textContaining('需要复核'), findsWidgets);
     });
 
-    testWidgets('a credit card shows its signed book balance',
-        (WidgetTester tester) async {
+    testWidgets('a credit card shows its signed book balance', (
+      WidgetTester tester,
+    ) async {
       await openLedger();
       final card = await newAccount(
         name: '信用卡',
@@ -229,30 +220,33 @@ void main() {
       expect(find.text('-¥50.00'), findsWidgets);
     });
 
-    testWidgets('a hidden account keeps its reconciliation and migration entries',
-        (WidgetTester tester) async {
-      await openLedger();
-      await addExpense();
-      await ledger.store.accounts.setAccountHidden(cnyA, true);
+    testWidgets(
+      'a hidden account keeps its reconciliation and migration entries',
+      (WidgetTester tester) async {
+        await openLedger();
+        await addExpense();
+        await ledger.store.accounts.setAccountHidden(cnyA, true);
 
-      await pumpPage(
-        tester,
-        AccountDetailPage(store: ledger.store, accountId: cnyA),
-      );
+        await pumpPage(
+          tester,
+          AccountDetailPage(store: ledger.store, accountId: cnyA),
+        );
 
-      expect(find.byKey(const Key('accountReconcileEntry')), findsOne);
-      expect(find.byKey(const Key('accountMigrationEntry')), findsOne);
+        expect(find.byKey(const Key('accountReconcileEntry')), findsOne);
+        expect(find.byKey(const Key('accountMigrationEntry')), findsOne);
 
-      await tester.tap(find.byKey(const Key('accountReconcileEntry')));
-      await tester.pumpAndSettle();
-      expect(find.textContaining('对账'), findsWidgets);
-      expect(find.textContaining('未对账'), findsWidgets);
-    });
+        await tester.tap(find.byKey(const Key('accountReconcileEntry')));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('对账'), findsWidgets);
+        expect(find.textContaining('未对账'), findsWidgets);
+      },
+    );
   });
 
   group('reconciliation page', () {
-    testWidgets('invalid input keeps the text and shows a located error',
-        (WidgetTester tester) async {
+    testWidgets('invalid input keeps the text and shows a located error', (
+      WidgetTester tester,
+    ) async {
       await openLedger();
       await pumpPage(
         tester,
@@ -262,7 +256,8 @@ void main() {
       await enterDate(tester, const Key('reconcileStart'), '2026-02-30');
       expect(find.text('请输入核对起始日'), findsOne);
       expect(
-        tester.widget<TextField>(find.byKey(const Key('reconcileStart')))
+        tester
+            .widget<TextField>(find.byKey(const Key('reconcileStart')))
             .controller!
             .text,
         '2026-02-30',
@@ -317,15 +312,14 @@ void main() {
       expect(find.text('-4.00 CNY'), findsNothing);
       // Opening 100 + 200 + 300 = 600 out of the account.
       expect(
-        tester
-            .widget<Text>(find.byKey(const Key('reconcileClosing')))
-            .data,
+        tester.widget<Text>(find.byKey(const Key('reconcileClosing'))).data,
         '-6.00 CNY',
       );
     });
 
-    testWidgets('a zero difference row is rendered as a real row',
-        (WidgetTester tester) async {
+    testWidgets('a zero difference row is rendered as a real row', (
+      WidgetTester tester,
+    ) async {
       await openLedger();
       await addExpense(amount: 500, month: 6, day: 10);
       await ledger.database.customStatement(
@@ -357,15 +351,14 @@ void main() {
       // The opening balance and the zero difference row both read 0.00.
       expect(find.text('0.00 CNY'), findsNWidgets(2));
       expect(
-        tester
-            .widget<Text>(find.byKey(const Key('reconcileClosing')))
-            .data,
+        tester.widget<Text>(find.byKey(const Key('reconcileClosing'))).data,
         '-5.00 CNY',
       );
     });
 
-    testWidgets('a stale preview is refreshed and must be confirmed again',
-        (WidgetTester tester) async {
+    testWidgets('a stale preview is refreshed and must be confirmed again', (
+      WidgetTester tester,
+    ) async {
       await openLedger();
       await addExpense(amount: 500, month: 6, day: 10);
       await pumpPage(
@@ -401,8 +394,9 @@ void main() {
   });
 
   group('adjustment prefill', () {
-    testWidgets('the adjustment form starts at the last representable minute',
-        (WidgetTester tester) async {
+    testWidgets('the adjustment form starts at the last representable minute', (
+      WidgetTester tester,
+    ) async {
       await openLedger();
       await addExpense(amount: 500, month: 6, day: 10);
       await pumpPage(
@@ -427,7 +421,8 @@ void main() {
       await tester.pageBack();
       await tester.pumpAndSettle();
       expect(
-        tester.widget<TextField>(find.byKey(const Key('reconcileEnd')))
+        tester
+            .widget<TextField>(find.byKey(const Key('reconcileEnd')))
             .controller!
             .text,
         '2026-06-30',
@@ -438,8 +433,9 @@ void main() {
       expect(rows.read<int>('c'), 1);
     });
 
-    testWidgets('a skipped cutoff day asks for another adjustment date',
-        (WidgetTester tester) async {
+    testWidgets('a skipped cutoff day asks for another adjustment date', (
+      WidgetTester tester,
+    ) async {
       await openLedger();
       await pumpPage(
         tester,
@@ -462,8 +458,9 @@ void main() {
       expect(find.textContaining('没有有效时刻'), findsOne);
     });
 
-    testWidgets('a hidden account cannot start a new adjustment',
-        (WidgetTester tester) async {
+    testWidgets('a hidden account cannot start a new adjustment', (
+      WidgetTester tester,
+    ) async {
       await openLedger();
       await ledger.store.accounts.setAccountHidden(cnyA, true);
       await pumpPage(
@@ -507,8 +504,9 @@ void main() {
       expect(find.textContaining('美元'), findsNothing);
     });
 
-    testWidgets('shows an empty state when no target is available',
-        (WidgetTester tester) async {
+    testWidgets('shows an empty state when no target is available', (
+      WidgetTester tester,
+    ) async {
       await openLedger();
       // Remove the only other CNY account.
       await ledger.store.accounts.deleteAccount(cnyB);
@@ -520,8 +518,9 @@ void main() {
       expect(find.byKey(const Key('migrationCommit')), findsOne);
     });
 
-    testWidgets('both conflict directions are listed and block the commit',
-        (WidgetTester tester) async {
+    testWidgets('both conflict directions are listed and block the commit', (
+      WidgetTester tester,
+    ) async {
       await openLedger();
       final forward = await ledger.store.transactions.createTransaction(
         TransactionInput(
@@ -585,8 +584,9 @@ void main() {
       expect(commit.onPressed, isNull);
     });
 
-    testWidgets('a stale migration preview is refreshed before it commits',
-        (WidgetTester tester) async {
+    testWidgets('a stale migration preview is refreshed before it commits', (
+      WidgetTester tester,
+    ) async {
       await openLedger();
       await addExpense(amount: 500);
       await pumpPage(
@@ -617,62 +617,62 @@ void main() {
       await tester.tap(find.widgetWithText(FilledButton, '迁移'));
       await tester.pumpAndSettle();
       expect(find.textContaining('已迁移 2 笔流水'), findsWidgets);
-      expect(
-        await ledger.store.transactions.accountBalance(cnyA),
-        BigInt.zero,
-      );
+      expect(await ledger.store.transactions.accountBalance(cnyA), BigInt.zero);
     });
   });
 
   group('delete dependency handshake', () {
-    testWidgets('migration from the blocked delete dialog releases the delete',
-        (WidgetTester tester) async {
-      await openLedger();
-      await addExpense(amount: 500);
-      await pumpHosted(
-        tester,
-        AccountDetailPage(store: ledger.store, accountId: cnyA),
-      );
+    testWidgets(
+      'migration from the blocked delete dialog releases the delete',
+      (WidgetTester tester) async {
+        await openLedger();
+        await addExpense(amount: 500);
+        await pumpHosted(
+          tester,
+          AccountDetailPage(store: ledger.store, accountId: cnyA),
+        );
 
-      await tester.tap(find.byKey(const Key('accountOverflowMenu')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('accountDelete')));
-      await tester.pumpAndSettle();
-      expect(find.text('无法删除账户'), findsOne);
-      await tester.tap(find.widgetWithText(OutlinedButton, '迁移全部流水'));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('migrationTarget')), findsOne);
+        await tester.tap(find.byKey(const Key('accountOverflowMenu')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('accountDelete')));
+        await tester.pumpAndSettle();
+        expect(find.text('无法删除账户'), findsOne);
+        await tester.tap(find.widgetWithText(OutlinedButton, '迁移全部流水'));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('migrationTarget')), findsOne);
 
-      await scrollTo(tester, find.byKey(const Key('migrationTarget')));
-      await tester.tap(find.byKey(const Key('migrationTarget')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.textContaining('现金B').last);
-      await tester.pumpAndSettle();
-      await scrollTo(tester, find.byKey(const Key('migrationCommit')));
-      await tester.tap(find.byKey(const Key('migrationCommit')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(FilledButton, '迁移'));
-      await tester.pumpAndSettle();
-      // The migration page is left by the user; returning re-reads the delete
-      // dependencies and asks for a fresh delete confirmation.
-      await tester.pageBack();
-      await tester.pumpAndSettle();
+        await scrollTo(tester, find.byKey(const Key('migrationTarget')));
+        await tester.tap(find.byKey(const Key('migrationTarget')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.textContaining('现金B').last);
+        await tester.pumpAndSettle();
+        await scrollTo(tester, find.byKey(const Key('migrationCommit')));
+        await tester.tap(find.byKey(const Key('migrationCommit')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(FilledButton, '迁移'));
+        await tester.pumpAndSettle();
+        // The migration page is left by the user; returning re-reads the delete
+        // dependencies and asks for a fresh delete confirmation.
+        await tester.pageBack();
+        await tester.pumpAndSettle();
 
-      // The delete flow resumes by itself and asks for a fresh confirmation.
-      expect(find.text('删除账户'), findsWidgets);
-      await tester.tap(find.widgetWithText(FilledButton, '删除'));
-      await tester.pumpAndSettle();
+        // The delete flow resumes by itself and asks for a fresh confirmation.
+        expect(find.text('删除账户'), findsWidgets);
+        await tester.tap(find.widgetWithText(FilledButton, '删除'));
+        await tester.pumpAndSettle();
 
-      expect(find.text('open'), findsOne);
-      expect(await ledger.store.accounts.findAccount(cnyA), isNull);
-      expect(
-        await ledger.store.transactions.accountBalance(cnyB),
-        BigInt.from(-500),
-      );
-    });
+        expect(find.text('open'), findsOne);
+        expect(await ledger.store.accounts.findAccount(cnyA), isNull);
+        expect(
+          await ledger.store.transactions.accountBalance(cnyB),
+          BigInt.from(-500),
+        );
+      },
+    );
 
-    testWidgets('cancelling the migration writes nothing and keeps the page',
-        (WidgetTester tester) async {
+    testWidgets('cancelling the migration writes nothing and keeps the page', (
+      WidgetTester tester,
+    ) async {
       await openLedger();
       await addExpense(amount: 500);
       await pumpHosted(
@@ -692,10 +692,7 @@ void main() {
         await ledger.store.transactions.accountBalance(cnyA),
         BigInt.from(-500),
       );
-      expect(
-        await ledger.store.transactions.accountBalance(cnyB),
-        BigInt.zero,
-      );
+      expect(await ledger.store.transactions.accountBalance(cnyB), BigInt.zero);
     });
   });
 }

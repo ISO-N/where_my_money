@@ -11,8 +11,10 @@ import 'package:where_my_money/ui/features/categories/views/category_form_page.d
 
 import '../support/media_fixtures.dart';
 import '../support/test_ledger.dart';
+import '../support/viewport.dart';
 
 void main() {
+  useCompactFileViewport();
   late TestLedger ledger;
 
   Future<void> openLedger() async {
@@ -21,9 +23,6 @@ void main() {
   }
 
   Future<void> pumpPage(WidgetTester tester, Widget page) async {
-    tester.view.physicalSize = const Size(1080, 2400);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
     // A fresh tree per call: otherwise the same page type at the same position
     // would keep its old state instead of loading the next fixture.
     await tester.pumpWidget(const SizedBox.shrink());
@@ -64,10 +63,7 @@ void main() {
   ) async {
     await openLedger();
     final iconId = await importIcon(tester);
-    await pumpPage(
-      tester,
-      AccountFormPage(store: ledger.store),
-    );
+    await pumpPage(tester, AccountFormPage(store: ledger.store));
 
     await tester.tap(find.byKey(const Key('accountFormIcon')));
     await tester.pumpAndSettle();
@@ -84,10 +80,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('自定义图标'), findsOneWidget);
 
-    await tester.enterText(
-      find.byKey(const Key('accountFormName')),
-      '咖啡账户',
-    );
+    await tester.enterText(find.byKey(const Key('accountFormName')), '咖啡账户');
     await tester.tap(find.byKey(const Key('accountFormSave')));
     await tester.pumpAndSettle();
 
@@ -109,10 +102,7 @@ void main() {
     WidgetTester tester,
   ) async {
     await openLedger();
-    await pumpPage(
-      tester,
-      AccountFormPage(store: ledger.store),
-    );
+    await pumpPage(tester, AccountFormPage(store: ledger.store));
     await tester.tap(find.byKey(const Key('accountFormIcon')));
     await tester.pumpAndSettle();
 
@@ -124,6 +114,8 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 50));
     });
     await tester.pumpAndSettle();
+    // The file is chosen first, so the naming dialog can preview it.
+    expect(find.text('imported.png'), findsOneWidget);
     await tester.enterText(find.byKey(const Key('iconImportName')), '新图标');
     await tester.runAsync(() async {
       await tester.tap(find.byKey(const Key('iconImportConfirm')));
@@ -270,10 +262,7 @@ void main() {
       ),
     );
 
-    await pumpPage(
-      tester,
-      IconLibraryPage(store: ledger.store),
-    );
+    await pumpPage(tester, IconLibraryPage(store: ledger.store));
     // Deleting lives in the custom icon management mode.
     await tester.tap(find.byKey(const Key('iconLibraryManage')));
     await tester.pumpAndSettle();
@@ -302,10 +291,7 @@ void main() {
     final iconId = await importIcon(tester);
     final icon = (await ledger.store.icons.find(iconId))!;
 
-    await pumpPage(
-      tester,
-      IconLibraryPage(store: ledger.store),
-    );
+    await pumpPage(tester, IconLibraryPage(store: ledger.store));
     await tester.tap(find.byKey(const Key('iconLibraryManage')));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(

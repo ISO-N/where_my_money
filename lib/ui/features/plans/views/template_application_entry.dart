@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../app/ledger_store.dart';
 import '../../ledger/views/transaction_form_page.dart';
+import '../../../core/motion.dart';
 
 /// Opens the new entry form prefilled from [templateId].
 ///
@@ -15,11 +16,9 @@ Future<bool?> pushTemplateApplication(
   required int templateId,
 }) {
   return Navigator.of(context).push<bool>(
-    MaterialPageRoute<bool>(
-      builder: (BuildContext context) => TransactionFormPage(
-        store: store,
-        templateApplicationId: templateId,
-      ),
+    ledgerPageRoute<bool>(
+      builder: (BuildContext context) =>
+          TransactionFormPage(store: store, templateApplicationId: templateId),
     ),
   );
 }

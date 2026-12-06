@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'motion.dart';
+
 import 'layout.dart';
 
 /// One reorderable row.
@@ -12,6 +14,11 @@ class SortEntry {
 }
 
 /// Generic drag to reorder page persisting the new order on save.
+///
+/// Every row keeps a fixed height and truncates its title and subtitle to one
+/// line, so picking a row up never changes the height of the list underneath
+/// the pointer. The only save action sits in the fixed bottom area; the top bar
+/// has none.
 class SortableListPage extends StatefulWidget {
   const SortableListPage({
     super.key,
@@ -23,6 +30,12 @@ class SortableListPage extends StatefulWidget {
   final String title;
   final List<SortEntry> entries;
   final Future<void> Function(List<String> orderedIds) persistOrder;
+
+  /// Height of a row without a subtitle.
+  static const double rowHeight = 56;
+
+  /// Height of a row that shows a subtitle.
+  static const double rowHeightWithSubtitle = 68;
 
   @override
   State<SortableListPage> createState() => _SortableListPageState();
@@ -65,6 +78,13 @@ class _SortableListPageState extends State<SortableListPage> {
       formError: _error,
       body: ReorderableListView.builder(
         buildDefaultDragHandles: false,
+        onReorderStart: (int index) => pickupHaptic(),
+        proxyDecorator: (
+          Widget child,
+          int index,
+          Animation<double> animation,
+        ) => DragPickup(child: child),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
         itemCount: _entries.length,
         onReorderItem: (int oldIndex, int newIndex) {
           setState(() {
@@ -74,16 +94,72 @@ class _SortableListPageState extends State<SortableListPage> {
         },
         itemBuilder: (BuildContext context, int index) {
           final entry = _entries[index];
-          return ListTile(
+          return _SortRow(
             key: ValueKey<String>(entry.id),
-            leading: ReorderableDragStartListener(
-              index: index,
-              child: const Icon(Icons.drag_handle),
-            ),
-            title: Text(entry.title),
-            subtitle: entry.subtitle == null ? null : Text(entry.subtitle!),
+            entry: entry,
+            index: index,
           );
         },
+      ),
+    );
+  }
+}
+
+/// One row of fixed height with a single line title and subtitle.
+class _SortRow extends StatelessWidget {
+  const _SortRow({super.key, required this.entry, required this.index});
+
+  final SortEntry entry;
+  final int index;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final subtitle = entry.subtitle;
+    final hasSubtitle = subtitle != null && subtitle.isNotEmpty;
+    return SizedBox(
+      height: hasSubtitle
+          ? SortableListPage.rowHeightWithSubtitle
+          : SortableListPage.rowHeight,
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  entry.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                if (hasSubtitle) ...<Widget>[
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          ReorderableDragStartListener(
+            index: index,
+            child: const SizedBox(
+              width: kMinTouchTarget,
+              height: kMinTouchTarget,
+              child: Icon(Icons.drag_handle),
+            ),
+          ),
+        ],
       ),
     );
   }

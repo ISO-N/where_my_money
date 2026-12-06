@@ -8,7 +8,7 @@ import '../../../core/custom_icons.dart';
 import '../../../core/layout.dart';
 import '../../../../domain/models/icon_keys.dart';
 import '../../../../domain/services/icon_selection.dart';
-import '../../../core/pickers.dart';
+import '../../../core/tokens.dart';
 
 /// Creates or edits one category.
 class CategoryFormPage extends StatefulWidget {
@@ -32,8 +32,16 @@ class CategoryFormPage extends StatefulWidget {
 }
 
 class _CategoryFormPageState extends State<CategoryFormPage> {
+  /// Palette of the form, derived from [kCategoryPalette].
+  ///
+  /// `Category.colorRgb` persists a 24 bit RGB value, so the stored value and
+  /// the rendered swatch always come from the same list.
+  static final List<int> _palette = <int>[
+    for (final color in kCategoryPalette) color.toARGB32() & 0xFFFFFF,
+  ];
+
   final TextEditingController _nameController = TextEditingController();
-  int _color = kCategoryColors.first;
+  int _color = _palette.first;
   String? _iconKey;
   int? _customIconId;
   String? _parentName;
@@ -214,7 +222,11 @@ class _CategoryFormPageState extends State<CategoryFormPage> {
                           customIconId: _customIconId,
                         ),
                         const SizedBox(width: 8),
-                        Text(_customIconId != null ? '自定义图标' : (_iconKey ?? '选择图标')),
+                        Text(
+                          _customIconId != null
+                              ? '自定义图标'
+                              : (_iconKey ?? '选择图标'),
+                        ),
                       ],
                     ),
                   ),
@@ -223,32 +235,75 @@ class _CategoryFormPageState extends State<CategoryFormPage> {
                 Text('颜色', style: Theme.of(context).textTheme.labelLarge),
                 const SizedBox(height: 8),
                 Wrap(
-                  spacing: 12,
-                  runSpacing: 12,
+                  spacing: 8,
+                  runSpacing: 8,
                   children: <Widget>[
-                    for (final color in kCategoryColors)
-                      InkWell(
-                        borderRadius: BorderRadius.circular(24),
-                        onTap: () => setState(() => _color = color),
-                        child: Container(
-                          width: 40,
-                          height: 40,
-                          decoration: BoxDecoration(
-                            color: Color(0xFF000000 | color),
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: color == _color
-                                  ? Theme.of(context).colorScheme.onSurface
-                                  : Colors.transparent,
-                              width: 3,
-                            ),
-                          ),
-                        ),
+                    for (var index = 0; index < _palette.length; index++)
+                      _ColorSwatch(
+                        key: Key('categoryColor$index'),
+                        color: Color(0xFF000000 | _palette[index]),
+                        selected: _palette[index] == _color,
+                        onTap: () => setState(() => _color = _palette[index]),
                       ),
                   ],
                 ),
               ],
             ),
+    );
+  }
+}
+
+/// One palette color with a 48dp touch target.
+///
+/// The selected swatch keeps an outer ring plus a center check, so the choice
+/// is readable without relying on color alone.
+class _ColorSwatch extends StatelessWidget {
+  const _ColorSwatch({
+    super.key,
+    required this.color,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final Color color;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return SizedBox(
+      width: kMinTouchTarget,
+      height: kMinTouchTarget,
+      child: InkWell(
+        onTap: onTap,
+        customBorder: const CircleBorder(),
+        child: Center(
+          child: Container(
+            width: 44,
+            height: 44,
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: selected
+                  ? Border.all(color: scheme.onSurface, width: 1.5)
+                  : null,
+            ),
+            child: DecoratedBox(
+              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+              child: selected
+                  ? Icon(
+                      Icons.check,
+                      size: 18,
+                      color: color.computeLuminance() > 0.5
+                          ? Colors.black
+                          : Colors.white,
+                    )
+                  : null,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

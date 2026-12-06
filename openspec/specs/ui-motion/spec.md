@@ -1,10 +1,10 @@
-# Spec Delta
+# ui-motion Specification
 
 ## Purpose
 
 规定跨模块的视觉与动效表现形式：表面层级与语义色、字阶与等宽数字、圆角与描边克制、动效曲线与时长、分区切换与层级转场、触觉反馈分级、无障碍降级与离线低功耗渲染红线，使同一视觉语义在各页面表现一致，并在视觉层兑现「小界面不密集、大界面不空旷」。
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: 表面层级与容器色
 

@@ -8,14 +8,14 @@ import 'package:where_my_money/domain/models/transaction_kind.dart';
 import 'package:where_my_money/domain/models/transaction_template.dart';
 import 'package:where_my_money/domain/repositories/account_repository.dart';
 import 'package:where_my_money/domain/repositories/category_repository.dart';
+import 'package:where_my_money/ui/features/plans/views/scheduled_occurrence_page.dart';
 import 'package:where_my_money/ui/features/plans/views/template_dependency_page.dart';
 
+import '../support/scheduled_fixtures.dart';
 import '../support/test_ledger.dart';
+import '../support/viewport.dart';
 
 Future<void> _pumpApp(WidgetTester tester, TestLedger ledger) async {
-  tester.view.physicalSize = const Size(1080, 2400);
-  tester.view.devicePixelRatio = 1;
-  addTearDown(tester.view.reset);
   await tester.pumpWidget(
     WhereMyMoneyApp(openLedger: () async => ledger.store),
   );
@@ -90,43 +90,47 @@ Future<void> _openPlanMenu(WidgetTester tester) async {
 }
 
 void main() {
-  testWidgets('creates a plan and shows it in the list and the month calendar',
-      (WidgetTester tester) async {
-    final ledger = await openTestLedger();
-    addTearDown(ledger.close);
-    await _seedReferences(ledger);
-    await _pumpApp(tester, ledger);
-    addTearDown(() => _disposeApp(tester));
+  useCompactFileViewport();
+  testWidgets(
+    'creates a plan and shows it in the list and the month calendar',
+    (WidgetTester tester) async {
+      final ledger = await openTestLedger();
+      addTearDown(ledger.close);
+      await _seedReferences(ledger);
+      await _pumpApp(tester, ledger);
+      addTearDown(() => _disposeApp(tester));
 
-    await _openPlans(tester);
-    expect(find.text('还没有周期计划'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('plansCreate')));
-    await tester.pumpAndSettle();
-    expect(find.text('新建计划'), findsWidgets);
-    await _createPlan(tester, name: '每月房租');
+      await _openPlans(tester);
+      expect(find.text('还没有周期计划'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('plansCreate')));
+      await tester.pumpAndSettle();
+      expect(find.text('新建计划'), findsWidgets);
+      await _createPlan(tester, name: '每月房租');
 
-    // Back on the partition, the plan is listed with its rule summary.
-    expect(find.text('每月房租'), findsWidgets);
-    expect(find.textContaining('每日'), findsWidgets);
-    final plans = await ledger.store.scheduledPlans.loadPlans();
-    expect(plans, hasLength(1));
-    expect(plans.single.name, '每月房租');
-    expect(plans.single.plan.definition.minuteOfDay, 9 * 60);
-    expect(plans.single.plan.definition.timezoneId, 'Asia/Shanghai');
+      // Back on the partition, the plan is listed with its rule summary.
+      expect(find.text('每月房租'), findsWidgets);
+      expect(find.textContaining('每日'), findsWidgets);
+      final plans = await ledger.store.scheduledPlans.loadPlans();
+      expect(plans, hasLength(1));
+      expect(plans.single.name, '每月房租');
+      expect(plans.single.plan.definition.minuteOfDay, 9 * 60);
+      expect(plans.single.plan.definition.timezoneId, 'Asia/Shanghai');
 
-    // The month calendar opens on the current month and separates the plan's
-    // nominal day from the days without an entry.
-    await tester.tap(find.byKey(const Key('plansCalendarEntry')));
-    await tester.pumpAndSettle();
-    expect(find.text('2026 年 12 月'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('calendarDay5')));
-    await tester.pumpAndSettle();
-    expect(find.text('每月房租'), findsWidgets);
-    expect(find.textContaining('未到期'), findsWidgets);
-  });
+      // The month calendar opens on the current month and separates the plan's
+      // nominal day from the days without an entry.
+      await tester.tap(find.byKey(const Key('plansCalendarEntry')));
+      await tester.pumpAndSettle();
+      expect(find.text('2026 年 12 月'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('calendarDay5')));
+      await tester.pumpAndSettle();
+      expect(find.text('每月房租'), findsWidgets);
+      expect(find.textContaining('未到期'), findsWidgets);
+    },
+  );
 
-  testWidgets('pause and resume keep the UI and the stored state aligned',
-      (WidgetTester tester) async {
+  testWidgets('pause and resume keep the UI and the stored state aligned', (
+    WidgetTester tester,
+  ) async {
     final ledger = await openTestLedger();
     addTearDown(ledger.close);
     await _seedReferences(ledger);
@@ -180,8 +184,9 @@ void main() {
     expect(plan!.isPaused, isFalse);
   });
 
-  testWidgets('deleting a plan asks first and cancelling keeps everything',
-      (WidgetTester tester) async {
+  testWidgets('deleting a plan asks first and cancelling keeps everything', (
+    WidgetTester tester,
+  ) async {
     final ledger = await openTestLedger();
     addTearDown(ledger.close);
     await _seedReferences(ledger);
@@ -233,8 +238,9 @@ void main() {
     expect(find.text('还没有周期计划'), findsOneWidget);
   });
 
-  testWidgets('plan detail edits its own template without ordinary templates',
-      (WidgetTester tester) async {
+  testWidgets('plan detail edits its own template without ordinary templates', (
+    WidgetTester tester,
+  ) async {
     final ledger = await openTestLedger();
     addTearDown(ledger.close);
     await _seedReferences(ledger);
@@ -305,59 +311,60 @@ void main() {
     expect(plans.single.template.template.amountMinor, 150000);
   });
 
-  testWidgets('a plan dependency opens the plan detail and keeps the reference',
-      (WidgetTester tester) async {
-    final ledger = await openTestLedger();
-    addTearDown(ledger.close);
-    await _seedReferences(ledger);
-    final planId = await ledger.store.scheduledPlans.createPlan(
-      ScheduledPlanInput(
-        template: const TransactionTemplateDraft(
-          name: '每月房租',
-          kind: TransactionKind.expense,
-          sourceAccountId: 1,
-          sourceCurrency: CurrencyReview(code: 'CNY', minorDigits: 2),
-          amountMinor: 120000,
-          destinationAccountId: null,
-          destinationCurrency: null,
-          destinationAmountMinor: null,
-          categoryId: 1,
-          note: '',
-          tagIds: <int>{},
+  testWidgets(
+    'a plan dependency opens the plan detail and keeps the reference',
+    (WidgetTester tester) async {
+      final ledger = await openTestLedger();
+      addTearDown(ledger.close);
+      await _seedReferences(ledger);
+      final planId = await ledger.store.scheduledPlans.createPlan(
+        ScheduledPlanInput(
+          template: const TransactionTemplateDraft(
+            name: '每月房租',
+            kind: TransactionKind.expense,
+            sourceAccountId: 1,
+            sourceCurrency: CurrencyReview(code: 'CNY', minorDigits: 2),
+            amountMinor: 120000,
+            destinationAccountId: null,
+            destinationCurrency: null,
+            destinationAmountMinor: null,
+            categoryId: 1,
+            note: '',
+            tagIds: <int>{},
+          ),
+          timezoneId: 'Asia/Shanghai',
+          startDate: DateTime.utc(2026, 12, 1),
+          endDate: null,
+          minuteOfDay: 9 * 60,
+          frequency: ScheduledFrequency.monthly,
+          monthDays: <MonthDayOption>{const MonthDayOption.fixedDay(1)},
         ),
-        timezoneId: 'Asia/Shanghai',
-        startDate: DateTime.utc(2026, 12, 1),
-        endDate: null,
-        minuteOfDay: 9 * 60,
-        frequency: ScheduledFrequency.monthly,
-        monthDays: <MonthDayOption>{const MonthDayOption.fixedDay(1)},
-      ),
-    );
-    final dependency = await ledger.store.accounts
-        .accountTemplateDependencies(1);
-    expect(dependency.items.single.planId, planId);
+      );
+      final dependency = await ledger.store.accounts
+          .accountTemplateDependencies(1);
+      expect(dependency.items.single.planId, planId);
 
-    await tester.pumpWidget(
-      MaterialApp(
-        home: TemplateDependencyPage(
-          store: ledger.store,
-          dependency: dependency,
+      await tester.pumpWidget(
+        MaterialApp(
+          home: TemplateDependencyPage(
+            store: ledger.store,
+            dependency: dependency,
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('每月房租'));
-    await tester.pumpAndSettle();
-    expect(find.text('计划详情'), findsOneWidget);
-    // Returning without changing anything keeps the reference blocking.
-    await tester.pageBack();
-    await tester.pumpAndSettle();
-    expect(
-      (await ledger.store.accounts.accountTemplateDependencies(1))
-          .totalCount,
-      1,
-    );
-  });
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('每月房租'));
+      await tester.pumpAndSettle();
+      expect(find.text('计划详情'), findsOneWidget);
+      // Returning without changing anything keeps the reference blocking.
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(
+        (await ledger.store.accounts.accountTemplateDependencies(1)).totalCount,
+        1,
+      );
+    },
+  );
 
   testWidgets('the plan detail offers the manual apply entry', (
     WidgetTester tester,
@@ -401,4 +408,116 @@ void main() {
     expect(find.byKey(const Key('transactionAmount')), findsOneWidget);
     expect(find.text('1200.00'), findsWidgets);
   });
+
+  testWidgets(
+    'a pending occurrence keeps retrying and saving correction apart',
+    (WidgetTester tester) async {
+      final ledger = await openTestLedger();
+      addTearDown(ledger.close);
+      final fixture = await ScheduledFixture.create(ledger);
+      await ledger.store.scheduledPlans.createPlan(
+        fixture.expensePlan(
+          frequency: ScheduledFrequency.daily,
+          startDate: '2026-12-01',
+        ),
+      );
+      // A hidden category makes the posting fail and leaves the occurrence
+      // pending with a failure the page has to explain.
+      await ledger.store.categories.setCategoryHidden(fixture.categoryId, true);
+      final replacement = await ledger.store.categories.createCategory(
+        const CategoryDraft(
+          kind: TransactionKind.expense,
+          parentId: null,
+          name: '替代分类',
+          colorRgb: 0x112233,
+          builtinIconKey: 'label',
+        ),
+      );
+      // The next due instant of the plan falls inside the window opened here.
+      ledger.timeSource.currentUtc = DateTime.utc(2026, 12, 5, 4);
+      final now = ledger.timeSource.nowUtc().millisecondsSinceEpoch;
+      await ledger.store.scheduledOccurrences.scan(nowMs: now);
+      await ledger.store.scheduledOccurrences.postDue(nowMs: now);
+      final pending = await ledger.store.scheduledOccurrences
+          .loadPendingOccurrences();
+      expect(pending, isNotEmpty);
+      final occurrence = pending.first;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (BuildContext context) => TextButton(
+                onPressed: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute<void>(
+                    builder: (BuildContext context) => ScheduledOccurrencePage(
+                      store: ledger.store,
+                      occurrenceId: occurrence.id,
+                    ),
+                  ),
+                ),
+                child: const Text('打开'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('打开'));
+      await tester.pumpAndSettle();
+
+      // Nothing changed yet, so the primary action only retries the posting and
+      // the secondary saves the correction.
+      expect(find.text('待处理原因'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, '重试入账'), findsOneWidget);
+      expect(find.widgetWithText(OutlinedButton, '仅保存修正'), findsOneWidget);
+
+      // Replacing the hidden category changes the form, so the primary action
+      // now says it saves first and retries afterwards.
+      await tester.tap(find.byKey(const Key('occurrenceCategory')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('替代分类'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('选择一级分类「替代分类」'));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(FilledButton, '保存并重试入账'), findsOneWidget);
+      expect(find.widgetWithText(OutlinedButton, '仅保存修正'), findsOneWidget);
+
+      // Saving the correction alone writes no transaction and keeps the
+      // occurrence pending, which is what the secondary action means.
+      await tester.tap(find.byKey(const Key('occurrenceSaveCorrection')));
+      await tester.pumpAndSettle();
+      final afterSave = await ledger.database
+          .customSelect('SELECT COUNT(*) AS c FROM transactions')
+          .getSingle();
+      expect(afterSave.read<int>('c'), 0);
+      expect(
+        (await ledger.store.scheduledOccurrences.loadPendingOccurrences()).map(
+          (ScheduledOccurrence value) => value.id,
+        ),
+        contains(occurrence.id),
+      );
+      // The saved correction is the stored one, so only retrying is left.
+      expect(find.widgetWithText(FilledButton, '重试入账'), findsOneWidget);
+      final corrected = await ledger.store.scheduledOccurrences
+          .loadPendingOccurrences();
+      expect(
+        corrected
+            .firstWhere(
+              (ScheduledOccurrence value) => value.id == occurrence.id,
+            )
+            .snapshot
+            .categoryId,
+        replacement,
+      );
+
+      // Retrying then posts this occurrence and returns to the calling page.
+      await tester.tap(find.byKey(const Key('occurrenceRetry')));
+      await tester.pumpAndSettle();
+      expect(find.byType(ScheduledOccurrencePage), findsNothing);
+      final posted = await ledger.database
+          .customSelect('SELECT COUNT(*) AS c FROM transactions')
+          .getSingle();
+      expect(posted.read<int>('c'), 1);
+    },
+  );
 }

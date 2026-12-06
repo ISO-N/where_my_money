@@ -7,8 +7,11 @@ import '../../../../domain/models/ledger_failure.dart';
 import '../../../../domain/models/transaction_kind.dart';
 import '../../../../domain/models/transaction_template.dart';
 import '../../../../domain/money/money.dart';
+import '../../../core/layout.dart';
+import '../../../core/list_rows.dart';
 import '../../../core/widgets.dart';
 import 'template_form_page.dart';
+import '../../../core/motion.dart';
 
 /// Read only detail of one ordinary template.
 ///
@@ -52,9 +55,7 @@ class _TemplateDetailPageState extends State<TemplateDetailPage> {
       _error = null;
     });
     try {
-      final view = await widget.store.templates.findTemplate(
-        widget.templateId,
-      );
+      final view = await widget.store.templates.findTemplate(widget.templateId);
       final accounts = await widget.store.accounts.loadAccounts();
       if (!mounted) {
         return;
@@ -79,7 +80,7 @@ class _TemplateDetailPageState extends State<TemplateDetailPage> {
 
   Future<void> _edit() async {
     final saved = await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(
+      ledgerPageRoute<bool>(
         builder: (BuildContext context) => TemplateFormPage(
           store: widget.store,
           templateId: widget.templateId,
@@ -91,17 +92,17 @@ class _TemplateDetailPageState extends State<TemplateDetailPage> {
     }
   }
 
-  Currency? _currencyFor(int? accountId) => accountId == null
-      ? null
-      : _accounts[accountId]?.currency;
+  Currency? _currencyFor(int? accountId) =>
+      accountId == null ? null : _accounts[accountId]?.currency;
 
   @override
   Widget build(BuildContext context) {
+    final view = _view;
     return Scaffold(
       appBar: AppBar(
         title: const Text('模板详情'),
         actions: <Widget>[
-          if (_view != null)
+          if (view != null)
             IconButton(
               key: const Key('templateDetailEdit'),
               onPressed: _edit,
@@ -111,6 +112,18 @@ class _TemplateDetailPageState extends State<TemplateDetailPage> {
         ],
       ),
       body: _body(context),
+      // Applying the template is the only primary action of the page; editing
+      // stays in the app bar.
+      bottomNavigationBar: view == null || widget.onApply == null
+          ? null
+          : StickyActionBar(
+              primary: FilledButton.icon(
+                key: const Key('templateApply'),
+                onPressed: widget.onApply,
+                icon: const Icon(Icons.playlist_add_check),
+                label: const Text('套用记账'),
+              ),
+            ),
     );
   }
 
@@ -123,13 +136,9 @@ class _TemplateDetailPageState extends State<TemplateDetailPage> {
       return ErrorView(message: _error ?? '模板已不存在', onRetry: _load);
     }
     final template = view.template;
-    final sourceCurrency = _currencyFor(template.sourceAccountId);
-    final amountText = sourceCurrency == null
-        ? '${template.amountMinor}'
-        : Money.formatWithCode(
-            BigInt.from(template.amountMinor),
-            sourceCurrency,
-          );
+    final currency =
+        _currencyFor(template.sourceAccountId) ??
+        widget.store.currencies.find('CNY')!;
     final destinationCurrency = _currencyFor(template.destinationAccountId);
     final destinationText = template.destinationAmountMinor == null
         ? null
@@ -139,7 +148,6 @@ class _TemplateDetailPageState extends State<TemplateDetailPage> {
                   BigInt.from(template.destinationAmountMinor!),
                   destinationCurrency,
                 ));
-    final scheme = Theme.of(context).colorScheme;
     return ListView(
       padding: const EdgeInsets.all(16),
       children: <Widget>[
@@ -156,64 +164,62 @@ class _TemplateDetailPageState extends State<TemplateDetailPage> {
         ),
         if (view.hasUnavailableReference) ...<Widget>[
           const SizedBox(height: 12),
-          Card(
-            color: scheme.errorContainer,
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Text(
-                '部分引用已隐藏，套用后需在流水表单中修正才能保存流水。',
-                style: TextStyle(color: scheme.onErrorContainer),
-              ),
+          const InlineBannerCard(
+            tone: BannerTone.error,
+            message: '部分引用已隐藏，套用后需在流水表单中修正才能保存流水。',
+          ),
+        ],
+        const SizedBox(height: 16),
+        // The hero card carries the amount of the template; everything else
+        // stays in one elastic key and value card below it.
+        AmountHeroCard(
+          currency: currency,
+          amount: BigInt.from(template.amountMinor),
+          label: '模板金额',
+        ),
+        const SizedBox(height: 16),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                InfoRow(label: '类型', value: template.kind.label),
+                InfoRow(
+                  label: '账户',
+                  value: view.sourceAccountName,
+                  trailing: view.sourceAccountHidden
+                      ? const HiddenBadge()
+                      : null,
+                ),
+                if (template.kind == TransactionKind.transfer) ...<Widget>[
+                  InfoRow(
+                    label: '转入账户',
+                    value: view.destinationAccountName ?? '—',
+                    trailing: view.destinationAccountHidden
+                        ? const HiddenBadge()
+                        : null,
+                  ),
+                  InfoRow(label: '实收金额', value: destinationText ?? '—'),
+                ],
+                InfoRow(
+                  label: '分类',
+                  value: view.categoryName ?? '—',
+                  trailing: view.categoryHidden ? const HiddenBadge() : null,
+                ),
+                InfoRow(
+                  label: '标签',
+                  value: view.tags.isEmpty
+                      ? '—'
+                      : view.tags.map((tag) => tag.name).join('、'),
+                ),
+                InfoRow(
+                  label: '备注',
+                  value: template.note.isEmpty ? '—' : template.note,
+                ),
+              ],
             ),
           ),
-        ],
-        const SizedBox(height: 8),
-        InfoRow(label: '类型', value: template.kind.label),
-        InfoRow(
-          label: '账户',
-          value: view.sourceAccountName,
-          trailing: view.sourceAccountHidden ? const HiddenBadge() : null,
-        ),
-        if (template.kind == TransactionKind.transfer) ...<Widget>[
-          InfoRow(
-            label: '转入账户',
-            value: view.destinationAccountName ?? '—',
-            trailing: view.destinationAccountHidden
-                ? const HiddenBadge()
-                : null,
-          ),
-          InfoRow(label: '实收金额', value: destinationText ?? '—'),
-        ],
-        InfoRow(label: '金额', value: amountText),
-        InfoRow(
-          label: '分类',
-          value: view.categoryName ?? '—',
-          trailing: view.categoryHidden ? const HiddenBadge() : null,
-        ),
-        InfoRow(
-          label: '标签',
-          value: view.tags.isEmpty
-              ? '—'
-              : view.tags.map((tag) => tag.name).join('、'),
-        ),
-        InfoRow(
-          label: '备注',
-          value: template.note.isEmpty ? '—' : template.note,
-        ),
-        if (widget.onApply != null) ...<Widget>[
-          const SizedBox(height: 24),
-          FilledButton.icon(
-            key: const Key('templateApply'),
-            onPressed: widget.onApply,
-            icon: const Icon(Icons.playlist_add_check),
-            label: const Text('用此模板记账'),
-          ),
-        ],
-        const SizedBox(height: 8),
-        OutlinedButton.icon(
-          onPressed: _edit,
-          icon: const Icon(Icons.edit_outlined),
-          label: const Text('编辑模板'),
         ),
       ],
     );

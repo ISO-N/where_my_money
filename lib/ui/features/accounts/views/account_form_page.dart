@@ -14,6 +14,9 @@ import '../../../core/custom_icons.dart';
 import '../../../../domain/models/icon_keys.dart';
 import '../../../../domain/services/icon_selection.dart';
 import '../../../core/pickers.dart';
+import '../../../core/motion.dart';
+import '../../../core/modals.dart';
+import '../../../core/tokens.dart';
 
 /// Creates or edits a funding account.
 class AccountFormPage extends StatefulWidget {
@@ -130,7 +133,7 @@ class _AccountFormPageState extends State<AccountFormPage> {
       return;
     }
     final currency = await Navigator.of(context).push<Currency>(
-      MaterialPageRoute<Currency>(
+      ledgerPageRoute<Currency>(
         builder: (BuildContext context) => CurrencyPickerPage(
           currencies: _currencies,
           selectedCode: _currencyCode,
@@ -312,173 +315,183 @@ class _AccountFormPageState extends State<AccountFormPage> {
           : ListView(
               padding: const EdgeInsets.all(16),
               children: <Widget>[
-          TextField(
-            key: const Key('accountFormName'),
-            controller: _nameController,
-            decoration: InputDecoration(
-              labelText: '账户名称',
-              errorText: _fieldErrors['name'],
-            ),
-            textInputAction: TextInputAction.next,
-          ),
-          const SizedBox(height: 16),
-          DropdownButtonFormField<AccountType>(
-            key: const Key('accountFormType'),
-            initialValue: selectedType,
-            decoration: InputDecoration(
-              labelText: '账户类型',
-              errorText: _fieldErrors['type'],
-            ),
-            items: <DropdownMenuItem<AccountType>>[
-              for (final type in _typeOrder)
-                DropdownMenuItem<AccountType>(
-                  value: type,
-                  child: Row(
-                    children: <Widget>[
-                      Icon(iconForKey(type.iconKey), size: 18),
-                      const SizedBox(width: 8),
-                      Text(type.label),
-                      if (type.isLiability) ...<Widget>[
-                        const SizedBox(width: 8),
-                        Text(
-                          '负债',
-                          style: Theme.of(context).textTheme.labelSmall,
+                TextField(
+                  key: const Key('accountFormName'),
+                  controller: _nameController,
+                  decoration: InputDecoration(
+                    labelText: '账户名称',
+                    errorText: _fieldErrors['name'],
+                  ),
+                  textInputAction: TextInputAction.next,
+                ),
+                const SizedBox(height: 16),
+                DropdownButtonFormField<AccountType>(
+                  key: const Key('accountFormType'),
+                  initialValue: selectedType,
+                  decoration: InputDecoration(
+                    labelText: '账户类型',
+                    errorText: _fieldErrors['type'],
+                  ),
+                  items: <DropdownMenuItem<AccountType>>[
+                    for (final type in _typeOrder)
+                      DropdownMenuItem<AccountType>(
+                        value: type,
+                        child: Row(
+                          children: <Widget>[
+                            Icon(iconForKey(type.iconKey), size: 18),
+                            const SizedBox(width: 8),
+                            Text(type.label),
+                            if (type.isLiability) ...<Widget>[
+                              const SizedBox(width: 8),
+                              Text(
+                                '负债',
+                                style: Theme.of(context).textTheme.labelSmall,
+                              ),
+                            ],
+                          ],
                         ),
+                      ),
+                  ],
+                  onChanged: _submitting
+                      ? null
+                      : (AccountType? value) {
+                          if (value != null) {
+                            setState(() {
+                              _type = value;
+                              if (!value.isCreditCard) {
+                                _creditLimitController.clear();
+                                _statementDayController.clear();
+                              }
+                            });
+                          }
+                        },
+                ),
+                const SizedBox(height: 16),
+                InkWell(
+                  key: const Key('accountFormCurrency'),
+                  onTap: _pickCurrency,
+                  borderRadius: BorderRadius.circular(8),
+                  child: InputDecorator(
+                    decoration: InputDecoration(
+                      labelText: '币种',
+                      errorText: _fieldErrors['currency'],
+                      helperText: _currencyLocked ? '账户已有流水，币种已锁定' : null,
+                      suffixIcon: Icon(
+                        _currencyLocked
+                            ? Icons.lock_outline
+                            : Icons.chevron_right,
+                      ),
+                    ),
+                    child: Text(
+                      currency == null
+                          ? '请选择币种'
+                          : '${currency.code} ${currency.name}',
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                DropdownButtonFormField<int?>(
+                  initialValue: _groupId,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: '所属账户组'),
+                  items: <DropdownMenuItem<int?>>[
+                    const DropdownMenuItem<int?>(
+                      value: null,
+                      child: Text('不分组'),
+                    ),
+                    for (final group in _groups)
+                      DropdownMenuItem<int?>(
+                        value: group.id,
+                        child: Text(
+                          group.hidden ? '${group.name}（已隐藏）' : group.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                  ],
+                  onChanged: _submitting
+                      ? null
+                      : (int? value) => setState(() => _groupId = value),
+                ),
+                const SizedBox(height: 16),
+                InkWell(
+                  key: const Key('accountFormIcon'),
+                  onTap: _submitting ? null : _pickIcon,
+                  borderRadius: BorderRadius.circular(8),
+                  child: InputDecorator(
+                    decoration: const InputDecoration(
+                      labelText: '图标',
+                      suffixIcon: Icon(Icons.chevron_right),
+                    ),
+                    child: Row(
+                      children: <Widget>[
+                        IconSelectionView(
+                          store: widget.store,
+                          builtinIconKey: _iconKey,
+                          customIconId: _customIconId,
+                          fallback: iconForKey(selectedType.iconKey),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(_iconLabel()),
                       ],
-                    ],
+                    ),
                   ),
                 ),
-            ],
-            onChanged: _submitting
-                ? null
-                : (AccountType? value) {
-                    if (value != null) {
-                      setState(() {
-                        _type = value;
-                        if (!value.isCreditCard) {
-                          _creditLimitController.clear();
-                          _statementDayController.clear();
-                        }
-                      });
-                    }
-                  },
-          ),
-          const SizedBox(height: 16),
-          InkWell(
-            key: const Key('accountFormCurrency'),
-            onTap: _pickCurrency,
-            borderRadius: BorderRadius.circular(8),
-            child: InputDecorator(
-              decoration: InputDecoration(
-                labelText: '币种',
-                errorText: _fieldErrors['currency'],
-                helperText: _currencyLocked ? '账户已有流水，币种已锁定' : null,
-                suffixIcon: Icon(
-                  _currencyLocked ? Icons.lock_outline : Icons.chevron_right,
-                ),
-              ),
-              child: Text(
-                currency == null
-                    ? '请选择币种'
-                    : '${currency.code} ${currency.name}',
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-          DropdownButtonFormField<int?>(
-            initialValue: _groupId,
-            decoration: const InputDecoration(labelText: '所属账户组'),
-            items: <DropdownMenuItem<int?>>[
-              const DropdownMenuItem<int?>(value: null, child: Text('不分组')),
-              for (final group in _groups)
-                DropdownMenuItem<int?>(
-                  value: group.id,
-                  child: Text(group.hidden ? '${group.name}（已隐藏）' : group.name),
-                ),
-            ],
-            onChanged: _submitting
-                ? null
-                : (int? value) => setState(() => _groupId = value),
-          ),
-          const SizedBox(height: 16),
-          InkWell(
-            key: const Key('accountFormIcon'),
-            onTap: _submitting ? null : _pickIcon,
-            borderRadius: BorderRadius.circular(8),
-            child: InputDecorator(
-              decoration: const InputDecoration(
-                labelText: '图标',
-                suffixIcon: Icon(Icons.chevron_right),
-              ),
-              child: Row(
-                children: <Widget>[
-                  IconSelectionView(
-                    store: widget.store,
-                    builtinIconKey: _iconKey,
-                    customIconId: _customIconId,
-                    fallback: iconForKey(selectedType.iconKey),
+                if (!widget.isEditing) ...<Widget>[
+                  const SizedBox(height: 16),
+                  TextField(
+                    key: const Key('accountFormInitialBalance'),
+                    controller: _initialBalanceController,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                      signed: true,
+                    ),
+                    decoration: InputDecoration(
+                      labelText: '初始余额',
+                      hintText: '0',
+                      suffixText: currency?.code,
+                      errorText: _fieldErrors['initialBalance'],
+                      helperText: '非零时生成一笔起始调整流水',
+                    ),
                   ),
-                  const SizedBox(width: 8),
-                  Text(_iconLabel()),
+                  const SizedBox(height: 16),
+                  InkWell(
+                    onTap: _submitting ? null : _pickOpeningDate,
+                    borderRadius: BorderRadius.circular(8),
+                    child: InputDecorator(
+                      decoration: const InputDecoration(
+                        labelText: '起始日期',
+                        suffixIcon: Icon(Icons.event),
+                      ),
+                      child: Text(formatLocalDate(_openingDate)),
+                    ),
+                  ),
                 ],
-              ),
-            ),
-          ),
-          if (!widget.isEditing) ...<Widget>[
-            const SizedBox(height: 16),
-            TextField(
-              key: const Key('accountFormInitialBalance'),
-              controller: _initialBalanceController,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-                signed: true,
-              ),
-              decoration: InputDecoration(
-                labelText: '初始余额',
-                hintText: '0',
-                suffixText: currency?.code,
-                errorText: _fieldErrors['initialBalance'],
-                helperText: '非零时生成一笔起始调整流水',
-              ),
-            ),
-            const SizedBox(height: 16),
-            InkWell(
-              onTap: _submitting ? null : _pickOpeningDate,
-              borderRadius: BorderRadius.circular(8),
-              child: InputDecorator(
-                decoration: const InputDecoration(
-                  labelText: '起始日期',
-                  suffixIcon: Icon(Icons.event),
-                ),
-                child: Text(formatLocalDate(_openingDate)),
-              ),
-            ),
-          ],
-          if (selectedType.isCreditCard) ...<Widget>[
-            const SizedBox(height: 16),
-            TextField(
-              controller: _creditLimitController,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              decoration: InputDecoration(
-                labelText: '信用额度',
-                suffixText: currency?.code,
-                errorText: _fieldErrors['creditLimit'],
-              ),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _statementDayController,
-              keyboardType: TextInputType.number,
-              decoration: InputDecoration(
-                labelText: '账单日',
-                hintText: '1 - 31',
-                errorText: _fieldErrors['statementDay'],
-                helperText: '超出当月天数时按月末展示',
-              ),
-            ),
-          ],
+                if (selectedType.isCreditCard) ...<Widget>[
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: _creditLimitController,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: InputDecoration(
+                      labelText: '信用额度',
+                      suffixText: currency?.code,
+                      errorText: _fieldErrors['creditLimit'],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: _statementDayController,
+                    keyboardType: TextInputType.number,
+                    decoration: InputDecoration(
+                      labelText: '账单日',
+                      hintText: '1 - 31',
+                      errorText: _fieldErrors['statementDay'],
+                      helperText: '超出当月天数时按月末展示',
+                    ),
+                  ),
+                ],
               ],
             ),
     );
@@ -566,66 +579,129 @@ class _AccountGroupFormPageState extends State<AccountGroupFormPage> {
 
   @override
   Widget build(BuildContext context) {
-    return FormScaffold(
-      title: widget.isEditing ? '编辑账户组' : '新建账户组',
-      submitLabel: '保存账户组',
-      onSubmit: _save,
-      submitting: _submitting,
-      formError: _formError,
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : ListView(
-              padding: const EdgeInsets.all(16),
-              children: <Widget>[
-                TextField(
-                  key: const Key('groupFormName'),
-                  controller: _nameController,
-                  decoration: const InputDecoration(labelText: '账户组名称'),
-                ),
-                const SizedBox(height: 16),
-                InkWell(
-                  key: const Key('groupFormIcon'),
-                  borderRadius: BorderRadius.circular(8),
-                  onTap: () async {
-                    final selection = await pickIconSelection(
-                      context,
-                      store: widget.store,
-                      selected: _customIconId != null
-                          ? IconSelection.custom(_customIconId!)
-                          : (_iconKey == null
-                                ? null
-                                : IconSelection.builtin(_iconKey!)),
-                      fallbackBuiltinIconKey: kFallbackAccountGroupIconKey,
-                    );
-                    if (selection == null || !mounted) {
-                      return;
-                    }
-                    setState(() {
-                      _iconKey = selection.builtinIconKey;
-                      _customIconId = selection.customIconId;
-                    });
-                  },
-                  child: InputDecorator(
-                    decoration: const InputDecoration(
-                      labelText: '图标',
-                      suffixIcon: Icon(Icons.chevron_right),
-                    ),
-                    child: Row(
-                      children: <Widget>[
-                        IconSelectionView(
-                          store: widget.store,
-                          builtinIconKey: _iconKey,
-                          customIconId: _customIconId,
-                          fallback: Icons.folder,
+    if (_loading) {
+      return const Padding(
+        padding: EdgeInsets.all(24),
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+    final theme = Theme.of(context);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Flexible(
+          child: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+            children: <Widget>[
+              TextField(
+                key: const Key('groupFormName'),
+                controller: _nameController,
+                autofocus: !widget.isEditing,
+                enabled: !_submitting,
+                decoration: const InputDecoration(labelText: '账户组名称'),
+              ),
+              const SizedBox(height: 16),
+              InkWell(
+                key: const Key('groupFormIcon'),
+                borderRadius: BorderRadius.circular(kRadiusControl),
+                onTap: () async {
+                  final selection = await pickIconSelection(
+                    context,
+                    store: widget.store,
+                    selected: _customIconId != null
+                        ? IconSelection.custom(_customIconId!)
+                        : (_iconKey == null
+                              ? null
+                              : IconSelection.builtin(_iconKey!)),
+                    fallbackBuiltinIconKey: kFallbackAccountGroupIconKey,
+                  );
+                  if (selection == null || !mounted) {
+                    return;
+                  }
+                  setState(() {
+                    _iconKey = selection.builtinIconKey;
+                    _customIconId = selection.customIconId;
+                  });
+                },
+                child: InputDecorator(
+                  decoration: const InputDecoration(
+                    labelText: '图标',
+                    suffixIcon: Icon(Icons.chevron_right),
+                  ),
+                  child: Row(
+                    children: <Widget>[
+                      IconSelectionView(
+                        store: widget.store,
+                        builtinIconKey: _iconKey,
+                        customIconId: _customIconId,
+                        fallback: Icons.folder,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          _customIconId != null
+                              ? '自定义图标'
+                              : (_iconKey ?? '选择图标'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                        const SizedBox(width: 8),
-                        Text(_customIconId != null ? '自定义图标' : (_iconKey ?? '选择图标')),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
-              ],
+              ),
+              if (_formError != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Text(
+                    _formError!,
+                    key: const Key('groupFormError'),
+                    style: TextStyle(color: theme.colorScheme.error),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+          child: SizedBox(
+            height: kMinTouchTarget,
+            child: FilledButton(
+              key: const Key('groupFormSave'),
+              onPressed: _submitting ? null : _save,
+              child: _submitting
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Text('保存账户组'),
             ),
+          ),
+        ),
+      ],
     );
   }
+}
+
+/// Opens the lightweight account group form in the modal layer.
+///
+/// A group only carries a name and an icon, so it never takes a full page on a
+/// phone; from 600dp up it becomes a centred dialog. Returns true when the
+/// group was written.
+Future<bool> showAccountGroupFormModal(
+  BuildContext context, {
+  required LedgerStore store,
+  int? groupId,
+}) async {
+  final result = await showFormModal<bool>(
+    context: context,
+    title: groupId == null ? '新建账户组' : '编辑账户组',
+    dialogKey: const Key('accountGroupFormDialog'),
+    builder: (BuildContext context, VoidCallback close) =>
+        AccountGroupFormPage(store: store, groupId: groupId),
+  );
+  return result ?? false;
 }

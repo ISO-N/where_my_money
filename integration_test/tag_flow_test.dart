@@ -68,16 +68,16 @@ Future<void> _enterAmount(WidgetTester tester, Key key, String value) async {
 }
 
 Future<void> _tapScrolled(WidgetTester tester, Finder finder) async {
-  await tester.scrollUntilVisible(
-    finder,
-    200,
-    scrollable: find
-        .descendant(
-          of: find.byType(ListView),
-          matching: find.byType(Scrollable),
-        )
-        .first,
-  );
+  if (finder.evaluate().isEmpty) {
+    // A page may scroll with a vertical list, a CustomScrollView or a grid; take
+    // the first scrollable of the page instead of assuming one shape.
+    final scrollable = _verticalList().evaluate().isNotEmpty
+        ? _listScrollable()
+        : find.byType(Scrollable).first;
+    await tester.scrollUntilVisible(finder, 200, scrollable: scrollable);
+  }
+  await tester.ensureVisible(finder);
+  await tester.pumpAndSettle();
   await tester.tap(finder);
   await tester.pumpAndSettle();
 }
@@ -143,18 +143,41 @@ Future<void> _openFilter(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+/// The first vertical list of the current page.
+///
+/// The ledger's condition bar is a horizontal list and sits below a modal in
+/// the tree, so matching any `ListView` would scroll the wrong one.
+Finder _verticalList() => find
+    .byWidgetPredicate(
+      (Widget widget) =>
+          widget is ListView && widget.scrollDirection == Axis.vertical,
+    )
+    .first;
+
+Finder _listScrollable() => find
+    .descendant(of: _verticalList(), matching: find.byType(Scrollable))
+    .first;
+
 Future<void> _scrollFilterTo(WidgetTester tester, Finder finder) async {
-  await tester.scrollUntilVisible(
-    finder,
-    150,
-    scrollable: find
-        .descendant(
-          of: find.byType(ListView),
-          matching: find.byType(Scrollable),
-        )
-        .first,
-  );
+  if (finder.evaluate().isEmpty) {
+    await tester.scrollUntilVisible(
+      finder,
+      150,
+      scrollable: _listScrollable(),
+    );
+  }
+  await tester.ensureVisible(finder);
   await tester.pumpAndSettle();
+}
+
+/// Opens the tag condition group, which starts folded, and scrolls to it.
+Future<void> _openTagSection(WidgetTester tester) async {
+  if (find.byKey(const Key('filterPickTags')).evaluate().isEmpty) {
+    await _scrollFilterTo(tester, find.text('标签'));
+    await tester.tap(find.text('标签'));
+    await tester.pumpAndSettle();
+  }
+  await _scrollFilterTo(tester, find.byKey(const Key('filterPickTags')));
 }
 
 Future<void> _applyTagMode(
@@ -165,7 +188,8 @@ Future<void> _applyTagMode(
   String? note,
 }) async {
   await _openFilter(tester);
-  await _scrollFilterTo(tester, find.byKey(const Key('filterPickTags')));
+  // The condition groups start folded and report their count in the header.
+  await _openTagSection(tester);
   // Start from an empty tag selection so applying a mode never toggles a
   // previously selected tag off.
   final clearButton = find.byKey(const Key('filterClearTags'));
@@ -187,8 +211,11 @@ Future<void> _applyTagMode(
     await tester.tap(find.byKey(const Key('tagPickerConfirm')));
     await tester.pumpAndSettle();
   }
-  await tester.tap(find.text(mode));
-  await tester.pumpAndSettle();
+  // The match rule only shows while at least one tag is selected.
+  if (find.text(mode).evaluate().isNotEmpty) {
+    await tester.tap(find.text(mode));
+    await tester.pumpAndSettle();
+  }
   if (note != null) {
     await _scrollFilterTo(tester, find.byKey(const Key('filterNote')));
     await tester.enterText(find.byKey(const Key('filterNote')), note);
@@ -274,14 +301,8 @@ void main() {
     await tester.tap(find.byKey(const Key('tagGroupFormSave')));
     await tester.pumpAndSettle();
     final groupId = (await store.tags.loadGroups()).single.group.id;
-    await tester.tap(find.byKey(Key('tagGroupTile-$groupId')));
-    await tester.pumpAndSettle();
-    await tester.tap(
-      find.descendant(
-        of: find.byType(AppBar),
-        matching: find.byIcon(Icons.more_vert),
-      ),
-    );
+    // Groups open expanded, and the group actions hold the batch entry.
+    await tester.tap(find.byKey(Key('tagGroupMenu-$groupId')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('批量创建标签'));
     await tester.pumpAndSettle();
@@ -294,8 +315,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('出差'), findsOneWidget);
     expect(find.text('报销'), findsOneWidget);
-    await tester.tap(find.byType(BackButton));
-    await tester.pumpAndSettle();
+    // The batch page returns to the single tag management page.
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
 
@@ -312,10 +332,16 @@ void main() {
     }
 
     Future<void> enterNote(String note) async {
+      final field = find.byKey(const Key('transactionNote'));
       await _tapScrolled(tester, find.text('时区、备注与图片'));
+      // The low frequency section folds away again if a stray tap hits its
+      // header, so only open it while the note field is absent.
+      if (field.evaluate().isEmpty) {
+        await _tapScrolled(tester, find.text('时区、备注与图片'));
+      }
+      await tester.ensureVisible(field);
       await tester.pumpAndSettle();
-      await _tapScrolled(tester, find.byKey(const Key('transactionNote')));
-      await tester.enterText(find.byKey(const Key('transactionNote')), note);
+      await tester.enterText(field, note);
       await tester.pumpAndSettle();
       await _unfocus(tester);
     }
@@ -327,7 +353,7 @@ void main() {
     await _pickTags(tester, groupId: groupId, tagIds: <int>[trip, report]);
     await enterNote('集成支出');
     await _saveTransaction(tester);
-    expect(find.text('标签：出差、报销'), findsOneWidget);
+    expect(find.text('集成现金 · 出差 (+1) · 集成支出'), findsOneWidget);
 
     // ---- income with one tag ----------------------------------------------
     await openNew();
@@ -425,7 +451,7 @@ void main() {
     );
     expect(find.text('共 4 笔'), findsOneWidget);
     await _openFilter(tester);
-    await _scrollFilterTo(tester, find.byKey(const Key('filterPickTags')));
+    await _openTagSection(tester);
     await tester.tap(find.byKey(const Key('filterClearTags')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('filterApply')));
@@ -446,14 +472,7 @@ void main() {
 
     // ---- blocked delete offers history and hiding -----------------------
     await _openTagsSettings(tester);
-    await tester.tap(find.byKey(Key('tagGroupTile-$groupId')));
-    await tester.pumpAndSettle();
-    await tester.tap(
-      find.descendant(
-        of: find.byKey(Key('tagTile-$trip')),
-        matching: find.byIcon(Icons.more_vert),
-      ),
-    );
+    await tester.tap(find.byKey(Key('tagTile-$trip')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('删除标签'));
     await tester.pumpAndSettle();
@@ -463,12 +482,7 @@ void main() {
     expect(find.text('标签：出差'), findsWidgets);
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
-    await tester.tap(
-      find.descendant(
-        of: find.byKey(Key('tagTile-$trip')),
-        matching: find.byIcon(Icons.more_vert),
-      ),
-    );
+    await tester.tap(find.byKey(Key('tagTile-$trip')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('删除标签'));
     await tester.pumpAndSettle();
@@ -588,11 +602,11 @@ void main() {
 
     final platform = _TempLedgerPlatform(directory.path);
     final store = await LedgerStore.open(platform: platform);
-    expect(store.database.schemaVersion, 4);
+    expect(store.database.schemaVersion, 6);
     final version = await store.database
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.data.values.first, 4);
+    expect(version.data.values.first, 6);
     final tables = await store.database
         .customSelect(
           "SELECT name FROM sqlite_master WHERE type = 'table' "

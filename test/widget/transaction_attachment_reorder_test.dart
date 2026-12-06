@@ -5,9 +5,11 @@ import 'package:where_my_money/domain/models/transaction_kind.dart';
 import 'package:where_my_money/domain/models/transaction_record.dart';
 
 import '../support/attachment_flow_harness.dart';
+import '../support/viewport.dart';
 
 /// Reordering and removing already saved images, then committing the new order.
 void main() {
+  useCompactFileViewport();
   late AttachmentFlowHarness harness;
 
   setUp(() {
@@ -52,13 +54,43 @@ void main() {
 
     await harness.openManager(tester);
     expect(find.textContaining('待保存'), findsNothing);
+
+    // The viewer opens on the tapped image and pages through the whole set.
     await tester.tap(find.byKey(const Key('attachmentCard_0')));
     await harness.settleImages(tester);
-    await tester.tap(find.byKey(const Key('attachmentDown_0')));
+    expect(find.byKey(const Key('attachmentPreviewPage')), findsOneWidget);
+    expect(find.text('1 / 2'), findsOneWidget);
+    await tester.drag(
+      find.byKey(const Key('attachmentPreviewPages')),
+      const Offset(-800, 0),
+    );
     await harness.settleImages(tester);
-    // The action sheet closes after each action, so reopen it for the moved card.
-    await tester.tap(find.byKey(const Key('attachmentCard_1')));
     await harness.settleImages(tester);
+    expect(find.text('2 / 2'), findsOneWidget);
+    // The viewer is on top of the manager, so its own back button is used.
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const Key('attachmentPreviewPage')),
+        matching: find.byTooltip('Back'),
+      ),
+    );
+    // The viewer route runs a 260ms reverse transition.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    // Long pressing a tile picks it up; dropping it on the next tile swaps the
+    // two images without an action sheet.
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byKey(const Key('attachmentCard_0'))),
+    );
+    await tester.pump(const Duration(milliseconds: 600));
+    await gesture.moveTo(
+      tester.getCenter(find.byKey(const Key('attachmentCard_1'))),
+    );
+    await tester.pump();
+    await gesture.up();
+    await harness.settleImages(tester);
+    // The image that is now second is removed with its own corner badge.
     await tester.tap(find.byKey(const Key('attachmentRemove_1')));
     await harness.settleImages(tester);
     expect(find.text('图片 1/10'), findsOneWidget);

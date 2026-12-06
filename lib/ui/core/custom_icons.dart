@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/ledger_store.dart';
@@ -9,7 +12,9 @@ import '../../domain/services/icon_selection.dart';
 import '../../domain/services/media_rules.dart';
 import 'builtin_icons.dart';
 import 'media_widgets.dart';
+import 'tokens.dart';
 import 'widgets.dart';
+import './motion.dart';
 
 /// Renders the single icon of a group, account or category.
 ///
@@ -75,10 +80,7 @@ class _IconSelectionViewState extends State<IconSelectionView> {
       builder: (BuildContext context, AsyncSnapshot<CustomIcon?> snapshot) {
         final icon = snapshot.data;
         if (snapshot.connectionState != ConnectionState.done) {
-          return SizedBox(
-            width: widget.size,
-            height: widget.size,
-          );
+          return SizedBox(width: widget.size, height: widget.size);
         }
         if (icon == null) {
           return builtin;
@@ -154,14 +156,9 @@ class _IconLibraryPageState extends State<IconLibraryPage> {
     });
   }
 
+  /// Picks the file first and names it afterwards, so the name can be checked
+  /// against a preview of the file that was actually selected.
   Future<void> _import() async {
-    final name = await showDialog<String>(
-      context: context,
-      builder: (BuildContext context) => const _IconNameDialog(),
-    );
-    if (name == null || !mounted) {
-      return;
-    }
     final picked = await widget.store.picker.pickFile(
       extensions: kIconFileExtensions,
       source: MediaPickSource.files,
@@ -175,6 +172,13 @@ class _IconLibraryPageState extends State<IconLibraryPage> {
     }
     final file = picked.files.firstOrNull;
     if (file == null) {
+      return;
+    }
+    final name = await showDialog<String>(
+      context: context,
+      builder: (BuildContext context) => _IconNameDialog(file: file),
+    );
+    if (name == null || !mounted) {
       return;
     }
     setState(() {
@@ -311,17 +315,8 @@ class _IconLibraryPageState extends State<IconLibraryPage> {
                 if (_busy) const LinearProgressIndicator(),
                 Text('内置图标', style: Theme.of(context).textTheme.titleSmall),
                 const SizedBox(height: 8),
-                GridView.builder(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
+                _IconGrid(
                   itemCount: kBuiltinIconKeys.length,
-                  gridDelegate:
-                      const SliverGridDelegateWithMaxCrossAxisExtent(
-                        maxCrossAxisExtent: 64,
-                        mainAxisSpacing: 8,
-                        crossAxisSpacing: 8,
-                        mainAxisExtent: 64,
-                      ),
                   itemBuilder: (BuildContext context, int index) {
                     final key = kBuiltinIconKeys[index];
                     final isSelected =
@@ -337,10 +332,7 @@ class _IconLibraryPageState extends State<IconLibraryPage> {
                   },
                 ),
                 const SizedBox(height: 16),
-                Text(
-                  '自定义图标',
-                  style: Theme.of(context).textTheme.titleSmall,
-                ),
+                Text('自定义图标', style: Theme.of(context).textTheme.titleSmall),
                 const SizedBox(height: 8),
                 if (_icons.isEmpty)
                   Text(
@@ -374,25 +366,16 @@ class _IconLibraryPageState extends State<IconLibraryPage> {
                     ],
                   )
                 else
-                  GridView.builder(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
+                  _IconGrid(
                     itemCount: _icons.length,
-                    gridDelegate:
-                        const SliverGridDelegateWithMaxCrossAxisExtent(
-                          maxCrossAxisExtent: 64,
-                          mainAxisSpacing: 8,
-                          crossAxisSpacing: 8,
-                          mainAxisExtent: 64,
-                        ),
                     itemBuilder: (BuildContext context, int index) {
                       final icon = _icons[index];
                       return _IconTile(
                         key: Key('iconLibraryCustom_${icon.id}'),
                         selected: selected?.customIconId == icon.id,
-                        onTap: () => Navigator.of(
-                          context,
-                        ).pop(IconSelection.custom(icon.id)),
+                        onTap: () =>
+                            Navigator.of(context)
+                                .pop(IconSelection.custom(icon.id)),
                         onLongPress: _busy ? null : () => _delete(icon),
                         child: IconSelectionView(
                           store: widget.store,
@@ -410,6 +393,54 @@ class _IconLibraryPageState extends State<IconLibraryPage> {
               ],
             ),
     );
+  }
+}
+
+/// Icon grid whose column count follows a 64dp minimum tile width.
+///
+/// A phone shows four or five columns and a tablet seven or eight, so a tile
+/// never shrinks below the size of a comfortable touch target and a wide window
+/// never spreads a handful of glyphs across the whole width.
+class _IconGrid extends StatelessWidget {
+  const _IconGrid({required this.itemCount, required this.itemBuilder});
+
+  final int itemCount;
+  final Widget Function(BuildContext context, int index) itemBuilder;
+
+  /// Smallest width one tile may take.
+  static const double kMinTileWidth = 64;
+
+  /// Space between two neighbouring tiles.
+  static const double _gap = 8;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        return GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          padding: EdgeInsets.zero,
+          itemCount: itemCount,
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: columnsForWidth(constraints.maxWidth),
+            mainAxisSpacing: _gap,
+            crossAxisSpacing: _gap,
+            mainAxisExtent: kMinTileWidth,
+          ),
+          itemBuilder: itemBuilder,
+        );
+      },
+    );
+  }
+
+  /// Column count of an available [width] with a 64dp minimum tile.
+  static int columnsForWidth(double width) {
+    final count = ((width + _gap) / (kMinTileWidth + _gap)).floor();
+    if (count < 4) {
+      return 4;
+    }
+    return count > 8 ? 8 : count;
   }
 }
 
@@ -451,16 +482,29 @@ class _IconTile extends StatelessWidget {
   }
 }
 
-/// Asks for the display name of a new icon.
+/// Asks for the display name of the picked icon file.
+///
+/// The file is already chosen when this opens, so the name can be checked
+/// against a 64dp preview instead of naming something the app cannot show yet.
 class _IconNameDialog extends StatefulWidget {
-  const _IconNameDialog();
+  const _IconNameDialog({required this.file});
+
+  final PickedMediaFile file;
 
   @override
   State<_IconNameDialog> createState() => _IconNameDialogState();
 }
 
 class _IconNameDialogState extends State<_IconNameDialog> {
-  final TextEditingController _controller = TextEditingController();
+  late final TextEditingController _controller = TextEditingController(
+    text: _stem(widget.file.name),
+  );
+
+  /// File name without its extension, used as the initial name.
+  static String _stem(String name) {
+    final dot = name.lastIndexOf('.');
+    return dot <= 0 ? name : name.substring(0, dot);
+  }
 
   @override
   void dispose() {
@@ -468,27 +512,112 @@ class _IconNameDialogState extends State<_IconNameDialog> {
     super.dispose();
   }
 
+  void _submit() {
+    Navigator.of(context).pop(_controller.text.trim());
+  }
+
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return AlertDialog(
       title: const Text('导入图标'),
-      content: TextField(
-        key: const Key('iconImportName'),
-        controller: _controller,
-        autofocus: true,
-        decoration: const InputDecoration(labelText: '图标名称'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              _IconPreview(file: widget.file),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  widget.file.name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            key: const Key('iconImportName'),
+            controller: _controller,
+            autofocus: true,
+            textInputAction: TextInputAction.done,
+            decoration: const InputDecoration(labelText: '图标名称'),
+            onSubmitted: (String value) => _submit(),
+          ),
+        ],
       ),
       actions: <Widget>[
         TextButton(
+          key: const Key('iconImportCancel'),
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('取消'),
         ),
         FilledButton(
           key: const Key('iconImportConfirm'),
-          onPressed: () => Navigator.of(context).pop(_controller.text.trim()),
-          child: const Text('选择文件'),
+          onPressed: _submit,
+          child: const Text('保存'),
         ),
       ],
+    );
+  }
+}
+
+/// 64dp preview of the picked icon file, before it enters the library.
+class _IconPreview extends StatelessWidget {
+  const _IconPreview({required this.file});
+
+  final PickedMediaFile file;
+
+  static const double _size = 64;
+
+  @override
+  Widget build(BuildContext context) {
+    final isSvg = file.name.toLowerCase().endsWith('.svg');
+    final image = isSvg
+        ? SvgPicture.file(
+            File(file.path),
+            fit: BoxFit.contain,
+            placeholderBuilder: (BuildContext context) => _placeholder(context),
+            errorBuilder: (
+              BuildContext context,
+              Object error,
+              StackTrace? stack,
+            ) => _placeholder(context),
+          )
+        : Image.file(
+            File(file.path),
+            fit: BoxFit.contain,
+            cacheWidth: (_size * MediaQuery.devicePixelRatioOf(context))
+                .round(),
+            errorBuilder: (
+              BuildContext context,
+              Object error,
+              StackTrace? stack,
+            ) => _placeholder(context),
+          );
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(kRadiusMedia),
+      child: SizedBox(
+        width: _size,
+        height: _size,
+        child: ColoredBox(
+          color: Theme.of(context).colorScheme.surfaceContainerHighest,
+          child: image,
+        ),
+      ),
+    );
+  }
+
+  Widget _placeholder(BuildContext context) {
+    return Icon(
+      Icons.image_outlined,
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
     );
   }
 }
@@ -501,7 +630,7 @@ Future<IconSelection?> pickIconSelection(
   String? fallbackBuiltinIconKey,
 }) {
   return Navigator.of(context).push<IconSelection>(
-    MaterialPageRoute<IconSelection>(
+    ledgerPageRoute<IconSelection>(
       builder: (BuildContext context) => IconLibraryPage(
         store: store,
         selected: selected,
