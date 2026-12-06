@@ -1290,47 +1290,47 @@ void main() {
         'INSERT INTO scheduled_occurrences (plan_id, scheduled_local_date, '
         'timezone_id, actual_occurred_at_ms, actual_local_date, '
         'utc_offset_minutes, status, skip_reason, plan_name, kind, '
-        'source_account_id, amount_minor, destination_account_id, '
+        'source_account_id, amount_minor, currency_code, destination_account_id, '
         'destination_amount_minor, category_id, created_at_ms, updated_at_ms) '
         'VALUES ';
     for (final invalid in <String>[
       "(1, '2026-06-30', 'Asia/Shanghai', 1780300000000, '2026-06-30', 480, "
-          "'done', NULL, '房租', 'expense', 1, 100, NULL, NULL, 1, 0, 0)",
+          "'done', NULL, '房租', 'expense', 1, 100, 'CNY', NULL, NULL, 1, 0, 0)",
       "(1, '2026-06-30', 'Asia/Shanghai', 1780300000000, '2026-06-30', 480, "
-          "'pending', 'plan_paused', '房租', 'expense', 1, 100, NULL, NULL, 1, "
+          "'pending', 'plan_paused', '房租', 'expense', 1, 100, 'CNY', NULL, NULL, 1, "
           '0, 0)',
       "(1, '2026-06-30', 'Asia/Shanghai', 1780300000000, '2026-06-30', 480, "
-          "'skipped', 'month_paused', '房租', 'expense', 1, 100, NULL, NULL, 1, "
+          "'skipped', 'month_paused', '房租', 'expense', 1, 100, 'CNY', NULL, NULL, 1, "
           '0, 0)',
       "(1, '2026-06-30', 'Asia/Shanghai', 1780300000000, '2026-06-30', 480, "
-          "'pending', NULL, '房租', 'adjustment', 1, 100, NULL, NULL, NULL, 0, 0)",
+          "'pending', NULL, '房租', 'adjustment', 1, 100, 'CNY', NULL, NULL, NULL, 0, 0)",
       "(1, '2026-06-30', 'Asia/Shanghai', 1780300000000, '2026-06-30', 900, "
-          "'pending', NULL, '房租', 'expense', 1, 100, NULL, NULL, 1, 0, 0)",
+          "'pending', NULL, '房租', 'expense', 1, 100, 'CNY', NULL, NULL, 1, 0, 0)",
       "(1, '2026-6-30', 'Asia/Shanghai', 1780300000000, '2026-06-30', 480, "
-          "'pending', NULL, '房租', 'expense', 1, 100, NULL, NULL, 1, 0, 0)",
+          "'pending', NULL, '房租', 'expense', 1, 100, 'CNY', NULL, NULL, 1, 0, 0)",
       "(1, '2026-06-30', 'Asia/Shanghai', 1780300000000, '2026-06-30', 480, "
-          "'pending', NULL, '', 'expense', 1, 100, NULL, NULL, 1, 0, 0)",
+          "'pending', NULL, '', 'expense', 1, 100, 'CNY', NULL, NULL, 1, 0, 0)",
       "(1, '2026-06-30', 'Asia/Shanghai', 1780300000000, '2026-06-30', 480, "
-          "'pending', NULL, '房租', 'expense', 1, 0, NULL, NULL, 1, 0, 0)",
+          "'pending', NULL, '房租', 'expense', 1, 0, 'CNY', NULL, NULL, 1, 0, 0)",
       "(1, '2026-06-30', 'Asia/Shanghai', 1780300000000, '2026-06-30', 480, "
-          "'pending', NULL, '房租', 'transfer', 1, 100, NULL, NULL, 1, 0, 0)",
+          "'pending', NULL, '房租', 'transfer', 1, 100, 'CNY', NULL, NULL, 1, 0, 0)",
       '(9, \'2026-06-30\', \'Asia/Shanghai\', 1780300000000, \'2026-06-30\', '
-          '480, \'pending\', NULL, \'房租\', \'expense\', 1, 100, NULL, NULL, 1, '
+          '480, \'pending\', NULL, \'房租\', \'expense\', 1, 100, \'CNY\', NULL, NULL, 1, '
           '0, 0)',
     ]) {
       await expectLater(exec('$occurrences$invalid'), throwsA(anything));
     }
     await exec(
       "$occurrences(1, '2026-06-30', 'Asia/Shanghai', 1780300000000, "
-      "'2026-06-30', 480, 'pending', NULL, '房租', 'expense', 1, 350000, NULL, "
-      'NULL, 1, 0, 0)',
+      "'2026-06-30', 480, 'pending', NULL, '房租', 'expense', 1, 350000, "
+      "'CNY', NULL, NULL, 1, 0, 0)",
     );
     // One plan can have one occurrence per nominal day.
     await expectLater(
       exec(
         "$occurrences(1, '2026-06-30', 'Asia/Shanghai', 1780300000000, "
         "'2026-06-30', 480, 'pending', NULL, '房租', 'expense', 1, 350000, "
-        'NULL, NULL, 1, 0, 0)',
+        "'CNY', NULL, NULL, 1, 0, 0)",
       ),
       throwsA(anything),
     );
