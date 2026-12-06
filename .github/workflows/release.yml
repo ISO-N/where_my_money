@@ -67,7 +67,11 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "code=$code" >> "$GITHUB_OUTPUT"
 
-          latest="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>/dev/null || true)"
+          # `releases/latest` answers 404 with a JSON body that gh prints on
+          # stdout when this is the first release; the list endpoint answers `[]`
+          # instead, so an empty value really means "no release yet".
+          latest="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=1" \
+            --jq '.[0].tag_name // ""' 2>/dev/null || true)"
           if [ -z "$latest" ]; then
             echo "no previous release; $tag is the first one"
             exit 0
