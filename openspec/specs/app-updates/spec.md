@@ -1,10 +1,10 @@
-# Spec Delta
+# app-updates Specification
 
 ## Purpose
 
 让用户在应用内知道是否有新版本、把对应的安装包下载到本机，并在下载完成后交给系统安装器升级，同时保证下载结果在应用重启后依然可用。
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: 设置入口与页面信息
 
