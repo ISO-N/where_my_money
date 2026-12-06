@@ -85,8 +85,7 @@ final class FixedMonthDay extends MonthDayOption {
   String get label => '$day 日';
 
   @override
-  bool operator ==(Object other) =>
-      other is FixedMonthDay && other.day == day;
+  bool operator ==(Object other) => other is FixedMonthDay && other.day == day;
 
   @override
   int get hashCode => day.hashCode;
@@ -228,8 +227,11 @@ class ScheduledRule {
   }
 
   @override
-  int get hashCode =>
-      Object.hash(frequency, intervalDays, Object.hashAllUnordered(storedValues));
+  int get hashCode => Object.hash(
+    frequency,
+    intervalDays,
+    Object.hashAllUnordered(storedValues),
+  );
 }
 
 /// Everything a plan needs to turn its rule into nominal dates and moments.
@@ -256,14 +258,6 @@ class ScheduledPlanDefinition {
   final ScheduledRule rule;
 
   int get startDateMs => startDate.millisecondsSinceEpoch;
-
-  bool containsDate(DateTime date) {
-    if (date.isBefore(startDate)) {
-      return false;
-    }
-    final end = endDate;
-    return end == null || !date.isAfter(end);
-  }
 }
 
 /// A plan together with the persisted scan cursor and lifecycle flags.
@@ -391,10 +385,7 @@ enum ScheduledFailureField {
 enum ScheduledPostingFailureCode {
   sourceAccountMissing('source_account_missing', '来源账户已删除'),
   sourceAccountHidden('source_account_hidden', '来源账户已隐藏'),
-  sourceAccountCurrencyChanged(
-    'source_account_currency_changed',
-    '来源账户币种已变化',
-  ),
+  sourceAccountCurrencyChanged('source_account_currency_changed', '来源账户币种已变化'),
   destinationAccountMissing('destination_account_missing', '转入账户已删除'),
   destinationAccountHidden('destination_account_hidden', '转入账户已隐藏'),
   destinationAccountCurrencyChanged(
@@ -444,8 +435,7 @@ enum ScheduledPostingFailureCode {
       ScheduledPostingFailureCode.autoPostDisabled ||
       ScheduledPostingFailureCode.planDeleted ||
       ScheduledPostingFailureCode.planMissing ||
-      ScheduledPostingFailureCode.templateMissing =>
-        ScheduledFailureField.plan,
+      ScheduledPostingFailureCode.templateMissing => ScheduledFailureField.plan,
       ScheduledPostingFailureCode.occurrenceNotDue ||
       ScheduledPostingFailureCode.occurrenceNotPending ||
       ScheduledPostingFailureCode.storageUnavailable =>
@@ -622,10 +612,6 @@ int daysInMonth(int year, int month) {
   return DateTime.utc(year, month + 1, 0).day;
 }
 
-/// Whether [year] has 29 February.
-bool isLeapYear(int year) =>
-    (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
-
 /// Readable origin of one automatically posted transaction.
 ///
 /// It is derived from the still persisted occurrence, so editing the
@@ -680,7 +666,6 @@ class ScheduledMomentResolution {
     localWall: parseLocalDate(actualLocalDate),
   );
 }
-
 
 /// Everything one plan save submits.
 ///

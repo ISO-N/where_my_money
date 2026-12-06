@@ -85,10 +85,4 @@ class TagGroupViewModel extends ChangeNotifier {
     await store.tags.deleteTag(id);
     await load();
   }
-
-  Future<List<int>> batchCreate(List<String> names) async {
-    final ids = await store.tags.createTags(groupId, names);
-    await load();
-    return ids;
-  }
 }

@@ -140,17 +140,4 @@ class TransactionAttachmentStore {
     }
     return result;
   }
-
-  /// Every relative path referenced by a transaction attachment.
-  Future<Set<String>> referencedPaths() async {
-    final rows = await database
-        .customSelect(
-          'SELECT DISTINCT m.relative_path FROM transaction_attachments a '
-          'JOIN media_files m ON m.id = a.media_file_id',
-        )
-        .get();
-    return <String>{
-      for (final row in rows) row.read<String>('relative_path'),
-    };
-  }
 }

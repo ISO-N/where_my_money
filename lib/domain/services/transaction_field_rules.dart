@@ -33,8 +33,6 @@ class ReferenceRetention {
       id != null && destinationAccountId == id;
 
   bool keepsCategory(int id) => categoryId == id;
-
-  bool keepsTag(int id) => tagIds.contains(id);
 }
 
 /// Side effect free field validation shared by transactions and templates.
@@ -126,8 +124,7 @@ abstract final class TransactionFieldRules {
                 categoryParent.id != category.parentId)) {
           errors['categoryId'] = '分类层级无效';
         }
-        if (!saved.keepsCategory(category.id) &&
-            category.effectivelyHidden) {
+        if (!saved.keepsCategory(category.id) && category.effectivelyHidden) {
           errors['categoryId'] = '该分类已隐藏，不能用于新记账';
         }
       }

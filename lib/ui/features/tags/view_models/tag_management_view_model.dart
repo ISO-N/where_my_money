@@ -53,11 +53,6 @@ class TagManagementViewModel extends ChangeNotifier {
     await load();
   }
 
-  Future<void> renameGroup(int id, String name) async {
-    await store.tags.updateGroup(id, name);
-    await load();
-  }
-
   Future<void> reorderGroups(List<int> orderedIds) =>
       store.tags.reorderGroups(orderedIds);
 
