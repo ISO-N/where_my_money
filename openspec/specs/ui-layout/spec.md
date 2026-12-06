@@ -1,10 +1,10 @@
-# Spec Delta
+# ui-layout Specification
 
 ## Purpose
 
 规定跨模块的版面结构、信息层级与交互一致性：全局导航与宽屏适配、分区状态保留、表单提交区、列表行截断与金额宽度、长列表的操作可达性、选择器唯一实现、模板与计划分区结构、触控区与大字号适配，以及空态与无结果态，使真实规模的数据不会撑破排版、同一操作在各处表现一致。
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: 一级导航入口与宽屏布局
 
