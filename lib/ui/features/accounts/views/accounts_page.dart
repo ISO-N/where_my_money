@@ -12,6 +12,7 @@ import '../../../core/list_rows.dart';
 import '../../../core/sortable_list_page.dart';
 import '../../../core/widgets.dart';
 import '../../plans/views/template_dependency_page.dart';
+import '../../statistics/views/statistics_page.dart';
 import '../view_models/accounts_view_model.dart';
 import 'account_detail_page.dart';
 import 'account_form_page.dart';
@@ -102,6 +103,14 @@ class _AccountsPageState extends State<AccountsPage> {
     if (changed == true) {
       await _viewModel.load();
     }
+  }
+
+  Future<void> _openStatistics() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (BuildContext context) => StatisticsPage(store: widget.store),
+      ),
+    );
   }
 
   Future<void> _toggleGroupHidden(AccountGroup group) async {
@@ -351,6 +360,17 @@ class _AccountsPageState extends State<AccountsPage> {
       key: const Key('accountsList'),
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 96),
       children: <Widget>[
+        Card(
+          margin: const EdgeInsets.only(bottom: 12),
+          child: ListTile(
+            key: const Key('openStatistics'),
+            leading: const Icon(Icons.insights_outlined),
+            title: const Text('统计'),
+            subtitle: const Text('按期间查看收入、支出、净额与分类构成'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: _openStatistics,
+          ),
+        ),
         for (final section in overview.sections)
           _GroupSection(
             store: widget.store,
