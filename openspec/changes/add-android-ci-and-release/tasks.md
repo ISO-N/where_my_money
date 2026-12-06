@@ -4,14 +4,14 @@
 
 ## 1. 发布签名
 
-- [ ] 1.1 生成专用发布密钥对并离线备份，把 `.jks` 的 base64、store 口令、key 口令与别名写入仓库 secrets（`KEYSTORE_BASE64`、`KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_PASSWORD`）；验证：仓库 Settings → Secrets 显示这四个名字，且备份文件与口令存放在仓库之外的位置。
+- [x] 1.1 生成专用发布密钥对并离线备份，把 `.jks` 的 base64、store 口令、key 口令与别名写入仓库 secrets（`KEYSTORE_BASE64`、`KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_PASSWORD`）；验证：仓库 Settings → Secrets 显示这四个名字，且备份文件与口令存放在仓库之外的位置。
 - [x] 1.2 改 `android/app/build.gradle.kts`：当 `android/key.properties` 存在时用它构造 release `signingConfig`，不存在时保留现有的 debug 签名回退；验证：在无 `key.properties` 的干净克隆上 `timeout 600s flutter build apk --release` 成功，把 `key.properties` 放到位后重新构建，`$ANDROID_HOME/build-tools/*/apksigner verify --print-certs build/app/outputs/flutter-apk/app-release.apk` 的证书主体不再包含 `CN=Android Debug`。
 - [x] 1.3 新增 `android/key.properties.example`，字段与 1.2 读取的键一一对应；验证：`git check-ignore -v android/key.properties` 命中忽略规则，而 example 文件能被 `git status` 看到。
 
 ## 2. 主干推送的自动验证
 
 - [x] 2.1 新增 `.github/workflows/ci.yml`：`push` 到 `master` 与 `workflow_dispatch` 触发，`concurrency` 取消同分支的在途运行，ubuntu + JDK 21 + Flutter 3.50.1（开缓存）+ `libsqlite3-dev`，依次执行 `flutter pub get`、`flutter analyze`、`flutter test`；验证：`python3 -c "import yaml; list(yaml.safe_load_all(open('.github/workflows/ci.yml')))"` 能解析，且文件里不含 `integration_test`、`flutter drive` 或任何设备参数。
-- [ ] 2.2 确认主干验证在 Linux 上真实通过：把 `dev` 合并到 `master` 后观察首次运行；验证：Actions 运行显示 `flutter analyze` 无问题、`flutter test` 全部通过，失败时按具体原因单独修而不是放宽检查。
+- [x] 2.2 确认主干验证在 Linux 上真实通过：把 `dev` 合并到 `master` 后观察首次运行；验证：Actions 运行显示 `flutter analyze` 无问题、`flutter test` 全部通过，失败时按具体原因单独修而不是放宽检查。
 
 ## 3. 标签触发的发布
 
@@ -25,8 +25,8 @@
 
 ## 5. 端到端验收
 
-- [ ] 5.1 打第一个标签（默认 `v1.0.0`）后，在已安装旧构建的真机上安装该 release 的 arm64 包；验证：`adb install -r <apk>` 成功且不要求卸载，应用账本内容不变，`adb shell dumpsys package top.kariscode.wmm | grep versionName` 与标签一致。
-- [ ] 5.2 核对发布资产契约：验证：`gh release view v1.0.0 --json assets` 恰好包含 armeabi-v7a、arm64-v8a 两个 APK 与 `SHA256SUMS.txt`，没有 x86_64，且两个 APK 都由 1.2 配置的发布密钥签名。
+- [x] 5.1 打第一个标签（默认 `v1.0.0`）后，在已安装旧构建的真机上安装该 release 的 arm64 包；验证：`adb install -r <apk>` 成功且不要求卸载，应用账本内容不变，`adb shell dumpsys package top.kariscode.wmm | grep versionName` 与标签一致。
+- [x] 5.2 核对发布资产契约：验证：`gh release view v1.0.0 --json assets` 恰好包含 armeabi-v7a、arm64-v8a 两个 APK 与 `SHA256SUMS.txt`，没有 x86_64，且两个 APK 都由 1.2 配置的发布密钥签名。
 
 ## Workflow follow-up
 
