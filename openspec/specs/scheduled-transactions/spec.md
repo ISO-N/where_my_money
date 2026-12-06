@@ -1,10 +1,10 @@
-# Spec Delta
+# scheduled-transactions Specification
 
 ## Purpose
 
 让用户离线设置周期交易、用月历核对名义到期日，并在应用运行时按原定时刻自动补记。计划可暂停、恢复或删除，失败期次可追踪和单独修正，反复触发后仍可核实每次处理结果。
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: 计划配置与交易字段
 
