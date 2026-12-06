@@ -38,7 +38,7 @@ void main() {
     final version = await ledger.database
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.data.values.first, 4);
+    expect(version.data.values.first, ledger.database.schemaVersion);
 
     final columns = await ledger.database
         .customSelect("PRAGMA table_info('account_reconciliations')")

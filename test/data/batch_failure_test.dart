@@ -355,7 +355,10 @@ void main() {
       final version = await ledger.database
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(version.read<int>('user_version'), 4);
+      // A file created by this build opens at the current schema version and stays
+      // there: this test is about batch behaviour, so it tracks the version instead of
+      // pinning a literal that goes stale with every schema bump.
+      expect(version.read<int>('user_version'), ledger.database.schemaVersion);
       expect(await committedRows(ledger.database), hasLength(1));
 
       final history = await ledger.store.batch.applyHistory(

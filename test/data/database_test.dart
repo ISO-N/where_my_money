@@ -18,13 +18,13 @@ import 'package:where_my_money/domain/repositories/category_repository.dart';
 import '../support/test_ledger.dart';
 import '../support/v1_fixture.dart';
 
-/// Test only version 5: adds a column and backfills it, standing in for an
-/// application newer than the current production build (now version 4).
+/// Stands in for an application newer than the current build: it carries the
+/// current schema plus one column, stamped one version ahead.
 class FutureVersionDatabase extends AppDatabase {
   FutureVersionDatabase(super.executor);
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => AppDatabase.currentSchemaVersion + 1;
 
   @override
   Future<void> runVersionedMigrations(
@@ -32,8 +32,12 @@ class FutureVersionDatabase extends AppDatabase {
     required int from,
     required int to,
   }) async {
-    if (from < 4) {
-      await super.runVersionedMigrations(migrator, from: from, to: 4);
+    if (from < AppDatabase.currentSchemaVersion) {
+      await super.runVersionedMigrations(
+        migrator,
+        from: from,
+        to: AppDatabase.currentSchemaVersion,
+      );
     }
     await customStatement(
       'ALTER TABLE accounts ADD COLUMN migration_note TEXT',
@@ -42,13 +46,14 @@ class FutureVersionDatabase extends AppDatabase {
   }
 }
 
-/// Version 5 without a migration step: the generated helper must reject the
-/// unknown jump instead of silently opening a partially migrated ledger.
-class UnimplementedV5Database extends AppDatabase {
-  UnimplementedV5Database(super.executor);
+/// The current version plus one without a migration step: the generated helper
+/// must reject the unknown jump instead of silently opening a partially
+/// migrated ledger.
+class UnimplementedFutureDatabase extends AppDatabase {
+  UnimplementedFutureDatabase(super.executor);
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => AppDatabase.currentSchemaVersion + 1;
 }
 
 /// Injects failures into the real version 1 to version 2 migration.
@@ -186,7 +191,7 @@ void main() {
       final version = await ledger.database
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(version.data.values.first, 4);
+      expect(version.data.values.first, AppDatabase.currentSchemaVersion);
 
       final foreignKeys = await ledger.database
           .customSelect('PRAGMA foreign_keys')
@@ -314,7 +319,7 @@ void main() {
       final version = await ledger.database
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(version.data.values.first, 4);
+      expect(version.data.values.first, AppDatabase.currentSchemaVersion);
 
       final tables = await ledger.database
           .customSelect(
@@ -446,7 +451,7 @@ void main() {
       final reopenedVersion = await reopened.database
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(reopenedVersion.data.values.first, 4);
+      expect(reopenedVersion.data.values.first, AppDatabase.currentSchemaVersion);
       await reopened.close();
     },
   );
@@ -471,7 +476,7 @@ void main() {
       );
       await first.close();
 
-      final failing = UnimplementedV5Database(fileExecutor(file));
+      final failing = UnimplementedFutureDatabase(fileExecutor(file));
       await expectLater(
         failing.customSelect('SELECT 1').get(),
         throwsA(anything),
@@ -479,7 +484,7 @@ void main() {
       await failing.close();
 
       final raw = sqlite3.open(file.path);
-      expect(raw.select('PRAGMA user_version').first['user_version'], 4);
+      expect(raw.select('PRAGMA user_version').first['user_version'], AppDatabase.currentSchemaVersion);
       expect(raw.select('SELECT COUNT(*) AS c FROM accounts').first['c'], 1);
       raw.close();
 
@@ -531,7 +536,7 @@ void main() {
       final version = await reopened.database
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(version.data.values.first, 4);
+      expect(version.data.values.first, AppDatabase.currentSchemaVersion);
       expect(await readTransactionRows(reopened.database), before);
       final tagTables = await reopened.database
           .customSelect(
