@@ -9,8 +9,10 @@ import 'package:where_my_money/domain/models/transaction_kind.dart';
 import 'package:where_my_money/domain/models/transaction_record.dart';
 import 'package:where_my_money/domain/repositories/account_repository.dart';
 import 'package:where_my_money/domain/repositories/category_repository.dart';
+import 'package:where_my_money/ui/core/motion.dart';
 
 import '../support/test_ledger.dart';
+import '../support/viewport.dart';
 
 Future<void> _pumpApp(
   WidgetTester tester,
@@ -26,6 +28,7 @@ Future<void> _disposeApp(WidgetTester tester) async {
 }
 
 void main() {
+  useCompactFileViewport();
   testWidgets('first launch lands on the ledger and shows the account entry', (
     WidgetTester tester,
   ) async {
@@ -58,6 +61,33 @@ void main() {
     await tester.tap(find.byKey(const Key('navAccounts')));
     await tester.pumpAndSettle();
     expect(find.text('还没有账户'), findsOneWidget);
+  });
+
+  testWidgets('a blocked save shakes the form and keeps the field visible', (
+    WidgetTester tester,
+  ) async {
+    final ledger = await openTestLedger();
+    await _pumpApp(tester, () async => ledger.store);
+    addTearDown(() => _disposeApp(tester));
+
+    await tester.tap(find.widgetWithText(FilledButton, '创建账户'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('accountFormName')), '零钱');
+    await tester.tap(find.byKey(const Key('accountFormSave')));
+    await tester.pumpAndSettle();
+
+    // Submitting without an amount is blocked: the amount error shows, the
+    // field stays in the viewport and the body runs its damping shake once.
+    await tester.tap(find.byKey(const Key('transactionSave')));
+    await tester.pump();
+    expect(find.text('请输入金额'), findsOneWidget);
+    final shake = tester.widget<MotionShake>(find.byType(MotionShake));
+    expect(shake.trigger, greaterThan(0));
+    expect(
+      tester.getRect(find.byKey(const Key('transactionAmount'))).top,
+      greaterThanOrEqualTo(0),
+    );
+    await tester.pumpAndSettle();
   });
 
   testWidgets(
@@ -312,7 +342,8 @@ void main() {
     expect(find.textContaining('地铁'), findsNothing);
     expect(find.textContaining('备注包含'), findsOneWidget);
 
-    await tester.tap(find.text('清除'));
+    // The active condition bar clears from its fixed trailing button.
+    await tester.tap(find.byKey(const Key('filterChipBarClear')));
     await tester.pumpAndSettle();
     expect(find.textContaining('· 地铁'), findsOneWidget);
   });

@@ -10,11 +10,9 @@ import 'package:where_my_money/domain/repositories/category_repository.dart';
 import 'package:where_my_money/domain/repositories/tag_repository.dart';
 
 import '../support/test_ledger.dart';
+import '../support/viewport.dart';
 
 Future<void> _pumpApp(WidgetTester tester, LedgerStore store) async {
-  tester.view.physicalSize = const Size(1080, 2200);
-  tester.view.devicePixelRatio = 1;
-  addTearDown(tester.view.reset);
   await tester.pumpWidget(WhereMyMoneyApp(openLedger: () async => store));
   await tester.pumpAndSettle();
 }
@@ -147,12 +145,10 @@ Future<void> _selectTagInPicker(
 }
 
 void main() {
+  useCompactFileViewport();
   testWidgets('tags can be chosen, shown and edited on a transaction', (
     WidgetTester tester,
   ) async {
-    tester.view.physicalSize = const Size(1080, 2200);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
     final ledger = await openTestLedger();
     final accountId = await ledger.store.accounts.createAccount(
       const AccountDraft(
@@ -203,8 +199,8 @@ void main() {
     expect(find.text('已选 1 / 10'), findsOneWidget);
     await tester.tap(find.byKey(const Key('transactionSave')));
     await tester.pumpAndSettle();
-    // The tag is the extra fact of the row's summary line.
-    expect(find.textContaining('标签：出差'), findsOneWidget);
+    // The first tag joins the account on the row's summary line.
+    expect(find.textContaining('· 出差'), findsOneWidget);
 
     // Detail shows the tag; the edit form preloads it and changing the type
     // keeps the selection.
@@ -250,9 +246,6 @@ void main() {
   testWidgets('a newly selected hidden tag is localized and keeps input', (
     WidgetTester tester,
   ) async {
-    tester.view.physicalSize = const Size(1080, 2200);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
     final fixture = await _createFixture();
     final ledger = fixture.ledger;
     addTearDown(ledger.close);
@@ -262,9 +255,9 @@ void main() {
     await _pumpApp(tester, ledger.store);
     addTearDown(() => _disposeApp(tester));
 
-    // The row shows its tags as the single extra fact, so the row is located
-    // by that summary instead of the note text.
-    await tester.tap(find.textContaining('标签：出差、报销'));
+    // The row shows its first tag plus the count of the remaining ones, so the
+    // row is located by that summary instead of the note text.
+    await tester.tap(find.textContaining('出差 (+1)'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('编辑'));
     await tester.pumpAndSettle();
@@ -299,9 +292,6 @@ void main() {
   testWidgets('filter modes, independent clearing and tag renaming refresh', (
     WidgetTester tester,
   ) async {
-    tester.view.physicalSize = const Size(1080, 2200);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
     final fixture = await _createFixture();
     addTearDown(fixture.ledger.close);
     await _pumpApp(tester, fixture.ledger.store);
@@ -316,11 +306,16 @@ void main() {
 
     await _openFilter(tester);
     await tester.enterText(find.byKey(const Key('filterNote')), '出差');
+    // Condition groups start folded and report their count in the header.
+    await tester.tap(find.text('标签'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('filterPickTags')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(Key('tagPickerGroup-${fixture.groupId}')));
     await tester.pumpAndSettle();
-    expect(find.text('出差'), findsOneWidget);
+    // The picker is a modal layer, so the tag row is located by its key
+    // instead of by a label the filter form behind it also contains.
+    expect(find.byKey(Key('tagPickerTag-${fixture.trip}')), findsOneWidget);
     expect(find.text('已隐藏'), findsOneWidget);
     await _selectTagInPicker(
       tester,
@@ -338,9 +333,9 @@ void main() {
     expect(find.text('共 2 笔'), findsOneWidget);
     expect(find.text('已隐藏'), findsWidgets);
 
-    // Cancelling the filter page keeps the applied condition.
+    // Cancelling the filter modal keeps the applied condition.
     await _openFilter(tester);
-    await tester.tap(find.byType(BackButton));
+    await tester.tap(find.byKey(const Key('filterClose')));
     await tester.pumpAndSettle();
     expect(find.textContaining('标签 出差（包含任一）'), findsOneWidget);
 
@@ -364,6 +359,8 @@ void main() {
           .text,
       '出差',
     );
+    await tester.tap(find.text('标签'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('filterClearTags')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('filterApply')));
@@ -376,15 +373,14 @@ void main() {
   testWidgets('editing a tagged transaction out of the filter refreshes it', (
     WidgetTester tester,
   ) async {
-    tester.view.physicalSize = const Size(1080, 2200);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
     final fixture = await _createFixture();
     addTearDown(fixture.ledger.close);
     await _pumpApp(tester, fixture.ledger.store);
     addTearDown(() => _disposeApp(tester));
 
     await _openFilter(tester);
+    await tester.tap(find.text('标签'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('filterPickTags')));
     await tester.pumpAndSettle();
     await _selectTagInPicker(
@@ -396,9 +392,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('共 2 笔'), findsOneWidget);
 
-    // The row shows its tags as the single extra fact, so the row is located
-    // by that summary instead of the note text.
-    await tester.tap(find.textContaining('标签：出差、报销'));
+    // The row shows its first tag plus the count of the remaining ones, so the
+    // row is located by that summary instead of the note text.
+    await tester.tap(find.textContaining('出差 (+1)'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('编辑'));
     await tester.pumpAndSettle();

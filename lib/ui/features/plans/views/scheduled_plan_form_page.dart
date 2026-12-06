@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../app/ledger_store.dart';
-import '../../../../domain/models/category.dart';
 import '../../../../domain/models/ledger_time.dart';
 import '../../../../domain/models/scheduled_transaction.dart';
 import '../../../../domain/models/transaction_kind.dart';
@@ -12,6 +11,7 @@ import '../../../core/widgets.dart';
 import '../../categories/views/category_picker_page.dart';
 import '../../tags/views/tag_picker_page.dart';
 import '../view_models/scheduled_plan_form_controller.dart';
+import '../../../core/motion.dart';
 
 /// Creates or edits one recurring plan.
 ///
@@ -59,14 +59,11 @@ class _ScheduledPlanFormPageState extends State<ScheduledPlanFormPage> {
 
   Future<void> _pickCategory() async {
     final fields = _controller.fields!;
-    final category = await Navigator.of(context).push<Category>(
-      MaterialPageRoute<Category>(
-        builder: (BuildContext context) => CategoryPickerPage(
-          store: widget.store,
-          kind: fields.kind,
-          selectedId: fields.category?.id,
-        ),
-      ),
+    final category = await showCategoryPicker(
+      context,
+      store: widget.store,
+      kind: fields.kind,
+      selectedId: fields.category?.id,
     );
     if (!mounted || category == null) {
       return;
@@ -80,15 +77,12 @@ class _ScheduledPlanFormPageState extends State<ScheduledPlanFormPage> {
       for (final tag in fields.selectedTags)
         if (tag.hidden) tag.id,
     };
-    final selected = await Navigator.of(context).push<Set<int>>(
-      MaterialPageRoute<Set<int>>(
-        builder: (BuildContext context) => TagPickerPage(
-          store: widget.store,
-          selectedIds: fields.tagIds,
-          originalHiddenIds: hiddenOwned,
-          maxSelection: 10,
-        ),
-      ),
+    final selected = await showTagPicker(
+      context,
+      store: widget.store,
+      selectedIds: fields.tagIds,
+      originalHiddenIds: hiddenOwned,
+      maxSelection: 10,
     );
     if (!mounted || selected == null) {
       return;
@@ -130,7 +124,7 @@ class _ScheduledPlanFormPageState extends State<ScheduledPlanFormPage> {
   /// Opens the same searchable time zone page the transaction form uses.
   Future<void> _pickTimezone() async {
     final zone = await Navigator.of(context).push<String>(
-      MaterialPageRoute<String>(
+      ledgerPageRoute<String>(
         builder: (BuildContext context) => TimeZonePickerPage(
           timeService: widget.store.timeService,
           selectedZoneId: _controller.timezoneId,
@@ -211,10 +205,13 @@ class _ScheduledPlanFormPageState extends State<ScheduledPlanFormPage> {
       title: _controller.isEditing ? '编辑计划' : '新建计划',
       submitKey: const Key('planSave'),
       submitLabel: '保存计划',
-      onSubmit: _controller.isSubmitting || _controller.isLoading ? null : _save,
+      onSubmit: _controller.isSubmitting || _controller.isLoading
+          ? null
+          : _save,
       submitting: _controller.isSubmitting,
       formError: _controller.formError,
-      canLeave: _allowPop || (!_controller.isDirty && !_controller.isSubmitting),
+      canLeave:
+          _allowPop || (!_controller.isDirty && !_controller.isSubmitting),
       onLeaveBlocked: _confirmLeave,
       body: _body(context),
     );
@@ -235,299 +232,310 @@ class _ScheduledPlanFormPageState extends State<ScheduledPlanFormPage> {
       ...fields.fieldErrors,
       ..._controller.fieldErrors,
     };
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+    final existingPlan = _controller.existingPlan;
+    final notice =
+        existingPlan != null && existingPlan.template.hasUnavailableReference
+        ? _HiddenReferenceNotice(plan: existingPlan)
+        : null;
+    final transactionSection = FormSection(
+      sectionKey: const Key('planTransactionSection'),
+      title: '交易内容',
+      icon: Icons.receipt_long_outlined,
       children: <Widget>[
-        if (_controller.existingPlan?.template.hasUnavailableReference ?? false)
-          _HiddenReferenceNotice(plan: _controller.existingPlan!),
-        FormSection(
-          sectionKey: const Key('planTransactionSection'),
-          title: '交易内容',
-          icon: Icons.receipt_long_outlined,
-          children: <Widget>[
-            TextField(
-              key: const Key('planName'),
-              controller: fields.nameController,
-              enabled: !_controller.isSubmitting,
-              decoration: InputDecoration(
-                labelText: '计划名称',
-                errorText: errors['name'],
-              ),
-            ),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: SegmentedButton<TransactionKind>(
-                segments: const <ButtonSegment<TransactionKind>>[
-                  ButtonSegment<TransactionKind>(
-                    value: TransactionKind.expense,
-                    label: Text('支出'),
-                  ),
-                  ButtonSegment<TransactionKind>(
-                    value: TransactionKind.income,
-                    label: Text('收入'),
-                  ),
-                  ButtonSegment<TransactionKind>(
-                    value: TransactionKind.transfer,
-                    label: Text('转账'),
-                  ),
-                ],
-                selected: <TransactionKind>{fields.kind},
-                onSelectionChanged: _controller.isSubmitting
-                    ? null
-                    : (Set<TransactionKind> selection) =>
-                          fields.setKind(selection.first),
-              ),
-            ),
-            AccountSelectorField(
-              fieldKey: const Key('planSource'),
-              label: fields.isTransfer ? '转出账户' : '账户',
-              accounts: fields.accounts,
-              value: fields.sourceId,
-              error: errors['sourceAccountId'],
-              enabled: !_controller.isSubmitting,
-              onChanged: _controller.isSubmitting ? null : fields.setSource,
-            ),
-            if (fields.requiresDestination)
-              AccountSelectorField(
-                fieldKey: const Key('planDestination'),
-                label: '转入账户',
-                accounts: fields.accounts,
-                value: fields.destinationId,
-                error: errors['destinationAccountId'],
-                excludeId: fields.sourceId,
-                enabled: !_controller.isSubmitting,
-                onChanged: _controller.isSubmitting
-                    ? null
-                    : fields.setDestination,
-              ),
-            TextField(
-              key: const Key('planAmount'),
-              controller: fields.amountController,
-              enabled: !_controller.isSubmitting,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              decoration: InputDecoration(
-                labelText: fields.isTransfer ? '转出金额' : '金额',
-                suffixText: fields.source?.currency.code,
-                errorText: errors['amount'],
-              ),
-            ),
-            if (fields.requiresDestination && fields.isCrossCurrency)
-              TextField(
-                key: const Key('planDestinationAmount'),
-                controller: fields.destinationAmountController,
-                enabled: !_controller.isSubmitting,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                decoration: InputDecoration(
-                  labelText: '实收金额',
-                  suffixText: fields.destination?.currency.code,
-                  errorText: errors['destinationAmount'],
-                ),
-              ),
-            CategoryField(
-              fieldKey: const Key('planCategory'),
-              category: fields.category,
-              placeholder: '选择分类',
-              enabled: !_controller.isSubmitting,
-              error: errors['categoryId'],
-              onTap: _pickCategory,
-            ),
-            TagField(
-              fieldKey: const Key('planTags'),
-              tags: fields.selectedTags,
-              enabled: !_controller.isSubmitting,
-              error: errors['tagIds'],
-              helper: '可选，最多 10 个',
-              onTap: _pickTags,
-            ),
-            TextField(
-              key: const Key('planNote'),
-              controller: fields.noteController,
-              enabled: !_controller.isSubmitting,
-              minLines: 1,
-              maxLines: 3,
-              decoration: const InputDecoration(labelText: '备注'),
-            ),
-          ],
+        TextField(
+          key: const Key('planName'),
+          controller: fields.nameController,
+          enabled: !_controller.isSubmitting,
+          decoration: InputDecoration(
+            labelText: '计划名称',
+            errorText: errors['name'],
+          ),
         ),
-        FormSection(
-          sectionKey: const Key('planRuleSection'),
-          title: '重复规则',
-          icon: Icons.event_repeat_outlined,
-          summary: _ruleSummary(),
-          children: <Widget>[
-            // Five options stay reachable on a narrow screen by scrolling the
-            // single segmented control instead of overflowing the row.
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: SegmentedButton<ScheduledFrequency>(
-                key: const Key('planFrequency'),
-                segments: const <ButtonSegment<ScheduledFrequency>>[
-                  ButtonSegment<ScheduledFrequency>(
-                    value: ScheduledFrequency.daily,
-                    label: Text('每日'),
-                  ),
-                  ButtonSegment<ScheduledFrequency>(
-                    value: ScheduledFrequency.weekly,
-                    label: Text('每周'),
-                  ),
-                  ButtonSegment<ScheduledFrequency>(
-                    value: ScheduledFrequency.monthly,
-                    label: Text('每月'),
-                  ),
-                  ButtonSegment<ScheduledFrequency>(
-                    value: ScheduledFrequency.yearly,
-                    label: Text('每年'),
-                  ),
-                  ButtonSegment<ScheduledFrequency>(
-                    value: ScheduledFrequency.everyNDays,
-                    label: Text('每 N 天'),
-                  ),
-                ],
-                selected: <ScheduledFrequency>{_controller.frequency},
-                onSelectionChanged: _controller.isSubmitting
-                    ? null
-                    : (Set<ScheduledFrequency> selection) =>
-                          _controller.setFrequency(selection.first),
-              ),
+        // Three two-character labels fit a 320dp window once the redundant
+        // selected tick is gone, so the row never scrolls sideways.
+        SegmentedButton<TransactionKind>(
+          showSelectedIcon: false,
+          segments: const <ButtonSegment<TransactionKind>>[
+            ButtonSegment<TransactionKind>(
+              value: TransactionKind.expense,
+              label: Text('支出'),
             ),
-            if (_controller.usesWeekdays) _weekdayChips(context, errors),
-            if (_controller.usesMonthDays) _monthDayGrid(context, errors),
-            if (_controller.usesYearlyDate) _yearlyPicker(context, errors),
-            if (_controller.usesInterval)
-              TextField(
-                key: const Key('planIntervalDays'),
-                controller: _controller.intervalController,
-                enabled: !_controller.isSubmitting,
-                keyboardType: TextInputType.number,
-                decoration: InputDecoration(
-                  labelText: '间隔天数',
-                  helperText: '从开始日按自然日计算',
-                  errorText: errors['intervalDays'],
-                ),
-              ),
-            if (errors['weekdays'] != null)
-              FieldErrorText(errors['weekdays']),
-            if (errors['monthDays'] != null)
-              FieldErrorText(errors['monthDays']),
+            ButtonSegment<TransactionKind>(
+              value: TransactionKind.income,
+              label: Text('收入'),
+            ),
+            ButtonSegment<TransactionKind>(
+              value: TransactionKind.transfer,
+              label: Text('转账'),
+            ),
           ],
+          selected: <TransactionKind>{fields.kind},
+          onSelectionChanged: _controller.isSubmitting
+              ? null
+              : (Set<TransactionKind> selection) =>
+                    fields.setKind(selection.first),
         ),
-        FormSection(
-          sectionKey: const Key('planTimeSection'),
-          title: '时间与时区',
-          icon: Icons.schedule,
-          summary: _timeSummary(),
-          children: <Widget>[
-            InkWell(
-              key: const Key('planStartDate'),
-              onTap: _controller.isSubmitting
-                  ? null
-                  : () => _pickDate(_controller.startDateController),
-              borderRadius: BorderRadius.circular(8),
-              child: InputDecorator(
-                decoration: InputDecoration(
-                  labelText: '开始日期',
-                  suffixIcon: const Icon(Icons.event),
-                  errorText: errors['startDate'],
-                ),
-                child: Text(
-                  _controller.startDateController.text.trim().isEmpty
-                      ? '选择开始日期'
-                      : _controller.startDateController.text,
-                ),
-              ),
+        AccountSelectorField(
+          fieldKey: const Key('planSource'),
+          label: fields.isTransfer ? '转出账户' : '账户',
+          accounts: fields.accounts,
+          value: fields.sourceId,
+          error: errors['sourceAccountId'],
+          enabled: !_controller.isSubmitting,
+          onChanged: _controller.isSubmitting ? null : fields.setSource,
+        ),
+        if (fields.requiresDestination)
+          AccountSelectorField(
+            fieldKey: const Key('planDestination'),
+            label: '转入账户',
+            accounts: fields.accounts,
+            value: fields.destinationId,
+            error: errors['destinationAccountId'],
+            excludeId: fields.sourceId,
+            enabled: !_controller.isSubmitting,
+            onChanged: _controller.isSubmitting ? null : fields.setDestination,
+          ),
+        TextField(
+          key: const Key('planAmount'),
+          controller: fields.amountController,
+          enabled: !_controller.isSubmitting,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: InputDecoration(
+            labelText: fields.isTransfer ? '转出金额' : '金额',
+            suffixText: fields.source?.currency.code,
+            errorText: errors['amount'],
+          ),
+        ),
+        if (fields.requiresDestination && fields.isCrossCurrency)
+          TextField(
+            key: const Key('planDestinationAmount'),
+            controller: fields.destinationAmountController,
+            enabled: !_controller.isSubmitting,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: InputDecoration(
+              labelText: '实收金额',
+              suffixText: fields.destination?.currency.code,
+              errorText: errors['destinationAmount'],
             ),
-            InkWell(
-              key: const Key('planEndDate'),
-              onTap: _controller.isSubmitting
-                  ? null
-                  : () => _pickDate(_controller.endDateController),
-              borderRadius: BorderRadius.circular(8),
-              child: InputDecorator(
-                decoration: InputDecoration(
-                  labelText: '结束日期（可空）',
-                  suffixIcon: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      if (_controller.endDateController.text.trim().isNotEmpty)
-                        IconButton(
-                          key: const Key('planEndDateClear'),
-                          tooltip: '清除结束日期',
-                          onPressed: _controller.isSubmitting
-                              ? null
-                              : () => _controller.endDateController.clear(),
-                          icon: const Icon(Icons.clear),
-                        ),
-                      const Icon(Icons.event_busy),
-                    ],
-                  ),
-                  errorText: errors['endDate'],
-                ),
-                child: Text(
-                  _controller.endDateController.text.trim().isEmpty
-                      ? '不设结束日期'
-                      : _controller.endDateController.text,
-                ),
-              ),
-            ),
-            InkWell(
-              key: const Key('planTime'),
-              onTap: _controller.isSubmitting ? null : _pickTime,
-              borderRadius: BorderRadius.circular(8),
-              child: InputDecorator(
-                decoration: InputDecoration(
-                  labelText: '入账时间',
-                  suffixIcon: const Icon(Icons.schedule),
-                  errorText: errors['time'],
-                ),
-                child: Text(
-                  _controller.timeController.text.trim().isEmpty
-                      ? '选择入账时间'
-                      : _controller.timeController.text,
-                ),
-              ),
-            ),
-            InkWell(
-              key: const Key('planTimezone'),
-              onTap: _controller.isSubmitting ? null : _pickTimezone,
-              borderRadius: BorderRadius.circular(8),
-              child: InputDecorator(
-                decoration: InputDecoration(
-                  labelText: '计划时区',
-                  suffixIcon: const Icon(Icons.public),
-                  errorText: errors['timezone'],
-                ),
-                child: Text(
-                  _controller.timezoneId,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ),
-            Text(
-              '期次按计划时区的当地日期与时间计算；开始日和结束日都包含当天。',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ],
+          ),
+        CategoryField(
+          fieldKey: const Key('planCategory'),
+          category: fields.category,
+          placeholder: '选择分类',
+          enabled: !_controller.isSubmitting,
+          error: errors['categoryId'],
+          onTap: _pickCategory,
+        ),
+        TagField(
+          fieldKey: const Key('planTags'),
+          tags: fields.selectedTags,
+          enabled: !_controller.isSubmitting,
+          error: errors['tagIds'],
+          helper: '可选，最多 10 个',
+          onTap: _pickTags,
+        ),
+        TextField(
+          key: const Key('planNote'),
+          controller: fields.noteController,
+          enabled: !_controller.isSubmitting,
+          minLines: 1,
+          maxLines: 3,
+          decoration: const InputDecoration(labelText: '备注'),
         ),
       ],
     );
+    final ruleSection = FormSection(
+      sectionKey: const Key('planRuleSection'),
+      title: '重复规则',
+      icon: Icons.event_repeat_outlined,
+      summary: _ruleSummary(),
+      // The frequency and its day options fold away, leaving the one line
+      // summary above on screen.
+      collapsible: true,
+      initiallyExpanded: true,
+      children: <Widget>[
+        // Five options flow onto a second line instead of scrolling sideways,
+        // which keeps all of them reachable at 320dp.
+        Wrap(
+          key: const Key('planFrequency'),
+          spacing: 8,
+          runSpacing: 8,
+          children: <Widget>[
+            for (final frequency in ScheduledFrequency.values)
+              ChoiceChip(
+                key: Key('planFrequency_${frequency.name}'),
+                label: Text(_frequencyLabel(frequency)),
+                selected: _controller.frequency == frequency,
+                onSelected: _controller.isSubmitting
+                    ? null
+                    : (bool selected) {
+                        if (selected) {
+                          _controller.setFrequency(frequency);
+                        }
+                      },
+              ),
+          ],
+        ),
+        if (_controller.usesWeekdays) _weekdayChips(context, errors),
+        if (_controller.usesMonthDays) _monthDayGrid(context, errors),
+        if (_controller.usesYearlyDate) _yearlyPicker(context, errors),
+        if (_controller.usesInterval)
+          TextField(
+            key: const Key('planIntervalDays'),
+            controller: _controller.intervalController,
+            enabled: !_controller.isSubmitting,
+            keyboardType: TextInputType.number,
+            decoration: InputDecoration(
+              labelText: '间隔天数',
+              helperText: '从开始日按自然日计算',
+              errorText: errors['intervalDays'],
+            ),
+          ),
+        if (errors['weekdays'] != null) FieldErrorText(errors['weekdays']),
+        if (errors['monthDays'] != null) FieldErrorText(errors['monthDays']),
+      ],
+    );
+    final timeSection = FormSection(
+      sectionKey: const Key('planTimeSection'),
+      title: '时间与时区',
+      icon: Icons.schedule,
+      summary: _timeSummary(),
+      children: <Widget>[
+        InkWell(
+          key: const Key('planStartDate'),
+          onTap: _controller.isSubmitting
+              ? null
+              : () => _pickDate(_controller.startDateController),
+          borderRadius: BorderRadius.circular(8),
+          child: InputDecorator(
+            decoration: InputDecoration(
+              labelText: '开始日期',
+              suffixIcon: const Icon(Icons.event),
+              errorText: errors['startDate'],
+            ),
+            child: Text(
+              _controller.startDateController.text.trim().isEmpty
+                  ? '选择开始日期'
+                  : _controller.startDateController.text,
+            ),
+          ),
+        ),
+        InkWell(
+          key: const Key('planEndDate'),
+          onTap: _controller.isSubmitting
+              ? null
+              : () => _pickDate(_controller.endDateController),
+          borderRadius: BorderRadius.circular(8),
+          child: InputDecorator(
+            decoration: InputDecoration(
+              labelText: '结束日期（可空）',
+              suffixIcon: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  if (_controller.endDateController.text.trim().isNotEmpty)
+                    IconButton(
+                      key: const Key('planEndDateClear'),
+                      tooltip: '清除结束日期',
+                      onPressed: _controller.isSubmitting
+                          ? null
+                          : () => _controller.endDateController.clear(),
+                      icon: const Icon(Icons.clear),
+                    ),
+                  const Icon(Icons.event_busy),
+                ],
+              ),
+              errorText: errors['endDate'],
+            ),
+            child: Text(
+              _controller.endDateController.text.trim().isEmpty
+                  ? '不设结束日期'
+                  : _controller.endDateController.text,
+            ),
+          ),
+        ),
+        InkWell(
+          key: const Key('planTime'),
+          onTap: _controller.isSubmitting ? null : _pickTime,
+          borderRadius: BorderRadius.circular(8),
+          child: InputDecorator(
+            decoration: InputDecoration(
+              labelText: '入账时间',
+              suffixIcon: const Icon(Icons.schedule),
+              errorText: errors['time'],
+            ),
+            child: Text(
+              _controller.timeController.text.trim().isEmpty
+                  ? '选择入账时间'
+                  : _controller.timeController.text,
+            ),
+          ),
+        ),
+        InkWell(
+          key: const Key('planTimezone'),
+          onTap: _controller.isSubmitting ? null : _pickTimezone,
+          borderRadius: BorderRadius.circular(8),
+          child: InputDecorator(
+            decoration: InputDecoration(
+              labelText: '计划时区',
+              suffixIcon: const Icon(Icons.public),
+              errorText: errors['timezone'],
+            ),
+            child: Text(
+              _controller.timezoneId,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ),
+        Text(
+          '期次按计划时区的当地日期与时间计算；开始日和结束日都包含当天。',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ],
+    );
+    // Wide windows pair the transaction content with the rule and the schedule
+    // groups, so the three groups stay on one screen instead of scrolling.
+    if (Breakpoints.of(context) == ResponsiveClass.expanded) {
+      return ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+        children: <Widget>[
+          ?notice,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Expanded(child: transactionSection),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[ruleSection, timeSection],
+                ),
+              ),
+            ],
+          ),
+        ],
+      );
+    }
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+      children: <Widget>[?notice, transactionSection, ruleSection, timeSection],
+    );
+  }
+
+  /// Short label of one frequency, shared by the chips and the summary.
+  static String _frequencyLabel(ScheduledFrequency frequency) {
+    return switch (frequency) {
+      ScheduledFrequency.daily => '每日',
+      ScheduledFrequency.weekly => '每周',
+      ScheduledFrequency.monthly => '每月',
+      ScheduledFrequency.yearly => '每年',
+      ScheduledFrequency.everyNDays => '每 N 天',
+    };
   }
 
   /// One line summary of the recurrence rule shown in the group header.
   String _ruleSummary() {
-    final parts = <String>[
-      switch (_controller.frequency) {
-        ScheduledFrequency.daily => '每日',
-        ScheduledFrequency.weekly => '每周',
-        ScheduledFrequency.monthly => '每月',
-        ScheduledFrequency.yearly => '每年',
-        ScheduledFrequency.everyNDays => '每 N 天',
-      },
-    ];
+    final parts = <String>[_frequencyLabel(_controller.frequency)];
     if (_controller.usesWeekdays && _controller.weekdays.isNotEmpty) {
       final days = _controller.weekdays.toList()..sort();
       parts.add(days.map((int day) => '周${_weekdayLabel(day)}').join('、'));
@@ -582,40 +590,42 @@ class _ScheduledPlanFormPageState extends State<ScheduledPlanFormPage> {
             selected: _controller.weekdays.contains(weekday),
             onSelected: _controller.isSubmitting
                 ? null
-                : (bool selected) =>
-                      _controller.setWeekday(weekday, selected),
+                : (bool selected) => _controller.setWeekday(weekday, selected),
           ),
       ],
     );
   }
 
-  /// Month days as a grid: 28 fixed days plus the three month end options.
+  /// Month days as a seven column day grid plus the three relative options.
   ///
-  /// Cells keep a 48dp touch target and follow the available width, so a wide
-  /// window shows more columns instead of stretching single cells.
+  /// Every cell keeps a 48dp row height and the grid never scrolls sideways, so
+  /// all 28 fixed days stay visible at 320dp; the three relative options keep
+  /// their full label instead of being squeezed into a one character cell.
   Widget _monthDayGrid(BuildContext context, Map<String, String> errors) {
-    final options = <MonthDayOption>[
+    final fixedDays = <MonthDayOption>[
       for (var day = 1; day <= 28; day++) MonthDayOption.fixedDay(day),
-      const MonthDayOption.monthEnd(),
-      const MonthDayOption.secondLastDay(),
-      const MonthDayOption.thirdLastDay(),
     ];
-    return LayoutBuilder(
-      builder: (BuildContext context, BoxConstraints constraints) {
-        final columns = (constraints.maxWidth / 64).floor().clamp(3, 10);
-        return GridView.builder(
+    const relativeDays = <MonthDayOption>[
+      MonthDayOption.monthEnd(),
+      MonthDayOption.secondLastDay(),
+      MonthDayOption.thirdLastDay(),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        GridView.builder(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
           padding: EdgeInsets.zero,
-          itemCount: options.length,
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: columns,
+          itemCount: fixedDays.length,
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 7,
             mainAxisExtent: kMinTouchTarget,
             mainAxisSpacing: 6,
             crossAxisSpacing: 6,
           ),
           itemBuilder: (BuildContext context, int index) {
-            final option = options[index];
+            final option = fixedDays[index];
             final selected = _controller.monthDays.contains(option);
             return _MonthDayCell(
               key: Key('planMonthDay${option.storedValue}'),
@@ -626,8 +636,25 @@ class _ScheduledPlanFormPageState extends State<ScheduledPlanFormPage> {
                   : () => _controller.setMonthDay(option, !selected),
             );
           },
-        );
-      },
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: <Widget>[
+            for (final option in relativeDays)
+              FilterChip(
+                key: Key('planMonthDay${option.storedValue}'),
+                label: Text(option.label),
+                selected: _controller.monthDays.contains(option),
+                onSelected: _controller.isSubmitting
+                    ? null
+                    : (bool selected) =>
+                          _controller.setMonthDay(option, selected),
+              ),
+          ],
+        ),
+      ],
     );
   }
 
@@ -709,14 +736,18 @@ class _MonthDayCell extends StatelessWidget {
         borderRadius: BorderRadius.circular(10),
         child: Center(
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                color: selected ? scheme.onSecondaryContainer : null,
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            // Seven columns leave a narrow cell at 320dp, so the label scales
+            // down instead of being cut to an unreadable ellipsis.
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                label,
+                maxLines: 1,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                  color: selected ? scheme.onSecondaryContainer : null,
+                ),
               ),
             ),
           ),

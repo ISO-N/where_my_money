@@ -3,9 +3,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:where_my_money/domain/models/transaction_kind.dart';
 
 import '../support/attachment_flow_harness.dart';
+import '../support/viewport.dart';
 
 /// A balance adjustment can carry images, and committing it keeps them.
 void main() {
+  useCompactFileViewport();
   late AttachmentFlowHarness harness;
 
   setUp(() {

@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../app/ledger_store.dart';
-import '../../../../domain/models/category.dart';
 import '../../../../domain/models/ledger_failure.dart';
 import '../../../../domain/models/ledger_time.dart';
 import '../../../../domain/models/scheduled_transaction.dart';
@@ -73,7 +72,8 @@ class _ScheduledOccurrencePageState extends State<ScheduledOccurrencePage> {
         for (final account in accounts)
           (
             id: account.id,
-            label: '${account.name} (${account.currency.code})'
+            label:
+                '${account.name} (${account.currency.code})'
                 '${account.effectivelyHidden ? ' · 已隐藏' : ''}',
           ),
       ];
@@ -102,14 +102,11 @@ class _ScheduledOccurrencePageState extends State<ScheduledOccurrencePage> {
     if (occurrence == null) {
       return;
     }
-    final category = await Navigator.of(context).push<Category>(
-      MaterialPageRoute<Category>(
-        builder: (BuildContext context) => CategoryPickerPage(
-          store: widget.store,
-          kind: occurrence.snapshot.kind,
-          selectedId: _categoryId,
-        ),
-      ),
+    final category = await showCategoryPicker(
+      context,
+      store: widget.store,
+      kind: occurrence.snapshot.kind,
+      selectedId: _categoryId,
     );
     if (!mounted || category == null) {
       return;
@@ -121,18 +118,15 @@ class _ScheduledOccurrencePageState extends State<ScheduledOccurrencePage> {
   }
 
   Future<void> _pickTags() async {
-    final selected = await Navigator.of(context).push<Set<int>>(
-      MaterialPageRoute<Set<int>>(
-        builder: (BuildContext context) => TagPickerPage(
-          store: widget.store,
-          selectedIds: _tagIds,
-          originalHiddenIds: <int>{
-            for (final id in _tagIds)
-              if (_tagNames[id] == null) id,
-          },
-          maxSelection: 10,
-        ),
-      ),
+    final selected = await showTagPicker(
+      context,
+      store: widget.store,
+      selectedIds: _tagIds,
+      originalHiddenIds: <int>{
+        for (final id in _tagIds)
+          if (_tagNames[id] == null) id,
+      },
+      maxSelection: 10,
     );
     if (!mounted || selected == null) {
       return;
@@ -140,30 +134,52 @@ class _ScheduledOccurrencePageState extends State<ScheduledOccurrencePage> {
     setState(() => _tagIds = selected);
   }
 
-  Future<void> _saveCorrection() async {
+  /// Whether the correction form differs from the stored occurrence snapshot.
+  bool get _hasChanges {
     final occurrence = _occurrence;
-    if (occurrence == null || _submitting) {
-      return;
+    if (occurrence == null) {
+      return false;
     }
-    setState(() {
-      _submitting = true;
-      _formError = null;
-      _fieldErrors = const <String, String>{};
-    });
+    final snapshot = occurrence.snapshot;
+    if (_sourceAccountId != snapshot.sourceAccountId) {
+      return true;
+    }
+    if (snapshot.isTransfer &&
+        _destinationAccountId != snapshot.destinationAccountId) {
+      return true;
+    }
+    if (_categoryId != snapshot.categoryId) {
+      return true;
+    }
+    return !_sameIds(_tagIds, snapshot.tagIds);
+  }
+
+  static bool _sameIds(Set<int> left, Set<int> right) {
+    return left.length == right.length && left.containsAll(right);
+  }
+
+  /// Writes the corrected references and reloads the occurrence.
+  ///
+  /// Returns false when the write was rejected, so the caller can stop before
+  /// retrying the posting with references that were never stored.
+  Future<bool> _applyCorrection() async {
+    final occurrence = _occurrence;
+    if (occurrence == null) {
+      return false;
+    }
     try {
       await widget.store.scheduledOccurrences.correctOccurrence(
         ScheduledOccurrenceCorrection(
           occurrenceId: occurrence.id,
-          sourceAccountId: _sourceAccountId ?? occurrence.snapshot.sourceAccountId,
+          sourceAccountId:
+              _sourceAccountId ?? occurrence.snapshot.sourceAccountId,
           destinationAccountId: _destinationAccountId,
           categoryId: _categoryId,
           tagIds: _tagIds,
         ),
       );
       await _load();
-      if (mounted) {
-        showMessage(context, '已保存修正，可以重试入账');
-      }
+      return true;
     } on Object catch (error) {
       if (mounted) {
         setState(() {
@@ -175,6 +191,24 @@ class _ScheduledOccurrencePageState extends State<ScheduledOccurrencePage> {
           }
         });
       }
+      return false;
+    }
+  }
+
+  /// Saves a correction only; the occurrence stays pending.
+  Future<void> _saveCorrection() async {
+    if (_occurrence == null || _submitting) {
+      return;
+    }
+    setState(() {
+      _submitting = true;
+      _formError = null;
+      _fieldErrors = const <String, String>{};
+    });
+    try {
+      if (await _applyCorrection() && mounted) {
+        showMessage(context, '已保存修正，可以重试入账');
+      }
     } finally {
       if (mounted) {
         setState(() => _submitting = false);
@@ -182,15 +216,36 @@ class _ScheduledOccurrencePageState extends State<ScheduledOccurrencePage> {
     }
   }
 
-  Future<void> _retry() async {
-    final occurrence = _occurrence;
-    if (occurrence == null || _submitting) {
+  /// Saves the correction when the form changed, then retries the posting.
+  ///
+  /// A rejected correction stops the flow: retrying would post the old
+  /// references again and hide the reason the user has to fix.
+  Future<void> _saveAndRetry() async {
+    if (_occurrence == null || _submitting) {
       return;
     }
     setState(() {
       _submitting = true;
       _formError = null;
+      _fieldErrors = const <String, String>{};
     });
+    try {
+      if (_hasChanges && !await _applyCorrection()) {
+        return;
+      }
+      await _retryPosting();
+    } finally {
+      if (mounted) {
+        setState(() => _submitting = false);
+      }
+    }
+  }
+
+  Future<void> _retryPosting() async {
+    final occurrence = _occurrence;
+    if (occurrence == null) {
+      return;
+    }
     try {
       final outcome = await widget.store.scheduledOccurrences.retryOccurrence(
         occurrence.id,
@@ -214,10 +269,6 @@ class _ScheduledOccurrencePageState extends State<ScheduledOccurrencePage> {
     } on Object catch (error) {
       if (mounted) {
         showMessage(context, '$error');
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _submitting = false);
       }
     }
   }
@@ -246,8 +297,8 @@ class _ScheduledOccurrencePageState extends State<ScheduledOccurrencePage> {
     final currency =
         widget.store.currencies.find(snapshot.currencyCode) ??
         widget.store.currencies.find('CNY')!;
-    return ListView(
-      padding: const EdgeInsets.all(16),
+    final summary = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         Card(
           child: Padding(
@@ -265,9 +316,7 @@ class _ScheduledOccurrencePageState extends State<ScheduledOccurrencePage> {
                   '· ${occurrence.timezoneId}',
                 ),
                 const SizedBox(height: 4),
-                Text(
-                  '实际时刻 ${occurrence.occurredAt.localDateTimeLabel}',
-                ),
+                Text('实际时刻 ${occurrence.occurredAt.localDateTimeLabel}'),
                 const SizedBox(height: 12),
                 InfoRow(
                   label: '金额',
@@ -276,28 +325,34 @@ class _ScheduledOccurrencePageState extends State<ScheduledOccurrencePage> {
                     currency,
                   ),
                 ),
-                InfoRow(
-                  label: '状态',
-                  value: occurrence.status.label,
-                ),
+                InfoRow(label: '状态', value: occurrence.status.label),
               ],
             ),
           ),
         ),
-        if (occurrence.hasFailure)
+        if (occurrence.hasFailure) ...<Widget>[
+          const SizedBox(height: 12),
           Card(
             color: scheme.errorContainer,
-            margin: const EdgeInsets.only(top: 12),
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  Text(
-                    '待处理原因',
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      color: scheme.onErrorContainer,
-                    ),
+                  Row(
+                    children: <Widget>[
+                      Icon(
+                        Icons.error_outline,
+                        size: 20,
+                        color: scheme.onErrorContainer,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        '待处理原因',
+                        style: Theme.of(context).textTheme.titleSmall
+                            ?.copyWith(color: scheme.onErrorContainer),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 4),
                   Text(
@@ -316,11 +371,17 @@ class _ScheduledOccurrencePageState extends State<ScheduledOccurrencePage> {
               ),
             ),
           ),
-        const SizedBox(height: 16),
+        ],
+      ],
+    );
+    final form = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
         Text('修正引用', style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 4),
         Text(
-          '金额、币种和原定时刻保持不变；替换账户需保持该侧原币种。',
+          '金额、币种和原定时刻保持不变；替换账户需保持该侧原币种。'
+          '只保存修正不会入账，重试才会写入流水。',
           style: Theme.of(context).textTheme.bodySmall,
         ),
         const SizedBox(height: 12),
@@ -338,10 +399,7 @@ class _ScheduledOccurrencePageState extends State<ScheduledOccurrencePage> {
             for (final account in _accounts)
               DropdownMenuItem<int>(
                 value: account.id,
-                child: Text(
-                  account.label,
-                  overflow: TextOverflow.ellipsis,
-                ),
+                child: Text(account.label, overflow: TextOverflow.ellipsis),
               ),
           ],
           onChanged: _submitting
@@ -352,8 +410,7 @@ class _ScheduledOccurrencePageState extends State<ScheduledOccurrencePage> {
           const SizedBox(height: 12),
           DropdownButtonFormField<int>(
             key: const Key('occurrenceDestination'),
-            initialValue:
-                _accounts.any((a) => a.id == _destinationAccountId)
+            initialValue: _accounts.any((a) => a.id == _destinationAccountId)
                 ? _destinationAccountId
                 : null,
             isExpanded: true,
@@ -365,10 +422,7 @@ class _ScheduledOccurrencePageState extends State<ScheduledOccurrencePage> {
               for (final account in _accounts)
                 DropdownMenuItem<int>(
                   value: account.id,
-                  child: Text(
-                    account.label,
-                    overflow: TextOverflow.ellipsis,
-                  ),
+                  child: Text(account.label, overflow: TextOverflow.ellipsis),
                 ),
             ],
             onChanged: _submitting
@@ -404,36 +458,62 @@ class _ScheduledOccurrencePageState extends State<ScheduledOccurrencePage> {
             child: Text(
               _tagIds.isEmpty
                   ? '选择标签'
-                  : _tagIds
-                        .map((id) => _tagNames[id] ?? '标签 #$id')
-                        .join('、'),
+                  : _tagIds.map((id) => _tagNames[id] ?? '标签 #$id').join('、'),
             ),
           ),
         ),
       ],
     );
+    // Wide windows keep the failure reason next to the form, so the field the
+    // reason points at is never scrolled away.
+    if (Breakpoints.isExpanded(context)) {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Expanded(
+            flex: 2,
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 16, 8, 24),
+              children: <Widget>[summary],
+            ),
+          ),
+          Expanded(
+            flex: 3,
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(8, 16, 16, 24),
+              children: <Widget>[form],
+            ),
+          ),
+        ],
+      );
+    }
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: <Widget>[summary, const SizedBox(height: 16), form],
+    );
   }
 
-  /// Both actions stay reachable without scrolling; saving the correction and
-  /// retrying the posting stay distinguishable.
+  /// Both paths stay distinct: the primary saves a correction first when the
+  /// form changed and then retries the posting, the secondary only saves.
   Widget _buildActions() {
+    final changed = _hasChanges;
     return StickyActionBar(
       hint: _formError,
       secondary: OutlinedButton(
         key: const Key('occurrenceSaveCorrection'),
         onPressed: _submitting ? null : _saveCorrection,
-        child: const Text('保存修正'),
+        child: const Text('仅保存修正'),
       ),
       primary: FilledButton(
         key: const Key('occurrenceRetry'),
-        onPressed: _submitting ? null : _retry,
+        onPressed: _submitting ? null : _saveAndRetry,
         child: _submitting
             ? const SizedBox(
                 width: 20,
                 height: 20,
                 child: CircularProgressIndicator(strokeWidth: 2),
               )
-            : const Text('重试入账'),
+            : Text(changed ? '保存并重试入账' : '重试入账'),
       ),
     );
   }

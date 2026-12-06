@@ -147,7 +147,9 @@ void main() {
     await tester.tap(find.byKey(const Key('transactionSave')));
     await tester.pumpAndSettle();
     expect(find.text('一般转账'), findsOneWidget);
-    expect(find.text('-¥70.00'), findsOneWidget);
+    // A transfer amount is neutral: the direction lives in the summary line
+    // ("现金 → 美元账户"), not in a minus sign.
+    expect(find.text('¥70.00'), findsOneWidget);
     expect(find.text(r'+$10.00'), findsOneWidget);
     await _unfocus(tester);
 

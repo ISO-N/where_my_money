@@ -6,9 +6,20 @@ import '../../../../domain/models/ledger_time.dart';
 import '../../../../domain/models/transaction_kind.dart';
 import '../../../core/layout.dart';
 import '../../../core/pickers.dart';
+import '../../../core/tokens.dart';
 import '../../../core/widgets.dart';
 import '../../ledger/views/transaction_form_page.dart';
 import '../view_models/account_reconciliation_controller.dart';
+import '../../../core/motion.dart';
+
+/// Height of the pinned date and time zone condition bar.
+const double _kConditionBarHeight = 48;
+
+/// Height of the opening and closing balance comparison bar.
+const double _kComparisonBarHeight = 40;
+
+/// Width of the fixed control panel of the expanded arrangement.
+const double _kControlPanelWidth = 340;
 
 /// Timezone-aware reconciliation of one funding account.
 ///
@@ -76,9 +87,7 @@ class _AccountReconciliationPageState extends State<AccountReconciliationPage> {
   }
 
   Future<void> _pickDate({required bool start}) async {
-    final text = start
-        ? _controller.startDateText
-        : _controller.endDateText;
+    final text = start ? _controller.startDateText : _controller.endDateText;
     DateTime initial;
     try {
       initial = parseLocalDate(text);
@@ -103,7 +112,7 @@ class _AccountReconciliationPageState extends State<AccountReconciliationPage> {
 
   Future<void> _pickTimezone() async {
     final zone = await Navigator.of(context).push<String>(
-      MaterialPageRoute<String>(
+      ledgerPageRoute<String>(
         builder: (BuildContext context) => TimeZonePickerPage(
           timeService: widget.store.timeService,
           selectedZoneId: _controller.timezoneId,
@@ -153,7 +162,7 @@ class _AccountReconciliationPageState extends State<AccountReconciliationPage> {
       return;
     }
     final saved = await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(
+      ledgerPageRoute<bool>(
         builder: (BuildContext context) => TransactionFormPage(
           store: widget.store,
           initialKind: TransactionKind.adjustment,
@@ -203,6 +212,7 @@ class _AccountReconciliationPageState extends State<AccountReconciliationPage> {
       return;
     }
     await _controller.confirm();
+    landedHaptic();
     if (!mounted) {
       return;
     }
@@ -238,58 +248,25 @@ class _AccountReconciliationPageState extends State<AccountReconciliationPage> {
             }
             final preview = _controller.preview;
             final entries = preview?.entries ?? const <ReconciliationEntry>[];
-            // The header stays materialised; every row of the range is built
-            // only when it scrolls into view.
-            final rowCount = 1 + (entries.isEmpty ? 1 : entries.length) + 1;
-            return Column(
-              children: <Widget>[
-                Expanded(
-                  child: ListView.builder(
-                    key: const Key('reconciliationList'),
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                    itemCount: rowCount,
-                    itemBuilder: (BuildContext context, int index) {
-                      if (index == 0) {
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: <Widget>[
-                            _buildSummary(context),
-                            const SizedBox(height: 16),
-                            _buildConditions(context),
-                            const SizedBox(height: 16),
-                            _buildFeedback(context),
-                            _buildPreviewHeader(context),
-                          ],
-                        );
-                      }
-                      if (entries.isEmpty) {
-                        if (index == 1) {
-                          return _buildEmptyEntries(context);
-                        }
-                        return _buildReviewNote(context);
-                      }
-                      if (index <= entries.length) {
-                        return _buildEntry(context, entries[index - 1]);
-                      }
-                      return _buildReviewNote(context);
-                    },
-                  ),
-                ),
-              ],
-            );
+            if (Breakpoints.isExpanded(context)) {
+              return _buildExpanded(context, entries);
+            }
+            return _buildCompact(context, entries);
           },
         ),
-        // The pinned balances and the actions share the bottom slot so a snack
+        // The comparison line and the actions share the bottom slot so a snack
         // bar is still shown above both of them.
         bottomNavigationBar: ListenableBuilder(
           listenable: _controller,
           builder: (BuildContext context, Widget? child) {
             final preview = _controller.preview;
+            final expanded = Breakpoints.isExpanded(context);
             return Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                if (preview != null) _buildBalanceBar(context, preview),
+                if (preview != null && !expanded)
+                  _buildComparisonBar(context, preview),
                 _buildActions(context),
               ],
             );
@@ -299,37 +276,224 @@ class _AccountReconciliationPageState extends State<AccountReconciliationPage> {
     );
   }
 
-  /// Opening and closing balance stay on screen while the rows scroll.
-  Widget _buildBalanceBar(
+  /// Narrow arrangement: the header scrolls away and only the condition bar
+  /// stays pinned, which doubles the visible entry rows.
+  Widget _buildCompact(
+    BuildContext context,
+    List<ReconciliationEntry> entries,
+  ) {
+    return NestedScrollView(
+      key: const Key('reconciliationScroll'),
+      headerSliverBuilder: (BuildContext context, bool innerBoxIsScrolled) {
+        return <Widget>[
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  _buildSummary(context),
+                  const SizedBox(height: 12),
+                  _buildConditions(context),
+                  const SizedBox(height: 12),
+                  _buildFeedback(context),
+                  _buildPreviewHeader(context),
+                ],
+              ),
+            ),
+          ),
+          SliverPersistentHeader(
+            pinned: true,
+            delegate: _PinnedBarDelegate(
+              height: _kConditionBarHeight,
+              child: _buildConditionBar(context),
+            ),
+          ),
+        ];
+      },
+      body: _buildEntries(context, entries),
+    );
+  }
+
+  /// Expanded arrangement: a fixed control panel beside the full height rows.
+  Widget _buildExpanded(
+    BuildContext context,
+    List<ReconciliationEntry> entries,
+  ) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        SizedBox(
+          width: _kControlPanelWidth,
+          child: ListView(
+            key: const Key('reconciliationControls'),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+            children: <Widget>[
+              _buildSummary(context),
+              const SizedBox(height: 12),
+              _buildConditions(context),
+              const SizedBox(height: 12),
+              _buildFeedback(context),
+              _buildPreviewHeader(context),
+              if (_controller.preview != null) ...<Widget>[
+                const SizedBox(height: 12),
+                _buildComparisonPanel(context, _controller.preview!),
+              ],
+            ],
+          ),
+        ),
+        const VerticalDivider(width: 1),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              _buildConditionBar(context),
+              Expanded(child: _buildEntries(context, entries)),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildEntries(
+    BuildContext context,
+    List<ReconciliationEntry> entries,
+  ) {
+    if (entries.isEmpty) {
+      return ListView(
+        key: const Key('reconciliationList'),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+        children: <Widget>[
+          _buildEmptyEntries(context),
+          _buildReviewNote(context),
+        ],
+      );
+    }
+    return ListView.builder(
+      key: const Key('reconciliationList'),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      itemCount: entries.length + 1,
+      itemBuilder: (BuildContext context, int index) {
+        if (index == entries.length) {
+          return _buildReviewNote(context);
+        }
+        return _buildEntry(context, entries[index]);
+      },
+    );
+  }
+
+  /// Pinned summary of the range, shown once the header scrolled away.
+  Widget _buildConditionBar(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final preview = _controller.preview;
+    final text = preview == null
+        ? '${_controller.startDateText} – ${_controller.endDateText}'
+              ' · ${_controller.timezoneId}'
+        : '${preview.range.startDateText} – ${preview.range.endDateText}'
+              ' · ${preview.range.timezoneId}';
+    return Container(
+      height: _kConditionBarHeight,
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      color: kSurfaceContainer,
+      child: Row(
+        children: <Widget>[
+          Icon(Icons.event_outlined, size: 16, color: scheme.onSurfaceVariant),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              text,
+              key: const Key('reconcileConditionBar'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: withTabularFigures(
+                theme.textTheme.labelMedium?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Opening and closing on one line directly above the bottom action bar.
+  Widget _buildComparisonBar(
     BuildContext context,
     ReconciliationPreview preview,
   ) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+      height: _kComparisonBarHeight,
+      padding: const EdgeInsets.symmetric(horizontal: 16),
       decoration: BoxDecoration(
+        color: kSurface,
         border: Border(top: BorderSide(color: scheme.outlineVariant)),
       ),
       child: Row(
         children: <Widget>[
           Expanded(
-            child: _BalanceCell(
+            child: _ComparisonCell(
               label: '期初余额',
               value: _controller.formatAmount(preview.openingBalanceMinor),
             ),
           ),
+          const SizedBox(width: 12),
           Expanded(
-            child: _BalanceCell(
+            child: _ComparisonCell(
               label: '期末余额',
               value: _controller.formatAmount(preview.closingBalanceMinor),
               valueKey: const Key('reconcileClosing'),
               color: preview.closingBalanceMinor.isNegative
-                  ? scheme.error
+                  ? kExpenseMoneyColor
                   : null,
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  /// The same comparison as a card of the fixed control panel.
+  Widget _buildComparisonPanel(
+    BuildContext context,
+    ReconciliationPreview preview,
+  ) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: _BalanceCell(
+                    label: '期初余额',
+                    value: _controller.formatAmount(
+                      preview.openingBalanceMinor,
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: _BalanceCell(
+                    label: '期末余额',
+                    value: _controller.formatAmount(
+                      preview.closingBalanceMinor,
+                    ),
+                    valueKey: const Key('reconcileClosing'),
+                    color: preview.closingBalanceMinor.isNegative
+                        ? kExpenseMoneyColor
+                        : null,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -424,8 +588,10 @@ class _AccountReconciliationPageState extends State<AccountReconciliationPage> {
             Text('账面余额', style: theme.textTheme.labelMedium),
             Text(
               _controller.formatAmount(summary.balanceMinor),
-              style: theme.textTheme.headlineSmall?.copyWith(
-                color: summary.balanceMinor.isNegative ? scheme.error : null,
+              style: withTabularFigures(
+                theme.textTheme.headlineSmall?.copyWith(
+                  color: summary.balanceMinor.isNegative ? scheme.error : null,
+                ),
               ),
             ),
             const SizedBox(height: 12),
@@ -446,7 +612,7 @@ class _AccountReconciliationPageState extends State<AccountReconciliationPage> {
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
                   color: scheme.errorContainer,
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(kRadiusControl),
                 ),
                 child: Text(
                   '需要复核：最早 '
@@ -471,8 +637,10 @@ class _AccountReconciliationPageState extends State<AccountReconciliationPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            Text('核对区间（按所选时区的自然日）',
-                style: Theme.of(context).textTheme.titleSmall),
+            Text(
+              '核对区间（按所选时区的自然日）',
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
             const SizedBox(height: 8),
             Row(
               children: <Widget>[
@@ -555,7 +723,7 @@ class _AccountReconciliationPageState extends State<AccountReconciliationPage> {
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             color: scheme.errorContainer,
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(kRadiusControl),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -588,7 +756,7 @@ class _AccountReconciliationPageState extends State<AccountReconciliationPage> {
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             color: scheme.secondaryContainer,
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(kRadiusControl),
           ),
           child: Text(
             _controller.message!,
@@ -624,8 +792,10 @@ class _AccountReconciliationPageState extends State<AccountReconciliationPage> {
                   '${entry.localDate} ${entry.timeLabel}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
+                  style: withTabularFigures(
+                    theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
                   ),
                 ),
               ),
@@ -636,8 +806,10 @@ class _AccountReconciliationPageState extends State<AccountReconciliationPage> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.end,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: entry.deltaMinor.isNegative ? scheme.error : null,
+                  style: withTabularFigures(
+                    theme.textTheme.bodyMedium?.copyWith(
+                      color: entry.deltaMinor.isNegative ? scheme.error : null,
+                    ),
                   ),
                 ),
               ),
@@ -660,8 +832,10 @@ class _AccountReconciliationPageState extends State<AccountReconciliationPage> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.end,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
+                  style: withTabularFigures(
+                    theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
                   ),
                 ),
               ),
@@ -695,7 +869,79 @@ class _AccountReconciliationPageState extends State<AccountReconciliationPage> {
   }
 }
 
-/// One label/value pair of the pinned balance bar.
+/// Pins one fixed height bar at the top of a scroll view.
+class _PinnedBarDelegate extends SliverPersistentHeaderDelegate {
+  const _PinnedBarDelegate({required this.height, required this.child});
+
+  final double height;
+  final Widget child;
+
+  @override
+  double get minExtent => height;
+
+  @override
+  double get maxExtent => height;
+
+  @override
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) {
+    return child;
+  }
+
+  @override
+  bool shouldRebuild(covariant _PinnedBarDelegate oldDelegate) {
+    return oldDelegate.height != height || oldDelegate.child != child;
+  }
+}
+
+/// One label/value pair of the pinned comparison line.
+class _ComparisonCell extends StatelessWidget {
+  const _ComparisonCell({
+    required this.label,
+    required this.value,
+    this.valueKey,
+    this.color,
+  });
+
+  final String label;
+  final String value;
+  final Key? valueKey;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      children: <Widget>[
+        Text(
+          label,
+          maxLines: 1,
+          style: theme.textTheme.labelSmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            value,
+            key: valueKey,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.end,
+            style: withTabularFigures(
+              theme.textTheme.bodyMedium?.copyWith(color: color),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// One label/value pair of the control panel comparison card.
 class _BalanceCell extends StatelessWidget {
   const _BalanceCell({
     required this.label,
@@ -727,7 +973,9 @@ class _BalanceCell extends StatelessWidget {
           key: valueKey,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: theme.textTheme.titleSmall?.copyWith(color: color),
+          style: withTabularFigures(
+            theme.textTheme.titleSmall?.copyWith(color: color),
+          ),
         ),
       ],
     );

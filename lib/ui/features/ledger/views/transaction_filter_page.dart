@@ -9,8 +9,32 @@ import '../../../../domain/models/transaction_filter.dart';
 import '../../../../domain/models/transaction_kind.dart';
 import '../../../../domain/services/category_tree_builder.dart';
 import '../../../core/layout.dart';
+import '../../../core/modals.dart';
 import '../../../core/selectors.dart';
 import '../../tags/views/tag_picker_page.dart';
+
+/// Opens the condition editor in the modal layer of the current width class.
+///
+/// Compact and medium windows get a full screen dialog whose top left closes
+/// it; from 840dp up the same content slides in from the right in a 400dp side
+/// sheet while the ledger list stays visible.
+Future<TransactionFilter?> showTransactionFilter(
+  BuildContext context, {
+  required LedgerStore store,
+  required TransactionFilter initialFilter,
+}) {
+  return showFilterModal<TransactionFilter>(
+    context: context,
+    title: '筛选流水',
+    builder: (BuildContext context, VoidCallback close) =>
+        TransactionFilterPage(
+          store: store,
+          initialFilter: initialFilter,
+          embedded: true,
+          onClose: close,
+        ),
+  );
+}
 
 /// Combined condition editor for the transaction list.
 ///
@@ -21,10 +45,19 @@ class TransactionFilterPage extends StatefulWidget {
     super.key,
     required this.store,
     required this.initialFilter,
+    this.embedded = false,
+    this.onClose,
   });
 
   final LedgerStore store;
   final TransactionFilter initialFilter;
+
+  /// Whether the page renders inside an adaptive modal instead of its own
+  /// route and scaffold.
+  final bool embedded;
+
+  /// Closes the modal; only used while [embedded].
+  final VoidCallback? onClose;
 
   @override
   State<TransactionFilterPage> createState() => _TransactionFilterPageState();
@@ -166,15 +199,12 @@ class _TransactionFilterPageState extends State<TransactionFilterPage> {
   }
 
   Future<void> _pickTags() async {
-    final selected = await Navigator.of(context).push<Set<int>>(
-      MaterialPageRoute<Set<int>>(
-        builder: (BuildContext context) => TagPickerPage(
-          store: widget.store,
-          title: '选择标签条件',
-          selectedIds: _tagIds,
-          allowHiddenSelection: true,
-        ),
-      ),
+    final selected = await showTagPicker(
+      context,
+      store: widget.store,
+      title: '选择标签条件',
+      selectedIds: _tagIds,
+      allowHiddenSelection: true,
     );
     if (selected == null) {
       return;
@@ -194,124 +224,150 @@ class _TransactionFilterPageState extends State<TransactionFilterPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('筛选流水')),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : ListView(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 96),
-              children: <Widget>[
-                _section(
-                  title: '日期范围',
-                  child: Row(
-                    children: <Widget>[
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: () => _pickDate(isStart: true),
-                          child: Text(
-                            _startDate == null
-                                ? '开始日期'
-                                : formatLocalDate(_startDate!),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: () => _pickDate(isStart: false),
-                          child: Text(
-                            _endDate == null
-                                ? '结束日期'
-                                : formatLocalDate(_endDate!),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                _section(
-                  title: '交易类型',
-                  child: Wrap(
-                    spacing: 8,
-                    children: <Widget>[
-                      for (final kind in TransactionKind.values)
-                        FilterChip(
-                          label: Text(kind.label),
-                          selected: _kinds.contains(kind),
-                          onSelected: (bool selected) {
-                            setState(() {
-                              if (selected) {
-                                _kinds = <TransactionKind>{..._kinds, kind};
-                              } else {
-                                _kinds = <TransactionKind>{..._kinds}
-                                  ..remove(kind);
-                              }
-                            });
-                          },
-                        ),
-                    ],
-                  ),
-                ),
-                _section(
-                  title: '账户',
-                  summary: _accountSummary(),
-                  collapsible: true,
-                  initiallyExpanded: false,
-                  child: _buildAccounts(),
-                ),
-                _section(
-                  title: '分类',
-                  summary: _categorySummary(),
-                  collapsible: true,
-                  initiallyExpanded: false,
-                  child: _buildCategories(),
-                ),
-                _section(
-                  title: '标签',
-                  summary: _tagSummary(),
-                  collapsible: true,
-                  child: _buildTags(),
-                ),
-                _section(
-                  title: '备注关键词',
-                  child: TextField(
-                    key: const Key('filterNote'),
-                    controller: _noteController,
-                    decoration: const InputDecoration(
-                      hintText: '按字面子串匹配',
-                      prefixIcon: Icon(Icons.search),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-      bottomNavigationBar: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-          child: Row(
+    final content = _loading
+        ? const Center(child: CircularProgressIndicator())
+        : Column(
             children: <Widget>[
               Expanded(
-                child: OutlinedButton(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
+                  children: <Widget>[
+                    _section(
+                      title: '日期范围',
+                      child: Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: () => _pickDate(isStart: true),
+                              child: Text(
+                                _startDate == null
+                                    ? '开始日期'
+                                    : formatLocalDate(_startDate!),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: () => _pickDate(isStart: false),
+                              child: Text(
+                                _endDate == null
+                                    ? '结束日期'
+                                    : formatLocalDate(_endDate!),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    _section(
+                      title: '交易类型',
+                      child: Wrap(
+                        spacing: 8,
+                        children: <Widget>[
+                          for (final kind in TransactionKind.values)
+                            FilterChip(
+                              label: Text(kind.label),
+                              selected: _kinds.contains(kind),
+                              onSelected: (bool selected) {
+                                setState(() {
+                                  if (selected) {
+                                    _kinds = <TransactionKind>{..._kinds, kind};
+                                  } else {
+                                    _kinds = <TransactionKind>{..._kinds}
+                                      ..remove(kind);
+                                  }
+                                });
+                              },
+                            ),
+                        ],
+                      ),
+                    ),
+                    _section(
+                      title: '账户',
+                      summary: _accountSummary(),
+                      badgeCount: _groupIds.length + _accountIds.length,
+                      collapsible: true,
+                      child: _buildAccounts(),
+                    ),
+                    _section(
+                      title: '分类',
+                      summary: _categorySummary(),
+                      badgeCount: _categoryRootIds.length + _categoryIds.length,
+                      collapsible: true,
+                      child: _buildCategories(),
+                    ),
+                    _section(
+                      title: '标签',
+                      summary: _tagSummary(),
+                      badgeCount: _tagIds.length,
+                      collapsible: true,
+                      child: _buildTags(),
+                    ),
+                    _section(
+                      title: '备注关键词',
+                      child: TextField(
+                        key: const Key('filterNote'),
+                        controller: _noteController,
+                        decoration: const InputDecoration(
+                          hintText: '按字面子串匹配',
+                          prefixIcon: Icon(Icons.search),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              StickyActionBar(
+                primary: FilledButton(
+                  key: const Key('filterApply'),
+                  onPressed: _apply,
+                  child: const Text('应用筛选'),
+                ),
+                secondary: OutlinedButton(
+                  key: const Key('filterClear'),
                   onPressed: _clearAll,
                   child: const Text('清除筛选'),
                 ),
               ),
-              const SizedBox(width: 12),
+            ],
+          );
+    if (!widget.embedded) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('筛选流水')),
+        body: content,
+      );
+    }
+    return Column(
+      children: <Widget>[
+        // A full screen dialog and a side sheet both close from the top left.
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 4, 8, 0),
+          child: Row(
+            children: <Widget>[
+              IconButton(
+                key: const Key('filterClose'),
+                tooltip: '关闭',
+                onPressed: widget.onClose ?? () => Navigator.of(context).pop(),
+                icon: const Icon(Icons.close),
+              ),
               Expanded(
-                child: FilledButton(
-                  key: const Key('filterApply'),
-                  onPressed: _apply,
-                  child: const Text('应用筛选'),
+                child: Text(
+                  '筛选流水',
+                  style: Theme.of(context).textTheme.titleMedium,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
             ],
           ),
         ),
-      ),
+        Expanded(child: content),
+      ],
     );
   }
 
@@ -321,15 +377,37 @@ class _TransactionFilterPageState extends State<TransactionFilterPage> {
     required String title,
     required Widget child,
     String? summary,
+    int badgeCount = 0,
     bool collapsible = false,
     bool initiallyExpanded = true,
   }) {
     return FormSection(
       title: title,
       summary: summary,
+      headerTrailing: badgeCount == 0 ? null : _countBadge(context, badgeCount),
       collapsible: collapsible,
-      initiallyExpanded: initiallyExpanded,
+      initiallyExpanded: collapsible ? false : initiallyExpanded,
       children: <Widget>[child],
+    );
+  }
+
+  /// Solid count badge of a collapsed condition group.
+  Widget _countBadge(BuildContext context, int count) {
+    return Container(
+      margin: const EdgeInsets.only(left: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: ShapeDecoration(
+        color: Theme.of(context).colorScheme.primaryContainer,
+        shape: const StadiumBorder(),
+      ),
+      child: Text(
+        '已选 $count',
+        key: const Key('filterSectionCount'),
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+          color: Theme.of(context).colorScheme.onPrimaryContainer,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
     );
   }
 
@@ -368,23 +446,25 @@ class _TransactionFilterPageState extends State<TransactionFilterPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: SegmentedButton<TagMatchMode>(
-            segments: <ButtonSegment<TagMatchMode>>[
-              for (final mode in TagMatchMode.values)
-                ButtonSegment<TagMatchMode>(
-                  value: mode,
-                  label: Text(mode.label),
-                ),
-            ],
-            selected: <TagMatchMode>{_tagMatchMode},
-            onSelectionChanged: (Set<TagMatchMode> selection) {
-              setState(() => _tagMatchMode = selection.first);
-            },
+        // The match rule only matters once a tag is selected.
+        if (_tagIds.isNotEmpty)
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: SegmentedButton<TagMatchMode>(
+              segments: <ButtonSegment<TagMatchMode>>[
+                for (final mode in TagMatchMode.values)
+                  ButtonSegment<TagMatchMode>(
+                    value: mode,
+                    label: Text(mode.label),
+                  ),
+              ],
+              selected: <TagMatchMode>{_tagMatchMode},
+              onSelectionChanged: (Set<TagMatchMode> selection) {
+                setState(() => _tagMatchMode = selection.first);
+              },
+            ),
           ),
-        ),
-        const SizedBox(height: 12),
+        if (_tagIds.isNotEmpty) const SizedBox(height: 12),
         Text(
           names.isEmpty ? '未选择标签' : '已选：${names.join('、')}',
           key: const Key('filterTagSummary'),
@@ -557,15 +637,18 @@ class _TransactionFilterPageState extends State<TransactionFilterPage> {
   void _toggleCategory(Category category, bool? selected) {
     setState(() {
       if (category.isRoot) {
-        _categoryRootIds = selected == true
-            ? <int>{..._categoryRootIds, category.id}
-            : <int>{..._categoryRootIds}..remove(category.id);
+        _categoryRootIds =
+            selected == true
+                  ? <int>{..._categoryRootIds, category.id}
+                  : <int>{..._categoryRootIds}
+              ..remove(category.id);
         return;
       }
-      _categoryIds = selected == true
-          ? <int>{..._categoryIds, category.id}
-          : <int>{..._categoryIds}..remove(category.id);
+      _categoryIds =
+          selected == true
+                ? <int>{..._categoryIds, category.id}
+                : <int>{..._categoryIds}
+            ..remove(category.id);
     });
   }
-
 }

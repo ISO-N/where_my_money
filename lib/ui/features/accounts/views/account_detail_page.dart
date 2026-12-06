@@ -5,17 +5,29 @@ import '../../../../domain/models/account.dart';
 import '../../../../domain/models/account_reconciliation.dart';
 import '../../../../domain/models/transaction_filter.dart';
 import '../../../../domain/models/transaction_kind.dart';
+import '../../../../domain/models/transaction_record.dart';
 import '../../../../domain/money/money.dart';
 import '../../../../domain/services/account_rules.dart';
 import '../../../core/builtin_icons.dart';
 import '../../../core/custom_icons.dart';
+import '../../../core/layout.dart';
+import '../../../core/list_rows.dart';
+import '../../../core/tokens.dart';
 import '../../../core/widgets.dart';
 import '../../plans/views/template_dependency_page.dart';
 import '../../ledger/views/ledger_page.dart';
+import '../../ledger/views/transaction_detail_page.dart';
 import '../../ledger/views/transaction_form_page.dart';
 import 'account_form_page.dart';
 import 'account_migration_page.dart';
 import 'account_reconciliation_page.dart';
+import '../../../core/motion.dart';
+
+/// Number of recent transactions the expanded right pane previews.
+const int _kRecentPreviewCount = 8;
+
+/// Width of the left column of the expanded arrangement.
+const double _kMasterWidth = 380;
 
 /// Account summary with balance, credit card details and actions.
 class AccountDetailPage extends StatefulWidget {
@@ -35,6 +47,7 @@ class AccountDetailPage extends StatefulWidget {
 class _AccountDetailPageState extends State<AccountDetailPage> {
   Account? _account;
   AccountReconciliationSummary? _reconciliation;
+  List<TransactionListItem> _recent = const <TransactionListItem>[];
   CreditCardDisplay _display = CreditCardDisplay.debt;
   bool _loading = true;
   bool _changed = false;
@@ -48,16 +61,23 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
   Future<void> _load() async {
     final account = await widget.store.accounts.findAccount(widget.accountId);
     AccountReconciliationSummary? reconciliation;
+    List<TransactionListItem> recent = const <TransactionListItem>[];
     if (account != null) {
       // The summary is read from one snapshot so the balance, the last
       // confirmation and the unreconciled count always describe the same ledger.
       reconciliation = await widget.store.reconcile.loadSummary(account.id);
+      final page = await widget.store.transactions.loadPage(
+        filter: TransactionFilter(accountIds: <int>{account.id}),
+        limit: _kRecentPreviewCount,
+      );
+      recent = page.items;
     }
     final display = await widget.store.settings.loadCreditCardDisplay();
     if (mounted) {
       setState(() {
         _account = account;
         _reconciliation = reconciliation;
+        _recent = recent;
         _display = display;
         _loading = false;
       });
@@ -66,7 +86,7 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
 
   Future<void> _openReconciliation() async {
     final changed = await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(
+      ledgerPageRoute<bool>(
         builder: (BuildContext context) => AccountReconciliationPage(
           store: widget.store,
           accountId: widget.accountId,
@@ -81,7 +101,7 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
 
   Future<void> _openMigration() async {
     final migrated = await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(
+      ledgerPageRoute<bool>(
         builder: (BuildContext context) => AccountMigrationPage(
           store: widget.store,
           sourceAccountId: widget.accountId,
@@ -96,7 +116,7 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
 
   Future<void> _edit() async {
     final changed = await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(
+      ledgerPageRoute<bool>(
         builder: (BuildContext context) =>
             AccountFormPage(store: widget.store, accountId: widget.accountId),
       ),
@@ -109,7 +129,7 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
 
   Future<void> _openLedger({String? title}) async {
     await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
+      ledgerPageRoute<void>(
         builder: (BuildContext context) => LedgerPage(
           store: widget.store,
           title: title ?? _account?.name ?? '流水',
@@ -121,9 +141,22 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
     await _load();
   }
 
+  Future<void> _openTransaction(int transactionId) async {
+    await Navigator.of(context).push<bool>(
+      ledgerPageRoute<bool>(
+        builder: (BuildContext context) => TransactionDetailPage(
+          store: widget.store,
+          transactionId: transactionId,
+        ),
+      ),
+    );
+    _changed = true;
+    await _load();
+  }
+
   Future<void> _adjustBalance() async {
     final saved = await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(
+      ledgerPageRoute<bool>(
         builder: (BuildContext context) => TransactionFormPage(
           store: widget.store,
           initialKind: TransactionKind.adjustment,
@@ -177,8 +210,9 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
     final blockers = await widget.store.accounts.accountDeleteBlockers(
       account.id,
     );
-    final templates = await widget.store.accounts
-        .accountTemplateDependencies(account.id);
+    final templates = await widget.store.accounts.accountTemplateDependencies(
+      account.id,
+    );
     if (!mounted) {
       return;
     }
@@ -258,32 +292,36 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
                 tooltip: '更多操作',
                 onSelected: (String value) async {
                   switch (value) {
+                    case 'migrate':
+                      await _openMigration();
                     case 'hidden':
                       await _toggleHidden();
                     case 'delete':
                       await _delete();
                   }
                 },
-                itemBuilder: (BuildContext context) =>
-                    <PopupMenuEntry<String>>[
-                      PopupMenuItem<String>(
-                        key: const Key('accountToggleHidden'),
-                        value: 'hidden',
-                        child: Text(
-                          _account!.hidden ? '恢复账户' : '隐藏账户',
-                        ),
+                itemBuilder: (BuildContext context) => <PopupMenuEntry<String>>[
+                  const PopupMenuItem<String>(
+                    key: Key('accountMigrationMenu'),
+                    value: 'migrate',
+                    child: Text('迁移全部流水'),
+                  ),
+                  PopupMenuItem<String>(
+                    key: const Key('accountToggleHidden'),
+                    value: 'hidden',
+                    child: Text(_account!.hidden ? '恢复账户' : '隐藏账户'),
+                  ),
+                  PopupMenuItem<String>(
+                    key: const Key('accountDelete'),
+                    value: 'delete',
+                    child: Text(
+                      '删除账户',
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
                       ),
-                      PopupMenuItem<String>(
-                        key: const Key('accountDelete'),
-                        value: 'delete',
-                        child: Text(
-                          '删除账户',
-                          style: TextStyle(
-                            color: Theme.of(context).colorScheme.error,
-                          ),
-                        ),
-                      ),
-                    ],
+                    ),
+                  ),
+                ],
               ),
           ],
         ),
@@ -305,14 +343,180 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
     return '$base · 未对账 ${summary.unreconciledCount} 笔$review';
   }
 
-  Widget _buildReconciliationCard(BuildContext context, Account account) {
-    final summary = _reconciliation;
-    if (summary == null) {
-      return const SizedBox.shrink();
-    }
+  /// Hero amount, name and identity of the account.
+  Widget _buildAssetCard(BuildContext context, Account account) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final state = summary.state;
+    final currency = account.currency;
+    final headline = accountHeadlineAmount(
+      account,
+      _display,
+      format: (BigInt minor) => Money.formatWithSymbol(minor, currency),
+    );
+    final amountColor = account.balanceMinor.isNegative
+        ? kExpenseMoneyColor
+        : scheme.onSurface;
+    final label = account.isCreditCard
+        ? (_display == CreditCardDisplay.availableCredit &&
+                  account.availableCreditMinor != null
+              ? '可用额度'
+              : '欠款')
+        : '账面余额';
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                CircleAvatar(
+                  radius: 24,
+                  child: IconSelectionView(
+                    store: widget.store,
+                    builtinIconKey: account.builtinIconKey,
+                    customIconId: account.customIconId,
+                    size: 24,
+                    fallback: iconForKey(account.type.iconKey),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Row(
+                        children: <Widget>[
+                          Flexible(
+                            child: Text(
+                              account.name,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.titleLarge,
+                            ),
+                          ),
+                          if (account.effectivelyHidden) ...<Widget>[
+                            const SizedBox(width: 6),
+                            const HiddenBadge(),
+                          ],
+                        ],
+                      ),
+                      Text(
+                        '${account.type.label} · ${currency.code}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 20),
+            Text(
+              label,
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 2),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                headline,
+                maxLines: 1,
+                style: withTabularFigures(
+                  TextStyle(
+                    fontSize: heroAmountFontSize(headline),
+                    height: 1.15,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.5,
+                    color: amountColor,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// The three equal quick actions of the account.
+  ///
+  /// "查看流水" is the filled tonal button because it is the action this page
+  /// exists for; the other two stay outlined so they never compete with it.
+  Widget _buildQuickActions(BuildContext context) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Row(
+          children: <Widget>[
+            Expanded(
+              child: FilledButton.tonal(
+                key: const Key('accountLedgerEntry'),
+                onPressed: _openLedger,
+                style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 10,
+                    horizontal: 4,
+                  ),
+                  minimumSize: const Size(0, 68),
+                ),
+                child: const _QuickActionLabel(
+                  icon: Icons.receipt_long_outlined,
+                  label: '查看流水',
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: OutlinedButton(
+                onPressed: _adjustBalance,
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 10,
+                    horizontal: 4,
+                  ),
+                  minimumSize: const Size(0, 68),
+                ),
+                child: const _QuickActionLabel(icon: Icons.tune, label: '余额调整'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: OutlinedButton(
+                key: const Key('accountReconcileEntry'),
+                onPressed: _openReconciliation,
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 10,
+                    horizontal: 4,
+                  ),
+                  minimumSize: const Size(0, 68),
+                ),
+                child: const _QuickActionLabel(
+                  icon: Icons.fact_check_outlined,
+                  label: '账户对账',
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Reconciliation state and the account properties in one card.
+  Widget _buildStatusCard(BuildContext context, Account account) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final summary = _reconciliation;
+    final currency = account.currency;
+    final state = summary?.state;
     return Card(
       key: const Key('accountReconciliationSummary'),
       child: Padding(
@@ -321,20 +525,10 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             Text('对账', style: theme.textTheme.titleSmall),
-            const SizedBox(height: 8),
-            // A credit card's signed book balance differs from the headline
-            // debt or available credit presentation and is shown once here.
-            if (account.isCreditCard)
-              InfoRow(
-                label: '账面余额',
-                value: Money.formatWithSymbol(
-                  summary.balanceMinor,
-                  account.currency,
-                ),
-              ),
+            const SizedBox(height: 4),
             InfoRow(
               label: '未对账',
-              value: '${summary.unreconciledCount} 笔',
+              value: summary == null ? '—' : '${summary.unreconciledCount} 笔',
             ),
             InfoRow(
               label: '最近确认',
@@ -349,17 +543,132 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
                   color: scheme.errorContainer,
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(kRadiusControl),
                 ),
                 child: Text(
                   '需要复核：最早 '
-                  '${widget.store.timeService.wallClockAt(
-                    instantMs: state!.reviewFromMs!,
-                    timezoneId: state.timezoneId,
-                  ).localDateTimeLabel}',
+                  '${widget.store.timeService.wallClockAt(instantMs: state!.reviewFromMs!, timezoneId: state.timezoneId).localDateTimeLabel}',
                   style: TextStyle(color: scheme.onErrorContainer),
                 ),
               ),
+            const Divider(height: 24),
+            Text('属性', style: theme.textTheme.titleSmall),
+            const SizedBox(height: 4),
+            // A credit card's signed book balance differs from the headline
+            // debt or available credit presentation and is shown once here.
+            if (account.isCreditCard)
+              InfoRow(
+                label: '账面余额',
+                value: Money.formatWithSymbol(
+                  summary?.balanceMinor ?? account.balanceMinor,
+                  currency,
+                ),
+              ),
+            if (account.creditLimitMinor != null)
+              InfoRow(
+                label: '信用额度',
+                value: Money.formatWithSymbol(
+                  BigInt.from(account.creditLimitMinor!),
+                  currency,
+                ),
+              ),
+            if (account.statementDay != null)
+              InfoRow(
+                label: '账单日',
+                value:
+                    '每月 ${account.statementDay} 日'
+                    '（本月 ${account.statementDayOf(DateTime.now())} 日）',
+              ),
+            if (account.groupName != null)
+              InfoRow(label: '所属账户组', value: account.groupName!),
+            InfoRow(
+              label: '使用状态',
+              value: account.hidden
+                  ? '已隐藏'
+                  : (account.groupHidden ? '随账户组隐藏' : '可用'),
+            ),
+            const Divider(height: 24),
+            // Reached from the AppBar overflow as well; kept here so the account
+            // stays operable without opening a menu.
+            ListTile(
+              key: const Key('accountMigrationEntry'),
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.move_up),
+              title: const Text('迁移全部流水'),
+              subtitle: const Text('把该账户的全部流水迁入另一个同币种账户'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: _openMigration,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Preview of the newest rows, shown next to the summary on wide windows.
+  Widget _buildRecentPane(BuildContext context, Account account) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(0, 16, 16, 16),
+      child: Card(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 8, 0),
+              child: Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Text('最近流水', style: theme.textTheme.titleSmall),
+                  ),
+                  TextButton(
+                    key: const Key('accountRecentAll'),
+                    onPressed: _openLedger,
+                    child: const Text('查看全部'),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Text(
+                _reconciliationSubtitle(),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+            const SizedBox(height: 4),
+            Expanded(
+              child: _recent.isEmpty
+                  ? EmptyState(
+                      layout: StateLayout.compact,
+                      icon: Icons.receipt_long_outlined,
+                      title: '该账户还没有流水',
+                      message: '记一笔后会出现在这里。',
+                      action: FilledButton.icon(
+                        onPressed: _openLedger,
+                        icon: const Icon(Icons.add),
+                        label: const Text('记一笔'),
+                      ),
+                    )
+                  : ListView.builder(
+                      key: const Key('accountRecentList'),
+                      padding: const EdgeInsets.only(bottom: 8),
+                      itemCount: _recent.length,
+                      itemBuilder: (BuildContext context, int index) {
+                        final item = _recent[index];
+                        return _RecentTransactionRow(
+                          store: widget.store,
+                          item: item,
+                          onTap: () => _openTransaction(item.record.id),
+                        );
+                      },
+                    ),
+            ),
           ],
         ),
       ),
@@ -374,152 +683,108 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
     if (account == null) {
       return const ErrorView(message: '账户不存在');
     }
-    final scheme = Theme.of(context).colorScheme;
-    final currency = account.currency;
-    final headline = accountHeadlineAmount(
-      account,
-      _display,
-      format: (BigInt minor) => Money.formatWithSymbol(minor, currency),
-    );
-    return ListView(
+    // The expanded class puts the summary beside an inline preview of the newest
+    // rows, so the page is no longer a narrow column on a wide window.
+    final expanded = Breakpoints.isExpanded(context);
+    final master = ListView(
       key: const Key('accountDetailList'),
-      padding: const EdgeInsets.all(16),
+      padding: EdgeInsets.fromLTRB(16, 16, expanded ? 0 : 16, 16),
       children: <Widget>[
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Row(
-                  children: <Widget>[
-                    CircleAvatar(
-                      radius: 24,
-                      child: IconSelectionView(
-                        store: widget.store,
-                        builtinIconKey: account.builtinIconKey,
-                        customIconId: account.customIconId,
-                        size: 24,
-                        fallback: iconForKey(account.type.iconKey),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Row(
-                            children: <Widget>[
-                              Flexible(
-                                child: Text(
-                                  account.name,
-                                  style: Theme.of(context).textTheme.titleLarge,
-                                ),
-                              ),
-                              if (account.effectivelyHidden) ...<Widget>[
-                                const SizedBox(width: 6),
-                                const HiddenBadge(),
-                              ],
-                            ],
-                          ),
-                          Text(
-                            '${account.type.label} · ${currency.code}',
-                            style: Theme.of(context).textTheme.bodyMedium
-                                ?.copyWith(color: scheme.onSurfaceVariant),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 20),
-                Text(
-                  account.isCreditCard
-                      ? (_display == CreditCardDisplay.availableCredit &&
-                                account.availableCreditMinor != null
-                            ? '可用额度'
-                            : '欠款')
-                      : '账面余额',
-                  style: Theme.of(context).textTheme.labelMedium
-                      ?.copyWith(color: scheme.onSurfaceVariant),
-                ),
-                Text(
-                  headline,
-                  style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                    color: account.balanceMinor.isNegative
-                        ? scheme.error
-                        : scheme.onSurface,
-                  ),
-                ),
-                if (account.isCreditCard) ...<Widget>[
-                  const SizedBox(height: 12),
-                  if (account.creditLimitMinor != null)
-                    InfoRow(
-                      label: '信用额度',
-                      value: Money.formatWithSymbol(
-                        BigInt.from(account.creditLimitMinor!),
-                        currency,
-                      ),
-                    ),
-                  if (account.statementDay != null)
-                    InfoRow(
-                      label: '账单日',
-                      value:
-                          '每月 ${account.statementDay} 日'
-                          '（本月 ${account.statementDayOf(DateTime.now())} 日）',
-                    ),
-                ],
-                if (account.groupName != null)
-                  InfoRow(label: '所属账户组', value: account.groupName!),
-                InfoRow(
-                  label: '使用状态',
-                  value: account.hidden
-                      ? '已隐藏'
-                      : (account.groupHidden ? '随账户组隐藏' : '可用'),
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 16),
-        _buildReconciliationCard(context, account),
-        const SizedBox(height: 16),
-        Card(
-          child: Column(
-            children: <Widget>[
-              ListTile(
-                leading: const Icon(Icons.receipt_long_outlined),
-                title: const Text('查看流水'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: _openLedger,
-              ),
-              ListTile(
-                key: const Key('accountReconcileEntry'),
-                leading: const Icon(Icons.fact_check_outlined),
-                title: const Text('账户对账'),
-                subtitle: Text(_reconciliationSubtitle()),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: _openReconciliation,
-              ),
-              ListTile(
-                key: const Key('accountMigrationEntry'),
-                leading: const Icon(Icons.move_up),
-                title: const Text('迁移全部流水'),
-                subtitle: const Text('把该账户的全部流水迁入另一个同币种账户'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: _openMigration,
-              ),
-              ListTile(
-                leading: const Icon(Icons.tune),
-                title: const Text('余额调整'),
-                subtitle: const Text('按目标余额生成一笔差额流水'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: _adjustBalance,
-              ),
-            ],
-          ),
+        _buildAssetCard(context, account),
+        const SizedBox(height: kSectionGap),
+        _buildQuickActions(context),
+        const SizedBox(height: kSectionGap),
+        _buildStatusCard(context, account),
+      ],
+    );
+    if (!expanded) {
+      return master;
+    }
+    return MasterDetailScaffold(
+      master: master,
+      detail: _buildRecentPane(context, account),
+      masterWidth: _kMasterWidth,
+    );
+  }
+}
+
+/// Icon and label of one quick action.
+class _QuickActionLabel extends StatelessWidget {
+  const _QuickActionLabel({required this.icon, required this.label});
+
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        Icon(icon, size: 20),
+        const SizedBox(height: 4),
+        Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          softWrap: false,
         ),
       ],
+    );
+  }
+}
+
+/// One row of the inline recent transaction preview.
+class _RecentTransactionRow extends StatelessWidget {
+  const _RecentTransactionRow({
+    required this.store,
+    required this.item,
+    required this.onTap,
+  });
+
+  final LedgerStore store;
+  final TransactionListItem item;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final record = item.record;
+    final currency = store.currencies.find(record.currencyCode);
+    final title =
+        item.categoryName ??
+        (record.kind == TransactionKind.transfer ? '转账' : record.kind.label);
+    final subtitle = <String>[
+      record.localDate,
+      if (record.note.isNotEmpty) record.note,
+    ].join(' · ');
+    return EntityListRow(
+      onTap: onTap,
+      hidden: item.referencesHiddenObject,
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      leading: Icon(
+        record.kind == TransactionKind.transfer
+            ? Icons.swap_horiz
+            : record.kind == TransactionKind.adjustment
+            ? Icons.tune
+            : Icons.receipt_long,
+        color: scheme.onSurfaceVariant,
+      ),
+      title: title,
+      subtitle: subtitle,
+      trailing: currency == null
+          ? null
+          : MoneyText(
+              BigInt.from(record.amountMinor),
+              currency: currency,
+              style: theme.textTheme.titleSmall,
+              tone: switch (record.kind) {
+                TransactionKind.income => MoneyTone.income,
+                TransactionKind.expense ||
+                TransactionKind.transfer => MoneyTone.expense,
+                TransactionKind.adjustment => MoneyTone.neutral,
+              },
+            ),
     );
   }
 }

@@ -3,48 +3,75 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../app/ledger_store.dart';
 import '../../../../domain/models/ledger_failure.dart';
 import '../../../../domain/models/tag.dart';
+import '../../../core/layout.dart';
+import '../../../core/motion.dart';
+import '../../../core/modals.dart';
 import '../../../core/widgets.dart';
 
-/// Shared grouped multi-select page for transaction tags.
+/// Opens the grouped tag multi-select in the modal layer.
 ///
-/// Bookkeeping mode only offers available tags plus the transaction's own
-/// hidden tags and enforces ten selections. History filtering mode shows every
-/// tag, including hidden ones, and applies no selection limit.
-///
-/// [candidateIds] narrows the list to an explicit set, e.g. the tags already
-/// referenced by a batch history selection.
-class TagPickerPage extends StatefulWidget {
-  const TagPickerPage({
+/// A phone gets a draggable sheet, a wider window a centred dialog; the same
+/// content serves the history filter, the forms and the batch actions.
+Future<Set<int>?> showTagPicker(
+  BuildContext context, {
+  required LedgerStore store,
+  required Set<int> selectedIds,
+  String title = '选择标签',
+  bool allowHiddenSelection = false,
+  Set<int> originalHiddenIds = const <int>{},
+  Set<int>? candidateIds,
+  int? maxSelection,
+}) {
+  return showAdaptivePickerModal<Set<int>>(
+    context: context,
+    title: title,
+    dialogKey: const Key('tagPickerDialog'),
+    builder:
+        (
+          BuildContext context,
+          VoidCallback close,
+          ScrollController? scrollController,
+        ) {
+          return TagPickerContent(
+            store: store,
+            selectedIds: selectedIds,
+            allowHiddenSelection: allowHiddenSelection,
+            originalHiddenIds: originalHiddenIds,
+            candidateIds: candidateIds,
+            maxSelection: maxSelection,
+            scrollController: scrollController,
+          );
+        },
+  );
+}
+
+/// Content shared by the picker page and the picker modal.
+class TagPickerContent extends StatefulWidget {
+  const TagPickerContent({
     super.key,
     required this.store,
     required this.selectedIds,
-    this.title = '选择标签',
     this.allowHiddenSelection = false,
     this.originalHiddenIds = const <int>{},
     this.candidateIds,
     this.maxSelection,
+    this.scrollController,
   });
 
   final LedgerStore store;
   final Set<int> selectedIds;
-  final String title;
   final bool allowHiddenSelection;
   final Set<int> originalHiddenIds;
-
-  /// When set, only these tag identities are offered (hidden ones included).
   final Set<int>? candidateIds;
-
   final int? maxSelection;
-
-  /// Whether a tag passes the configured candidate range.
-  bool _isCandidate(Tag tag) =>
-      candidateIds == null || candidateIds!.contains(tag.id);
+  final ScrollController? scrollController;
 
   @override
-  State<TagPickerPage> createState() => _TagPickerPageState();
+  State<TagPickerContent> createState() => _TagPickerContentState();
 }
 
-class _TagPickerPageState extends State<TagPickerPage> {
+class _TagPickerContentState extends State<TagPickerContent> {
+  final TextEditingController _searchController = TextEditingController();
   late final Set<int> _selected = <int>{...widget.selectedIds};
   List<TagGroup> _groups = const <TagGroup>[];
   Map<int, List<Tag>> _tagsByGroup = const <int, List<Tag>>{};
@@ -57,6 +84,15 @@ class _TagPickerPageState extends State<TagPickerPage> {
     _load();
   }
 
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  bool _isCandidate(Tag tag) =>
+      widget.candidateIds == null || widget.candidateIds!.contains(tag.id);
+
   Future<void> _load() async {
     setState(() {
       _loading = true;
@@ -67,7 +103,7 @@ class _TagPickerPageState extends State<TagPickerPage> {
       final tags = await widget.store.tags.loadTags();
       final visible = <Tag>[
         for (final tag in tags)
-          if (widget._isCandidate(tag) &&
+          if (_isCandidate(tag) &&
               (widget.allowHiddenSelection ||
                   !tag.hidden ||
                   widget.originalHiddenIds.contains(tag.id)))
@@ -99,6 +135,7 @@ class _TagPickerPageState extends State<TagPickerPage> {
   }
 
   void _toggle(Tag tag) {
+    selectionHaptic();
     setState(() {
       if (_selected.contains(tag.id)) {
         _selected.remove(tag.id);
@@ -113,84 +150,170 @@ class _TagPickerPageState extends State<TagPickerPage> {
     });
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.title),
-        actions: <Widget>[
-          TextButton(
-            key: const Key('tagPickerConfirm'),
-            onPressed: () => Navigator.of(context).pop(Set<int>.of(_selected)),
-            child: const Text('确定'),
-          ),
-        ],
-      ),
-      body: _buildBody(context),
-    );
+  String get _countLabel {
+    final max = widget.maxSelection;
+    return max == null
+        ? '已选 ${_selected.length} 个标签'
+        : '已选 ${_selected.length} / $max';
   }
 
-  Widget _buildBody(BuildContext context) {
+  List<String> get _selectedLabels {
+    final labels = <String>[];
+    for (final group in _groups) {
+      for (final tag in _tagsByGroup[group.id] ?? const <Tag>[]) {
+        if (_selected.contains(tag.id)) {
+          labels.add(tag.name);
+        }
+      }
+    }
+    return labels;
+  }
+
+  void _removeAt(int index) {
+    final ids = <int>[];
+    for (final group in _groups) {
+      for (final tag in _tagsByGroup[group.id] ?? const <Tag>[]) {
+        if (_selected.contains(tag.id)) {
+          ids.add(tag.id);
+        }
+      }
+    }
+    if (index < ids.length) {
+      setState(() => _selected.remove(ids[index]));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     if (_loading) {
-      return const Center(child: CircularProgressIndicator());
+      return const Padding(
+        padding: EdgeInsets.all(24),
+        child: Center(child: CircularProgressIndicator()),
+      );
     }
     final error = _error;
     if (error != null) {
-      return ErrorView(
-        message: error is LedgerFailure ? error.message : '标签加载失败',
-        onRetry: _load,
+      return Padding(
+        padding: const EdgeInsets.all(16),
+        child: ErrorView(
+          layout: StateLayout.compact,
+          message: error is LedgerFailure ? error.message : '标签加载失败',
+          onRetry: _load,
+        ),
       );
     }
     if (_groups.isEmpty) {
       return const EmptyState(
+        layout: StateLayout.compact,
         icon: Icons.sell_outlined,
         title: '还没有可用标签',
         message: '可在「设置 → 标签管理」中创建标签组和标签。',
       );
     }
-    final max = widget.maxSelection;
-    return ListView(
-      padding: const EdgeInsets.only(bottom: 96),
+    final query = _searchController.text.trim().toLowerCase();
+    final groups = <TagGroup>[
+      for (final group in _groups)
+        if (query.isEmpty ||
+            (_tagsByGroup[group.id] ?? const <Tag>[]).any(
+              (Tag tag) => tag.name.toLowerCase().contains(query),
+            ))
+          group,
+    ];
+    return Column(
+      key: const Key('tagPickerContent'),
       children: <Widget>[
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-          child: Text(
-            max == null
-                ? '已选 ${_selected.length} 个标签'
-                : '已选 ${_selected.length} / $max',
-            key: const Key('tagPickerCount'),
-            style: Theme.of(context).textTheme.titleSmall,
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          child: TextField(
+            key: const Key('tagPickerSearch'),
+            controller: _searchController,
+            decoration: const InputDecoration(
+              prefixIcon: Icon(Icons.search),
+              hintText: '搜索标签',
+              isDense: true,
+            ),
+            onChanged: (String value) => setState(() {}),
           ),
         ),
-        for (final group in _groups)
-          ExpansionTile(
-            key: Key('tagPickerGroup-${group.id}'),
-            initiallyExpanded:
-                widget.candidateIds != null ||
-                _tagsByGroup[group.id]!.any(
-                  (tag) => _selected.contains(tag.id),
-                ),
-            title: Text(group.name),
-            subtitle: Text('${_tagsByGroup[group.id]!.length} 个标签'),
+        SelectedChipsBar(labels: _selectedLabels, onRemove: _removeAt),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+          child: Row(
             children: <Widget>[
-              for (final tag in _tagsByGroup[group.id]!)
-                CheckboxListTile(
-                  key: Key('tagPickerTag-${tag.id}'),
-                  value: _selected.contains(tag.id),
-                  onChanged: (_) => _toggle(tag),
-                  title: Row(
-                    children: <Widget>[
-                      Flexible(child: Text(tag.name)),
-                      if (tag.hidden) ...<Widget>[
-                        const SizedBox(width: 6),
-                        const HiddenBadge(),
-                      ],
-                    ],
-                  ),
-                  subtitle: tag.hidden ? const Text('历史引用，可保留或移除') : null,
+              Expanded(
+                child: Text(
+                  _countLabel,
+                  key: const Key('tagPickerCount'),
+                  style: theme.textTheme.titleSmall,
                 ),
+              ),
             ],
           ),
+        ),
+        Expanded(
+          child: groups.isEmpty
+              ? EmptyState(
+                  layout: StateLayout.compact,
+                  icon: Icons.search_off,
+                  title: '没有匹配的标签',
+                  message: '换一个关键词，或清除搜索后查看全部标签。',
+                  action: TextButton.icon(
+                    onPressed: () {
+                      _searchController.clear();
+                      setState(() {});
+                    },
+                    icon: const Icon(Icons.clear),
+                    label: const Text('清除搜索'),
+                  ),
+                )
+              : ListView(
+                  controller: widget.scrollController,
+                  padding: const EdgeInsets.only(bottom: 8),
+                  children: <Widget>[
+                    for (final group in groups)
+                      ExpansionTile(
+                        key: Key('tagPickerGroup-${group.id}'),
+                        initiallyExpanded:
+                            widget.candidateIds != null ||
+                            (_tagsByGroup[group.id] ?? const <Tag>[]).any(
+                              (Tag tag) => _selected.contains(tag.id),
+                            ),
+                        title: Text(group.name),
+                        subtitle: Text('${_tagsByGroup[group.id]!.length} 个标签'),
+                        children: <Widget>[
+                          for (final tag in _tagsByGroup[group.id]!)
+                            if (query.isEmpty ||
+                                tag.name.toLowerCase().contains(query))
+                              CheckboxListTile(
+                                key: Key('tagPickerTag-${tag.id}'),
+                                value: _selected.contains(tag.id),
+                                onChanged: (_) => _toggle(tag),
+                                title: Row(
+                                  children: <Widget>[
+                                    Flexible(child: Text(tag.name)),
+                                    if (tag.hidden) ...<Widget>[
+                                      const SizedBox(width: 6),
+                                      const HiddenBadge(),
+                                    ],
+                                  ],
+                                ),
+                                subtitle: tag.hidden
+                                    ? const Text('历史引用，可保留或移除')
+                                    : null,
+                              ),
+                        ],
+                      ),
+                  ],
+                ),
+        ),
+        StickyActionBar(
+          primary: FilledButton(
+            key: const Key('tagPickerConfirm'),
+            onPressed: () => Navigator.of(context).pop(Set<int>.of(_selected)),
+            child: const Text('确定'),
+          ),
+        ),
       ],
     );
   }

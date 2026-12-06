@@ -9,13 +9,11 @@ import 'package:where_my_money/domain/repositories/account_repository.dart';
 import 'package:where_my_money/domain/repositories/category_repository.dart';
 
 import '../support/test_ledger.dart';
+import '../support/viewport.dart';
 
 Future<void> _pumpApp(WidgetTester tester, LedgerStore store) async {
   // The transaction form now also contains the tag section; use a taller
   // surface so every field is laid out without scrolling.
-  tester.view.physicalSize = const Size(1080, 1920);
-  tester.view.devicePixelRatio = 1;
-  addTearDown(tester.view.reset);
   await tester.pumpWidget(WhereMyMoneyApp(openLedger: () async => store));
   await tester.pumpAndSettle();
 }
@@ -26,6 +24,7 @@ Future<void> _disposeApp(WidgetTester tester) async {
 }
 
 void main() {
+  useCompactFileViewport();
   testWidgets('imports presets and adds a category from the management page', (
     WidgetTester tester,
   ) async {

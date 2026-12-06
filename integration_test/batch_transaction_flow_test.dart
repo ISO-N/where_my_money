@@ -155,7 +155,7 @@ void main() {
     await _addTransferItem(tester, amount: '70', destinationAmount: '10');
     await _addBatchAdjustment(tester, target: '100');
 
-    expect(find.text('保存 4 笔'), findsOneWidget);
+    expect(find.text('保存整批 (4 笔)'), findsOneWidget);
     expect(await store.transactions.loadPage(
       filter: const TransactionFilter(),
     ), isNotNull);

@@ -11,6 +11,9 @@
 
 - 查看 Flutter 分层、依赖选型、Drift 迁移流程、实现顺序和验证方式。 [技术架构](where-my-money-technical-architecture.md)
 - 查看 SQLite 表结构、约束、事务边界、索引和版本升级要求。 [数据库设计](where-my-money-database-design.md)
+- 查看页面清单、共用组件、断点与版面约定。 [前端布局规格](frontend-spec.md)
+- 查看响应式、路由扁平化与逐页布局的评审定稿。 [前端布局与交互架构优化评审](code_artifact.md)
+- 查看色彩与字阶 token、动效曲线、触觉与无障碍降级规范。 [UI 视觉与动效设计规范](ui-motion.md)
 - 查看本次只读路径优化的基线、实测倍率与剩余瓶颈。 [性能基准与改造报告](perf-report.md)
 - 查看不变量登记、bug 到属性测试的映射、证明方式与反例日志。 [不变量与属性测试](invariants.md)
 

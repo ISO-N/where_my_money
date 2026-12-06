@@ -102,3 +102,34 @@ timeout 30s flutter test benchmark/ledger_benchmark_test.dart \
 | 被属性测试严格蕴含的例子用例 | −2,000–4,000（测试） | 每条删除都要有“被哪条属性蕴含”的证据；目前只有部分规则能给出，未达到可批量删除的门槛 |
 
 按计划中的停止规则：宁可不删，也不为数字删测试或功能。
+
+## 7. 前端响应式与动效改造的遗留项（未在真机验收）
+
+本节记录 `restructure-responsive-ui-and-motion` 变更的渲染红线落地情况与尚未验收的项，避免把开发机上的静态检查当成真机结论。
+
+已落地：
+
+- 滚动区域、吸顶栏与模态遮罩不使用 `BackdropFilter`；全库 `grep BackdropFilter` 为空，遮罩统一为 32% 黑并随模态线性淡出。
+- 完全收起的折叠分组停止构建子树（`FormSection(maintainState: false)`、折叠组卡按展开状态裁剪），展开前不维护隐藏内容的布局与动画。
+- 缩略图按显示尺寸限制解码宽度（附件管理与流水表单/详情的缩略图均传 `thumbnailWidth`，按其与 `devicePixelRatio` 计算 `cacheWidth`）。
+- 动效统一走 `lib/ui/core/motion.dart`，全部封装先读 `MediaQuery.disableAnimationsOf`，开启系统「移除动画」时降级为不超过 80ms 的透明度切换（单元用例覆盖校验抖动的位移短路）。
+
+触觉反馈矩阵逐节点落地（实现集中在 `lib/ui/core/motion.dart` 的 `selectionHaptic` / `pickupHaptic` / `landedHaptic` / `blockedHaptic`）：
+
+| 交互节点 | 等级 | 实现位置 | 验证方式 |
+| --- | --- | --- | --- |
+| 切换交易类型 | 选择刻度 | `transaction_form_page.dart` 的 `SegmentedButton.onSelectionChanged` | 代码核对 |
+| 点选月历日期（月历/周条） | 选择刻度 | `scheduled_calendar_page.dart` 的 `_selectDate` | 代码核对 |
+| 勾选/取消标签 | 选择刻度 | `tag_picker_page.dart` 的 `_toggle` | 代码核对 |
+| 长按流水进入多选 | 中等冲击 | `ledger_page.dart` 行 `onLongPress` | `batch_history_flow_test.dart` 覆盖入口 |
+| 拾起拖拽项/缩略图 | 中等冲击 | `sortable_list_page.dart` `onReorderStart`、`attachment_manager_page.dart` `onDragStarted` | `transaction_attachment_reorder_test.dart` 覆盖拖拽 |
+| 保存流水 / 整批提交 / 对账确认 | 轻冲击 | `transaction_form_page.dart` 保存成功、`batch_entry_page.dart` 整批成功、`account_reconciliation_page.dart` 确认 | 代码核对 |
+| 校验拦截 / 依赖阻塞 | 重冲击 | `transaction_form_page.dart` `_onSaveBlocked`、`core/widgets.dart` `showBlockersDialog` | `core_components_test.dart`（阻塞分流）、`app_flow_test.dart`（校验拦截） |
+| 滚动、导航切换、打开详情、键盘输入 | 静默 | 未调用任何触觉 API | 代码核对 |
+
+未在真机验收：
+
+- 触觉各节点的实际振感强度，以及系统关闭触觉时的行为。
+- 折叠月历与对账页滚动收合在低端 Android 设备上的帧率（60/120fps 目标未实测）。
+- 大字号（`TextScaler ≥ 1.35×`）下逐页的裁切走查与键盘态输入区最小可视高度。
+- 主从双栏在 840–1000dp 区间的右栏可用宽度观感。

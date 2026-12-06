@@ -12,11 +12,9 @@ import 'package:where_my_money/domain/repositories/tag_repository.dart';
 
 import '../support/fixtures.dart';
 import '../support/test_ledger.dart';
+import '../support/viewport.dart';
 
 Future<void> _pumpApp(WidgetTester tester, TestLedger ledger) async {
-  tester.view.physicalSize = const Size(1080, 2600);
-  tester.view.devicePixelRatio = 1;
-  addTearDown(tester.view.reset);
   await tester.pumpWidget(
     WhereMyMoneyApp(openLedger: () async => ledger.store),
   );
@@ -38,6 +36,7 @@ Future<void> _openTemplateDetail(WidgetTester tester, int templateId) async {
 }
 
 void main() {
+  useCompactFileViewport();
   late TestLedger ledger;
   late int accountId;
   late int secondAccountId;
@@ -106,8 +105,9 @@ void main() {
     );
   }
 
-  testWidgets('detail applies the template with the current time and saves',
-      (WidgetTester tester) async {
+  testWidgets('detail applies the template with the current time and saves', (
+    WidgetTester tester,
+  ) async {
     await setUpLedger();
     await _pumpApp(tester, ledger);
     addTearDown(() => _disposeApp(tester));
@@ -153,42 +153,48 @@ void main() {
     expect(template!.template.amountMinor, 1500);
   });
 
-  testWidgets('a hidden reference is flagged and must be repaired before save',
-      (WidgetTester tester) async {
-    await setUpLedger();
-    await ledger.database.customStatement(
-      'UPDATE accounts SET hidden = 1 WHERE id = ?',
-      <Object?>[accountId],
-    );
-    await _pumpApp(tester, ledger);
-    addTearDown(() => _disposeApp(tester));
+  testWidgets(
+    'a hidden reference is flagged and must be repaired before save',
+    (WidgetTester tester) async {
+      await setUpLedger();
+      await ledger.database.customStatement(
+        'UPDATE accounts SET hidden = 1 WHERE id = ?',
+        <Object?>[accountId],
+      );
+      await _pumpApp(tester, ledger);
+      addTearDown(() => _disposeApp(tester));
 
-    await _openTemplateDetail(tester, templateId);
-    expect(find.byKey(const Key('transactionTemplateIssues')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('transactionSave')));
-    await tester.pumpAndSettle();
-    // Keeping the copied hidden account is not a historical exemption.
-    expect(find.text('该账户已隐藏，不能用于新记账'), findsOneWidget);
-    final rows = await ledger.database
-        .customSelect('SELECT COUNT(*) AS c FROM transactions')
-        .getSingle();
-    expect(rows.read<int>('c'), 0);
+      await _openTemplateDetail(tester, templateId);
+      expect(
+        find.byKey(const Key('transactionTemplateIssues')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const Key('transactionSave')));
+      await tester.pumpAndSettle();
+      // Keeping the copied hidden account is not a historical exemption.
+      expect(find.text('该账户已隐藏，不能用于新记账'), findsOneWidget);
+      final rows = await ledger.database
+          .customSelect('SELECT COUNT(*) AS c FROM transactions')
+          .getSingle();
+      expect(rows.read<int>('c'), 0);
 
-    // Repair by choosing an available account, then save.
-    await tester.tap(find.byKey(const Key('transactionSource')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('储蓄 (CNY)').last);
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('transactionSave')));
-    await tester.pumpAndSettle();
-    final saved = await ledger.database
-        .customSelect('SELECT source_account_id FROM transactions')
-        .getSingle();
-    expect(saved.read<int>('source_account_id'), secondAccountId);
-  });
+      // Repair by choosing an available account, then save.
+      await tester.tap(find.byKey(const Key('transactionSource')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('储蓄 (CNY)').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('transactionSave')));
+      await tester.pumpAndSettle();
+      final saved = await ledger.database
+          .customSelect('SELECT source_account_id FROM transactions')
+          .getSingle();
+      expect(saved.read<int>('source_account_id'), secondAccountId);
+    },
+  );
 
-  testWidgets('choosing a template over current input asks before replacing',
-      (WidgetTester tester) async {
+  testWidgets('choosing a template over current input asks before replacing', (
+    WidgetTester tester,
+  ) async {
     await setUpLedger();
     // With auto save off the typed input is not stored as a draft, so only the
     // field replacement confirmation stands between the user and the template.
@@ -243,10 +249,7 @@ void main() {
     await tester.tap(find.byKey(const Key('templateDraftCancel')));
     await tester.pumpAndSettle();
     expect(find.text('模板详情'), findsOneWidget);
-    expect(
-      await ledger.store.drafts.find(DraftSlot.newTransaction),
-      isNotNull,
-    );
+    expect(await ledger.store.drafts.find(DraftSlot.newTransaction), isNotNull);
 
     // Continue restores the old draft only, without mixing template fields.
     await tester.tap(find.byKey(const Key('templateApply')));
@@ -260,10 +263,7 @@ void main() {
     await tester.tap(find.byType(BackButton).last);
     await tester.pumpAndSettle();
     expect(find.text('模板详情'), findsOneWidget);
-    expect(
-      await ledger.store.drafts.find(DraftSlot.newTransaction),
-      isNotNull,
-    );
+    expect(await ledger.store.drafts.find(DraftSlot.newTransaction), isNotNull);
 
     // Discard the stored draft and apply the template.
     await tester.tap(find.byKey(const Key('templateApply')));
@@ -280,23 +280,25 @@ void main() {
     expect(prefilledDraft!.payload.form!.amountText, '15.00');
   });
 
-  testWidgets('a prefilled form counts as unsaved input when auto save is off',
-      (WidgetTester tester) async {
-    await setUpLedger();
-    await ledger.store.settings.saveAutoSaveDraft(false);
-    await _pumpApp(tester, ledger);
-    addTearDown(() => _disposeApp(tester));
+  testWidgets(
+    'a prefilled form counts as unsaved input when auto save is off',
+    (WidgetTester tester) async {
+      await setUpLedger();
+      await ledger.store.settings.saveAutoSaveDraft(false);
+      await _pumpApp(tester, ledger);
+      addTearDown(() => _disposeApp(tester));
 
-    await _openTemplateDetail(tester, templateId);
-    await tester.tap(find.byType(BackButton).last);
-    await tester.pumpAndSettle();
-    expect(find.text('放弃未保存的更改'), findsOneWidget);
-    await tester.tap(find.widgetWithText(FilledButton, '放弃'));
-    await tester.pumpAndSettle();
-    expect(find.text('模板详情'), findsOneWidget);
-    final drafts = await ledger.database
-        .customSelect('SELECT COUNT(*) AS c FROM transaction_drafts')
-        .getSingle();
-    expect(drafts.read<int>('c'), 0);
-  });
+      await _openTemplateDetail(tester, templateId);
+      await tester.tap(find.byType(BackButton).last);
+      await tester.pumpAndSettle();
+      expect(find.text('放弃未保存的更改'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, '放弃'));
+      await tester.pumpAndSettle();
+      expect(find.text('模板详情'), findsOneWidget);
+      final drafts = await ledger.database
+          .customSelect('SELECT COUNT(*) AS c FROM transaction_drafts')
+          .getSingle();
+      expect(drafts.read<int>('c'), 0);
+    },
+  );
 }

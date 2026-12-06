@@ -11,11 +11,9 @@ import 'package:where_my_money/domain/repositories/tag_repository.dart';
 import 'package:where_my_money/ui/features/tags/views/tag_picker_page.dart';
 
 import '../support/test_ledger.dart';
+import '../support/viewport.dart';
 
 Future<void> _pumpApp(WidgetTester tester, LedgerStore store) async {
-  tester.view.physicalSize = const Size(1080, 1920);
-  tester.view.devicePixelRatio = 1;
-  addTearDown(tester.view.reset);
   await tester.pumpWidget(WhereMyMoneyApp(openLedger: () async => store));
   await tester.pumpAndSettle();
 }
@@ -34,11 +32,19 @@ Future<void> _openTags(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
-Finder _menuOf(Finder tile) =>
-    find.descendant(of: tile, matching: find.byIcon(Icons.more_vert));
+Future<void> _tapGroupMenu(
+  WidgetTester tester,
+  int groupId,
+  String label,
+) async {
+  await tester.tap(find.byKey(Key('tagGroupMenu-$groupId')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(label).last);
+  await tester.pumpAndSettle();
+}
 
-Future<void> _tapMenu(WidgetTester tester, Finder tile, String label) async {
-  await tester.tap(_menuOf(tile));
+Future<void> _tapTagAction(WidgetTester tester, int tagId, String label) async {
+  await tester.tap(find.byKey(Key('tagTile-$tagId')));
   await tester.pumpAndSettle();
   await tester.tap(find.text(label).last);
   await tester.pumpAndSettle();
@@ -57,13 +63,10 @@ Future<void> _dragFirstRow(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
-void _useTallSurface(WidgetTester tester) {
-  tester.view.physicalSize = const Size(1080, 2400);
-  tester.view.devicePixelRatio = 1;
-  addTearDown(tester.view.reset);
-}
+void _useTallSurface(WidgetTester tester) {}
 
 void main() {
+  useCompactFileViewport();
   testWidgets('creates groups and tags, renames them and hides or restores', (
     WidgetTester tester,
   ) async {
@@ -83,46 +86,35 @@ void main() {
     expect(find.text('工作'), findsOneWidget);
     expect(find.text('0 个标签'), findsOneWidget);
 
-    await tester.tap(find.byKey(const Key('tagGroupTile-1')));
-    await tester.pumpAndSettle();
+    // Groups open expanded, so the empty hint sits right under the header.
     expect(find.text('这个标签组还没有标签'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('tagGroupAddTag')));
-    await tester.pumpAndSettle();
+    await _tapGroupMenu(tester, 1, '新建标签');
     await tester.enterText(find.byKey(const Key('tagFormName')), '出差');
     await tester.tap(find.byKey(const Key('tagFormSave')));
     await tester.pumpAndSettle();
     expect(find.text('出差'), findsOneWidget);
-
-    // Back on the group list the count reflects the new tag.
-    await tester.tap(find.byType(BackButton));
-    await tester.pumpAndSettle();
     expect(find.text('1 个标签'), findsOneWidget);
 
-    await _tapMenu(tester, find.byKey(const Key('tagGroupTile-1')), '编辑标签组');
+    await _tapGroupMenu(tester, 1, '编辑标签组');
     await tester.enterText(find.byKey(const Key('tagGroupFormName')), '出行');
     await tester.tap(find.byKey(const Key('tagGroupFormSave')));
     await tester.pumpAndSettle();
     expect(find.text('出行'), findsOneWidget);
     expect(find.text('工作'), findsNothing);
 
-    await tester.tap(find.byKey(const Key('tagGroupTile-1')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('tagGroupAddTag')));
-    await tester.pumpAndSettle();
+    await _tapGroupMenu(tester, 1, '新建标签');
     await tester.enterText(find.byKey(const Key('tagFormName')), '私人');
     await tester.tap(find.byKey(const Key('tagFormSave')));
     await tester.pumpAndSettle();
 
     // Hiding keeps the tag in the group with a marker; restoring clears it.
-    await _tapMenu(tester, find.byKey(const Key('tagTile-1')), '隐藏标签');
+    await _tapTagAction(tester, 1, '隐藏标签');
     expect(find.text('已隐藏'), findsWidgets);
-    await _tapMenu(tester, find.byKey(const Key('tagTile-1')), '恢复标签');
+    await _tapTagAction(tester, 1, '恢复标签');
     expect(find.text('已隐藏'), findsNothing);
 
-    // A non empty group cannot be deleted and offers the group entry.
-    await tester.tap(find.byType(BackButton));
-    await tester.pumpAndSettle();
-    await _tapMenu(tester, find.byKey(const Key('tagGroupTile-1')), '删除标签组');
+    // A non empty group cannot be deleted and offers the inline group view.
+    await _tapGroupMenu(tester, 1, '删除标签组');
     expect(find.text('无法删除标签组'), findsOneWidget);
     await tester.tap(find.text('查看组内标签'));
     await tester.pumpAndSettle();
@@ -170,17 +162,7 @@ void main() {
     expect(groups.last.group.id, work);
 
     // Each group keeps its own tag order.
-    await tester.tap(find.byKey(Key('tagGroupTile-$work')));
-    await tester.pumpAndSettle();
-    await tester.tap(
-      find.descendant(
-        of: find.byType(AppBar),
-        matching: find.byIcon(Icons.more_vert),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('标签排序'));
-    await tester.pumpAndSettle();
+    await _tapGroupMenu(tester, work, '标签排序');
     await _dragFirstRow(tester);
     await tester.tap(find.text('保存'));
     await tester.pumpAndSettle();
@@ -245,9 +227,7 @@ void main() {
     await _pumpApp(tester, ledger.store);
     addTearDown(() => _disposeApp(tester));
     await _openTags(tester);
-    await tester.tap(find.byKey(Key('tagGroupTile-$groupId')));
-    await tester.pumpAndSettle();
-    await _tapMenu(tester, find.byKey(Key('tagTile-$tagId')), '删除标签');
+    await _tapTagAction(tester, tagId, '删除标签');
     expect(find.text('无法删除标签'), findsOneWidget);
     expect(find.textContaining('仍被 1 笔流水引用'), findsOneWidget);
     await tester.tap(find.byKey(const Key('tagBlockedViewTransactions')));
@@ -258,7 +238,7 @@ void main() {
 
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
-    await _tapMenu(tester, find.byKey(Key('tagTile-$tagId')), '删除标签');
+    await _tapTagAction(tester, tagId, '删除标签');
     await tester.tap(find.byKey(const Key('tagBlockedHide')));
     await tester.pumpAndSettle();
     expect(find.text('已隐藏'), findsWidgets);
@@ -277,17 +257,7 @@ void main() {
     await _pumpApp(tester, ledger.store);
     addTearDown(() => _disposeApp(tester));
     await _openTags(tester);
-    await tester.tap(find.byKey(Key('tagGroupTile-$groupId')));
-    await tester.pumpAndSettle();
-    await tester.tap(
-      find.descendant(
-        of: find.byType(AppBar),
-        matching: find.byIcon(Icons.more_vert),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('批量创建标签'));
-    await tester.pumpAndSettle();
+    await _tapGroupMenu(tester, groupId, '批量创建标签');
 
     await tester.enterText(find.byKey(const Key('tagBatchName0')), '甲');
     await tester.enterText(find.byKey(const Key('tagBatchName1')), '  ');
@@ -353,7 +323,8 @@ void main() {
 
     // The group is expanded because this transaction's hidden tag is selected.
     expect(find.text('出差'), findsOneWidget);
-    expect(find.text('旧标签'), findsOneWidget);
+    // An already selected tag also appears in the quick remove bar.
+    expect(find.text('旧标签'), findsWidgets);
     expect(find.text('隐藏其他'), findsNothing);
     expect(find.text('已选 1 / 2'), findsOneWidget);
 
@@ -362,6 +333,13 @@ void main() {
     await tester.tap(find.byKey(Key('tagPickerTag-$available')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('场景'));
+    await tester.pumpAndSettle();
+    // The picker list keeps its search field and quick remove bar, so the
+    // newly expanded group sits below the fold.
+    await tester.drag(
+      find.byKey(Key('tagPickerGroup-$work')),
+      const Offset(0, -260),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(Key('tagPickerTag-$sceneTag')));
     await tester.pumpAndSettle();
@@ -390,6 +368,7 @@ void main() {
     Future<void> openPicker({required bool filterMode}) async {
       await tester.pumpWidget(
         MaterialApp(
+          key: ValueKey<bool>(filterMode),
           home: _PickerHost(
             store: ledger.store,
             selectedIds: const <int>{},
@@ -454,7 +433,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(Key('tagPickerTag-$tagId')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byType(BackButton));
+    await tester.tap(find.byKey(const Key('modalClose')));
     await tester.pumpAndSettle();
     expect(find.text('尚未选择'), findsOneWidget);
   });
@@ -487,7 +466,7 @@ void main() {
     await tester.tap(find.text('重试'));
     await tester.pumpAndSettle();
     // The group is expanded because the selected tag belongs to it.
-    expect(find.text('出差'), findsOneWidget);
+    expect(find.text('出差'), findsWidgets);
     expect(find.text('已选 1 个标签'), findsOneWidget);
   });
 
@@ -559,16 +538,13 @@ class _PickerHostState extends State<_PickerHost> {
             FilledButton(
               key: const Key('openPicker'),
               onPressed: () async {
-                final selected = await Navigator.of(context).push<Set<int>>(
-                  MaterialPageRoute<Set<int>>(
-                    builder: (BuildContext context) => TagPickerPage(
-                      store: widget.store,
-                      selectedIds: widget.selectedIds,
-                      originalHiddenIds: widget.originalHiddenIds,
-                      maxSelection: widget.maxSelection,
-                      allowHiddenSelection: widget.allowHiddenSelection,
-                    ),
-                  ),
+                final selected = await showTagPicker(
+                  context,
+                  store: widget.store,
+                  selectedIds: widget.selectedIds,
+                  originalHiddenIds: widget.originalHiddenIds,
+                  maxSelection: widget.maxSelection,
+                  allowHiddenSelection: widget.allowHiddenSelection,
                 );
                 if (selected != null && mounted) {
                   setState(() => result = selected);

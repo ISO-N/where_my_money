@@ -4,16 +4,22 @@ import '../../../../app/ledger_store.dart';
 import '../../../../domain/models/account.dart';
 import '../../../../domain/models/account_migration.dart';
 import '../../../core/layout.dart';
+import '../../../core/tokens.dart';
 import '../../../core/widgets.dart';
 import '../../ledger/views/transaction_detail_page.dart';
 import '../view_models/account_migration_controller.dart';
+import '../../../core/motion.dart';
+
+/// Width of the configuration card of the expanded arrangement.
+const double _kConfigPanelWidth = 360;
 
 /// Move every transaction of one funding account into another.
 ///
 /// The page shows one combined source and target card, the whole-scope preview
 /// with the deduplicated count and every conflict. A conflict opens the
 /// transaction so it can be fixed; returning re-previews the same source and
-/// target. Re-preview and commit stay in the fixed bottom action area.
+/// target. Only the commit stays in the fixed bottom action area; the manual
+/// re-preview moved to the top bar because the page re-previews by itself.
 class AccountMigrationPage extends StatefulWidget {
   const AccountMigrationPage({
     super.key,
@@ -49,7 +55,7 @@ class _AccountMigrationPageState extends State<AccountMigrationPage> {
 
   Future<void> _openConflict(MigrationConflict conflict) async {
     await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(
+      ledgerPageRoute<bool>(
         builder: (BuildContext context) => TransactionDetailPage(
           store: widget.store,
           transactionId: conflict.transactionId,
@@ -112,7 +118,26 @@ class _AccountMigrationPageState extends State<AccountMigrationPage> {
         Navigator.of(context).pop(_controller.changed);
       },
       child: Scaffold(
-        appBar: AppBar(title: const Text('迁移全部流水')),
+        appBar: AppBar(
+          title: const Text('迁移全部流水'),
+          actions: <Widget>[
+            // A manual re-preview is a repeated trigger, so it belongs to the
+            // top bar instead of standing beside the single commit action. It
+            // listens on its own, otherwise the button keeps the disabled state
+            // of the first frame (the initial preview load).
+            ListenableBuilder(
+              listenable: _controller,
+              builder: (BuildContext context, Widget? child) => IconButton(
+                key: const Key('migrationReload'),
+                tooltip: '重新预览',
+                onPressed: _controller.loading
+                    ? null
+                    : _controller.reloadPreview,
+                icon: const Icon(Icons.refresh),
+              ),
+            ),
+          ],
+        ),
         body: ListenableBuilder(
           listenable: _controller,
           builder: (BuildContext context, Widget? child) {
@@ -125,32 +150,162 @@ class _AccountMigrationPageState extends State<AccountMigrationPage> {
             }
             final conflicts =
                 _controller.preview?.conflicts ?? const <MigrationConflict>[];
-            // The summary stays materialised; conflict rows are built only when
-            // they scroll into view.
-            return ListView.builder(
-              key: const Key('migrationList'),
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-              itemCount: 1 + conflicts.length,
-              itemBuilder: (BuildContext context, int index) {
-                if (index == 0) {
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      _buildSourceAndTarget(context, source),
-                      const SizedBox(height: 16),
-                      _buildFeedback(context),
-                      _buildPreviewSummary(context),
-                    ],
-                  );
-                }
-                return _buildConflict(context, conflicts[index - 1]);
-              },
-            );
+            if (Breakpoints.isExpanded(context)) {
+              return _buildExpanded(context, source, conflicts);
+            }
+            return _buildCompact(context, source, conflicts);
           },
         ),
         bottomNavigationBar: ListenableBuilder(
           listenable: _controller,
           builder: (BuildContext context, Widget? child) => _buildActions(),
+        ),
+      ),
+    );
+  }
+
+  /// Narrow arrangement: the flow card above the conflict rows.
+  Widget _buildCompact(
+    BuildContext context,
+    Account source,
+    List<MigrationConflict> conflicts,
+  ) {
+    // The summary stays materialised; conflict rows are built only when they
+    // scroll into view.
+    return ListView.builder(
+      key: const Key('migrationList'),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+      itemCount: 1 + conflicts.length,
+      itemBuilder: (BuildContext context, int index) {
+        if (index == 0) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              _buildSourceAndTarget(context, source),
+              const SizedBox(height: 16),
+              _buildFeedback(context),
+              _buildPreviewSummary(context),
+            ],
+          );
+        }
+        return _buildConflict(context, conflicts[index - 1]);
+      },
+    );
+  }
+
+  /// Expanded arrangement: flow card on the left, conflicts or the ready note
+  /// on the right, so both stay in view while the target is chosen.
+  Widget _buildExpanded(
+    BuildContext context,
+    Account source,
+    List<MigrationConflict> conflicts,
+  ) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        SizedBox(
+          width: _kConfigPanelWidth,
+          child: ListView(
+            key: const Key('migrationConfig'),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+            children: <Widget>[
+              _buildSourceAndTarget(context, source),
+              const SizedBox(height: 16),
+              _buildFeedback(context),
+              _buildPreviewSummary(context),
+            ],
+          ),
+        ),
+        const VerticalDivider(width: 1),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+                child: Text(
+                  '冲突流水（${conflicts.length} 笔）',
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+              ),
+              Expanded(
+                child: conflicts.isEmpty
+                    ? _buildReadyPanel(context)
+                    : ListView.builder(
+                        key: const Key('migrationConflictList'),
+                        padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                        itemCount: conflicts.length,
+                        itemBuilder: (BuildContext context, int index) =>
+                            _buildConflict(context, conflicts[index]),
+                      ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Right side of the expanded arrangement when no conflict blocks the commit.
+  Widget _buildReadyPanel(BuildContext context) {
+    final preview = _controller.preview;
+    final theme = Theme.of(context);
+    if (preview == null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Text(
+            '选择目标账户后自动预览整批迁移，冲突会列在这里。',
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+      );
+    }
+    if (!preview.hasTransactions) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Text(
+            '来源账户没有可迁移的流水，无需确认迁移。',
+            key: const Key('migrationEmptyReady'),
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+      );
+    }
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Icon(
+              Icons.check_circle_outline,
+              size: 40,
+              color: theme.colorScheme.primary,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '没有冲突，可以确认迁移',
+              key: const Key('migrationReady'),
+              style: theme.textTheme.titleSmall,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '${preview.transactionCount} 笔流水会整批换到目标账户，'
+              '底部按钮可提交。',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -169,17 +324,22 @@ class _AccountMigrationPageState extends State<AccountMigrationPage> {
           children: <Widget>[
             Row(
               children: <Widget>[
-                Expanded(
-                  child: Text('来源', style: theme.textTheme.labelMedium),
-                ),
+                Expanded(child: Text('来源', style: theme.textTheme.labelMedium)),
                 if (source.effectivelyHidden) const HiddenBadge(),
               ],
             ),
             const SizedBox(height: 4),
-            Text(source.name, style: theme.textTheme.titleMedium),
+            Text(
+              source.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.titleMedium,
+            ),
             Text(
               '${source.type.label} · ${source.currency.code}'
               '${source.effectivelyHidden ? ' · 来源可以隐藏' : ''}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: scheme.onSurfaceVariant,
               ),
@@ -187,7 +347,9 @@ class _AccountMigrationPageState extends State<AccountMigrationPage> {
             const SizedBox(height: 8),
             Text(
               '来源余额 ${_controller.formatAmount(source.balanceMinor)}',
-              style: theme.textTheme.titleSmall,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: withTabularFigures(theme.textTheme.titleSmall),
             ),
             const Divider(height: 24),
             Row(
@@ -217,6 +379,7 @@ class _AccountMigrationPageState extends State<AccountMigrationPage> {
                       child: Text(
                         '${account.name} · ${account.currency.code} · '
                         '${_controller.formatAmount(account.balanceMinor)}',
+                        maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
@@ -247,7 +410,7 @@ class _AccountMigrationPageState extends State<AccountMigrationPage> {
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             color: scheme.errorContainer,
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(kRadiusControl),
           ),
           child: Row(
             children: <Widget>[
@@ -277,7 +440,7 @@ class _AccountMigrationPageState extends State<AccountMigrationPage> {
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             color: scheme.secondaryContainer,
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(kRadiusControl),
           ),
           child: Text(
             _controller.message!,
@@ -307,10 +470,7 @@ class _AccountMigrationPageState extends State<AccountMigrationPage> {
           children: <Widget>[
             Text('迁移预览', style: theme.textTheme.titleSmall),
             const SizedBox(height: 8),
-            InfoRow(
-              label: '迁移笔数',
-              value: '${preview.transactionCount} 笔（去重后）',
-            ),
+            InfoRow(label: '迁移笔数', value: '${preview.transactionCount} 笔（去重后）'),
             InfoRow(
               label: '目标余额',
               value: _controller.formatAmount(preview.target.balanceMinor),
@@ -358,19 +518,14 @@ class _AccountMigrationPageState extends State<AccountMigrationPage> {
     );
   }
 
+  /// The bottom area keeps exactly one full width primary action.
   Widget _buildActions() {
     return StickyActionBar(
-      secondary: OutlinedButton.icon(
-        key: const Key('migrationReload'),
-        onPressed: _controller.loading ? null : _controller.reloadPreview,
-        icon: const Icon(Icons.refresh),
-        label: const Text('重新预览'),
-      ),
       primary: FilledButton.icon(
         key: const Key('migrationCommit'),
         onPressed: _controller.canCommit ? _commit : null,
         icon: const Icon(Icons.move_up),
-        label: Text(_controller.submitting ? '迁移中…' : '确认迁移'),
+        label: Text(_controller.submitting ? '迁移中…' : '确认迁移全部流水'),
       ),
     );
   }

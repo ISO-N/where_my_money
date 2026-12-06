@@ -3,10 +3,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:where_my_money/domain/models/transaction_attachment.dart';
 
 import '../support/attachment_flow_harness.dart';
+import '../support/viewport.dart';
 
 /// Ten images is the ceiling: the add buttons disappear and removing one image
 /// makes room again.
 void main() {
+  useCompactFileViewport();
   late AttachmentFlowHarness harness;
 
   setUp(() {
@@ -32,9 +34,7 @@ void main() {
     expect(find.byKey(const Key('attachmentAddGallery')), findsNothing);
 
     // Removing one image makes room again.
-    // One image action sheet: the trash entry removes that image.
-    await tester.tap(find.byKey(const Key('attachmentCard_0')));
-    await harness.settleImages(tester);
+    // The always visible badge removes that one image.
     await tester.tap(find.byKey(const Key('attachmentRemove_0')));
     await harness.settleImages(tester);
     expect(find.text('图片 9/10'), findsOneWidget);

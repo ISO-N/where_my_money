@@ -8,8 +8,10 @@ import 'package:where_my_money/domain/repositories/category_repository.dart';
 import 'package:where_my_money/ui/features/ledger/views/transaction_form_page.dart';
 
 import '../support/test_ledger.dart';
+import '../support/viewport.dart';
 
 void main() {
+  useCompactFileViewport();
   late TestLedger ledger;
   late int accountId;
 
@@ -45,9 +47,6 @@ void main() {
 
   /// Pumps a host page and opens the transaction form as a pushed route.
   Future<void> pumpForm(WidgetTester tester, {int? transactionId}) async {
-    tester.view.physicalSize = const Size(1080, 2400);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
     await tester.pumpWidget(
       MaterialApp(
         home: Builder(

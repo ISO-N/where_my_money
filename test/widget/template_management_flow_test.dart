@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:where_my_money/ui/core/sortable_list_page.dart';
 import 'package:where_my_money/app/app.dart';
 import 'package:where_my_money/domain/models/account_type.dart';
 import 'package:where_my_money/domain/models/currency_review.dart';
@@ -10,11 +11,9 @@ import 'package:where_my_money/domain/repositories/category_repository.dart';
 
 import '../support/fixtures.dart';
 import '../support/test_ledger.dart';
+import '../support/viewport.dart';
 
 Future<void> _pumpApp(WidgetTester tester, TestLedger ledger) async {
-  tester.view.physicalSize = const Size(1080, 2400);
-  tester.view.devicePixelRatio = 1;
-  addTearDown(tester.view.reset);
   await tester.pumpWidget(
     WhereMyMoneyApp(openLedger: () async => ledger.store),
   );
@@ -45,6 +44,7 @@ Future<void> _dragFirstRow(WidgetTester tester) async {
 }
 
 void main() {
+  useCompactFileViewport();
   testWidgets('empty plans state creates a template and shows its detail', (
     WidgetTester tester,
   ) async {
@@ -178,38 +178,25 @@ void main() {
     expect(find.byKey(Key('templateTile_$first')), findsOneWidget);
     expect(find.byKey(Key('templateTile_$second')), findsOneWidget);
 
-    await tester.tap(find.byKey(const Key('templateManageEntry')));
-    await tester.pumpAndSettle();
-    expect(find.text('模板管理'), findsOneWidget);
-    expect(find.byKey(Key('manageTemplate_$first')), findsOneWidget);
+    // Hiding and restoring happens in the tab itself.
+    Finder menuOf(int id) => find.byKey(Key('templateMenu_$id'));
 
-    // Hide the second template; it stays reachable in management only.
-    await tester.tap(find.byKey(Key('manageTemplate_$second')));
-    await tester.pumpAndSettle();
-    Navigator.of(
-      tester.element(find.byType(Scaffold).last),
-    ).pop();
-    await tester.pumpAndSettle();
-    final secondMenu = find.descendant(
-      of: find.byKey(Key('manageTemplate_$second')),
-      matching: find.byType(PopupMenuButton<String>),
-    );
-    await tester.tap(secondMenu);
+    await tester.tap(menuOf(second));
     await tester.pumpAndSettle();
     await tester.tap(find.text('隐藏模板').last);
     await tester.pumpAndSettle();
-    expect(find.text('已隐藏'), findsOneWidget);
 
     // The daily list only offers the visible subset.
-    Navigator.of(tester.element(find.byType(Scaffold).last)).pop();
-    await tester.pumpAndSettle();
     expect(find.byKey(Key('templateTile_$first')), findsOneWidget);
     expect(find.byKey(Key('templateTile_$second')), findsNothing);
 
-    // Restore from management and confirm the original identity returns.
-    await tester.tap(find.byKey(const Key('templateManageEntry')));
+    // The hidden subset is one tap away and keeps its identity.
+    await tester.tap(find.byKey(const Key('templateShowHidden')));
     await tester.pumpAndSettle();
-    await tester.tap(secondMenu);
+    expect(find.byKey(Key('templateTile_$second')), findsOneWidget);
+    expect(find.text('已隐藏'), findsOneWidget);
+
+    await tester.tap(menuOf(second));
     await tester.pumpAndSettle();
     await tester.tap(find.text('恢复模板').last);
     await tester.pumpAndSettle();
@@ -217,10 +204,14 @@ void main() {
     expect(restored!.template.hidden, isFalse);
     expect(restored.template.name, '午餐');
 
+    await tester.tap(find.byKey(const Key('templateShowHidden')));
+    await tester.pumpAndSettle();
+
     // Reorder through the shared sort page.
     await tester.tap(find.byKey(const Key('templateSort')));
     await tester.pumpAndSettle();
     expect(find.text('模板排序'), findsOneWidget);
+    expect(find.byType(SortableListPage), findsOneWidget);
     await _dragFirstRow(tester);
     // Let the transient message from the previous step clear so it cannot
     // cover the fixed submit area.
@@ -232,17 +223,14 @@ void main() {
     expect(ordered.first.template.id, second);
 
     // Delete the first template after confirmation.
-    final firstMenu = find.descendant(
-      of: find.byKey(Key('manageTemplate_$first')),
-      matching: find.byType(PopupMenuButton<String>),
-    );
+    final firstMenu = menuOf(first);
     await tester.tap(firstMenu);
     await tester.pumpAndSettle();
     await tester.tap(find.text('删除模板').last);
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, '删除'));
     await tester.pumpAndSettle();
-    expect(find.byKey(Key('manageTemplate_$first')), findsNothing);
+    expect(find.byKey(Key('templateTile_$first')), findsNothing);
     expect(await ledger.store.templates.loadTemplates(), hasLength(1));
   });
 
@@ -309,74 +297,75 @@ void main() {
     expect(drafts.read<int>('c'), 0);
   });
 
-  testWidgets('a template only dependency opens its detail and stays blocking', (
-    WidgetTester tester,
-  ) async {
-    final ledger = await openTestLedger();
-    addTearDown(ledger.close);
-    final accountId = await ledger.store.accounts.createAccount(
-      const AccountDraft(
-        name: '现金',
-        type: AccountType.cash,
-        currencyCode: 'CNY',
-        groupId: null,
-        builtinIconKey: null,
-        creditLimitMinor: null,
-        statementDay: null,
-        initialBalanceMinor: 0,
-        openingBalanceTime: null,
-      ),
-    );
-    final categoryId = await ledger.store.categories.createCategory(
-      const CategoryDraft(
-        kind: TransactionKind.expense,
-        parentId: null,
-        name: '餐饮',
-        colorRgb: 0x112233,
-        builtinIconKey: null,
-      ),
-    );
-    await ledger.store.templates.createTemplate(
-      TransactionTemplateDraft(
-        name: '早餐模板',
-        kind: TransactionKind.expense,
-        sourceAccountId: accountId,
-        sourceCurrency: CurrencyReview.of(cny),
-        amountMinor: 1500,
-        destinationAccountId: null,
-        destinationCurrency: null,
-        destinationAmountMinor: null,
-        categoryId: categoryId,
-        note: '',
-        tagIds: const <int>{},
-      ),
-    );
-    await _pumpApp(tester, ledger);
-    addTearDown(() => _disposeApp(tester));
+  testWidgets(
+    'a template only dependency opens its detail and stays blocking',
+    (WidgetTester tester) async {
+      final ledger = await openTestLedger();
+      addTearDown(ledger.close);
+      final accountId = await ledger.store.accounts.createAccount(
+        const AccountDraft(
+          name: '现金',
+          type: AccountType.cash,
+          currencyCode: 'CNY',
+          groupId: null,
+          builtinIconKey: null,
+          creditLimitMinor: null,
+          statementDay: null,
+          initialBalanceMinor: 0,
+          openingBalanceTime: null,
+        ),
+      );
+      final categoryId = await ledger.store.categories.createCategory(
+        const CategoryDraft(
+          kind: TransactionKind.expense,
+          parentId: null,
+          name: '餐饮',
+          colorRgb: 0x112233,
+          builtinIconKey: null,
+        ),
+      );
+      await ledger.store.templates.createTemplate(
+        TransactionTemplateDraft(
+          name: '早餐模板',
+          kind: TransactionKind.expense,
+          sourceAccountId: accountId,
+          sourceCurrency: CurrencyReview.of(cny),
+          amountMinor: 1500,
+          destinationAccountId: null,
+          destinationCurrency: null,
+          destinationAmountMinor: null,
+          categoryId: categoryId,
+          note: '',
+          tagIds: const <int>{},
+        ),
+      );
+      await _pumpApp(tester, ledger);
+      addTearDown(() => _disposeApp(tester));
 
-    await tester.tap(find.byKey(const Key('navAccounts')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('现金').last);
-    await tester.pumpAndSettle();
-    // Deleting lives in the account detail overflow menu.
-    await tester.tap(find.byKey(const Key('accountOverflowMenu')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('accountDelete')));
-    await tester.pumpAndSettle();
-    expect(find.text('无法删除账户'), findsOneWidget);
-    expect(find.textContaining('查看相关模板'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('navAccounts')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('现金').last);
+      await tester.pumpAndSettle();
+      // Deleting lives in the account detail overflow menu.
+      await tester.tap(find.byKey(const Key('accountOverflowMenu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('accountDelete')));
+      await tester.pumpAndSettle();
+      expect(find.text('无法删除账户'), findsOneWidget);
+      expect(find.textContaining('查看相关模板'), findsOneWidget);
 
-    await tester.tap(find.byKey(const Key('blockerOpenTemplates')));
-    await tester.pumpAndSettle();
-    expect(find.text('模板详情'), findsOneWidget);
-    expect(find.text('早餐模板'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('blockerOpenTemplates')));
+      await tester.pumpAndSettle();
+      expect(find.text('模板详情'), findsOneWidget);
+      expect(find.text('早餐模板'), findsOneWidget);
 
-    // Returning re-reads the dependencies; the account is still blocked.
-    await tester.tap(find.byType(BackButton).last);
-    await tester.pumpAndSettle();
-    expect(find.text('无法删除账户'), findsOneWidget);
-    await tester.tap(find.widgetWithText(TextButton, '关闭'));
-    await tester.pumpAndSettle();
-    expect(await ledger.store.accounts.findAccount(accountId), isNotNull);
-  });
+      // Returning re-reads the dependencies; the account is still blocked.
+      await tester.tap(find.byType(BackButton).last);
+      await tester.pumpAndSettle();
+      expect(find.text('无法删除账户'), findsOneWidget);
+      await tester.tap(find.widgetWithText(TextButton, '关闭'));
+      await tester.pumpAndSettle();
+      expect(await ledger.store.accounts.findAccount(accountId), isNotNull);
+    },
+  );
 }

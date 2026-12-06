@@ -8,6 +8,7 @@ import 'package:where_my_money/domain/services/app_version.dart';
 
 import '../support/app_update_fixtures.dart';
 import '../support/test_ledger.dart';
+import '../support/viewport.dart';
 
 Future<void> _disposeApp(WidgetTester tester) async {
   await tester.pumpWidget(const SizedBox.shrink());
@@ -21,9 +22,6 @@ Future<void> _openUpdatePage(
 ) async {
   final ledger = await openTestLedger(updates: updates);
   addTearDown(() => _disposeApp(tester));
-  tester.view.physicalSize = const Size(1080, 1920);
-  tester.view.devicePixelRatio = 1;
-  addTearDown(tester.view.reset);
 
   await tester.pumpWidget(
     WhereMyMoneyApp(openLedger: () async => ledger.store),
@@ -51,6 +49,7 @@ DownloadedAppUpdate _downloaded({String version = '1.2.0'}) {
 }
 
 void main() {
+  useCompactFileViewport();
   testWidgets('offers the download when a newer release exists', (
     WidgetTester tester,
   ) async {
@@ -91,6 +90,9 @@ void main() {
 
       await tester.tap(find.byKey(const Key('appUpdateDownload')));
       await tester.pump();
+      // The pinned action card swaps stage with a 200ms switch, so the
+      // download button leaves the tree only once that switch finished.
+      await tester.pump(const Duration(milliseconds: 250));
 
       expect(find.text('正在下载安装包'), findsOneWidget);
       expect(find.text('已完成 50%'), findsOneWidget);
@@ -202,6 +204,26 @@ void main() {
 
     expect(find.textContaining('本机架构没有可用安装包'), findsOneWidget);
     expect(find.byKey(const Key('appUpdateDownload')), findsNothing);
+  });
+
+  testWidgets('an expanded window puts the notes next to the status column', (
+    WidgetTester tester,
+  ) async {
+    useExpandedViewport(tester);
+    await _openUpdatePage(
+      tester,
+      FakeAppUpdateRepository(release: fakeAppRelease()),
+    );
+
+    // The status card and the only action stay in the left column while the
+    // release notes get a full height reading pane on the right.
+    expect(find.text('版本状态'), findsOneWidget);
+    expect(find.text('发布说明'), findsOneWidget);
+    expect(find.byKey(const Key('appUpdateDownload')), findsOneWidget);
+    expect(find.text('修复若干问题'), findsOneWidget);
+    final statusRight = tester.getTopRight(find.text('版本状态')).dx;
+    final notesLeft = tester.getTopLeft(find.text('发布说明')).dx;
+    expect(notesLeft, greaterThan(statusRight));
   });
 }
 

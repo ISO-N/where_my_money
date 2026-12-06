@@ -6,12 +6,14 @@ import '../../../../domain/models/transaction_filter.dart';
 import '../../../../domain/models/transaction_kind.dart';
 import '../../../../domain/models/ledger_failure.dart';
 import '../../../core/custom_icons.dart';
+import '../../../core/layout.dart';
 import '../../../core/sortable_list_page.dart';
 import '../../../core/widgets.dart';
 import '../../plans/views/template_dependency_page.dart';
 import '../../ledger/views/ledger_page.dart';
 import 'category_form_page.dart';
 import '../view_models/categories_view_model.dart';
+import '../../../core/motion.dart';
 
 /// Category list, preset import and management actions.
 class CategoryManagementPage extends StatefulWidget {
@@ -41,7 +43,7 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
 
   Future<void> _create({int? parentId}) async {
     final created = await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(
+      ledgerPageRoute<bool>(
         builder: (BuildContext context) => CategoryFormPage(
           store: widget.store,
           kind: _viewModel.kind,
@@ -56,7 +58,7 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
 
   Future<void> _edit(Category category) async {
     final changed = await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(
+      ledgerPageRoute<bool>(
         builder: (BuildContext context) => CategoryFormPage(
           store: widget.store,
           kind: category.kind,
@@ -134,7 +136,7 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
       }
       if (action == BlockerAction.openTransactions && mounted) {
         await Navigator.of(context).push<void>(
-          MaterialPageRoute<void>(
+          ledgerPageRoute<void>(
             builder: (BuildContext context) => LedgerPage(
               store: widget.store,
               title: category.name,
@@ -177,7 +179,7 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
       return;
     }
     final saved = await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(
+      ledgerPageRoute<bool>(
         builder: (BuildContext context) => SortableListPage(
           title: '一级分类排序',
           entries: <SortEntry>[
@@ -199,7 +201,7 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
       return;
     }
     final saved = await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(
+      ledgerPageRoute<bool>(
         builder: (BuildContext context) => SortableListPage(
           title: '${tree.root.name} · 子分类排序',
           entries: <SortEntry>[
@@ -253,7 +255,11 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
             children: <Widget>[
               Padding(
                 padding: const EdgeInsets.all(12),
+                // The three way switch is a fixed bar: it never scrolls away
+                // with the tree below.
                 child: SegmentedButton<TransactionKind>(
+                  expandedInsets: EdgeInsets.zero,
+                  showSelectedIcon: false,
                   segments: <ButtonSegment<TransactionKind>>[
                     for (final kind in <TransactionKind>[
                       TransactionKind.expense,
@@ -311,24 +317,62 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
         ),
       );
     }
+    final trees = _viewModel.trees;
+    // Wide windows flow the parent category cards into two columns, keeping the
+    // parent and child hierarchy inside each card.
+    if (Breakpoints.isExpanded(context) && trees.length > 1) {
+      final left = <Widget>[];
+      final right = <Widget>[];
+      for (var index = 0; index < trees.length; index++) {
+        final card = Card(
+          margin: const EdgeInsets.only(bottom: 12),
+          clipBehavior: Clip.antiAlias,
+          child: _rootTile(trees[index]),
+        );
+        (index.isEven ? left : right).add(card);
+      }
+      return ListView(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+        children: <Widget>[
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: left,
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: right,
+                ),
+              ),
+            ],
+          ),
+        ],
+      );
+    }
     return ListView(
       padding: const EdgeInsets.only(bottom: 96),
-      children: <Widget>[
-        for (final tree in _viewModel.trees)
-          _CategoryRootTile(
-            store: widget.store,
-            tree: tree,
-            onEdit: () => _edit(tree.root),
-            onAddChild: () => _create(parentId: tree.root.id),
-            onToggleHidden: () => _viewModel.toggleHidden(tree.root),
-            onSortChildren: () => _sortChildren(tree),
-            onDelete: () => _delete(tree.root),
-            onEditChild: _edit,
-            onToggleChildHidden: (Category child) =>
-                _viewModel.toggleHidden(child),
-            onDeleteChild: _delete,
-          ),
-      ],
+      children: <Widget>[for (final tree in trees) _rootTile(tree)],
+    );
+  }
+
+  Widget _rootTile(CategoryTree tree) {
+    return _CategoryRootTile(
+      store: widget.store,
+      tree: tree,
+      onEdit: () => _edit(tree.root),
+      onAddChild: () => _create(parentId: tree.root.id),
+      onToggleHidden: () => _viewModel.toggleHidden(tree.root),
+      onSortChildren: () => _sortChildren(tree),
+      onDelete: () => _delete(tree.root),
+      onEditChild: _edit,
+      onToggleChildHidden: (Category child) => _viewModel.toggleHidden(child),
+      onDeleteChild: _delete,
     );
   }
 }
@@ -365,7 +409,15 @@ class _CategoryRootTile extends StatelessWidget {
       leading: _CategoryAvatar(category: root, store: store),
       title: Row(
         children: <Widget>[
-          Flexible(child: Text(root.name)),
+          Flexible(
+            child: Text(
+              root.name,
+              // A long name wraps to at most two lines instead of pushing the
+              // indentation and the menu out of the card.
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
           if (root.effectivelyHidden) ...<Widget>[
             const SizedBox(width: 6),
             const HiddenBadge(),
@@ -405,7 +457,13 @@ class _CategoryRootTile extends StatelessWidget {
             leading: _CategoryAvatar(category: child, store: store),
             title: Row(
               children: <Widget>[
-                Flexible(child: Text(child.name)),
+                Flexible(
+                  child: Text(
+                    child.name,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
                 if (child.effectivelyHidden) ...<Widget>[
                   const SizedBox(width: 6),
                   const HiddenBadge(),

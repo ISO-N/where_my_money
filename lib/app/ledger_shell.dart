@@ -1,19 +1,29 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../ui/core/layout.dart';
+import '../ui/core/motion.dart';
+import '../ui/core/tokens.dart';
+import '../ui/features/accounts/views/account_form_page.dart';
 import '../ui/features/accounts/views/accounts_page.dart';
 import '../ui/features/ledger/views/ledger_page.dart';
+import '../ui/features/ledger/views/transaction_form_page.dart';
 import '../ui/features/plans/views/plans_page.dart';
 import '../ui/features/settings/views/settings_page.dart';
 import 'ledger_store.dart';
 
+/// Width at or above which the side navigation shows labels next to its icons
+/// and becomes the home of the "记一笔" action.
+const double kExpandedNavigationBreakpoint = 1100;
+
 /// Four top level destinations with preserved per-tab state.
 ///
-/// Below [kWideLayoutBreakpoint] the destinations sit in a bottom navigation
-/// bar; from the breakpoint up they move to a side rail and the content column
-/// is capped to [kContentMaxWidth]. Revisiting a partition refreshes its data
-/// in place instead of rebuilding it, so scroll position and expansion state
-/// survive.
+/// Below [kMediumLayoutBreakpoint] the destinations sit in a bottom navigation
+/// bar; from the breakpoint up they move to a side rail, which shows labels from
+/// [kExpandedNavigationBreakpoint] and carries the record action as its
+/// leading element. Revisiting a partition refreshes its data in place instead
+/// of rebuilding it, so scroll position and expansion state survive. A partition
+/// switch fades through instead of sliding, and leaving the ledger partition
+/// drops its multi selection.
 class LedgerShell extends StatefulWidget {
   const LedgerShell({super.key, required this.store});
 
@@ -28,6 +38,7 @@ class _LedgerShellState extends State<LedgerShell> {
   final ValueNotifier<int> _ledgerRefresh = ValueNotifier<int>(0);
   final ValueNotifier<int> _accountsRefresh = ValueNotifier<int>(0);
   final ValueNotifier<int> _plansRefresh = ValueNotifier<int>(0);
+  final ValueNotifier<int> _ledgerSelectionReset = ValueNotifier<int>(0);
   AppLifecycleListener? _lifecycleListener;
 
   @override
@@ -51,6 +62,7 @@ class _LedgerShellState extends State<LedgerShell> {
     _ledgerRefresh.dispose();
     _accountsRefresh.dispose();
     _plansRefresh.dispose();
+    _ledgerSelectionReset.dispose();
     super.dispose();
   }
 
@@ -58,7 +70,12 @@ class _LedgerShellState extends State<LedgerShell> {
     if (index == _index) {
       return;
     }
+    final previous = _index;
     setState(() => _index = index);
+    if (previous == 0) {
+      // A selection gathered on the ledger must not survive a partition switch.
+      _ledgerSelectionReset.value++;
+    }
     // Every destination keeps its own state; the signal only reloads data.
     switch (index) {
       case 0:
@@ -70,15 +87,42 @@ class _LedgerShellState extends State<LedgerShell> {
     }
   }
 
+  /// Records a transaction from the side rail; the ledger partition owns the
+  /// same flow from its floating action.
+  Future<void> _openEntry() async {
+    final hasAccounts = await widget.store.accounts.hasAccounts();
+    if (!mounted) {
+      return;
+    }
+    final saved = await Navigator.of(context).push<bool>(
+      ledgerFormRoute<bool>(
+        builder: (BuildContext context) => hasAccounts
+            ? TransactionFormPage(store: widget.store)
+            : AccountFormPage(store: widget.store),
+      ),
+    );
+    if (saved == true) {
+      _ledgerSelectionReset.value++;
+      _ledgerRefresh.value++;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final wide =
-        MediaQuery.sizeOf(context).width >= kWideLayoutBreakpoint;
+    final responsive = Breakpoints.of(context);
+    final wide = responsive != ResponsiveClass.compact;
+    final extended =
+        MediaQuery.sizeOf(context).width >= kExpandedNavigationBreakpoint;
     final content = ContentWidth(
-      child: IndexedStack(
+      maxWidth: kExpandedContentMaxWidth,
+      child: _PartitionFade(
         index: _index,
         children: <Widget>[
-          LedgerPage(store: widget.store, refreshSignal: _ledgerRefresh),
+          LedgerPage(
+            store: widget.store,
+            refreshSignal: _ledgerRefresh,
+            selectionResetSignal: _ledgerSelectionReset,
+          ),
           AccountsPage(store: widget.store, refreshSignal: _accountsRefresh),
           PlansPage(store: widget.store, refreshSignal: _plansRefresh),
           SettingsPage(store: widget.store),
@@ -86,10 +130,16 @@ class _LedgerShellState extends State<LedgerShell> {
       ),
     );
     return Scaffold(
+      backgroundColor: wide ? kSurfaceContainerLow : kSurface,
       body: wide
           ? Row(
               children: <Widget>[
-                _WideNavigation(selectedIndex: _index, onSelected: _select),
+                _WideNavigation(
+                  selectedIndex: _index,
+                  onSelected: _select,
+                  extended: extended,
+                  onEntry: _openEntry,
+                ),
                 const VerticalDivider(width: 1),
                 Expanded(child: content),
               ],
@@ -97,17 +147,122 @@ class _LedgerShellState extends State<LedgerShell> {
           : content,
       bottomNavigationBar: wide
           ? null
-          : _BottomNavigation(selectedIndex: _index, onSelected: _select),
+          : DecoratedBox(
+              decoration: BoxDecoration(
+                border: Border(
+                  top: BorderSide(
+                    color: Theme.of(context).colorScheme.outlineVariant,
+                  ),
+                ),
+              ),
+              child: _BottomNavigation(
+                selectedIndex: _index,
+                onSelected: _select,
+              ),
+            ),
+    );
+  }
+}
+
+/// Fade through transition between partitions that keeps every page alive.
+///
+/// The outgoing page fades out for the first third of the 180ms window, the
+/// tree then swaps to the target page and fades it in from 98% scale. No
+/// horizontal movement happens, so switching between the first and the last
+/// destination cannot flash the pages in between.
+class _PartitionFade extends StatefulWidget {
+  const _PartitionFade({required this.index, required this.children});
+
+  final int index;
+  final List<Widget> children;
+
+  @override
+  State<_PartitionFade> createState() => _PartitionFadeState();
+}
+
+class _PartitionFadeState extends State<_PartitionFade>
+    with SingleTickerProviderStateMixin {
+  static const Duration _total = Duration(milliseconds: 180);
+  static const double _swapAt = 1 / 3;
+
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: _total,
+  )..value = 1;
+  late int _shownIndex = widget.index;
+
+  @override
+  void didUpdateWidget(covariant _PartitionFade oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.index == _shownIndex) {
+      return;
+    }
+    if (prefersReducedMotion(context)) {
+      setState(() => _shownIndex = widget.index);
+      return;
+    }
+    _controller
+      ..removeListener(_swapWhenCovered)
+      ..addListener(_swapWhenCovered)
+      ..forward(from: 0);
+  }
+
+  void _swapWhenCovered() {
+    if (_controller.value >= _swapAt && _shownIndex != widget.index) {
+      setState(() => _shownIndex = widget.index);
+    }
+    if (_controller.isCompleted) {
+      _controller.removeListener(_swapWhenCovered);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller
+      ..removeListener(_swapWhenCovered)
+      ..dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (BuildContext context, Widget? child) {
+        final value = _controller.value;
+        final double opacity;
+        final double scale;
+        if (value <= _swapAt) {
+          opacity = 1 - value / _swapAt;
+          scale = 1;
+        } else {
+          final t = (value - _swapAt) / (1 - _swapAt);
+          opacity = t;
+          scale = 0.98 + 0.02 * t;
+        }
+        return Opacity(
+          opacity: opacity.clamp(0.0, 1.0),
+          child: Transform.scale(scale: scale, child: child),
+        );
+      },
+      child: IndexedStack(index: _shownIndex, children: widget.children),
     );
   }
 }
 
 /// Side navigation used on wide windows.
 class _WideNavigation extends StatelessWidget {
-  const _WideNavigation({required this.selectedIndex, required this.onSelected});
+  const _WideNavigation({
+    required this.selectedIndex,
+    required this.onSelected,
+    required this.extended,
+    required this.onEntry,
+  });
 
   final int selectedIndex;
   final ValueChanged<int> onSelected;
+  final bool extended;
+  final VoidCallback onEntry;
 
   @override
   Widget build(BuildContext context) {
@@ -118,8 +273,15 @@ class _WideNavigation extends StatelessWidget {
       child: NavigationRail(
         selectedIndex: selectedIndex,
         onDestinationSelected: onSelected,
-        labelType: NavigationRailLabelType.all,
-        minWidth: 88,
+        extended: extended,
+        labelType: extended
+            ? NavigationRailLabelType.none
+            : NavigationRailLabelType.all,
+        minWidth: 80,
+        leading: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 12, 8, 8),
+          child: _RecordButton(extended: extended, onPressed: onEntry),
+        ),
         destinations: const <NavigationRailDestination>[
           NavigationRailDestination(
             icon: Icon(Icons.receipt_long_outlined, key: Key('navLedger')),
@@ -149,6 +311,39 @@ class _WideNavigation extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Primary create action hosted by the side navigation.
+///
+/// From 600dp to 1099dp only the icon fits, from 1100dp up the label appears.
+class _RecordButton extends StatelessWidget {
+  const _RecordButton({required this.extended, required this.onPressed});
+
+  final bool extended;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    if (extended) {
+      // The extended rail does not bound its leading element, so the record
+      // button states its width instead of expanding to infinity.
+      return SizedBox(
+        width: 224,
+        child: FilledButton.icon(
+          key: const Key('shellEntry'),
+          onPressed: onPressed,
+          icon: const Icon(Icons.add),
+          label: const Text('记一笔'),
+        ),
+      );
+    }
+    return IconButton.filled(
+      key: const Key('shellEntry'),
+      onPressed: onPressed,
+      tooltip: '记一笔',
+      icon: const Icon(Icons.add),
     );
   }
 }
