@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "com.example.where_my_money"
+    namespace = "top.kariscode.wmm"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -15,8 +15,13 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.example.where_my_money"
+        // The production identity: the ledger lives under /data/data/<id>/no_backup/,
+        // so changing it moves every existing install to its own private directory.
+        // (https://developer.android.com/studio/build/application-id.html)
+        applicationId = "top.kariscode.wmm"
+        // Launcher label. Debug and profile builds override it so both installs are
+        // distinguishable on the device.
+        manifestPlaceholders["appName"] = "Where My Money"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -30,7 +35,21 @@ android {
     }
 
     buildTypes {
-        release {
+        // Debug and profile installs get their own application id, so their ledger,
+        // media copies and drafts live in a private directory next to the release
+        // install instead of overwriting it. Profile reuses the debug identity: it
+        // runs the same sources and must never touch the production ledger.
+        getByName("debug") {
+            applicationIdSuffix = ".debug"
+            manifestPlaceholders["appName"] = "WMM Debug"
+        }
+        // The Flutter Gradle plugin creates the profile build type while applying
+        // itself, so it is only configured here.
+        getByName("profile") {
+            applicationIdSuffix = ".debug"
+            manifestPlaceholders["appName"] = "WMM Debug"
+        }
+        getByName("release") {
             // TODO: Add your own signing config for the release build.
             // Signing with the debug keys for now, so `flutter run --release` works.
             signingConfig = signingConfigs.getByName("debug")

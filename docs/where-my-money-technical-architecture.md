@@ -105,6 +105,22 @@ SQLite 使用 WAL、`synchronous=FULL`、外键和有限忙等待。首期使用
 
 版本 4 需要重建 `app_settings`、`account_groups`、`accounts` 与 `categories`（新增 `custom_icon_id` 与“恰好一项图标”的表级约束），因此迁移在事务外关闭 `PRAGMA foreign_keys`——SQLite 在事务内会忽略该 pragma——事务内再执行建表、重建与创建索引，并在 `finally` 中恢复外键。图标回填使用 `coalesce(builtin_icon_key, <当前显示的回退键>)`，`make-migrations` 生成的步骤与快照必须与迁移助手一并提交。测试覆盖 v3→v4、v1→v4、各阶段故障注入与回滚后重开。 [数据库设计 §7](where-my-money-database-design.md#7-初始化迁移与实现验证) · [Drift 逐版迁移](https://drift.simonbinder.eu/migrations/step_by_step/)
 
+### 3.5 构建身份与账本隔离
+
+账本路径由应用标识推导：`LedgerDatabaseOpener` 经方法通道取 Kotlin 的 `getNoBackupFilesDir()`，账本、媒体副本、自定义图标与草稿都落在 `/data/data/<applicationId>/no_backup/`。Dart 侧没有硬编码路径，因此隔离只取决于构建身份，不需要运行时分支。`android/app/build.gradle.kts` 让生产标识固定为 `top.kariscode.wmm`，调试与性能构建追加 `.debug` 后缀：
+
+| 构建类型 | 应用标识 | 应用私有目录 | 启动器标签 |
+| --- | --- | --- | --- |
+| debug | `top.kariscode.wmm.debug` | `/data/data/top.kariscode.wmm.debug/no_backup/` | WMM Debug |
+| profile | `top.kariscode.wmm.debug` | 同上（与调试构建共用测试账本） | WMM Debug |
+| release | `top.kariscode.wmm` | `/data/data/top.kariscode.wmm/no_backup/` | Where My Money |
+
+`namespace` 与生产标识一致，`MainActivity` 位于 `android/app/src/main/kotlin/top/kariscode/wmm/`；标签由清单的 `${appName}` 占位符切换，debug 与 profile 覆盖为调试文案。应用标识不同即两个独立安装，互不覆盖：调试构建升级账本结构或写入测试数据都不改变生产账本，生产构建写入也不进入调试账本。`flutter run` 装调试包，`flutter build apk --release` 产出生产包，命令与 IDE 配置都不需要额外参数。 [Android 构建配置](../android/app/build.gradle.kts) · [应用标识](https://developer.android.com/studio/build/application-id.html)
+
+`release` 构建即生产构建，只用于发布与最终验收：`flutter run --release` 会直接写生产账本，需要 release 模式的测试包时应另提变更新增构建类型。当前没有 flavor，也没有按构建模式分支的运行时逻辑。`tool/template_interruption_acceptance.sh`、`tool/scheduled_interruption_acceptance.sh` 的所有设备侧操作都要求可调试包，因此固定使用 `top.kariscode.wmm.debug`。
+
+旧标识 `com.example.where_my_money` 的安装与账本属于另一个应用：新包无法读取其私有目录，设备上卸载旧包时该目录由系统一并清除。这是应用标识变更的预期结果，本次不做账本迁移。
+
 ## 4. 实现顺序与验证
 
 | 顺序 | 可交付内容 | 技术验证 |

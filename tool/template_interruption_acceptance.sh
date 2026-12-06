@@ -26,7 +26,9 @@ for arg in "$@"; do
   esac
 done
 
-PKG="com.example.where_my_money"
+# Acceptance targets the debug build: run-as, pm clear, pidof and monkey -p all
+# need the debuggable install, whose application id carries the ".debug" suffix.
+PKG="top.kariscode.wmm.debug"
 ROOT="no_backup"
 ACCEPT_DIR="$ROOT/template_acceptance"
 OUT="build/template_acceptance"
