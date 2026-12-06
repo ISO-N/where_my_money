@@ -253,7 +253,7 @@ python3 tool/generate_bundled_resources.py
 
 项目采用 OpenSpec 的 spec-driven 流程：行为先写进能力规格，再按变更提案实现，最后归档。
 
-- `openspec/specs/` 保存 14 项已同步能力：`offline-ledger`、`account-management`、`ledger-transactions`、`transaction-categories`、`transaction-tags`、`batch-transactions`、`account-reconciliation`、`account-transaction-migration`、`transaction-attachments`、`transaction-drafts`、`custom-icons`、`transaction-templates`、`scheduled-transactions`、`ui-layout`。
+- `openspec/specs/` 保存 15 项已同步能力：`offline-ledger`、`account-management`、`ledger-transactions`、`transaction-categories`、`transaction-tags`、`batch-transactions`、`account-reconciliation`、`account-transaction-migration`、`transaction-attachments`、`transaction-drafts`、`custom-icons`、`transaction-templates`、`scheduled-transactions`、`ui-layout`、`release-pipeline`。
 - `openspec/changes/` 存放进行中的提案（`proposal.md`、`design.md`、`specs/`、`tasks.md`），`openspec/changes/archive/` 保存已交付的变更记录。
 - 常用命令：
 
