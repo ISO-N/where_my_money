@@ -6,6 +6,7 @@ import '../../../core/widgets.dart';
 import '../../categories/views/category_management_page.dart';
 import '../../tags/views/tag_management_page.dart';
 import '../view_models/settings_view_model.dart';
+import 'app_update_page.dart';
 
 /// Ledger settings: category management and credit card display.
 class SettingsPage extends StatefulWidget {
@@ -37,6 +38,14 @@ class _SettingsPageState extends State<SettingsPage> {
       MaterialPageRoute<void>(
         builder: (BuildContext context) =>
             TagManagementPage(store: widget.store),
+      ),
+    );
+  }
+
+  Future<void> _openAppUpdate() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (BuildContext context) => AppUpdatePage(store: widget.store),
       ),
     );
   }
@@ -160,12 +169,27 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
               const SizedBox(height: 12),
               Card(
+                child: ListTile(
+                  key: const Key('settingsAppUpdate'),
+                  leading: const Icon(Icons.system_update_outlined),
+                  title: const Text('版本与更新'),
+                  subtitle: Text(
+                    _viewModel.appVersion == null
+                        ? '检查最新正式发布'
+                        : '当前版本 ${_viewModel.appVersion}',
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: _openAppUpdate,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Card(
                 child: Column(
                   children: <Widget>[
                     const ListTile(
                       leading: Icon(Icons.lock_outline),
                       title: Text('本地账本'),
-                      subtitle: Text('账本保存在应用私有存储中，不参与系统自动备份，也不会联网。'),
+                      subtitle: Text('账本保存在应用私有存储中，不参与系统自动备份，账本数据不会上传。'),
                     ),
                     ListTile(
                       leading: const Icon(Icons.info_outline),

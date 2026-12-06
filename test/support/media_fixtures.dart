@@ -4,19 +4,73 @@ import 'dart:typed_data';
 import 'package:path/path.dart' as p;
 import 'package:where_my_money/data/platform/ledger_platform.dart';
 import 'package:where_my_money/data/platform/media_picker.dart';
+import 'package:where_my_money/domain/models/app_update.dart';
 
 /// Temporary private root for media and database file tests.
-class TempLedgerPlatform implements LedgerPlatform {
+///
+/// Also plays the update platform, so a test can hand the update repository a
+/// temporary download directory and a fake installer without a device.
+class TempLedgerPlatform implements LedgerPlatform, AppUpdatePlatform {
   TempLedgerPlatform([Directory? root])
     : root = root ?? Directory.systemTemp.createTempSync('wmm_media_');
 
   final Directory root;
+
+  /// Package identity [installInfo] reports.
+  String packageName = 'top.kariscode.wmm';
+  String versionName = '1.0.0';
+  int versionCode = 1;
+
+  /// ABIs [supportedAbis] reports, most preferred first.
+  List<String> abis = const <String>['arm64-v8a'];
+
+  /// What [installApk] answers for an existing file.
+  AppInstallResult installResult = const AppInstallResult(
+    AppInstallOutcome.started,
+  );
+
+  /// Absolute paths [installApk] was asked to install, in call order.
+  final List<String> installRequests = <String>[];
+
+  /// Whether [openInstallPermissionSettings] was called.
+  bool permissionSettingsOpened = false;
 
   @override
   Future<String> privateRootPath() async => root.path;
 
   @override
   Future<String> systemTimeZoneId() async => 'Asia/Shanghai';
+
+  @override
+  Future<String> appFilesPath() async => p.join(root.path, 'files');
+
+  @override
+  Future<List<String>> supportedAbis() async => List<String>.of(abis);
+
+  @override
+  Future<AppInstallInfo> installInfo() async => AppInstallInfo(
+    packageName: packageName,
+    versionName: versionName,
+    versionCode: versionCode,
+  );
+
+  @override
+  Future<AppInstallResult> installApk(String apkPath) async {
+    installRequests.add(apkPath);
+    if (!File(apkPath).existsSync()) {
+      return const AppInstallResult(
+        AppInstallOutcome.failed,
+        reason: '安装包已不存在',
+      );
+    }
+    return installResult;
+  }
+
+  @override
+  Future<bool> openInstallPermissionSettings() async {
+    permissionSettingsOpened = true;
+    return true;
+  }
 
   void dispose() {
     if (root.existsSync()) {
@@ -73,7 +127,6 @@ Uint8List svgBytes(String content) =>
 const String validSvg =
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
     '<path d="M3 3h18v18H3z"/></svg>';
-
 
 /// Writes [bytes] into the temporary source directory a picker would use.
 PickedMediaFile pickedMedia(

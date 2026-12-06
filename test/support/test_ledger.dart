@@ -9,8 +9,10 @@ import 'package:where_my_money/data/database/app_database.dart';
 import 'package:where_my_money/data/media/media_file_store.dart';
 import 'package:where_my_money/data/platform/ledger_platform.dart';
 import 'package:where_my_money/data/platform/media_picker.dart';
+import 'package:where_my_money/domain/repositories/app_update_repository.dart';
 import 'package:where_my_money/domain/time/ledger_time_service.dart';
 
+import 'app_update_fixtures.dart';
 import 'media_fixtures.dart';
 
 /// Deterministic clock and device zone for tests.
@@ -50,6 +52,10 @@ class TestLedger {
 
   /// Photo and file picker double used by this ledger.
   FakeMediaPicker get picker => store.picker as FakeMediaPicker;
+
+  /// Update repository double used by this ledger.
+  FakeAppUpdateRepository get updates =>
+      store.updates as FakeAppUpdateRepository;
 
   Future<void> close() async {
     await database.close();
@@ -96,6 +102,7 @@ Future<TestLedger> openTestLedger({
   LedgerPlatform? platform,
   MediaPicker? picker,
   Map<MediaIoStep, MediaIoHook> mediaHooks = const <MediaIoStep, MediaIoHook>{},
+  AppUpdateRepository? updates,
 }) async {
   ensureTimeZonesInitialized();
   final database = AppDatabase(executor ?? memoryExecutor());
@@ -111,6 +118,8 @@ Future<TestLedger> openTestLedger({
     platform: resolvedPlatform,
     picker: picker ?? FakeMediaPicker(),
     mediaFiles: mediaFiles,
+    // The default double keeps widget tests off the network.
+    updates: updates ?? FakeAppUpdateRepository(),
   );
   return TestLedger(
     database: database,

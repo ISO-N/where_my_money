@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../app/ledger_store.dart';
+import '../../../../domain/models/app_update.dart';
 import '../../../../domain/services/account_rules.dart';
 
 /// State for the settings screen.
@@ -14,6 +15,7 @@ class SettingsViewModel extends ChangeNotifier {
   bool _autoPostScheduled = true;
   bool _loading = true;
   String? _message;
+  String? _appVersion;
 
   CreditCardDisplay get display => _display;
 
@@ -27,6 +29,9 @@ class SettingsViewModel extends ChangeNotifier {
 
   String? get message => _message;
 
+  /// `versionName` of the running install, null when it is unavailable.
+  String? get appVersion => _appVersion;
+
   Future<void> load() async {
     _loading = true;
     notifyListeners();
@@ -34,8 +39,23 @@ class SettingsViewModel extends ChangeNotifier {
     _autoSaveDraft = await store.settings.loadAutoSaveDraft();
     _autoPostScheduled =
         await store.settings.loadAutoPostScheduledTransactions();
+    _appVersion = await _loadAppVersion();
     _loading = false;
     notifyListeners();
+  }
+
+  /// Subtitle of the update entry.
+  ///
+  /// A platform without package information (or a test double that cannot
+  /// answer) keeps the entry usable and just omits the version.
+  Future<String?> _loadAppVersion() async {
+    try {
+      final info = await store.updates.installInfo();
+      final name = info.versionName.trim();
+      return name.isEmpty ? null : name;
+    } on AppUpdateFailure {
+      return null;
+    }
   }
 
   Future<void> setAutoSaveDraft(bool enabled) async {
