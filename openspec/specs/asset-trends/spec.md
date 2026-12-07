@@ -1,10 +1,10 @@
-# Spec Delta
+# asset-trends Specification
 
 ## Purpose
 
 让用户看到账户余额随时间的变化，以及由此得到的资产、负债与净值走势：余额序列由账本流水重放得出，按币种分列且不折算，并与账户当前余额保持同一口径。
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: 每日账户余额由流水重放得出
 

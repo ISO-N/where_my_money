@@ -1,10 +1,10 @@
-# Spec Delta
+# overview-dashboard Specification
 
 ## Purpose
 
 让用户在账户页顶部看到一组可自定义的概览组件：组件只声明自己需要的数据，应用据此批量读取；布局可增删、复制、移动、调整尺寸与配置参数，并持久保存在本地账本设置中。
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: 概览组件区与组件类型
 
