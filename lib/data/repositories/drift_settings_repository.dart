@@ -1,6 +1,8 @@
 import 'package:drift/drift.dart';
 
 import '../../domain/models/ledger_failure.dart';
+import '../../domain/models/overview_dashboard.dart';
+import '../../domain/models/statistics_preferences.dart';
 import '../../domain/repositories/settings_repository.dart';
 import '../../domain/services/account_rules.dart';
 import '../database/app_database.dart';
@@ -78,17 +80,69 @@ class DriftSettingsRepository implements SettingsRepository {
   }
 
   @override
+  Future<bool> loadHideBalances() async {
+    final row = await (database.select(
+      database.appSettings,
+    )..where((table) => table.id.equals(1))).getSingleOrNull();
+    // A missing settings row means the ledger predates the switch: visible.
+    return row?.hideBalances ?? false;
+  }
+
+  @override
+  Future<void> saveHideBalances(bool enabled) {
+    return _write(AppSettingsCompanion(hideBalances: Value<bool>(enabled)));
+  }
+
+  @override
+  Future<StatisticsPreferences?> loadStatisticsPreferences() async {
+    final row = await (database.select(
+      database.appSettings,
+    )..where((table) => table.id.equals(1))).getSingleOrNull();
+    return StatisticsPreferences.decode(row?.statisticsPreferences);
+  }
+
+  @override
+  Future<void> saveStatisticsPreferences(StatisticsPreferences preferences) {
+    // The defaults are stored as absence, so a user who never customised the
+    // view leaves no document behind and a future default change reaches them.
+    final stored = preferences.sameAs(StatisticsPreferences.defaults)
+        ? null
+        : preferences.encode();
+    return _write(
+      AppSettingsCompanion(statisticsPreferences: Value<String?>(stored)),
+    );
+  }
+
+  @override
+  Future<OverviewLayout?> loadOverviewLayout() async {
+    final row = await (database.select(
+      database.appSettings,
+    )..where((table) => table.id.equals(1))).getSingleOrNull();
+    return OverviewLayout.decode(row?.overviewLayout);
+  }
+
+  @override
+  Future<void> saveOverviewLayout(OverviewLayout? layout) {
+    // The default layout is stored as absence, so a future default reaches a
+    // ledger that was never customised.
+    final stored = layout == null || layout.isDefault ? null : layout.encode();
+    return _write(AppSettingsCompanion(overviewLayout: Value<String?>(stored)));
+  }
+
+  @override
   Future<void> saveCreditCardDisplay(CreditCardDisplay display) {
+    return _write(
+      AppSettingsCompanion(creditCardDisplay: Value<String>(display.code)),
+    );
+  }
+
+  /// One queued, transactional update of the single settings row.
+  Future<void> _write(AppSettingsCompanion companion) {
     return writeQueue.run(() {
       return database.transaction(() async {
-        final affected =
-            await (database.update(
-              database.appSettings,
-            )..where((table) => table.id.equals(1))).write(
-              AppSettingsCompanion(
-                creditCardDisplay: Value<String>(display.code),
-              ),
-            );
+        final affected = await (database.update(
+          database.appSettings,
+        )..where((table) => table.id.equals(1))).write(companion);
         if (affected == 0) {
           throw LedgerFailure.notFound('账本设置不存在');
         }

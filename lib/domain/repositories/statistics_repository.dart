@@ -1,25 +1,40 @@
 import '../models/statistics.dart';
+import '../models/statistics_facts.dart';
 
 /// Read only statistics queries over committed transactions.
 ///
 /// The interface has no write method on purpose: every figure is derived from
-/// the ledger as it is, so opening the statistics view can never change a
+/// the ledger as it is, so opening a statistics view can never change a
 /// balance, a reconciliation state or a setting.
 ///
-/// Both methods take the inclusive local date bounds resolved by
-/// `StatisticsRules.rangeFor`, so the period a figure belongs to is decided by
-/// the caller and shared with the transaction list.
+/// The four reads return atomic facts only. Period boundaries, flow
+/// classification, dimensional folding, bucket generation, comparisons and
+/// rounding stay in `StatisticsRules`, which is why the same filter always
+/// produces the same figures for the list and for every view.
 abstract interface class StatisticsRepository {
-  /// Overview and both category levels of [range].
+  /// Exact flow facts: local date × flow × currency × account × category.
   ///
-  /// One grouped read serves the overview and the category breakdowns, so the
-  /// three figures of a period can never drift apart. Hidden accounts,
+  /// One transfer yields a source side fact and a destination side fact, so a
+  /// cross currency transfer appears under both currencies. Hidden accounts,
   /// categories and tags are included.
-  Future<StatisticsSummary> loadSummary(StatisticsRange range);
+  Future<List<StatisticsFlowFact>> loadFlowFacts(StatisticsQuery query);
 
-  /// Income and expense trend of [range], split by currency.
+  /// Exact tag facts: local date × flow × currency × tag.
   ///
-  /// The implementation reads atomic per day totals and folds them into the
-  /// period buckets, zero filling every bucket without a transaction.
-  Future<StatisticsTrend> loadTrend(StatisticsRange range);
+  /// A transaction with several tags contributes to each of them once; a
+  /// transaction without tags contributes to the「无标签」sentinel.
+  Future<List<StatisticsTagFact>> loadTagFacts(StatisticsQuery query);
+
+  /// One projection per transaction amount, for the derived distribution
+  /// figures. The rows serve median, P90 and top five shares only and never
+  /// replace the exact flow facts.
+  Future<List<StatisticsAmountFact>> loadAmountFacts(StatisticsQuery query);
+
+  /// Daily opening and closing balances of every account, replayed from the
+  /// committed transactions.
+  ///
+  /// The replay starts at the first transaction of the ledger and stops at the
+  /// end of [StatisticsQuery.range], so a range that starts later still reports
+  /// the balance it inherited. Creating this read never writes a row.
+  Future<StatisticsBalanceFacts> loadBalanceFacts(StatisticsQuery query);
 }

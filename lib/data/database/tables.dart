@@ -240,6 +240,18 @@ class Categories extends Table {
   '(category_id, occurred_at_ms, id)',
 )
 @TableIndex.sql(
+  'CREATE INDEX transactions_local_date_kind ON transactions '
+  '(local_date, kind)',
+)
+@TableIndex.sql(
+  'CREATE INDEX transactions_source_local_date ON transactions '
+  '(source_account_id, local_date)',
+)
+@TableIndex.sql(
+  'CREATE INDEX transactions_destination_local_date ON transactions '
+  '(destination_account_id, local_date) WHERE destination_account_id IS NOT NULL',
+)
+@TableIndex.sql(
   'CREATE UNIQUE INDEX transactions_schedule_occurrence '
   'ON transactions (schedule_occurrence_id) '
   'WHERE schedule_occurrence_id IS NOT NULL',
@@ -428,6 +440,24 @@ class AppSettings extends Table {
   BoolColumn get autoPostScheduledTransactions =>
       boolean().withDefault(const Constant(true))();
 
+  /// Whether statistics and the overview mask every amount.
+  ///
+  /// A presentation only switch: counts, shares and chart shapes stay visible
+  /// and no read or derived value is affected.
+  BoolColumn get hideBalances => boolean().withDefault(const Constant(false))();
+
+  /// Saved overview component layout, null means the default layout.
+  ///
+  /// A versioned JSON document; `null` instead of a copy of the default keeps
+  /// "this ledger was never customised" readable without comparing documents.
+  TextColumn get overviewLayout => text().nullable()();
+
+  /// Saved statistics view preferences, null means every default applies.
+  ///
+  /// A versioned JSON document holding the period, filter, metric, dimension,
+  /// sort and chart type the view last used.
+  TextColumn get statisticsPreferences => text().nullable()();
+
   @override
   Set<Column<Object>> get primaryKey => <Column<Object>>{id};
 
@@ -437,6 +467,7 @@ class AppSettings extends Table {
     "CHECK (credit_card_display IN ('debt', 'available_credit'))",
     'CHECK (auto_save_draft IN (0, 1))',
     'CHECK (auto_post_scheduled_transactions IN (0, 1))',
+    'CHECK (hide_balances IN (0, 1))',
   ];
 }
 
@@ -545,8 +576,11 @@ class TransactionDrafts extends Table {
 @DataClassName('DraftAttachmentRow')
 @TableIndex(name: 'draft_attachments_media', columns: <Symbol>{#mediaFileId})
 class DraftAttachments extends Table {
-  IntColumn get draftId =>
-      integer().references(TransactionDrafts, #id, onDelete: KeyAction.cascade)();
+  IntColumn get draftId => integer().references(
+    TransactionDrafts,
+    #id,
+    onDelete: KeyAction.cascade,
+  )();
 
   TextColumn get draftItemKey => text().withDefault(const Constant(''))();
 
@@ -610,9 +644,11 @@ class TransactionTemplates extends Table {
   IntColumn get amountMinor => integer()();
 
   @ReferenceName('destinationTemplates')
-  IntColumn get destinationAccountId => integer()
-      .nullable()
-      .references(Accounts, #id, onDelete: KeyAction.restrict)();
+  IntColumn get destinationAccountId => integer().nullable().references(
+    Accounts,
+    #id,
+    onDelete: KeyAction.restrict,
+  )();
 
   IntColumn get destinationAmountMinor => integer().nullable()();
 
@@ -653,8 +689,11 @@ class TransactionTemplates extends Table {
   columns: <Symbol>{#tagId, #templateId},
 )
 class TemplateTags extends Table {
-  IntColumn get templateId => integer()
-      .references(TransactionTemplates, #id, onDelete: KeyAction.cascade)();
+  IntColumn get templateId => integer().references(
+    TransactionTemplates,
+    #id,
+    onDelete: KeyAction.cascade,
+  )();
 
   IntColumn get tagId =>
       integer().references(Tags, #id, onDelete: KeyAction.restrict)();
@@ -710,9 +749,11 @@ class ScheduledPlans extends Table {
   ///
   /// Restricted so a template owned by a plan is never deleted by the ordinary
   /// template maintenance path; deleting the plan clears the relation first.
-  IntColumn get templateId => integer()
-      .nullable()
-      .references(TransactionTemplates, #id, onDelete: KeyAction.restrict)();
+  IntColumn get templateId => integer().nullable().references(
+    TransactionTemplates,
+    #id,
+    onDelete: KeyAction.restrict,
+  )();
 
   /// Offline IANA identifier the rule is evaluated in.
   TextColumn get timezoneId => text()();
@@ -812,8 +853,14 @@ class ScheduledPlanRuleValues extends Table {
   name: 'scheduled_occurrences_status_time',
   columns: <Symbol>{#status, #actualOccurredAtMs},
 )
-@TableIndex(name: 'scheduled_occurrences_actual_date', columns: <Symbol>{#actualLocalDate})
-@TableIndex(name: 'scheduled_occurrences_nominal', columns: <Symbol>{#scheduledLocalDate})
+@TableIndex(
+  name: 'scheduled_occurrences_actual_date',
+  columns: <Symbol>{#actualLocalDate},
+)
+@TableIndex(
+  name: 'scheduled_occurrences_nominal',
+  columns: <Symbol>{#scheduledLocalDate},
+)
 class ScheduledOccurrences extends Table {
   IntColumn get id => integer().autoIncrement()();
 

@@ -9,7 +9,7 @@ import 'tables.dart';
 
 part 'app_database.g.dart';
 
-/// The version 6 ledger database.
+/// The version 7 ledger database.
 ///
 /// One instance owns a single SQLite connection (opened on a background
 /// isolate by [LedgerDatabaseOpener]). Every business write goes through
@@ -47,7 +47,7 @@ class AppDatabase extends _$AppDatabase {
   /// Exposed as a constant so tests (and test doubles that pretend to be a newer
   /// application) can refer to it instead of pinning a literal that goes stale
   /// with every schema bump.
-  static const int currentSchemaVersion = 6;
+  static const int currentSchemaVersion = 7;
 
   @override
   int get schemaVersion => currentSchemaVersion;
@@ -135,6 +135,11 @@ class AppDatabase extends _$AppDatabase {
   /// folder for groups and a label for categories. No transaction, tag,
   /// reconciliation or settings value is rewritten, so old ledgers gain no
   /// attachments, drafts or custom icons.
+  ///
+  /// Version 7 adds the statistics read indexes and three settings columns:
+  /// the hidden balance switch and the two view preference documents. No
+  /// stored transaction, balance, reconciliation or setting value changes; an
+  /// upgraded ledger keeps every amount visible and shows the default layouts.
   Future<void> runVersionedMigrations(
     Migrator migrator, {
     required int from,
@@ -168,6 +173,28 @@ class AppDatabase extends _$AppDatabase {
           await m.createIndex(schema.transactionTemplatesDestination);
           await m.createIndex(schema.transactionTemplatesCategory);
           await m.createIndex(schema.templateTagsTagTemplate);
+        },
+        from6To7: (Migrator m, Schema7 schema) async {
+          // Statistics reads range by `local_date` and, for the account
+          // dimension, by one side of the transaction only. The indexes are
+          // created before any settings value is touched so a failure leaves
+          // neither half applied.
+          await m.createIndex(schema.transactionsLocalDateKind);
+          await m.createIndex(schema.transactionsSourceLocalDate);
+          await m.createIndex(schema.transactionsDestinationLocalDate);
+          // Existing ledgers keep every settings value and gain the view
+          // preferences with their defaults: amounts stay visible and both
+          // preference documents start null, which means "use the defaults".
+          await m.alterTable(
+            TableMigration(
+              schema.appSettings,
+              newColumns: <GeneratedColumn<Object>>[
+                schema.appSettings.hideBalances,
+                schema.appSettings.overviewLayout,
+                schema.appSettings.statisticsPreferences,
+              ],
+            ),
+          );
         },
         from5To6: (Migrator m, Schema6 schema) async {
           // Occurrences reference plans, and transactions reference

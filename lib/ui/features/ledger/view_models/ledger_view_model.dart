@@ -95,6 +95,10 @@ class LedgerViewModel extends ChangeNotifier {
     if (note.isNotEmpty) {
       parts.add('备注包含「$note」');
     }
+    if (_filter.currencyCodes.isNotEmpty) {
+      final codes = _filter.currencyCodes.toList()..sort();
+      parts.add('币种 ${codes.join('、')}');
+    }
     return parts.join(' · ');
   }
 

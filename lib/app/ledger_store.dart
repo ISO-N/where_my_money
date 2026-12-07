@@ -38,6 +38,7 @@ import '../domain/use_cases/generate_mock_data_use_case.dart';
 import '../domain/use_cases/migrate_account_transactions_use_case.dart';
 import '../domain/use_cases/reconcile_account_use_case.dart';
 import '../domain/use_cases/scheduled_transaction_scheduler.dart';
+import 'ledger_preferences.dart';
 
 /// The system clock plus the platform time zone, cached for synchronous use.
 ///
@@ -78,6 +79,7 @@ class LedgerStore {
     required this.transactions,
     required this.statistics,
     required this.settings,
+    required this.preferences,
     required this.batch,
     required this.mockData,
     required this.reconcile,
@@ -110,6 +112,9 @@ class LedgerStore {
   final StatisticsRepository statistics;
 
   final SettingsRepository settings;
+
+  /// Hidden balance and statistics view preferences of this ledger.
+  final LedgerPreferences preferences;
 
   /// Batch entry and history batch actions over [transactions].
   final BatchTransactionUseCase batch;
@@ -263,6 +268,12 @@ class LedgerStore {
       writeQueue: writeQueue,
     );
     final batch = BatchTransactionUseCase(transactions: transactions);
+    final settings = DriftSettingsRepository(
+      database: database,
+      writeQueue: writeQueue,
+    );
+    final preferences = LedgerPreferences(settings);
+    await preferences.load();
     return LedgerStore(
       database: database,
       writeQueue: writeQueue,
@@ -274,10 +285,8 @@ class LedgerStore {
       tags: DriftTagRepository(database: database, writeQueue: writeQueue),
       transactions: transactions,
       statistics: DriftStatisticsRepository(database: database),
-      settings: DriftSettingsRepository(
-        database: database,
-        writeQueue: writeQueue,
-      ),
+      settings: settings,
+      preferences: preferences,
       batch: batch,
       mockData: GenerateMockDataUseCase(
         accounts: accountRepository,

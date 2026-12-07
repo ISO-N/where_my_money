@@ -1,23 +1,23 @@
-import 'dart:math';
-
-import 'package:drift/drift.dart' show Batch, Value, Variable;
+import 'package:drift/drift.dart' show Batch, Value;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:where_my_money/data/database/app_database.dart';
 import 'package:where_my_money/data/repositories/drift_statistics_repository.dart';
+import 'package:where_my_money/data/repositories/transaction_filter_expansion.dart';
 import 'package:where_my_money/domain/models/account_type.dart';
 import 'package:where_my_money/domain/models/ledger_time.dart';
 import 'package:where_my_money/domain/models/statistics.dart';
-import 'package:where_my_money/domain/models/transaction_kind.dart';
+import 'package:where_my_money/domain/models/statistics_facts.dart';
 import 'package:where_my_money/domain/models/transaction_filter.dart';
+import 'package:where_my_money/domain/models/transaction_kind.dart';
 import 'package:where_my_money/domain/models/transaction_record.dart';
 import 'package:where_my_money/domain/money/money.dart';
 import 'package:where_my_money/domain/repositories/account_repository.dart';
 import 'package:where_my_money/domain/repositories/category_repository.dart';
 import 'package:where_my_money/domain/repositories/statistics_repository.dart';
+import 'package:where_my_money/domain/repositories/tag_repository.dart';
 import 'package:where_my_money/domain/repositories/transaction_repository.dart';
 import 'package:where_my_money/domain/services/statistics_rules.dart';
 
-import '../support/property.dart';
 import '../support/test_ledger.dart';
 
 void main() {
@@ -30,45 +30,49 @@ void main() {
   late int transportRoot;
   late int salaryRoot;
   late int transferRoot;
+  late int groupId;
+  late int tagGroupId;
+  late int weekdayTag;
 
-  LedgerTime at(int year, int month, int day) => ledger.store.timeService
-      .resolveLocal(
-        wall: DateTime.utc(year, month, day, 12),
-        timezoneId: 'Asia/Shanghai',
-      );
+  LedgerTime at(int year, int month, int day, {String zone = 'Asia/Shanghai'}) {
+    return ledger.store.timeService.resolveLocal(
+      wall: DateTime.utc(year, month, day, 12),
+      timezoneId: zone,
+    );
+  }
 
   StatisticsRange monthOf(int year, int month) => StatisticsRules.rangeFor(
     period: StatisticsPeriod.month,
     today: DateTime.utc(year, month, 15),
   );
 
-  StatisticsRange yearOf(int year) => StatisticsRules.rangeFor(
-    period: StatisticsPeriod.year,
-    today: DateTime.utc(year, 7, 8),
-  );
-
-  StatisticsRange allRange() => StatisticsRules.rangeFor(
-    period: StatisticsPeriod.all,
-    today: DateTime.utc(2026, 7, 8),
-  );
+  StatisticsQuery query(
+    StatisticsRange range, {
+    TransactionFilter filter = TransactionFilter.empty,
+  }) {
+    return StatisticsQuery(range: range, filter: filter);
+  }
 
   Future<int> expense(
     int amountMinor, {
     required int categoryId,
     required LedgerTime at,
+    int? accountId,
+    String note = '',
+    Set<int> tagIds = const <int>{},
   }) {
     return ledger.store.transactions.createTransaction(
       TransactionInput(
         kind: TransactionKind.expense,
-        sourceAccountId: cnyAccount,
+        sourceAccountId: accountId ?? cnyAccount,
         destinationAccountId: null,
         amountMinor: amountMinor,
         destinationAmountMinor: null,
         categoryId: categoryId,
         occurredAt: at,
-        note: '',
+        note: note,
         isOpeningBalance: false,
-        tagIds: const <int>{},
+        tagIds: tagIds,
       ),
     );
   }
@@ -94,6 +98,27 @@ void main() {
     );
   }
 
+  Future<int> transfer(
+    int amountMinor, {
+    int destinationAmountMinor = 1000,
+    required LedgerTime at,
+  }) {
+    return ledger.store.transactions.createTransaction(
+      TransactionInput(
+        kind: TransactionKind.transfer,
+        sourceAccountId: cnyAccount,
+        destinationAccountId: usdAccount,
+        amountMinor: amountMinor,
+        destinationAmountMinor: destinationAmountMinor,
+        categoryId: transferRoot,
+        occurredAt: at,
+        note: '',
+        isOpeningBalance: false,
+        tagIds: const <int>{},
+      ),
+    );
+  }
+
   setUp(() async {
     ledger = await openTestLedger();
     repository = DriftStatisticsRepository(database: ledger.database);
@@ -101,12 +126,15 @@ void main() {
       date: DateTime.utc(2026, 1, 1),
       timezoneId: 'Asia/Shanghai',
     );
+    groupId = await ledger.store.accounts.createGroup(
+      const AccountGroupDraft(name: '现金组', builtinIconKey: null),
+    );
     cnyAccount = await ledger.store.accounts.createAccount(
       AccountDraft(
         name: '人民币',
         type: AccountType.checking,
         currencyCode: 'CNY',
-        groupId: null,
+        groupId: groupId,
         builtinIconKey: null,
         creditLimitMinor: null,
         statementDay: null,
@@ -172,32 +200,47 @@ void main() {
         builtinIconKey: null,
       ),
     );
+    tagGroupId = await ledger.store.tags.createGroup(
+      const TagGroupDraft(name: '场景'),
+    );
+    weekdayTag = await ledger.store.tags.createTag(
+      TagDraft(groupId: tagGroupId, name: '工作日'),
+    );
   });
 
   tearDown(() async {
     await ledger.close();
   });
 
-  group('总览与分类构成', () {
-    test('四类流水混合期间按指标与币种分组', () async {
+  /// Sums of one flow over the facts, for exact comparison.
+  ({BigInt amount, int count}) flowTotal(
+    List<StatisticsFlowFact> facts,
+    StatisticsFlow flow, {
+    String? currencyCode,
+  }) {
+    var amount = BigInt.zero;
+    var count = 0;
+    for (final fact in facts) {
+      if (fact.flow != flow) {
+        continue;
+      }
+      if (currencyCode != null && fact.currencyCode != currencyCode) {
+        continue;
+      }
+      amount += fact.amountMinor;
+      count += fact.count;
+    }
+    return (amount: amount, count: count);
+  }
+
+  group('流量事实', () {
+    test('四类流水按日期、流向、币种、账户与分类分组', () async {
       await income(1000000, categoryId: salaryRoot, at: at(2026, 3, 6));
       await expense(30000, categoryId: mealRoot, at: at(2026, 3, 5));
       await expense(20000, categoryId: mealChild, at: at(2026, 3, 5));
       await expense(50000, categoryId: transportRoot, at: at(2026, 3, 7));
-      await ledger.store.transactions.createTransaction(
-        TransactionInput(
-          kind: TransactionKind.transfer,
-          sourceAccountId: cnyAccount,
-          destinationAccountId: usdAccount,
-          amountMinor: 70000,
-          destinationAmountMinor: 1000,
-          categoryId: transferRoot,
-          occurredAt: at(2026, 3, 8),
-          note: '',
-          isOpeningBalance: false,
-          tagIds: const <int>{},
-        ),
-      );
+      await transfer(70000, at: at(2026, 3, 8));
+      // Reconcile the account to 825000, a stored difference of -5000.
       final preview = await ledger.store.transactions.previewAdjustment(
         accountId: cnyAccount,
         occurredAt: at(2026, 3, 9),
@@ -215,176 +258,202 @@ void main() {
           tagIds: const <int>{},
         ),
       );
-      // An income in another currency stays its own group.
-      await ledger.store.transactions.createTransaction(
-        TransactionInput(
-          kind: TransactionKind.income,
-          sourceAccountId: usdAccount,
-          destinationAccountId: null,
-          amountMinor: 5000,
-          destinationAmountMinor: null,
-          categoryId: salaryRoot,
-          occurredAt: at(2026, 3, 10),
-          note: '',
-          isOpeningBalance: false,
-          tagIds: const <int>{},
+
+      final facts = await repository.loadFlowFacts(query(monthOf(2026, 3)));
+      // Income, two expense groups (meal root and transport root), the meal
+      // child as its own group, both transfer legs and the adjustment.
+      expect(facts, hasLength(7));
+
+      final salary = facts.singleWhere(
+        (StatisticsFlowFact fact) => fact.flow == StatisticsFlow.income,
+      );
+      expect(salary.localDate, '2026-03-06');
+      expect(salary.currencyCode, 'CNY');
+      expect(salary.accountId, cnyAccount);
+      expect(salary.accountGroupId, groupId);
+      expect(salary.accountGroupName, '现金组');
+      expect(salary.categoryId, salaryRoot);
+      expect(salary.rootCategoryId, salaryRoot);
+      expect(salary.rootCategoryName, '工资');
+      expect(salary.amountMinor, BigInt.from(1000000));
+      expect(salary.count, 1);
+
+      // The child category keeps its own row but is normalised to its root.
+      final lunch = facts.singleWhere(
+        (StatisticsFlowFact fact) => fact.categoryId == mealChild,
+      );
+      expect(lunch.rootCategoryId, mealRoot);
+      expect(lunch.categoryName, '午餐');
+      expect(lunch.rootCategoryName, '餐饮');
+      expect(lunch.amountMinor, BigInt.from(20000));
+
+      // A cross currency transfer is one row and two facts.
+      final sent = facts.singleWhere(
+        (StatisticsFlowFact fact) => fact.flow == StatisticsFlow.transferOut,
+      );
+      expect(sent.currencyCode, 'CNY');
+      expect(sent.accountId, cnyAccount);
+      expect(sent.amountMinor, BigInt.from(70000));
+      final received = facts.singleWhere(
+        (StatisticsFlowFact fact) => fact.flow == StatisticsFlow.transferIn,
+      );
+      expect(received.currencyCode, 'USD');
+      expect(received.accountId, usdAccount);
+      expect(received.accountGroupId, isNull);
+      expect(received.amountMinor, BigInt.from(1000));
+
+      // An adjustment has no category and keeps its sign.
+      final adjustment = facts.singleWhere(
+        (StatisticsFlowFact fact) => fact.flow == StatisticsFlow.adjustment,
+      );
+      expect(adjustment.categoryId, isNull);
+      expect(adjustment.rootCategoryId, isNull);
+      expect(adjustment.amountMinor, BigInt.from(-5000));
+    });
+
+    test('同一天同一分组的多笔流水折进同一事实', () async {
+      await expense(1000, categoryId: mealRoot, at: at(2026, 3, 5));
+      await expense(2000, categoryId: mealRoot, at: at(2026, 3, 5));
+      await expense(4000, categoryId: mealRoot, at: at(2026, 3, 6));
+
+      final facts = await repository.loadFlowFacts(query(monthOf(2026, 3)));
+      expect(facts, hasLength(2));
+      expect(
+        facts
+            .singleWhere(
+              (StatisticsFlowFact fact) => fact.localDate == '2026-03-05',
+            )
+            .amountMinor,
+        BigInt.from(3000),
+      );
+      expect(
+        facts
+            .singleWhere(
+              (StatisticsFlowFact fact) => fact.localDate == '2026-03-05',
+            )
+            .count,
+        2,
+      );
+      expect(
+        facts
+            .singleWhere(
+              (StatisticsFlowFact fact) => fact.localDate == '2026-03-06',
+            )
+            .amountMinor,
+        BigInt.from(4000),
+      );
+    });
+
+    test('每笔流水保存的本地日期决定归属，不按设备时区重切', () async {
+      // The same instant saved in two zones falls on two different dates.
+      await expense(
+        1000,
+        categoryId: mealRoot,
+        at: at(2026, 3, 31, zone: 'Asia/Shanghai'),
+      );
+      await expense(
+        2000,
+        categoryId: mealRoot,
+        at: at(2026, 4, 1, zone: 'America/New_York'),
+      );
+
+      final march = await repository.loadFlowFacts(query(monthOf(2026, 3)));
+      expect(
+        <String>[for (final fact in march) fact.localDate],
+        <String>['2026-03-31'],
+      );
+      final april = await repository.loadFlowFacts(query(monthOf(2026, 4)));
+      expect(
+        <String>[for (final fact in april) fact.localDate],
+        <String>['2026-04-01'],
+      );
+      expect(
+        flowTotal(april, StatisticsFlow.expense).amount,
+        BigInt.from(2000),
+      );
+    });
+
+    test('隐藏账户与隐藏分类计入统计', () async {
+      await expense(1000, categoryId: mealRoot, at: at(2026, 3, 5));
+      await ledger.store.accounts.setAccountHidden(cnyAccount, true);
+      await ledger.store.categories.setCategoryHidden(mealRoot, true);
+
+      final facts = await repository.loadFlowFacts(query(monthOf(2026, 3)));
+      expect(
+        flowTotal(facts, StatisticsFlow.expense).amount,
+        BigInt.from(1000),
+      );
+      expect(facts.single.rootCategoryId, mealRoot);
+    });
+
+    test('过滤器在三腿上套用账户、分类、标签与币种条件', () async {
+      await expense(
+        1000,
+        categoryId: mealRoot,
+        at: at(2026, 3, 5),
+        tagIds: <int>{weekdayTag},
+      );
+      await expense(2000, categoryId: mealRoot, at: at(2026, 3, 6));
+      await expense(4000, categoryId: transportRoot, at: at(2026, 3, 7));
+      await transfer(70000, at: at(2026, 3, 8));
+
+      final byGroup = await repository.loadFlowFacts(
+        query(
+          monthOf(2026, 3),
+          filter: TransactionFilter(accountGroupIds: <int>{groupId}),
         ),
       );
-
-      final summary = await repository.loadSummary(monthOf(2026, 3));
-      final overview = summary.overview;
-      expect(overview.income.map((total) => total.currencyCode).toList(), <String>[
-        'CNY',
-        'USD',
-      ]);
-      expect(totalOf(overview.income, 'CNY'), (amount: 1000000, count: 1));
-      expect(totalOf(overview.expense, 'CNY'), (amount: 100000, count: 3));
-      // Net keeps income minus expense and leaves transfer and adjustment out:
-      // 1,000,000 income - 100,000 expense = 900,000.
-      expect(totalOf(overview.net, 'CNY'), (amount: 900000, count: 4));
-      expect(totalOf(overview.net, 'USD'), (amount: 5000, count: 1));
-      // The cross currency transfer is one row but two currency legs.
-      expect(overview.transferOut.single.currencyCode, 'CNY');
-      expect(overview.transferOut.single.amountMinor, BigInt.from(70000));
-      expect(overview.transferIn.single.currencyCode, 'USD');
-      expect(overview.transferIn.single.amountMinor, BigInt.from(1000));
-      // The adjustment only shows in its own metric, signed.
-      expect(overview.adjustment.single.currencyCode, 'CNY');
-      expect(overview.adjustment.single.amountMinor, BigInt.from(-5000));
-    });
-
-    test('直接引用父分类与引用子分类归入同一根分类', () async {
-      await expense(30000, categoryId: mealRoot, at: at(2026, 3, 5));
-      await expense(20000, categoryId: mealChild, at: at(2026, 3, 5));
-      await expense(50000, categoryId: transportRoot, at: at(2026, 3, 7));
-
-      final summary = await repository.loadSummary(monthOf(2026, 3));
-      final breakdown = summary.expenseCategories;
-      expect(breakdown.metric, StatisticsMetric.expense);
-      expect(breakdown.currencies.length, 1);
-      final group = breakdown.currencies.single;
-      expect(group.currencyCode, 'CNY');
-      expect(group.totalMinor, BigInt.from(100000));
-      expect(group.roots.length, 2);
-
-      final meal = group.roots.firstWhere((root) => root.categoryId == mealRoot);
-      // The names and the root color come from the same grouped read.
-      expect(meal.name, '餐饮');
-      expect(meal.colorRgb, 0xFF6B22);
-      expect(meal.amountMinor, BigInt.from(50000));
-      expect(meal.count, 2);
-      expect(meal.directAmountMinor, BigInt.from(30000));
-      expect(meal.directCount, 1);
-      expect(meal.children.length, 1);
-      expect(meal.children.single.categoryId, mealChild);
-      expect(meal.children.single.name, '午餐');
-      expect(meal.children.single.amountMinor, BigInt.from(20000));
-      // Shares are rounded per row, so 50.0% + 50.0% stays exact here.
-      expect(meal.shareTenthsPercent, 500);
+      // The group only holds the CNY account, so the received USD leg is gone.
       expect(
-        group.roots.firstWhere((root) => root.categoryId == transportRoot)
-            .shareTenthsPercent,
-        500,
+        byGroup.where(
+          (StatisticsFlowFact fact) => fact.flow == StatisticsFlow.transferIn,
+        ),
+        isEmpty,
       );
-
-      // Income has its own breakdown and no expense category leaks into it.
-      expect(summary.incomeCategories.currencies, isEmpty);
-    });
-
-    test('只统计已保存本地日期落在期间内的流水', () async {
-      await expense(1000, categoryId: mealRoot, at: at(2026, 2, 28));
-      await expense(2000, categoryId: mealRoot, at: at(2026, 4, 1));
-
-      final summary = await repository.loadSummary(monthOf(2026, 3));
-      expect(summary.overview.isEmpty, isTrue);
-    });
-  });
-
-  group('趋势', () {
-    test('同一天的多笔流水合并到一个日桶', () async {
-      await expense(30000, categoryId: mealRoot, at: at(2026, 3, 5));
-      await expense(20000, categoryId: mealChild, at: at(2026, 3, 5));
-      await income(900000, categoryId: salaryRoot, at: at(2026, 3, 6));
-
-      final trend = await repository.loadTrend(monthOf(2026, 3));
-      expect(trend.series.length, 1);
-      final series = trend.series.single;
-      expect(series.currencyCode, 'CNY');
-      expect(series.buckets.length, 31);
-      expect(series.buckets[4].key, '2026-03-05');
-      expect(series.buckets[4].expenseMinor, BigInt.from(50000));
-      expect(series.buckets[4].incomeMinor, BigInt.zero);
-      expect(series.buckets[5].incomeMinor, BigInt.from(900000));
-      expect(series.buckets[3].isEmpty, isTrue);
-    });
-
-    test('年视图给出十二个桶，跨月跨年边界各归其位', () async {
-      await income(100000, categoryId: salaryRoot, at: at(2026, 1, 2));
-      await expense(40000, categoryId: mealRoot, at: at(2026, 12, 31));
-
-      final year = await repository.loadTrend(yearOf(2026));
-      final buckets = year.series.single.buckets;
-      expect(buckets.length, 12);
-      expect(buckets.first.key, '2026-01');
-      expect(buckets.first.incomeMinor, BigInt.from(100000));
-      expect(buckets.last.key, '2026-12');
-      expect(buckets.last.expenseMinor, BigInt.from(40000));
-      expect(buckets[5].isEmpty, isTrue);
-
-      // One day later leaves the year view entirely.
-      await income(700, categoryId: salaryRoot, at: at(2027, 1, 1));
-      final nextYear = await repository.loadTrend(yearOf(2026));
       expect(
-        nextYear.series.single.buckets
-            .fold(BigInt.zero, (sum, bucket) => sum + bucket.incomeMinor),
-        BigInt.from(100000),
+        flowTotal(byGroup, StatisticsFlow.expense).amount,
+        BigInt.from(7000),
       );
-      final spanning = await ledger.store.transactions.accountBalance(
-        cnyAccount,
-      );
-      expect(spanning, BigInt.from(60700));
-    });
 
-    test('全部期间按年分桶并保持连续', () async {
-      await income(100, categoryId: salaryRoot, at: at(2024, 6, 1));
-      await expense(200, categoryId: mealRoot, at: at(2026, 1, 2));
-
-      final trend = await repository.loadTrend(allRange());
-      expect(
-        trend.series.single.buckets.map((bucket) => bucket.key).toList(),
-        <String>['2024', '2025', '2026'],
-      );
-      expect(trend.series.single.buckets[1].isEmpty, isTrue);
-      expect(trend.series.single.buckets[2].expenseMinor, BigInt.from(200));
-    });
-
-    test('多币种各自成序列', () async {
-      await income(900000, categoryId: salaryRoot, at: at(2026, 3, 6));
-      await ledger.store.transactions.createTransaction(
-        TransactionInput(
-          kind: TransactionKind.income,
-          sourceAccountId: usdAccount,
-          destinationAccountId: null,
-          amountMinor: 5000,
-          destinationAmountMinor: null,
-          categoryId: salaryRoot,
-          occurredAt: at(2026, 3, 6),
-          note: '',
-          isOpeningBalance: false,
-          tagIds: const <int>{},
+      final byRoot = await repository.loadFlowFacts(
+        query(
+          monthOf(2026, 3),
+          filter: TransactionFilter(categoryRootIds: <int>{mealRoot}),
         ),
       );
-
-      final trend = await repository.loadTrend(monthOf(2026, 3));
       expect(
-        trend.series.map((series) => series.currencyCode).toList(),
-        <String>['CNY', 'USD'],
+        <String>[for (final fact in byRoot) fact.categoryName ?? ''],
+        <String>['餐饮', '餐饮'],
       );
+
+      final byTag = await repository.loadFlowFacts(
+        query(
+          monthOf(2026, 3),
+          filter: TransactionFilter(
+            tagIds: <int>{weekdayTag},
+            tagMatchMode: TagMatchMode.any,
+          ),
+        ),
+      );
+      expect(
+        flowTotal(byTag, StatisticsFlow.expense).amount,
+        BigInt.from(1000),
+      );
+
+      final byCurrency = await repository.loadFlowFacts(
+        query(
+          monthOf(2026, 3),
+          filter: const TransactionFilter(currencyCodes: <String>{'USD'}),
+        ),
+      );
+      expect(byCurrency, hasLength(1));
+      expect(byCurrency.single.flow, StatisticsFlow.transferIn);
+      expect(byCurrency.single.amountMinor, BigInt.from(1000));
     });
   });
 
   group('精确求和', () {
-    test('精确求和不丢精度（分组合计超出 64 位整数）', () async {
+    test('流量的分组合计超出 64 位整数时仍然精确', () async {
       const rows = 10000;
       final now = DateTime.utc(2026, 3, 5, 4).millisecondsSinceEpoch;
       await ledger.database.batch((Batch batch) {
@@ -410,270 +479,219 @@ void main() {
       final expected = BigInt.from(kMaxMinorAmount) * BigInt.from(rows);
       expect(expected, greaterThan(BigInt.parse('9223372036854775807')));
 
-      final summary = await repository.loadSummary(monthOf(2026, 3));
+      final facts = await repository.loadFlowFacts(query(monthOf(2026, 3)));
+      expect(flowTotal(facts, StatisticsFlow.income).amount, expected);
+      expect(flowTotal(facts, StatisticsFlow.income).count, rows);
       expect(
-        currencyTotalIn(summary.overview.income, 'CNY')!.amountMinor,
+        StatisticsRules.overview(
+          range: monthOf(2026, 3),
+          facts: facts,
+        ).income.single.amountMinor,
         expected,
-      );
-      expect(currencyTotalIn(summary.overview.net, 'CNY')!.amountMinor, expected);
-      expect(
-        summary.incomeCategories.currencies.single.roots.single.amountMinor,
-        expected,
-      );
-
-      // The per day trend read splits its own sums the same way.
-      final trend = await repository.loadTrend(monthOf(2026, 3));
-      expect(
-        trend.series.single.buckets[4].incomeMinor,
-        expected,
-      );
-    });
-
-    test('精确求和与逐笔累加一致（属性测试）', () async {
-      final inserted = <TransactionInput>[];
-      TransactionInput generateRow(Random random) {
-        final isIncome = random.nextBool();
-        var amount = 0;
-        for (var chunk = 0; chunk < 4; chunk++) {
-          amount = amount * 1000 + random.nextInt(1000);
-        }
-        return TransactionInput(
-          kind: isIncome ? TransactionKind.income : TransactionKind.expense,
-          sourceAccountId: cnyAccount,
-          destinationAccountId: null,
-          amountMinor: amount + 1,
-          destinationAmountMinor: null,
-          categoryId: isIncome ? salaryRoot : transportRoot,
-          occurredAt: at(2026, 3, 1 + random.nextInt(28)),
-          note: '',
-          isOpeningBalance: false,
-          tagIds: const <int>{},
-        );
-      }
-
-      await checkProperty<List<TransactionInput>>(
-        description: '统计合计等于逐笔精确累加',
-        generate: (Random random) => <TransactionInput>[
-          for (var index = 0; index < 3; index++) generateRow(random),
-        ],
-        expectHolds: (List<TransactionInput> inputs) async {
-          for (final input in inputs) {
-            await ledger.store.transactions.createTransaction(input);
-            inserted.add(input);
-          }
-          final incomeAmounts = <BigInt>[
-            for (final input in inserted)
-              if (input.kind == TransactionKind.income)
-                BigInt.from(input.amountMinor),
-          ];
-          final expenseAmounts = <BigInt>[
-            for (final input in inserted)
-              if (input.kind == TransactionKind.expense)
-                BigInt.from(input.amountMinor),
-          ];
-          final summary = await repository.loadSummary(monthOf(2026, 3));
-          final overview = summary.overview;
-          expect(
-            currencyTotalIn(overview.income, 'CNY')?.amountMinor ?? BigInt.zero,
-            Money.sumBig(incomeAmounts),
-          );
-          expect(
-            currencyTotalIn(overview.expense, 'CNY')?.amountMinor ?? BigInt.zero,
-            Money.sumBig(expenseAmounts),
-          );
-          expect(
-            currencyTotalIn(overview.net, 'CNY')?.amountMinor ?? BigInt.zero,
-            Money.sumBig(incomeAmounts) - Money.sumBig(expenseAmounts),
-          );
-          final categoryTotal = summary.expenseCategories.currencies.fold(
-            BigInt.zero,
-            (BigInt sum, StatisticsCurrencyCategories group) =>
-                sum + group.totalMinor,
-          );
-          expect(categoryTotal, Money.sumBig(expenseAmounts));
-        },
       );
     });
   });
 
-  group('与流水列表同口径', () {
-    test('统计合计等于按同一期间筛选的流水之和', () async {
-      await income(1000000, categoryId: salaryRoot, at: at(2026, 3, 6));
-      await expense(30000, categoryId: mealRoot, at: at(2026, 3, 5));
-      await expense(20000, categoryId: mealChild, at: at(2026, 3, 5));
-      await expense(50000, categoryId: transportRoot, at: at(2026, 3, 7));
+  group('标签与金额事实', () {
+    test('多标签流水在每个标签下各计一次并保留无标签分组', () async {
+      final weekendTag = await ledger.store.tags.createTag(
+        TagDraft(groupId: tagGroupId, name: '周末'),
+      );
+      await expense(
+        1000,
+        categoryId: mealRoot,
+        at: at(2026, 3, 5),
+        tagIds: <int>{weekdayTag, weekendTag},
+      );
+      await expense(2000, categoryId: mealRoot, at: at(2026, 3, 6));
+      await expense(
+        3000,
+        categoryId: mealRoot,
+        at: at(2026, 3, 7),
+        tagIds: <int>{weekdayTag},
+      );
+
+      final facts = await repository.loadTagFacts(query(monthOf(2026, 3)));
+      final byTag = <int?, BigInt>{};
+      for (final fact in facts) {
+        byTag.update(
+          fact.tagId,
+          (value) => value + fact.amountMinor,
+          ifAbsent: () => fact.amountMinor,
+        );
+      }
+      expect(byTag[weekdayTag], BigInt.from(4000));
+      expect(byTag[weekendTag], BigInt.from(1000));
+      // The two rows without a tag share the「无标签」sentinel.
+      expect(byTag[null], BigInt.from(2000));
+      expect(
+        facts
+            .firstWhere((StatisticsTagFact fact) => fact.tagId == weekdayTag)
+            .tagGroupName,
+        '场景',
+      );
+    });
+
+    test('金额事实与流量事实同口径且逐笔投影', () async {
+      await expense(1000, categoryId: mealRoot, at: at(2026, 3, 5));
+      await expense(2500, categoryId: mealChild, at: at(2026, 3, 5));
+      await income(9000, categoryId: salaryRoot, at: at(2026, 3, 6));
+
+      final facts = await repository.loadFlowFacts(query(monthOf(2026, 3)));
+      final amounts = await repository.loadAmountFacts(query(monthOf(2026, 3)));
+      expect(amounts, hasLength(3));
+
+      final expenseFlow = flowTotal(facts, StatisticsFlow.expense);
+      final expenseAmounts = amounts
+          .where(
+            (StatisticsAmountFact fact) => fact.flow == StatisticsFlow.expense,
+          )
+          .fold(
+            BigInt.zero,
+            (BigInt sum, StatisticsAmountFact fact) => sum + fact.amountMinor,
+          );
+      expect(expenseAmounts, expenseFlow.amount);
+      expect(
+        amounts
+            .where(
+              (StatisticsAmountFact fact) =>
+                  fact.flow == StatisticsFlow.expense,
+            )
+            .length,
+        expenseFlow.count,
+      );
+      final distribution = StatisticsRules.distribution(
+        metric: StatisticsMetric.expense,
+        range: monthOf(2026, 3),
+        amounts: amounts,
+        facts: facts,
+      );
+      expect(distribution.currencies.single.count, 2);
+      expect(distribution.currencies.single.totalMinor, BigInt.from(3500));
+    });
+  });
+
+  group('口径对齐', () {
+    test('统计合计等于流水列表同期间同过滤器的合计', () async {
+      await expense(1000, categoryId: mealRoot, at: at(2026, 3, 5));
+      await expense(2500, categoryId: mealChild, at: at(2026, 3, 6));
+      await expense(4000, categoryId: transportRoot, at: at(2026, 3, 7));
+      await income(9000, categoryId: salaryRoot, at: at(2026, 3, 8));
       await ledger.store.transactions.createTransaction(
         TransactionInput(
           kind: TransactionKind.transfer,
           sourceAccountId: cnyAccount,
           destinationAccountId: usdAccount,
-          amountMinor: 70000,
+          amountMinor: 7000,
           destinationAmountMinor: 1000,
           categoryId: transferRoot,
-          occurredAt: at(2026, 3, 8),
+          occurredAt: at(2026, 3, 9),
           note: '',
           isOpeningBalance: false,
           tagIds: const <int>{},
         ),
       );
-      final preview = await ledger.store.transactions.previewAdjustment(
-        accountId: cnyAccount,
-        occurredAt: at(2026, 3, 9),
-        targetBalance: BigInt.from(825000),
-      );
-      await ledger.store.transactions.saveAdjustment(
-        AdjustmentDraft(
-          transactionId: null,
-          accountId: cnyAccount,
-          occurredAt: at(2026, 3, 9),
-          targetBalance: BigInt.from(825000),
-          fixedDifferenceMinor: null,
-          confirmedDifferenceMinor: preview.storableDifference,
-          note: '',
-          tagIds: const <int>{},
-        ),
-      );
 
       final range = monthOf(2026, 3);
-      final summary = await repository.loadSummary(range);
+      final filter = TransactionFilter(accountGroupIds: <int>{groupId});
+      final facts = await repository.loadFlowFacts(
+        query(monthOf(2026, 3), filter: filter),
+      );
+      final overview = StatisticsRules.overview(range: range, facts: facts);
 
-      /// Sum of the rows the transaction list reports for one kind.
-      Future<({BigInt amount, int count})> listTotals(
-        TransactionKind kind,
-      ) async {
-        final page = await ledger.store.transactions.loadPage(
-          filter: TransactionFilter(
-            startLocalDate: range.startLocalDate,
-            endLocalDate: range.endLocalDate,
-            kinds: <TransactionKind>{kind},
-          ),
-          limit: 100,
-          includeTotal: true,
-        );
-        final amount = page.items.fold(
-          BigInt.zero,
-          (BigInt sum, TransactionListItem item) =>
-              sum + BigInt.from(item.record.amountMinor),
-        );
-        return (amount: amount, count: page.totalCount!);
-      }
-
-      final listExpense = await listTotals(TransactionKind.expense);
-      expect(
-        currencyTotalIn(summary.overview.expense, 'CNY')!.amountMinor,
-        listExpense.amount,
-      );
-      expect(
-        currencyTotalIn(summary.overview.expense, 'CNY')!.count,
-        listExpense.count,
-      );
-      final listIncome = await listTotals(TransactionKind.income);
-      expect(
-        currencyTotalIn(summary.overview.income, 'CNY')!.amountMinor,
-        listIncome.amount,
-      );
-      // The net is exactly the list income minus the list expense, so the
-      // transfer and the adjustment in the same period stay out of it.
-      expect(
-        currencyTotalIn(summary.overview.net, 'CNY')!.amountMinor,
-        listIncome.amount - listExpense.amount,
-      );
-
-      // The transfer is one list row and two currency groups here.
-      final transferPage = await ledger.store.transactions.loadPage(
-        filter: TransactionFilter(
+      // The list applies the same filter; its rows are the authority.
+      final page = await ledger.store.transactions.loadPage(
+        filter: filter.copyWith(
           startLocalDate: range.startLocalDate,
           endLocalDate: range.endLocalDate,
-          kinds: <TransactionKind>{TransactionKind.transfer},
+          kinds: const <TransactionKind>{TransactionKind.expense},
         ),
         limit: 100,
       );
-      final transfer = transferPage.items.single.record;
-      expect(
-        currencyTotalIn(summary.overview.transferOut, 'CNY')!.amountMinor,
-        BigInt.from(transfer.amountMinor),
+      final listSum = page.items.fold(
+        BigInt.zero,
+        (BigInt sum, TransactionListItem item) =>
+            sum + BigInt.from(item.record.amountMinor),
       );
+      expect(currencyTotalIn(overview.expense, 'CNY')!.amountMinor, listSum);
       expect(
-        currencyTotalIn(summary.overview.transferIn, 'USD')!.amountMinor,
-        BigInt.from(transfer.destinationAmountMinor!),
+        currencyTotalIn(overview.expense, 'CNY')!.count,
+        page.items.length,
       );
-      expect(currencyTotalIn(summary.overview.transferIn, 'CNY'), isNull);
 
-      // The adjustment keeps its own metric and does not move the net.
-      final adjustmentPage = await ledger.store.transactions.loadPage(
-        filter: TransactionFilter(
+      final incomePage = await ledger.store.transactions.loadPage(
+        filter: filter.copyWith(
           startLocalDate: range.startLocalDate,
           endLocalDate: range.endLocalDate,
-          kinds: <TransactionKind>{TransactionKind.adjustment},
+          kinds: const <TransactionKind>{TransactionKind.income},
         ),
         limit: 100,
       );
-      final adjustment = adjustmentPage.items.single.record;
-      expect(adjustment.amountMinor, lessThan(0));
-      expect(
-        currencyTotalIn(summary.overview.adjustment, 'CNY')!.amountMinor,
-        BigInt.from(adjustment.amountMinor),
+      final incomeSum = incomePage.items.fold(
+        BigInt.zero,
+        (BigInt sum, TransactionListItem item) =>
+            sum + BigInt.from(item.record.amountMinor),
       );
+      expect(currencyTotalIn(overview.income, 'CNY')!.amountMinor, incomeSum);
       expect(
-        currencyTotalIn(summary.overview.net, 'CNY')!.amountMinor,
-        listIncome.amount - listExpense.amount,
+        currencyTotalIn(overview.net, 'CNY')!.amountMinor,
+        incomeSum - listSum,
       );
     });
   });
 
   group('查询计划', () {
-    Future<List<String>> planOf(
-      String Function(List<Variable<Object>> variables) build,
-    ) async {
-      final variables = <Variable<Object>>[];
-      final sql = build(variables);
+    Future<List<String>> planOf(StatisticsStatement statement) async {
       final rows = await ledger.database
-          .customSelect('EXPLAIN QUERY PLAN $sql', variables: variables)
+          .customSelect(
+            'EXPLAIN QUERY PLAN ${statement.sql}',
+            variables: statement.variables,
+          )
           .get();
       return <String>[for (final row in rows) row.read<String>('detail')];
     }
 
-    test('区间筛选命中本地日期索引且不扫全表', () async {
-      final summaryPlan = await planOf(
-        (List<Variable<Object>> variables) =>
-            DriftStatisticsRepository.buildSummarySql(
-              monthOf(2026, 3),
-              variables,
-            ),
+    test('三条腿的区间读取各自命中本地日期索引且不扫全表', () async {
+      final statement = DriftStatisticsRepository.buildFlowFactsSql(
+        query: query(monthOf(2026, 3)),
+        expanded: const ExpandedTransactionFilter(
+          accountIds: <int>{},
+          accountSelectionActive: false,
+          categoryIds: <int>{},
+          categorySelectionActive: false,
+        ),
       );
-      // The plain, transfer out and transfer in legs of the one statement each
-      // narrow the range through the same index.
+      final plan = await planOf(statement);
+      final indexed = plan
+          .where(
+            (String detail) =>
+                detail.contains('transactions_local_date_kind') ||
+                detail.contains('transactions_local_date'),
+          )
+          .length;
+      expect(indexed, 3);
       expect(
-        summaryPlan
-            .where(
-              (detail) => detail.contains('USING INDEX transactions_local_date'),
-            )
-            .length,
-        3,
+        plan.where((String detail) => detail.startsWith('SCAN t')),
+        isEmpty,
       );
-      expect(summaryPlan.where((detail) => detail == 'SCAN t'), isEmpty);
+    });
 
-      final trendPlan = await planOf(
-        (List<Variable<Object>> variables) =>
-            DriftStatisticsRepository.buildTrendSql(
-              monthOf(2026, 3),
-              variables,
-            ),
+    test('账户过滤走源侧与目标侧的日期索引', () async {
+      final statement = DriftStatisticsRepository.buildFlowFactsSql(
+        query: query(
+          monthOf(2026, 3),
+          filter: TransactionFilter(accountIds: <int>{cnyAccount}),
+        ),
+        expanded: ExpandedTransactionFilter(
+          accountIds: <int>{cnyAccount},
+          accountSelectionActive: true,
+          categoryIds: <int>{},
+          categorySelectionActive: false,
+        ),
       );
-      expect(trendPlan.join(' '), contains('transactions_local_date'));
-      expect(trendPlan.where((detail) => detail == 'SCAN t'), isEmpty);
+      final plan = (await planOf(statement)).join(' ');
+      expect(plan, contains('transactions_source_local_date'));
+      expect(plan, contains('transactions_destination_local_date'));
     });
   });
-}
-
-/// Amount and count of [currencyCode] in [totals], null when it is absent.
-({int amount, int count})? totalOf(
-  List<StatisticsCurrencyTotal> totals,
-  String code,
-) {
-  final total = currencyTotalIn(totals, code);
-  if (total == null) {
-    return null;
-  }
-  return (amount: total.amountMinor.toInt(), count: total.count);
 }

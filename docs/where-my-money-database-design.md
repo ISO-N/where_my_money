@@ -182,12 +182,20 @@ erDiagram
 | 分类及备注 | `transactions(category_id, occurred_at_ms, id)`。一级分类展开子分类后查询。备注按用户输入做字面子串匹配并参数绑定。 |
 | 标签筛选 | `transaction_tags` 主键支持按流水查标签，另建 `(tag_id, transaction_id)`。选中的标签先去重。包含任一用 `EXISTS`，包含全部以命中的标签数等于选中标签数判断，均不包含用 `NOT EXISTS`。空选择省略标签条件。 |
 | 计划日历与补记 | 期次唯一索引 `(plan_id, scheduled_local_date)` 用于名义日期匹配。`scheduled_occurrences(status, actual_occurred_at_ms)` 查询全局待入账期次，`scheduled_occurrences(actual_local_date)` 支撑按月查询已持久化期次。`scheduled_plans(deleted_at_ms, next_scan_from_ms)` 定位仍需扫描的计划，`scheduled_plans(template_id)` 支撑“该模板是否属于计划”的判断。月历按计划时区计算未来期次，并与已持久化期次合并，保留已到期快照。已入账期次通过流水的部分唯一索引 `transactions(schedule_occurrence_id)` 查找可打开的流水。 |
-| 统计 | 总览与分类构成共用一条语句：流水按指标、币种与归一后的根分类（`COALESCE(c.parent_id, c.id)`）分组，转账拆成转出与转入两条币种腿，三条腿各自按 `local_date` 起止过滤并命中 `transactions(local_date)`；两级分类由同一次分组同时返回，根行即子行之和。趋势是另一条语句，按 `local_date` 的原子日粒度分组，折叠、补零与占比在 Dart 完成。金额按 31 位高低半段分别求和再以 `BigInt` 重组（与账户余额同一手法），分组合计超出 64 位整数时不截断。统计全部只读，不新增表、列或索引。 |
+| 统计流量事实 | 一条语句按 `local_date` × 流向 × 币种 × 账户 × 归一后的根分类（`COALESCE(c.parent_id, c.id)`）× 分类分组：收入、支出与余额调整合成一条非转账腿，转账拆成转出腿（源账户与源币种）和转入腿（目标账户与目标币种），三条腿各自套用与流水列表完全相同的过滤谓词并各自命中日期索引。总览、分类构成、账户构成、任意分桶趋势、同比与交易日历都由这一份事实折叠得出，不再按视图各写一条语句。金额按 31 位高低半段分别求和再以 `BigInt` 重组（与账户余额同一手法），分组合计超出 64 位整数时不截断。 |
+| 统计标签与分布事实 | 标签事实另发一条语句：按 `local_date` × 流向 × 币种 × 标签分组，标签用左连接，因此没有标签的流水落进「无标签」分组而不是消失。金额分布事实是一条只投影 `(流向, 币种, 本地日期, 金额)` 的逐笔读取，仅在需要中位数、P90 与前五大占比时发起，其合计由查询计划与规则层共同断言等于流量事实同口径合计。 |
+| 统计过滤 | 统计不接受独立的查询形状：账户、账户组、分类、分类根、标签三模式、备注关键词与币种都由 `TransactionPredicates` 生成谓词，流水列表与统计三条腿共用同一份实现，因此「同口径」是可机械验证的。账户组与分类根先用一条 SQL 展开为 ID 集合再进入谓词。 |
 | 层级、排序和删除检查 | 在 `accounts(group_id, sort_order, id)`、`categories(parent_id, sort_order, id)`、`tags(group_id, sort_order, id)` 建索引。为模板的来源账户、目标账户、分类及 `template_tags(tag_id, template_id)` 建反向索引，以便检查删除约束。 |
 
 外键执行删除检查所需的其他子键根据实际查询补齐。用 `EXPLAIN QUERY PLAN` 核实账户两侧查询、标签组合及日期分页的索引使用。
 
-统计三条查询同样以此核实：按月与按年的区间筛选下，总览/分类语句的三条腿与趋势语句都命中 `transactions_local_date`，没有出现对 `transactions` 的全表扫描；「全部」期间按定义没有日期条件，需要读取整本账，查询计划因此是索引扫描或全表扫描，与是否存在额外索引无关，故本次不提议新增索引。该结论由 `test/data/statistics_repository_test.dart` 的查询计划用例守住。
+统计同样以此核实，并按实测结论为 v7 补齐了索引：
+
+- `transactions(local_date, kind)`：流量事实、标签事实与分布事实的区间读取。原先只有 `transactions(local_date)`，加 `kind` 后区间与类型条件在同一个索引里收窄，三条腿都不再回表判断类型。
+- `transactions(source_account_id, local_date)`、`transactions(destination_account_id, local_date) WHERE destination_account_id IS NOT NULL`：统计按账户或账户组过滤时，源侧腿与目标侧腿各自命中自己的日期索引；原有的 `(…, occurred_at_ms, id)` 索引按时间排序，无法同时服务区间收窄。
+- 分类过滤继续使用 `transactions(category_id, occurred_at_ms, id)`；它只在分类条件出现时可被选中，因此没有为分类另建日期索引。
+
+查询计划由 `test/data/statistics_repository_test.dart` 的用例守住：区间读取的三条腿都命中 `transactions_local_date_kind`（或等价的 `transactions_local_date`），账户过滤时同时出现源侧与目标侧日期索引，且没有任何一条腿出现 `SCAN t`。「全部」期间按定义没有日期条件，需要读取整本账，索引扫描或全表扫描与是否存在额外索引无关。
 
 [参考项目标签查询](../reference/ezbookkeeping/pkg/services/transactions.go#L3146)
 
@@ -202,6 +210,8 @@ erDiagram
 版本 5 只增加 `transaction_templates` 与 `template_tags` 两张表及其索引：模板排序 `(sort_order, id)`、来源账户、非空目标账户的部分索引、分类索引，以及支持反向依赖查询的 `template_tags(tag_id, template_id)`。此次升级不重建旧表、不移动媒体、不重新编码草稿，也不从流水、备注或草稿推断模板，因此既有账本的模板集合初始为空，原草稿仍可继续或丢弃。
 
 版本 6 增加 `scheduled_plans`、`scheduled_plan_rule_values` 与 `scheduled_occurrences` 三张表及其索引，为 `app_settings` 增加默认开启的 `auto_post_scheduled_transactions`，并为 `transactions` 增加可空且唯一的 `schedule_occurrence_id` 及其部分唯一索引。新增列需要重建 `app_settings` 与 `transactions`，重建只增加列、逐行保留原值：既有流水来源保持空，不从普通模板、备注或草稿推断计划，计划集合初始为空，既有设置和账户修订不变。计划期次的快照列不建外键，因此升级不会新增任何引用检查。
+
+版本 7 只增加统计读取所需的三个索引（`transactions(local_date, kind)`、`transactions(source_account_id, local_date)`、`transactions(destination_account_id, local_date) WHERE destination_account_id IS NOT NULL`）与 `app_settings` 的三个视图偏好列：`hide_balances`（默认关闭）、`overview_layout`（可空，空表示使用默认概览布局）与 `statistics_preferences`（可空，空表示使用默认统计偏好）。`app_settings` 增加了 `hide_balances` 的取值约束，因此该表按现行定义重建，重建逐行保留原值；不新增任何引用检查，既有流水、余额、对账与设置值都不变。
 
 外键检查需要临时关闭 `PRAGMA foreign_keys`，且 SQLite 在事务内会忽略该 pragma，所以迁移在打开事务之前关闭、在 `finally` 中恢复。同一原子升级事务内可连续执行 v1→v2→v3→v4→v5→v6。任一步骤失败或迁移后的外键检查失败时，结构、数据与 `user_version` 一并回滚，原文件仍可打开并在故障消除后重试；应用不支持更高版本时不修改文件。 [Drift 迁移工作流](where-my-money-technical-architecture.md#34-数据升级与恢复) · [参考项目数据库调查](reference/ezbookkeeping-数据库设计.md) · [SQLite PRAGMA](https://www.sqlite.org/pragma.html)
 

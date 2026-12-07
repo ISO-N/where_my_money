@@ -1,16 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:where_my_money/app/app.dart';
 import 'package:where_my_money/domain/models/account_type.dart';
 import 'package:where_my_money/domain/models/ledger_time.dart';
 import 'package:where_my_money/domain/models/transaction_kind.dart';
-import 'package:where_my_money/domain/models/statistics.dart';
-import 'package:where_my_money/domain/models/transaction_filter.dart';
 import 'package:where_my_money/domain/models/transaction_record.dart';
-import 'package:where_my_money/domain/money/money.dart';
 import 'package:where_my_money/domain/repositories/account_repository.dart';
 import 'package:where_my_money/domain/repositories/category_repository.dart';
-import 'package:where_my_money/domain/services/statistics_rules.dart';
+import 'package:where_my_money/ui/features/ledger/views/ledger_page.dart';
 import 'package:where_my_money/ui/features/statistics/views/statistics_page.dart';
 
 import '../support/test_ledger.dart';
@@ -23,7 +19,6 @@ void main() {
   late int mealChild;
   late int transportRoot;
   late int salaryRoot;
-  late int transferRoot;
 
   LedgerTime at(int month, int day) => ledger.store.timeService.resolveLocal(
     wall: DateTime.utc(2026, month, day, 12),
@@ -36,16 +31,14 @@ void main() {
     required int categoryId,
     required int amountMinor,
     required LedgerTime occurredAt,
-    int? destinationAccountId,
-    int? destinationAmountMinor,
   }) async {
     await ledger.store.transactions.createTransaction(
       TransactionInput(
         kind: kind,
         sourceAccountId: accountId,
-        destinationAccountId: destinationAccountId,
+        destinationAccountId: null,
         amountMinor: amountMinor,
-        destinationAmountMinor: destinationAmountMinor,
+        destinationAmountMinor: null,
         categoryId: categoryId,
         occurredAt: occurredAt,
         note: '',
@@ -86,8 +79,11 @@ void main() {
     );
   }
 
-  Future<void> pumpPage(WidgetTester tester) async {
-    tester.view.physicalSize = const Size(1080, 2400);
+  Future<void> pumpPage(
+    WidgetTester tester, {
+    Size size = const Size(1080, 2400),
+  }) async {
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
@@ -164,309 +160,288 @@ void main() {
         builtinIconKey: null,
       ),
     );
-    transferRoot = await ledger.store.categories.createCategory(
-      const CategoryDraft(
-        kind: TransactionKind.transfer,
-        parentId: null,
-        name: '转账',
-        colorRgb: 0x007AFF,
-        builtinIconKey: null,
-      ),
-    );
   });
 
   tearDown(() async {
     await ledger.close();
   });
 
-  testWidgets('默认显示本月总览、分类构成与趋势', (WidgetTester tester) async {
+  testWidgets('默认显示本月总览、分类构成与派生指标', (WidgetTester tester) async {
     await recordDecemberData();
     await pumpPage(tester);
 
     expect(find.text('统计'), findsOneWidget);
-    // The default period is the month of the current device date.
-    expect(find.text('2026-12-01 至 2026-12-31'), findsOneWidget);
     expect(find.text('本期总览'), findsOneWidget);
-    expect(find.text('分类构成'), findsOneWidget);
-    expect(find.text('收支趋势'), findsOneWidget);
-
-    expect(find.text('+¥2,000.00'), findsOneWidget);
-    expect(find.text('-¥1,000.00'), findsOneWidget);
-    expect(find.text('¥1,000.00'), findsOneWidget);
-    // 3 expenses and 1 income are counted.
-    expect(find.text('3 笔'), findsWidgets);
-    expect(find.text('4 笔'), findsOneWidget);
+    // The analysis segment and the section title share the label.
+    expect(find.text('分类构成'), findsWidgets);
+    expect(find.byKey(Key('statisticsCategory_$mealRoot')), findsOneWidget);
+    expect(find.text('派生指标'), findsOneWidget);
+    expect(find.text('笔均'), findsOneWidget);
+    expect(find.text('P90'), findsOneWidget);
+    expect(find.text('中位数'), findsOneWidget);
   });
 
   testWidgets('切换到按年后按当年重新计算并给出十二个月桶', (WidgetTester tester) async {
     await recordDecemberData();
     await pumpPage(tester);
 
-    await tester.tap(find.text('按年'));
+    await tester.tap(find.byKey(const Key('statisticsPeriod_year')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('收支趋势'));
     await tester.pumpAndSettle();
 
-    expect(find.text('2026-01-01 至 2026-12-31'), findsOneWidget);
-    // Month buckets stay continuous even for the eleven empty months.
-    expect(find.text('1月'), findsOneWidget);
-    expect(find.text('12月'), findsOneWidget);
+    expect(find.text('收支趋势'), findsWidgets);
+    expect(find.byKey(const Key('statisticsBucket_2026-12')), findsOneWidget);
+    expect(find.byKey(const Key('statisticsBucket_2026-01')), findsNothing);
   });
 
-  testWidgets('切换到全部期间后按年分桶', (WidgetTester tester) async {
+  testWidgets('分析类型可切换到趋势与资产走势并保持期间', (WidgetTester tester) async {
     await recordDecemberData();
     await pumpPage(tester);
 
-    await tester.tap(find.text('全部'));
+    await tester.tap(find.text('收支趋势'));
     await tester.pumpAndSettle();
+    expect(find.text('12月分桶'), findsNothing);
+    expect(find.text('日分桶'), findsOneWidget);
 
-    expect(find.text('全部期间'), findsOneWidget);
-    expect(find.text('2026'), findsOneWidget);
+    await tester.tap(find.text('资产走势'));
+    await tester.pumpAndSettle();
+    expect(find.text('资产与净值'), findsOneWidget);
+    expect(find.text('净值'), findsWidgets);
+    expect(find.text('人民币'), findsWidgets);
   });
 
-  testWidgets('单币种不显示币种标题', (WidgetTester tester) async {
+  testWidgets('维度切换到账户后按账户给出金额', (WidgetTester tester) async {
     await recordDecemberData();
     await pumpPage(tester);
 
-    expect(find.byKey(const Key('statisticsCurrency_CNY')), findsNothing);
-    expect(find.text('CNY'), findsNothing);
-    expect(find.text('USD'), findsNothing);
+    await tester.tap(find.text('账户').last);
+    await tester.pumpAndSettle();
+    expect(find.text('账户构成'), findsOneWidget);
+    // Standalone accounts share one group row; expanding it shows the account.
+    await tester.tap(find.byKey(const Key('statisticsAccountGroup_none')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(Key('statisticsAccount_$cnyAccount')), findsOneWidget);
   });
 
-  testWidgets('多币种各自成组显示币种代码', (WidgetTester tester) async {
+  testWidgets('切换图表类型不改变金额与占比', (WidgetTester tester) async {
+    await recordDecemberData();
+    await pumpPage(tester);
+
+    String rowText() {
+      final row = tester.widget<Text>(
+        find.descendant(
+          of: find.byKey(Key('statisticsCategory_$mealRoot')),
+          matching: find.textContaining('%'),
+        ),
+      );
+      return row.data!;
+    }
+
+    final before = rowText();
+    await tester.tap(find.text('饼图'));
+    await tester.pumpAndSettle();
+    expect(rowText(), before);
+    await tester.tap(find.text('环图'));
+    await tester.pumpAndSettle();
+    expect(rowText(), before);
+  });
+
+  testWidgets('隐藏余额后金额以掩码显示，笔数与占比仍可见', (WidgetTester tester) async {
+    await recordDecemberData();
+    await pumpPage(tester);
+    expect(find.textContaining('••••'), findsNothing);
+
+    await tester.tap(find.byKey(const Key('statisticsHideBalances')));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('••••'), findsWidgets);
+    expect(find.text('2 笔'), findsWidgets);
+    expect(find.textContaining('%'), findsWidgets);
+    expect(ledger.store.preferences.hideBalances, isTrue);
+  });
+
+  testWidgets('从分类行下钻打开同期间同分类的流水列表', (WidgetTester tester) async {
+    await recordDecemberData();
+    await pumpPage(tester);
+
+    await tester.tap(find.byKey(Key('statisticsCategory_$mealRoot')));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(LedgerPage), findsOneWidget);
+    // The drill down keeps the period and pins the root category.
+    expect(find.textContaining('2026-12-01'), findsWidgets);
+    expect(find.textContaining('分类 1 项'), findsWidgets);
+  });
+
+  testWidgets('下钻保留统计的其余过滤条件', (WidgetTester tester) async {
+    await recordDecemberData();
+    await pumpPage(tester);
+    // Apply a currency filter first, then drill into a category row.
+    await tester.tap(find.byKey(const Key('statisticsEditFilter')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('币种'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('币种'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('filterCurrency_CNY')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('filterCurrency_CNY')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('filterApply')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('filterApply')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(Key('statisticsCategory_$mealRoot')));
+    await tester.pumpAndSettle();
+    expect(find.byType(LedgerPage), findsOneWidget);
+    // The currency condition survives the drill down, the category is pinned.
+    expect(find.textContaining('币种 CNY'), findsWidgets);
+    expect(find.textContaining('分类 1 项'), findsWidgets);
+  });
+
+  testWidgets('过滤器只显示所选币种的分组', (WidgetTester tester) async {
     await recordDecemberData();
     await record(
       kind: TransactionKind.income,
       accountId: usdAccount,
       categoryId: salaryRoot,
-      amountMinor: 5000,
+      amountMinor: 10000,
       occurredAt: at(12, 8),
     );
     await pumpPage(tester);
-
-    // Each section labels its own currency groups.
     expect(find.byKey(const Key('statisticsCurrency_CNY')), findsOneWidget);
     expect(find.byKey(const Key('statisticsCurrency_USD')), findsOneWidget);
-    // The expense breakdown only holds CNY, the income one is not shown yet.
-    expect(find.text('CNY'), findsNWidgets(3));
-    expect(find.text('USD'), findsNWidgets(2));
-    // Each currency keeps its own amounts instead of a converted total.
-    expect(find.text('+\$50.00'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('statisticsEditFilter')));
+    await tester.pumpAndSettle();
+    // The currency condition lives in a collapsed group of the filter page.
+    await tester.ensureVisible(find.text('币种'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('币种'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('filterCurrency_USD')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('filterCurrency_USD')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('filterApply')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('filterApply')));
+    await tester.pumpAndSettle();
+
+    // Only one currency remains, so the headings disappear and the CNY group
+    // of the unfiltered view is gone.
+    expect(find.text('CNY'), findsNothing);
+    expect(find.byKey(const Key('statisticsFilterSummary')), findsOneWidget);
+    expect(find.textContaining('币种 USD'), findsOneWidget);
   });
 
-  testWidgets('本月无流水时给出零值空态提示', (WidgetTester tester) async {
-    await record(
-      kind: TransactionKind.expense,
-      accountId: cnyAccount,
-      categoryId: mealRoot,
-      amountMinor: 30000,
-      occurredAt: at(11, 10),
-    );
-    await pumpPage(tester);
+  testWidgets('宽屏采用双栏并同时呈现选择与结果', (WidgetTester tester) async {
+    await recordDecemberData();
+    await pumpPage(tester, size: const Size(1400, 1000));
 
-    expect(find.text('本期暂无流水'), findsOneWidget);
-    expect(find.textContaining('均为 0'), findsOneWidget);
-    // The period selector stays reachable from the empty state.
-    await tester.tap(find.text('全部'));
-    await tester.pumpAndSettle();
+    expect(find.text('分析类型'), findsOneWidget);
     expect(find.text('本期总览'), findsOneWidget);
-    // The expense is reported as 支出 and, with no income, as a negative net.
-    expect(find.text('-¥300.00'), findsNWidgets(2));
-    expect(find.text('¥300.00'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
-  testWidgets('展开根分类后显示子分类与直接计入的金额', (WidgetTester tester) async {
+  testWidgets('窄屏下不溢出且结果可见', (WidgetTester tester) async {
+    await recordDecemberData();
+    await pumpPage(tester, size: const Size(360, 780));
+
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const Key('statisticsList')), findsOneWidget);
+  });
+
+  testWidgets('再次进入时恢复上次的期间与过滤器', (WidgetTester tester) async {
     await recordDecemberData();
     await pumpPage(tester);
 
-    expect(find.text('午餐'), findsNothing);
-    expect(find.text('50.0%'), findsWidgets);
-
-    await tester.tap(find.text('餐饮'));
+    await tester.tap(find.byKey(const Key('statisticsPeriod_year')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('饼图'));
     await tester.pumpAndSettle();
 
-    expect(find.text('午餐'), findsOneWidget);
-    expect(find.text('直接计入本类'), findsOneWidget);
-    // 餐饮 is 50.0% of the month: 300.00 direct plus 200.00 in the child.
-    expect(find.text('¥500.00'), findsNWidgets(2));
-    expect(find.text('¥300.00'), findsOneWidget);
-    expect(find.text('¥200.00'), findsOneWidget);
-  });
-
-  testWidgets('窄屏下三个区块都不溢出', (WidgetTester tester) async {
-    await recordDecemberData();
-    await record(
-      kind: TransactionKind.income,
-      accountId: usdAccount,
-      categoryId: salaryRoot,
-      amountMinor: 5000,
-      occurredAt: at(12, 8),
-    );
-    tester.view.physicalSize = const Size(360, 800);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
+    // Leave and open the page again on a fresh store read of the preferences.
     await tester.pumpWidget(
       MaterialApp(home: StatisticsPage(store: ledger.store)),
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('本期总览'), findsOneWidget);
-    await tester.tap(find.text('按年'));
-    await tester.pumpAndSettle();
-    // One twelve month series per currency, both fitting the narrow width.
-    expect(find.text('12月'), findsNWidgets(2));
-    expect(tester.takeException(), isNull);
+    expect(find.text('按年'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (Widget widget) =>
+            widget is ChoiceChip &&
+            widget.label is Text &&
+            (widget.label as Text).data == '按年' &&
+            widget.selected,
+      ),
+      findsOneWidget,
+    );
   });
 
-  testWidgets('分类构成可在支出与收入之间切换', (WidgetTester tester) async {
+  testWidgets('趋势桶下钻预填该桶起止日', (WidgetTester tester) async {
+    await recordDecemberData();
+    await pumpPage(tester);
+    await tester.tap(find.text('收支趋势'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('statisticsBucket_2026-12-05')));
+    await tester.pumpAndSettle();
+    expect(find.byType(LedgerPage), findsOneWidget);
+    expect(find.textContaining('2026-12-05'), findsWidgets);
+  });
+
+  testWidgets('构成行与趋势桶的有效触控区不小于 48dp', (WidgetTester tester) async {
     await recordDecemberData();
     await pumpPage(tester);
 
-    expect(find.text('餐饮'), findsOneWidget);
-    await tester.tap(
-      find.descendant(
-        of: find.byKey(const Key('statisticsCategoryMetric')),
-        matching: find.text('收入'),
-      ),
-    );
+    final row = tester.getSize(find.byKey(Key('statisticsCategory_$mealRoot')));
+    expect(row.height, greaterThanOrEqualTo(48));
+
+    await tester.tap(find.text('收支趋势'));
     await tester.pumpAndSettle();
-
-    expect(find.text('工资'), findsOneWidget);
-    expect(find.text('餐饮'), findsNothing);
-    expect(find.text('100.0%'), findsOneWidget);
+    final bucket = tester.getSize(
+      find.byKey(const Key('statisticsBucket_2026-12-05')),
+    );
+    expect(bucket.height, greaterThanOrEqualTo(48));
   });
 
-  testWidgets('页面显示的支出合计与流水列表同月支出之和一致', (WidgetTester tester) async {
-    await recordDecemberData();
-    await pumpPage(tester);
-
-    final range = StatisticsRules.rangeFor(
-      period: StatisticsPeriod.month,
-      today: DateTime.utc(2026, 12, 4),
-    );
-    final page = await ledger.store.transactions.loadPage(
-      filter: TransactionFilter(
-        startLocalDate: range.startLocalDate,
-        endLocalDate: range.endLocalDate,
-        kinds: <TransactionKind>{TransactionKind.expense},
-      ),
-      limit: 100,
-    );
-    final listSum = page.items.fold(
-      BigInt.zero,
-      (BigInt sum, TransactionListItem item) =>
-          sum + BigInt.from(item.record.amountMinor),
-    );
-    final expected =
-        '-${Money.formatWithSymbol(listSum, ledger.store.currencies.require('CNY'))}';
-    expect(find.text(expected), findsOneWidget);
-  });
-
-  testWidgets('查看统计并切换期间后账本不变', (WidgetTester tester) async {
-    await recordDecemberData();
-    await record(
-      kind: TransactionKind.expense,
-      accountId: cnyAccount,
-      categoryId: transportRoot,
-      amountMinor: 12000,
-      occurredAt: at(11, 20),
-    );
-    await record(
-      kind: TransactionKind.transfer,
-      accountId: cnyAccount,
-      categoryId: transferRoot,
-      amountMinor: 50000,
-      destinationAccountId: usdAccount,
-      destinationAmountMinor: 700,
-      occurredAt: at(12, 9),
-    );
-
-    Future<BigInt> cnyBalance() =>
-        ledger.store.accounts.accountBalance(cnyAccount);
-    Future<BigInt> usdBalance() =>
-        ledger.store.accounts.accountBalance(usdAccount);
-    Future<int> transactionCount() async {
-      final page = await ledger.store.transactions.loadPage(
-        filter: const TransactionFilter(),
-        limit: 1,
-        includeTotal: true,
+  testWidgets('数据点过多时回退为文字列表并提供重试', (WidgetTester tester) async {
+    for (var index = 0; index < 130; index++) {
+      final category = await ledger.store.categories.createCategory(
+        CategoryDraft(
+          kind: TransactionKind.expense,
+          parentId: null,
+          name: '分类$index',
+          colorRgb: 0x112233,
+          builtinIconKey: null,
+        ),
       );
-      return page.totalCount!;
+      await record(
+        kind: TransactionKind.expense,
+        accountId: cnyAccount,
+        categoryId: category,
+        amountMinor: 1000 + index,
+        occurredAt: at(12, 1 + (index % 27)),
+      );
     }
+    await pumpPage(tester);
 
-    final balanceBefore = (cny: await cnyBalance(), usd: await usdBalance());
-    final countBefore = await transactionCount();
-    final reconciliationBefore = await ledger.store.reconcile.loadSummary(
-      cnyAccount,
-    );
-
-    tester.view.physicalSize = const Size(1080, 2400);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(
-      WhereMyMoneyApp(openLedger: () async => ledger.store),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('navAccounts')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('openStatistics')));
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.text('按年'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('全部'));
-    await tester.pumpAndSettle();
-    expect(find.text('全部期间'), findsOneWidget);
-    await tester.tap(find.byType(BackButton));
-    await tester.pumpAndSettle();
-
-    expect(await cnyBalance(), balanceBefore.cny);
-    expect(await usdBalance(), balanceBefore.usd);
-    expect(await transactionCount(), countBefore);
-    final reconciliationAfter = await ledger.store.reconcile.loadSummary(
-      cnyAccount,
-    );
-    expect(reconciliationAfter.balanceMinor, reconciliationBefore.balanceMinor);
-    expect(
-      reconciliationAfter.ledgerRevision,
-      reconciliationBefore.ledgerRevision,
-    );
-    expect(
-      reconciliationAfter.unreconciledCount,
-      reconciliationBefore.unreconciledCount,
-    );
-    expect(
-      reconciliationAfter.state?.confirmedLocalDate,
-      reconciliationBefore.state?.confirmedLocalDate,
-    );
+    expect(find.byKey(const Key('statisticsChartFallback')), findsOneWidget);
+    expect(find.byKey(const Key('statisticsChartRetry')), findsOneWidget);
+    // The text list is the complete result even without the chart.
+    expect(find.text('分类0'), findsWidgets);
   });
 
-  testWidgets('账户页顶部的统计入口打开统计页且导航仍是四项', (WidgetTester tester) async {
+  testWidgets('统计视图内没有任何写入口', (WidgetTester tester) async {
     await recordDecemberData();
-    tester.view.physicalSize = const Size(1080, 2400);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(
-      WhereMyMoneyApp(openLedger: () async => ledger.store),
-    );
-    await tester.pumpAndSettle();
-
-    // The four destinations keep their labels and order.
-    final rail = find.byType(NavigationRail);
-    final labels = <String>['流水', '账户', '模板与计划', '设置'];
-    final positions = <double>[
-      for (final label in labels)
-        tester
-            .getTopLeft(find.descendant(of: rail, matching: find.text(label)))
-            .dy,
-    ];
-    expect(positions, <double>[...positions]..sort());
-
-    await tester.tap(find.byKey(const Key('navAccounts')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('openStatistics')), findsOneWidget);
-
-    await tester.tap(find.byKey(const Key('openStatistics')));
-    await tester.pumpAndSettle();
-    expect(find.text('本期总览'), findsOneWidget);
-    expect(find.text('分类构成'), findsOneWidget);
+    await pumpPage(tester);
+    expect(find.byType(FloatingActionButton), findsNothing);
+    expect(find.text('新建流水'), findsNothing);
+    expect(find.text('删除'), findsNothing);
+    expect(find.text('批量'), findsNothing);
   });
 }

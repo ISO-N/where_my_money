@@ -3574,12 +3574,764 @@ i1.GeneratedColumn<int> _column_85(String aliasedName) =>
       type: i1.DriftSqlType.int,
       $customConstraints: 'NOT NULL',
     );
+
+final class Schema7 extends i0.VersionedSchema {
+  Schema7({required super.database}) : super(version: 7);
+  @override
+  late final List<i1.DatabaseSchemaEntity> entities = [
+    currencies,
+    accountTypes,
+    mediaFiles,
+    customIcons,
+    accountGroups,
+    accounts,
+    categories,
+    transactionTemplates,
+    scheduledPlans,
+    scheduledOccurrences,
+    transactions,
+    tagGroups,
+    tags,
+    transactionTags,
+    accountReconciliations,
+    appSettings,
+    transactionAttachments,
+    transactionDrafts,
+    draftAttachments,
+    templateTags,
+    scheduledPlanRuleValues,
+    accountGroupsSort,
+    accountsGroupSort,
+    accountsTypeSort,
+    categoriesParentSort,
+    categoriesKindParent,
+    categoriesRootNameKey,
+    categoriesChildNameKey,
+    transactionsTimeId,
+    transactionsLocalDate,
+    transactionsSourceTime,
+    transactionsDestinationTime,
+    transactionsCategoryTime,
+    transactionsLocalDateKind,
+    transactionsSourceLocalDate,
+    transactionsDestinationLocalDate,
+    transactionsScheduleOccurrence,
+    tagGroupsSort,
+    tagGroupsNameKey,
+    tagsGroupSort,
+    tagsNameKey,
+    transactionTagsTagTransaction,
+    mediaFilesRelativePath,
+    transactionAttachmentsMedia,
+    transactionDraftsSlotKey,
+    draftAttachmentsMedia,
+    transactionTemplatesSort,
+    transactionTemplatesSource,
+    transactionTemplatesDestination,
+    transactionTemplatesCategory,
+    templateTagsTagTemplate,
+    scheduledPlansTemplate,
+    scheduledPlansScan,
+    scheduledOccurrencesNominalDay,
+    scheduledOccurrencesStatusTime,
+    scheduledOccurrencesActualDate,
+    scheduledOccurrencesNominal,
+  ];
+  late final Shape0 currencies = Shape0(
+    source: i0.VersionedTable(
+      entityName: 'currencies',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'PRIMARY KEY(code)',
+        'CHECK(minor_digits BETWEEN 0 AND 4)',
+      ],
+      columns: [_column_0, _column_1],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape1 accountTypes = Shape1(
+    source: i0.VersionedTable(
+      entityName: 'account_types',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY(code)', 'CHECK(sort_order >= 0)'],
+      columns: [_column_0, _column_2],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape11 mediaFiles = Shape11(
+    source: i0.VersionedTable(
+      entityName: 'media_files',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'CHECK(length(relative_path) > 0)',
+        'CHECK(length(relative_path) < 256)',
+        'CHECK(relative_path NOT LIKE \'/%\')',
+        'CHECK(relative_path NOT LIKE \'%..%\')',
+        'CHECK(mime_type IN (\'image/png\', \'image/jpeg\', \'image/webp\', \'image/svg+xml\'))',
+        'CHECK(byte_size > 0)',
+        'CHECK(created_at_ms >= 0)',
+      ],
+      columns: [_column_3, _column_42, _column_43, _column_44, _column_29],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape12 customIcons = Shape12(
+    source: i0.VersionedTable(
+      entityName: 'custom_icons',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'UNIQUE(media_file_id)',
+        'CHECK(length(trim(name)) > 0)',
+        'CHECK(created_at_ms >= 0)',
+      ],
+      columns: [_column_3, _column_4, _column_45, _column_29],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape13 accountGroups = Shape13(
+    source: i0.VersionedTable(
+      entityName: 'account_groups',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'CHECK(length(trim(name)) > 0)',
+        'CHECK(sort_order >= 0)',
+        'CHECK(hidden IN (0, 1))',
+        'CHECK((builtin_icon_key IS NULL)=(custom_icon_id IS NOT NULL))',
+      ],
+      columns: [
+        _column_3,
+        _column_4,
+        _column_2,
+        _column_5,
+        _column_6,
+        _column_46,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape14 accounts = Shape14(
+    source: i0.VersionedTable(
+      entityName: 'accounts',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'CHECK(length(trim(name)) > 0)',
+        'CHECK(sort_order >= 0)',
+        'CHECK(hidden IN (0, 1))',
+        'CHECK(ledger_revision >= 0)',
+        'CHECK(credit_limit_minor IS NULL OR(credit_limit_minor >= 0 AND credit_limit_minor <= 999999999999999))',
+        'CHECK(statement_day IS NULL OR statement_day BETWEEN 1 AND 31)',
+        'CHECK((credit_limit_minor IS NULL AND statement_day IS NULL)OR type_code = \'credit_card\')',
+        'CHECK((builtin_icon_key IS NULL)=(custom_icon_id IS NOT NULL))',
+      ],
+      columns: [
+        _column_3,
+        _column_7,
+        _column_8,
+        _column_9,
+        _column_4,
+        _column_2,
+        _column_5,
+        _column_6,
+        _column_46,
+        _column_10,
+        _column_11,
+        _column_12,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape15 categories = Shape15(
+    source: i0.VersionedTable(
+      entityName: 'categories',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'CHECK(kind IN (\'income\', \'expense\', \'transfer\'))',
+        'CHECK(length(trim(name)) > 0)',
+        'CHECK(length(name_key) > 0)',
+        'CHECK(color_rgb BETWEEN 0 AND 16777215)',
+        'CHECK(sort_order >= 0)',
+        'CHECK(hidden IN (0, 1))',
+        'CHECK(parent_id IS NULL OR parent_id <> id)',
+        'CHECK((builtin_icon_key IS NULL)=(custom_icon_id IS NOT NULL))',
+      ],
+      columns: [
+        _column_3,
+        _column_13,
+        _column_14,
+        _column_4,
+        _column_15,
+        _column_16,
+        _column_2,
+        _column_5,
+        _column_6,
+        _column_46,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape20 transactionTemplates = Shape20(
+    source: i0.VersionedTable(
+      entityName: 'transaction_templates',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'CHECK(kind IN (\'income\', \'expense\', \'transfer\'))',
+        'CHECK(length(trim(name)) > 0)',
+        'CHECK(amount_minor BETWEEN 1 AND 999999999999999)',
+        'CHECK(destination_account_id IS NULL OR(destination_amount_minor BETWEEN 1 AND 999999999999999))',
+        'CHECK((destination_account_id IS NULL)=(destination_amount_minor IS NULL))',
+        'CHECK(destination_account_id IS NULL OR destination_account_id <> source_account_id)',
+        'CHECK((kind = \'transfer\')=(destination_account_id IS NOT NULL))',
+        'CHECK(hidden IN (0, 1))',
+        'CHECK(sort_order >= 0)',
+      ],
+      columns: [
+        _column_3,
+        _column_4,
+        _column_14,
+        _column_53,
+        _column_18,
+        _column_54,
+        _column_21,
+        _column_55,
+        _column_27,
+        _column_5,
+        _column_2,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape22 scheduledPlans = Shape22(
+    source: i0.VersionedTable(
+      entityName: 'scheduled_plans',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'UNIQUE(template_id)',
+        'CHECK(frequency IN (\'daily\', \'weekly\', \'monthly\', \'yearly\', \'every_n_days\'))',
+        'CHECK(local_minute_of_day BETWEEN 0 AND 1439)',
+        'CHECK(start_date GLOB \'[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]\')',
+        'CHECK(end_date IS NULL OR end_date GLOB \'[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]\')',
+        'CHECK(end_date IS NULL OR end_date >= start_date)',
+        'CHECK(length(timezone_id) > 0)',
+        'CHECK(paused IN (0, 1))',
+        'CHECK((frequency = \'every_n_days\')=(interval_days IS NOT NULL))',
+        'CHECK(interval_days IS NULL OR interval_days > 0)',
+        'CHECK(next_scan_from_ms >= 0)',
+        'CHECK(deleted_at_ms IS NULL OR deleted_at_ms > 0)',
+        'CHECK(created_at_ms >= 0)',
+        'CHECK(updated_at_ms >= 0)',
+      ],
+      columns: [
+        _column_3,
+        _column_57,
+        _column_25,
+        _column_58,
+        _column_59,
+        _column_60,
+        _column_61,
+        _column_62,
+        _column_63,
+        _column_64,
+        _column_65,
+        _column_29,
+        _column_30,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape23 scheduledOccurrences = Shape23(
+    source: i0.VersionedTable(
+      entityName: 'scheduled_occurrences',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'CHECK(status IN (\'pending\', \'posted\', \'skipped\', \'cancelled\'))',
+        'CHECK(status = \'skipped\' OR skip_reason IS NULL)',
+        'CHECK(skip_reason IS NULL OR skip_reason IN (\'plan_paused\', \'auto_post_disabled\'))',
+        'CHECK(kind IN (\'income\', \'expense\', \'transfer\'))',
+        'CHECK(scheduled_local_date GLOB \'[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]\')',
+        'CHECK(actual_local_date GLOB \'[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]\')',
+        'CHECK(utc_offset_minutes BETWEEN -720 AND 840)',
+        'CHECK(actual_occurred_at_ms >= 0)',
+        'CHECK(amount_minor BETWEEN 1 AND 999999999999999)',
+        'CHECK(destination_amount_minor IS NULL OR(destination_amount_minor BETWEEN 1 AND 999999999999999))',
+        'CHECK((destination_account_id IS NULL)=(destination_amount_minor IS NULL))',
+        'CHECK((kind = \'transfer\')=(destination_account_id IS NOT NULL))',
+        'CHECK(length(currency_code) > 0)',
+        'CHECK((destination_account_id IS NULL)=(destination_currency_code IS NULL))',
+        'CHECK(plan_name <> \'\')',
+        'CHECK(created_at_ms >= 0)',
+        'CHECK(updated_at_ms >= 0)',
+      ],
+      columns: [
+        _column_3,
+        _column_66,
+        _column_67,
+        _column_25,
+        _column_68,
+        _column_69,
+        _column_26,
+        _column_70,
+        _column_71,
+        _column_72,
+        _column_14,
+        _column_73,
+        _column_18,
+        _column_74,
+        _column_75,
+        _column_21,
+        _column_76,
+        _column_77,
+        _column_27,
+        _column_78,
+        _column_79,
+        _column_80,
+        _column_81,
+        _column_29,
+        _column_30,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape24 transactions = Shape24(
+    source: i0.VersionedTable(
+      entityName: 'transactions',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'CHECK(kind IN (\'income\', \'expense\', \'transfer\', \'adjustment\'))',
+        'CHECK(typeof(amount_minor) = \'integer\')',
+        'CHECK(amount_minor BETWEEN -999999999999999 AND 999999999999999)',
+        'CHECK(kind = \'adjustment\' OR amount_minor > 0)',
+        'CHECK(kind <> \'adjustment\' OR category_id IS NULL)',
+        'CHECK(kind = \'adjustment\' OR category_id IS NOT NULL)',
+        'CHECK(destination_account_id IS NULL OR(destination_currency_code IS NOT NULL AND destination_amount_minor IS NOT NULL))',
+        'CHECK(destination_account_id IS NOT NULL OR(destination_currency_code IS NULL AND destination_amount_minor IS NULL))',
+        'CHECK((kind = \'transfer\')=(destination_account_id IS NOT NULL))',
+        'CHECK(destination_account_id IS NULL OR destination_account_id <> source_account_id)',
+        'CHECK(destination_amount_minor IS NULL OR destination_amount_minor BETWEEN 1 AND 999999999999999)',
+        'CHECK(destination_currency_code IS NULL OR destination_currency_code <> currency_code OR destination_amount_minor = amount_minor)',
+        'CHECK(is_opening_balance IN (0, 1))',
+        'CHECK(is_opening_balance = 0 OR kind = \'adjustment\')',
+        'CHECK(local_date GLOB \'[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]\')',
+        'CHECK(utc_offset_minutes BETWEEN -720 AND 840)',
+        'CHECK(occurred_at_ms >= 0)',
+        'CHECK(length(timezone_id) > 0)',
+        'CHECK(created_at_ms >= 0)',
+        'CHECK(updated_at_ms >= 0)',
+      ],
+      columns: [
+        _column_3,
+        _column_14,
+        _column_17,
+        _column_9,
+        _column_18,
+        _column_19,
+        _column_20,
+        _column_21,
+        _column_22,
+        _column_23,
+        _column_24,
+        _column_25,
+        _column_26,
+        _column_27,
+        _column_28,
+        _column_29,
+        _column_30,
+        _column_82,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape6 tagGroups = Shape6(
+    source: i0.VersionedTable(
+      entityName: 'tag_groups',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'CHECK(length(trim(name)) > 0)',
+        'CHECK(length(name_key) > 0)',
+        'CHECK(sort_order >= 0)',
+      ],
+      columns: [_column_3, _column_4, _column_15, _column_2],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape7 tags = Shape7(
+    source: i0.VersionedTable(
+      entityName: 'tags',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'CHECK(length(trim(name)) > 0)',
+        'CHECK(length(name_key) > 0)',
+        'CHECK(sort_order >= 0)',
+        'CHECK(hidden IN (0, 1))',
+      ],
+      columns: [
+        _column_3,
+        _column_31,
+        _column_4,
+        _column_15,
+        _column_2,
+        _column_5,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape8 transactionTags = Shape8(
+    source: i0.VersionedTable(
+      entityName: 'transaction_tags',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY(transaction_id, tag_id)'],
+      columns: [_column_32, _column_33],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape10 accountReconciliations = Shape10(
+    source: i0.VersionedTable(
+      entityName: 'account_reconciliations',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'PRIMARY KEY(account_id)',
+        'CHECK(confirmed_local_date GLOB \'[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]\')',
+        'CHECK(length(timezone_id) > 0)',
+        'CHECK(typeof(cutoff_at_ms) = \'integer\')',
+        'CHECK(cutoff_at_ms >= 0)',
+        'CHECK(confirmed_at_ms >= 0)',
+        'CHECK(review_from_ms IS NULL OR(review_from_ms >= 0 AND review_from_ms < cutoff_at_ms))',
+        'CHECK(state_revision > 0)',
+      ],
+      columns: [
+        _column_36,
+        _column_37,
+        _column_25,
+        _column_38,
+        _column_39,
+        _column_40,
+        _column_41,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape27 appSettings = Shape27(
+    source: i0.VersionedTable(
+      entityName: 'app_settings',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'PRIMARY KEY(id)',
+        'CHECK(id = 1)',
+        'CHECK(credit_card_display IN (\'debt\', \'available_credit\'))',
+        'CHECK(auto_save_draft IN (0, 1))',
+        'CHECK(auto_post_scheduled_transactions IN (0, 1))',
+        'CHECK(hide_balances IN (0, 1))',
+      ],
+      columns: [
+        _column_34,
+        _column_35,
+        _column_47,
+        _column_83,
+        _column_86,
+        _column_87,
+        _column_88,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape17 transactionAttachments = Shape17(
+    source: i0.VersionedTable(
+      entityName: 'transaction_attachments',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'PRIMARY KEY(transaction_id, media_file_id)',
+        'CHECK(sort_order BETWEEN 0 AND 9)',
+      ],
+      columns: [_column_32, _column_45, _column_2],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape18 transactionDrafts = Shape18(
+    source: i0.VersionedTable(
+      entityName: 'transaction_drafts',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'CHECK(length(slot_key) > 0)',
+        'CHECK(payload_version > 0)',
+        'CHECK(length(payload_json) > 0)',
+        'CHECK(updated_at_ms >= 0)',
+      ],
+      columns: [_column_3, _column_48, _column_49, _column_50, _column_30],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape19 draftAttachments = Shape19(
+    source: i0.VersionedTable(
+      entityName: 'draft_attachments',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'PRIMARY KEY(draft_id, draft_item_key, media_file_id)',
+        'CHECK(sort_order BETWEEN 0 AND 9)',
+      ],
+      columns: [_column_51, _column_52, _column_45, _column_2],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape21 templateTags = Shape21(
+    source: i0.VersionedTable(
+      entityName: 'template_tags',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY(template_id, tag_id)'],
+      columns: [_column_56, _column_33],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape26 scheduledPlanRuleValues = Shape26(
+    source: i0.VersionedTable(
+      entityName: 'scheduled_plan_rule_values',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'PRIMARY KEY(plan_id, kind, value)',
+        'CHECK(kind IN (\'weekday\', \'month_day\', \'yearly_date\'))',
+        'CHECK((kind = \'weekday\' AND value BETWEEN 1 AND 7)OR(kind = \'month_day\' AND value BETWEEN 1 AND 31)OR(kind = \'yearly_date\' AND value BETWEEN 101 AND 1231))',
+      ],
+      columns: [_column_84, _column_14, _column_85],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index accountGroupsSort = i1.Index(
+    'account_groups_sort',
+    'CREATE INDEX account_groups_sort ON account_groups (sort_order, id)',
+  );
+  final i1.Index accountsGroupSort = i1.Index(
+    'accounts_group_sort',
+    'CREATE INDEX accounts_group_sort ON accounts (group_id, sort_order, id)',
+  );
+  final i1.Index accountsTypeSort = i1.Index(
+    'accounts_type_sort',
+    'CREATE INDEX accounts_type_sort ON accounts (type_code, sort_order, id)',
+  );
+  final i1.Index categoriesParentSort = i1.Index(
+    'categories_parent_sort',
+    'CREATE INDEX categories_parent_sort ON categories (parent_id, sort_order, id)',
+  );
+  final i1.Index categoriesKindParent = i1.Index(
+    'categories_kind_parent',
+    'CREATE INDEX categories_kind_parent ON categories (kind, parent_id, sort_order)',
+  );
+  final i1.Index categoriesRootNameKey = i1.Index(
+    'categories_root_name_key',
+    'CREATE UNIQUE INDEX categories_root_name_key ON categories (kind, name_key) WHERE parent_id IS NULL',
+  );
+  final i1.Index categoriesChildNameKey = i1.Index(
+    'categories_child_name_key',
+    'CREATE UNIQUE INDEX categories_child_name_key ON categories (kind, parent_id, name_key) WHERE parent_id IS NOT NULL',
+  );
+  final i1.Index transactionsTimeId = i1.Index(
+    'transactions_time_id',
+    'CREATE INDEX transactions_time_id ON transactions (occurred_at_ms DESC, id DESC)',
+  );
+  final i1.Index transactionsLocalDate = i1.Index(
+    'transactions_local_date',
+    'CREATE INDEX transactions_local_date ON transactions (local_date)',
+  );
+  final i1.Index transactionsSourceTime = i1.Index(
+    'transactions_source_time',
+    'CREATE INDEX transactions_source_time ON transactions (source_account_id, occurred_at_ms, id)',
+  );
+  final i1.Index transactionsDestinationTime = i1.Index(
+    'transactions_destination_time',
+    'CREATE INDEX transactions_destination_time ON transactions (destination_account_id, occurred_at_ms, id) WHERE destination_account_id IS NOT NULL',
+  );
+  final i1.Index transactionsCategoryTime = i1.Index(
+    'transactions_category_time',
+    'CREATE INDEX transactions_category_time ON transactions (category_id, occurred_at_ms, id)',
+  );
+  final i1.Index transactionsLocalDateKind = i1.Index(
+    'transactions_local_date_kind',
+    'CREATE INDEX transactions_local_date_kind ON transactions (local_date, kind)',
+  );
+  final i1.Index transactionsSourceLocalDate = i1.Index(
+    'transactions_source_local_date',
+    'CREATE INDEX transactions_source_local_date ON transactions (source_account_id, local_date)',
+  );
+  final i1.Index transactionsDestinationLocalDate = i1.Index(
+    'transactions_destination_local_date',
+    'CREATE INDEX transactions_destination_local_date ON transactions (destination_account_id, local_date) WHERE destination_account_id IS NOT NULL',
+  );
+  final i1.Index transactionsScheduleOccurrence = i1.Index(
+    'transactions_schedule_occurrence',
+    'CREATE UNIQUE INDEX transactions_schedule_occurrence ON transactions (schedule_occurrence_id) WHERE schedule_occurrence_id IS NOT NULL',
+  );
+  final i1.Index tagGroupsSort = i1.Index(
+    'tag_groups_sort',
+    'CREATE INDEX tag_groups_sort ON tag_groups (sort_order, id)',
+  );
+  final i1.Index tagGroupsNameKey = i1.Index(
+    'tag_groups_name_key',
+    'CREATE UNIQUE INDEX tag_groups_name_key ON tag_groups (name_key)',
+  );
+  final i1.Index tagsGroupSort = i1.Index(
+    'tags_group_sort',
+    'CREATE INDEX tags_group_sort ON tags (group_id, sort_order, id)',
+  );
+  final i1.Index tagsNameKey = i1.Index(
+    'tags_name_key',
+    'CREATE UNIQUE INDEX tags_name_key ON tags (name_key)',
+  );
+  final i1.Index transactionTagsTagTransaction = i1.Index(
+    'transaction_tags_tag_transaction',
+    'CREATE INDEX transaction_tags_tag_transaction ON transaction_tags (tag_id, transaction_id)',
+  );
+  final i1.Index mediaFilesRelativePath = i1.Index(
+    'media_files_relative_path',
+    'CREATE UNIQUE INDEX media_files_relative_path ON media_files (relative_path)',
+  );
+  final i1.Index transactionAttachmentsMedia = i1.Index(
+    'transaction_attachments_media',
+    'CREATE INDEX transaction_attachments_media ON transaction_attachments (media_file_id)',
+  );
+  final i1.Index transactionDraftsSlotKey = i1.Index(
+    'transaction_drafts_slot_key',
+    'CREATE UNIQUE INDEX transaction_drafts_slot_key ON transaction_drafts (slot_key)',
+  );
+  final i1.Index draftAttachmentsMedia = i1.Index(
+    'draft_attachments_media',
+    'CREATE INDEX draft_attachments_media ON draft_attachments (media_file_id)',
+  );
+  final i1.Index transactionTemplatesSort = i1.Index(
+    'transaction_templates_sort',
+    'CREATE INDEX transaction_templates_sort ON transaction_templates (sort_order, id)',
+  );
+  final i1.Index transactionTemplatesSource = i1.Index(
+    'transaction_templates_source',
+    'CREATE INDEX transaction_templates_source ON transaction_templates (source_account_id)',
+  );
+  final i1.Index transactionTemplatesDestination = i1.Index(
+    'transaction_templates_destination',
+    'CREATE INDEX transaction_templates_destination ON transaction_templates (destination_account_id) WHERE destination_account_id IS NOT NULL',
+  );
+  final i1.Index transactionTemplatesCategory = i1.Index(
+    'transaction_templates_category',
+    'CREATE INDEX transaction_templates_category ON transaction_templates (category_id)',
+  );
+  final i1.Index templateTagsTagTemplate = i1.Index(
+    'template_tags_tag_template',
+    'CREATE INDEX template_tags_tag_template ON template_tags (tag_id, template_id)',
+  );
+  final i1.Index scheduledPlansTemplate = i1.Index(
+    'scheduled_plans_template',
+    'CREATE INDEX scheduled_plans_template ON scheduled_plans (template_id)',
+  );
+  final i1.Index scheduledPlansScan = i1.Index(
+    'scheduled_plans_scan',
+    'CREATE INDEX scheduled_plans_scan ON scheduled_plans (deleted_at_ms, next_scan_from_ms)',
+  );
+  final i1.Index scheduledOccurrencesNominalDay = i1.Index(
+    'scheduled_occurrences_nominal_day',
+    'CREATE UNIQUE INDEX scheduled_occurrences_nominal_day ON scheduled_occurrences (plan_id, scheduled_local_date)',
+  );
+  final i1.Index scheduledOccurrencesStatusTime = i1.Index(
+    'scheduled_occurrences_status_time',
+    'CREATE INDEX scheduled_occurrences_status_time ON scheduled_occurrences (status, actual_occurred_at_ms)',
+  );
+  final i1.Index scheduledOccurrencesActualDate = i1.Index(
+    'scheduled_occurrences_actual_date',
+    'CREATE INDEX scheduled_occurrences_actual_date ON scheduled_occurrences (actual_local_date)',
+  );
+  final i1.Index scheduledOccurrencesNominal = i1.Index(
+    'scheduled_occurrences_nominal',
+    'CREATE INDEX scheduled_occurrences_nominal ON scheduled_occurrences (scheduled_local_date)',
+  );
+}
+
+class Shape27 extends i0.VersionedTable {
+  Shape27({required super.source, required super.alias}) : super.aliased();
+  i1.GeneratedColumn<int> get id =>
+      columnsByName['id']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<String> get creditCardDisplay =>
+      columnsByName['credit_card_display']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<int> get autoSaveDraft =>
+      columnsByName['auto_save_draft']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<int> get autoPostScheduledTransactions =>
+      columnsByName['auto_post_scheduled_transactions']!
+          as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<int> get hideBalances =>
+      columnsByName['hide_balances']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<String> get overviewLayout =>
+      columnsByName['overview_layout']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<String> get statisticsPreferences =>
+      columnsByName['statistics_preferences']! as i1.GeneratedColumn<String>;
+}
+
+i1.GeneratedColumn<int> _column_86(String aliasedName) =>
+    i1.GeneratedColumn<int>(
+      'hide_balances',
+      aliasedName,
+      false,
+      type: i1.DriftSqlType.int,
+      $customConstraints: 'NOT NULL DEFAULT 0 CHECK (hide_balances IN (0, 1))',
+      defaultValue: const i1.CustomExpression('0'),
+    );
+i1.GeneratedColumn<String> _column_87(String aliasedName) =>
+    i1.GeneratedColumn<String>(
+      'overview_layout',
+      aliasedName,
+      true,
+      type: i1.DriftSqlType.string,
+      $customConstraints: 'NULL',
+    );
+i1.GeneratedColumn<String> _column_88(String aliasedName) =>
+    i1.GeneratedColumn<String>(
+      'statistics_preferences',
+      aliasedName,
+      true,
+      type: i1.DriftSqlType.string,
+      $customConstraints: 'NULL',
+    );
 i0.MigrationStepWithVersion migrationSteps({
   required Future<void> Function(i1.Migrator m, Schema2 schema) from1To2,
   required Future<void> Function(i1.Migrator m, Schema3 schema) from2To3,
   required Future<void> Function(i1.Migrator m, Schema4 schema) from3To4,
   required Future<void> Function(i1.Migrator m, Schema5 schema) from4To5,
   required Future<void> Function(i1.Migrator m, Schema6 schema) from5To6,
+  required Future<void> Function(i1.Migrator m, Schema7 schema) from6To7,
 }) {
   return (currentVersion, database) async {
     switch (currentVersion) {
@@ -3608,6 +4360,11 @@ i0.MigrationStepWithVersion migrationSteps({
         final migrator = i1.Migrator(database, schema);
         await from5To6(migrator, schema);
         return 6;
+      case 6:
+        final schema = Schema7(database: database);
+        final migrator = i1.Migrator(database, schema);
+        await from6To7(migrator, schema);
+        return 7;
       default:
         throw ArgumentError.value('Unknown migration from $currentVersion');
     }
@@ -3620,6 +4377,7 @@ i1.OnUpgrade stepByStep({
   required Future<void> Function(i1.Migrator m, Schema4 schema) from3To4,
   required Future<void> Function(i1.Migrator m, Schema5 schema) from4To5,
   required Future<void> Function(i1.Migrator m, Schema6 schema) from5To6,
+  required Future<void> Function(i1.Migrator m, Schema7 schema) from6To7,
 }) => i0.VersionedSchema.stepByStepHelper(
   step: migrationSteps(
     from1To2: from1To2,
@@ -3627,5 +4385,6 @@ i1.OnUpgrade stepByStep({
     from3To4: from3To4,
     from4To5: from4To5,
     from5To6: from5To6,
+    from6To7: from6To7,
   ),
 );

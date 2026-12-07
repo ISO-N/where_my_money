@@ -33,6 +33,7 @@ class TransactionFilter {
     this.tagIds = const <int>{},
     this.tagMatchMode = TagMatchMode.all,
     this.noteKeyword = '',
+    this.currencyCodes = const <String>{},
   });
 
   final String? startLocalDate;
@@ -46,6 +47,12 @@ class TransactionFilter {
   final TagMatchMode tagMatchMode;
   final String noteKeyword;
 
+  /// Currency codes a transaction must use on at least one side.
+  ///
+  /// A cross currency transfer matches when either its source or its
+  /// destination currency is selected, and is still returned and counted once.
+  final Set<String> currencyCodes;
+
   static const TransactionFilter empty = TransactionFilter();
 
   bool get hasConditions =>
@@ -57,7 +64,8 @@ class TransactionFilter {
       categoryIds.isNotEmpty ||
       categoryRootIds.isNotEmpty ||
       tagIds.isNotEmpty ||
-      noteKeyword.trim().isNotEmpty;
+      noteKeyword.trim().isNotEmpty ||
+      currencyCodes.isNotEmpty;
 
   TransactionFilter copyWith({
     String? startLocalDate,
@@ -70,6 +78,7 @@ class TransactionFilter {
     Set<int>? tagIds,
     TagMatchMode? tagMatchMode,
     String? noteKeyword,
+    Set<String>? currencyCodes,
     bool clearStartDate = false,
     bool clearEndDate = false,
     bool clearTags = false,
@@ -87,6 +96,7 @@ class TransactionFilter {
       tagIds: clearTags ? const <int>{} : (tagIds ?? this.tagIds),
       tagMatchMode: tagMatchMode ?? this.tagMatchMode,
       noteKeyword: noteKeyword ?? this.noteKeyword,
+      currencyCodes: currencyCodes ?? this.currencyCodes,
     );
   }
 }

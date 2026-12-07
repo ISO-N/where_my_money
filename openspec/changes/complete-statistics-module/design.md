@@ -125,6 +125,17 @@
 - 页面层：期间与过滤器切换、维度切换、下钻、图表切换数值不变、隐藏余额、概览编辑与持久化。
 - 迁移：v6 → v7 相邻版本迁移测试。
 
+### D8 落地备注：图表库 spike 结论（采用 fl_chart）
+
+spike 在 Flutter 3.50.1 + `material_ui` 约定下完成，结论为**采用 `fl_chart` 1.3.2**：
+
+- 依赖解析与 `flutter pub get` 通过，`fl_chart` 只依赖 Flutter SDK 与 `equatable`，没有引入状态管理、路由或国际化库。
+- 在只 `import 'package:material_ui/material_ui.dart';` 的文件里可以正常构建 `PieChart` / `LineChart` / `BarChart`，因此不破坏「不直接 import `flutter/material.dart`」的约定。
+- `PieTouchData.touchCallback` 能拿到被点中的 `touchedSectionIndex`，`BarTouchData` 的 `spot.touchedBarGroupIndex` 与 `LineTouchData` 的 `lineBarSpots` 同样可定位桶，可直接接 `ledgerPageRoute` 做下钻。
+- 两处实测约束已写进实现：饼图与环图必须显式给 `centerSpaceRadius`（默认 `infinity` 会按尺寸自动留洞，触控几何变得不可预测），并且点击点必须落在扇区内且不在扇区边界上（`Path.contains` 对边界返回 false）。
+
+因此图表全部由 `fl_chart` 渲染（饼、环、柱状、折线、面积），「条形」与图例、文字列表由普通组件绘制；桑基、日历热力与桶内分布统计量按原设计自绘。图表只接收规则层产出的数值，点击区域按每点 `48dp` 横向滚动排列，保证不小于 `48dp` 的有效触控区。
+
 ## Risks / Trade-offs
 
 - **图表库与 Flutter 3.50.1 / `material_ui` 不兼容** → 先做 spike；不通过则回退自绘，规格不变（规格只约束图表类型与数值一致性，不约束实现）。

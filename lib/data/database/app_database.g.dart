@@ -8459,12 +8459,52 @@ class $AppSettingsTable extends AppSettings
         ),
         defaultValue: const Constant(true),
       );
+  static const VerificationMeta _hideBalancesMeta = const VerificationMeta(
+    'hideBalances',
+  );
+  @override
+  late final GeneratedColumn<bool> hideBalances = GeneratedColumn<bool>(
+    'hide_balances',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("hide_balances" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _overviewLayoutMeta = const VerificationMeta(
+    'overviewLayout',
+  );
+  @override
+  late final GeneratedColumn<String> overviewLayout = GeneratedColumn<String>(
+    'overview_layout',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _statisticsPreferencesMeta =
+      const VerificationMeta('statisticsPreferences');
+  @override
+  late final GeneratedColumn<String> statisticsPreferences =
+      GeneratedColumn<String>(
+        'statistics_preferences',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
   @override
   List<GeneratedColumn> get $columns => [
     id,
     creditCardDisplay,
     autoSaveDraft,
     autoPostScheduledTransactions,
+    hideBalances,
+    overviewLayout,
+    statisticsPreferences,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -8508,6 +8548,33 @@ class $AppSettingsTable extends AppSettings
         ),
       );
     }
+    if (data.containsKey('hide_balances')) {
+      context.handle(
+        _hideBalancesMeta,
+        hideBalances.isAcceptableOrUnknown(
+          data['hide_balances']!,
+          _hideBalancesMeta,
+        ),
+      );
+    }
+    if (data.containsKey('overview_layout')) {
+      context.handle(
+        _overviewLayoutMeta,
+        overviewLayout.isAcceptableOrUnknown(
+          data['overview_layout']!,
+          _overviewLayoutMeta,
+        ),
+      );
+    }
+    if (data.containsKey('statistics_preferences')) {
+      context.handle(
+        _statisticsPreferencesMeta,
+        statisticsPreferences.isAcceptableOrUnknown(
+          data['statistics_preferences']!,
+          _statisticsPreferencesMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -8533,6 +8600,18 @@ class $AppSettingsTable extends AppSettings
         DriftSqlType.bool,
         data['${effectivePrefix}auto_post_scheduled_transactions'],
       )!,
+      hideBalances: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}hide_balances'],
+      )!,
+      overviewLayout: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}overview_layout'],
+      ),
+      statisticsPreferences: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}statistics_preferences'],
+      ),
     );
   }
 
@@ -8554,11 +8633,32 @@ class AppSettingRow extends DataClass implements Insertable<AppSettingRow> {
   /// Enabled by default on a fresh ledger and when upgrading an older one; a
   /// plan level pause stays independent of this switch.
   final bool autoPostScheduledTransactions;
+
+  /// Whether statistics and the overview mask every amount.
+  ///
+  /// A presentation only switch: counts, shares and chart shapes stay visible
+  /// and no read or derived value is affected.
+  final bool hideBalances;
+
+  /// Saved overview component layout, null means the default layout.
+  ///
+  /// A versioned JSON document; `null` instead of a copy of the default keeps
+  /// "this ledger was never customised" readable without comparing documents.
+  final String? overviewLayout;
+
+  /// Saved statistics view preferences, null means every default applies.
+  ///
+  /// A versioned JSON document holding the period, filter, metric, dimension,
+  /// sort and chart type the view last used.
+  final String? statisticsPreferences;
   const AppSettingRow({
     required this.id,
     required this.creditCardDisplay,
     required this.autoSaveDraft,
     required this.autoPostScheduledTransactions,
+    required this.hideBalances,
+    this.overviewLayout,
+    this.statisticsPreferences,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -8569,6 +8669,13 @@ class AppSettingRow extends DataClass implements Insertable<AppSettingRow> {
     map['auto_post_scheduled_transactions'] = Variable<bool>(
       autoPostScheduledTransactions,
     );
+    map['hide_balances'] = Variable<bool>(hideBalances);
+    if (!nullToAbsent || overviewLayout != null) {
+      map['overview_layout'] = Variable<String>(overviewLayout);
+    }
+    if (!nullToAbsent || statisticsPreferences != null) {
+      map['statistics_preferences'] = Variable<String>(statisticsPreferences);
+    }
     return map;
   }
 
@@ -8578,6 +8685,13 @@ class AppSettingRow extends DataClass implements Insertable<AppSettingRow> {
       creditCardDisplay: Value(creditCardDisplay),
       autoSaveDraft: Value(autoSaveDraft),
       autoPostScheduledTransactions: Value(autoPostScheduledTransactions),
+      hideBalances: Value(hideBalances),
+      overviewLayout: overviewLayout == null && nullToAbsent
+          ? const Value.absent()
+          : Value(overviewLayout),
+      statisticsPreferences: statisticsPreferences == null && nullToAbsent
+          ? const Value.absent()
+          : Value(statisticsPreferences),
     );
   }
 
@@ -8593,6 +8707,11 @@ class AppSettingRow extends DataClass implements Insertable<AppSettingRow> {
       autoPostScheduledTransactions: serializer.fromJson<bool>(
         json['autoPostScheduledTransactions'],
       ),
+      hideBalances: serializer.fromJson<bool>(json['hideBalances']),
+      overviewLayout: serializer.fromJson<String?>(json['overviewLayout']),
+      statisticsPreferences: serializer.fromJson<String?>(
+        json['statisticsPreferences'],
+      ),
     );
   }
   @override
@@ -8605,6 +8724,11 @@ class AppSettingRow extends DataClass implements Insertable<AppSettingRow> {
       'autoPostScheduledTransactions': serializer.toJson<bool>(
         autoPostScheduledTransactions,
       ),
+      'hideBalances': serializer.toJson<bool>(hideBalances),
+      'overviewLayout': serializer.toJson<String?>(overviewLayout),
+      'statisticsPreferences': serializer.toJson<String?>(
+        statisticsPreferences,
+      ),
     };
   }
 
@@ -8613,12 +8737,22 @@ class AppSettingRow extends DataClass implements Insertable<AppSettingRow> {
     String? creditCardDisplay,
     bool? autoSaveDraft,
     bool? autoPostScheduledTransactions,
+    bool? hideBalances,
+    Value<String?> overviewLayout = const Value.absent(),
+    Value<String?> statisticsPreferences = const Value.absent(),
   }) => AppSettingRow(
     id: id ?? this.id,
     creditCardDisplay: creditCardDisplay ?? this.creditCardDisplay,
     autoSaveDraft: autoSaveDraft ?? this.autoSaveDraft,
     autoPostScheduledTransactions:
         autoPostScheduledTransactions ?? this.autoPostScheduledTransactions,
+    hideBalances: hideBalances ?? this.hideBalances,
+    overviewLayout: overviewLayout.present
+        ? overviewLayout.value
+        : this.overviewLayout,
+    statisticsPreferences: statisticsPreferences.present
+        ? statisticsPreferences.value
+        : this.statisticsPreferences,
   );
   AppSettingRow copyWithCompanion(AppSettingsCompanion data) {
     return AppSettingRow(
@@ -8632,6 +8766,15 @@ class AppSettingRow extends DataClass implements Insertable<AppSettingRow> {
       autoPostScheduledTransactions: data.autoPostScheduledTransactions.present
           ? data.autoPostScheduledTransactions.value
           : this.autoPostScheduledTransactions,
+      hideBalances: data.hideBalances.present
+          ? data.hideBalances.value
+          : this.hideBalances,
+      overviewLayout: data.overviewLayout.present
+          ? data.overviewLayout.value
+          : this.overviewLayout,
+      statisticsPreferences: data.statisticsPreferences.present
+          ? data.statisticsPreferences.value
+          : this.statisticsPreferences,
     );
   }
 
@@ -8642,8 +8785,11 @@ class AppSettingRow extends DataClass implements Insertable<AppSettingRow> {
           ..write('creditCardDisplay: $creditCardDisplay, ')
           ..write('autoSaveDraft: $autoSaveDraft, ')
           ..write(
-            'autoPostScheduledTransactions: $autoPostScheduledTransactions',
+            'autoPostScheduledTransactions: $autoPostScheduledTransactions, ',
           )
+          ..write('hideBalances: $hideBalances, ')
+          ..write('overviewLayout: $overviewLayout, ')
+          ..write('statisticsPreferences: $statisticsPreferences')
           ..write(')'))
         .toString();
   }
@@ -8654,6 +8800,9 @@ class AppSettingRow extends DataClass implements Insertable<AppSettingRow> {
     creditCardDisplay,
     autoSaveDraft,
     autoPostScheduledTransactions,
+    hideBalances,
+    overviewLayout,
+    statisticsPreferences,
   );
   @override
   bool operator ==(Object other) =>
@@ -8663,7 +8812,10 @@ class AppSettingRow extends DataClass implements Insertable<AppSettingRow> {
           other.creditCardDisplay == this.creditCardDisplay &&
           other.autoSaveDraft == this.autoSaveDraft &&
           other.autoPostScheduledTransactions ==
-              this.autoPostScheduledTransactions);
+              this.autoPostScheduledTransactions &&
+          other.hideBalances == this.hideBalances &&
+          other.overviewLayout == this.overviewLayout &&
+          other.statisticsPreferences == this.statisticsPreferences);
 }
 
 class AppSettingsCompanion extends UpdateCompanion<AppSettingRow> {
@@ -8671,23 +8823,35 @@ class AppSettingsCompanion extends UpdateCompanion<AppSettingRow> {
   final Value<String> creditCardDisplay;
   final Value<bool> autoSaveDraft;
   final Value<bool> autoPostScheduledTransactions;
+  final Value<bool> hideBalances;
+  final Value<String?> overviewLayout;
+  final Value<String?> statisticsPreferences;
   const AppSettingsCompanion({
     this.id = const Value.absent(),
     this.creditCardDisplay = const Value.absent(),
     this.autoSaveDraft = const Value.absent(),
     this.autoPostScheduledTransactions = const Value.absent(),
+    this.hideBalances = const Value.absent(),
+    this.overviewLayout = const Value.absent(),
+    this.statisticsPreferences = const Value.absent(),
   });
   AppSettingsCompanion.insert({
     this.id = const Value.absent(),
     this.creditCardDisplay = const Value.absent(),
     this.autoSaveDraft = const Value.absent(),
     this.autoPostScheduledTransactions = const Value.absent(),
+    this.hideBalances = const Value.absent(),
+    this.overviewLayout = const Value.absent(),
+    this.statisticsPreferences = const Value.absent(),
   });
   static Insertable<AppSettingRow> custom({
     Expression<int>? id,
     Expression<String>? creditCardDisplay,
     Expression<bool>? autoSaveDraft,
     Expression<bool>? autoPostScheduledTransactions,
+    Expression<bool>? hideBalances,
+    Expression<String>? overviewLayout,
+    Expression<String>? statisticsPreferences,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -8695,6 +8859,10 @@ class AppSettingsCompanion extends UpdateCompanion<AppSettingRow> {
       if (autoSaveDraft != null) 'auto_save_draft': autoSaveDraft,
       if (autoPostScheduledTransactions != null)
         'auto_post_scheduled_transactions': autoPostScheduledTransactions,
+      if (hideBalances != null) 'hide_balances': hideBalances,
+      if (overviewLayout != null) 'overview_layout': overviewLayout,
+      if (statisticsPreferences != null)
+        'statistics_preferences': statisticsPreferences,
     });
   }
 
@@ -8703,6 +8871,9 @@ class AppSettingsCompanion extends UpdateCompanion<AppSettingRow> {
     Value<String>? creditCardDisplay,
     Value<bool>? autoSaveDraft,
     Value<bool>? autoPostScheduledTransactions,
+    Value<bool>? hideBalances,
+    Value<String?>? overviewLayout,
+    Value<String?>? statisticsPreferences,
   }) {
     return AppSettingsCompanion(
       id: id ?? this.id,
@@ -8710,6 +8881,10 @@ class AppSettingsCompanion extends UpdateCompanion<AppSettingRow> {
       autoSaveDraft: autoSaveDraft ?? this.autoSaveDraft,
       autoPostScheduledTransactions:
           autoPostScheduledTransactions ?? this.autoPostScheduledTransactions,
+      hideBalances: hideBalances ?? this.hideBalances,
+      overviewLayout: overviewLayout ?? this.overviewLayout,
+      statisticsPreferences:
+          statisticsPreferences ?? this.statisticsPreferences,
     );
   }
 
@@ -8730,6 +8905,17 @@ class AppSettingsCompanion extends UpdateCompanion<AppSettingRow> {
         autoPostScheduledTransactions.value,
       );
     }
+    if (hideBalances.present) {
+      map['hide_balances'] = Variable<bool>(hideBalances.value);
+    }
+    if (overviewLayout.present) {
+      map['overview_layout'] = Variable<String>(overviewLayout.value);
+    }
+    if (statisticsPreferences.present) {
+      map['statistics_preferences'] = Variable<String>(
+        statisticsPreferences.value,
+      );
+    }
     return map;
   }
 
@@ -8740,8 +8926,11 @@ class AppSettingsCompanion extends UpdateCompanion<AppSettingRow> {
           ..write('creditCardDisplay: $creditCardDisplay, ')
           ..write('autoSaveDraft: $autoSaveDraft, ')
           ..write(
-            'autoPostScheduledTransactions: $autoPostScheduledTransactions',
+            'autoPostScheduledTransactions: $autoPostScheduledTransactions, ',
           )
+          ..write('hideBalances: $hideBalances, ')
+          ..write('overviewLayout: $overviewLayout, ')
+          ..write('statisticsPreferences: $statisticsPreferences')
           ..write(')'))
         .toString();
   }
@@ -10319,6 +10508,18 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     'transactions_category_time',
     'CREATE INDEX transactions_category_time ON transactions (category_id, occurred_at_ms, id)',
   );
+  late final Index transactionsLocalDateKind = Index(
+    'transactions_local_date_kind',
+    'CREATE INDEX transactions_local_date_kind ON transactions (local_date, kind)',
+  );
+  late final Index transactionsSourceLocalDate = Index(
+    'transactions_source_local_date',
+    'CREATE INDEX transactions_source_local_date ON transactions (source_account_id, local_date)',
+  );
+  late final Index transactionsDestinationLocalDate = Index(
+    'transactions_destination_local_date',
+    'CREATE INDEX transactions_destination_local_date ON transactions (destination_account_id, local_date) WHERE destination_account_id IS NOT NULL',
+  );
   late final Index transactionsScheduleOccurrence = Index(
     'transactions_schedule_occurrence',
     'CREATE UNIQUE INDEX transactions_schedule_occurrence ON transactions (schedule_occurrence_id) WHERE schedule_occurrence_id IS NOT NULL',
@@ -10441,6 +10642,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     transactionsSourceTime,
     transactionsDestinationTime,
     transactionsCategoryTime,
+    transactionsLocalDateKind,
+    transactionsSourceLocalDate,
+    transactionsDestinationLocalDate,
     transactionsScheduleOccurrence,
     tagGroupsSort,
     tagGroupsNameKey,
@@ -19718,6 +19922,9 @@ typedef $$AppSettingsTableCreateCompanionBuilder =
       Value<String> creditCardDisplay,
       Value<bool> autoSaveDraft,
       Value<bool> autoPostScheduledTransactions,
+      Value<bool> hideBalances,
+      Value<String?> overviewLayout,
+      Value<String?> statisticsPreferences,
     });
 typedef $$AppSettingsTableUpdateCompanionBuilder =
     AppSettingsCompanion Function({
@@ -19725,6 +19932,9 @@ typedef $$AppSettingsTableUpdateCompanionBuilder =
       Value<String> creditCardDisplay,
       Value<bool> autoSaveDraft,
       Value<bool> autoPostScheduledTransactions,
+      Value<bool> hideBalances,
+      Value<String?> overviewLayout,
+      Value<String?> statisticsPreferences,
     });
 
 class $$AppSettingsTableFilterComposer
@@ -19753,6 +19963,21 @@ class $$AppSettingsTableFilterComposer
 
   ColumnFilters<bool> get autoPostScheduledTransactions => $composableBuilder(
     column: $table.autoPostScheduledTransactions,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get hideBalances => $composableBuilder(
+    column: $table.hideBalances,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get overviewLayout => $composableBuilder(
+    column: $table.overviewLayout,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get statisticsPreferences => $composableBuilder(
+    column: $table.statisticsPreferences,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -19785,6 +20010,21 @@ class $$AppSettingsTableOrderingComposer
     column: $table.autoPostScheduledTransactions,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<bool> get hideBalances => $composableBuilder(
+    column: $table.hideBalances,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get overviewLayout => $composableBuilder(
+    column: $table.overviewLayout,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get statisticsPreferences => $composableBuilder(
+    column: $table.statisticsPreferences,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$AppSettingsTableAnnotationComposer
@@ -19811,6 +20051,21 @@ class $$AppSettingsTableAnnotationComposer
 
   GeneratedColumn<bool> get autoPostScheduledTransactions => $composableBuilder(
     column: $table.autoPostScheduledTransactions,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get hideBalances => $composableBuilder(
+    column: $table.hideBalances,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get overviewLayout => $composableBuilder(
+    column: $table.overviewLayout,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get statisticsPreferences => $composableBuilder(
+    column: $table.statisticsPreferences,
     builder: (column) => column,
   );
 }
@@ -19851,11 +20106,17 @@ class $$AppSettingsTableTableManager
                 Value<bool> autoSaveDraft = const Value.absent(),
                 Value<bool> autoPostScheduledTransactions =
                     const Value.absent(),
+                Value<bool> hideBalances = const Value.absent(),
+                Value<String?> overviewLayout = const Value.absent(),
+                Value<String?> statisticsPreferences = const Value.absent(),
               }) => AppSettingsCompanion(
                 id: id,
                 creditCardDisplay: creditCardDisplay,
                 autoSaveDraft: autoSaveDraft,
                 autoPostScheduledTransactions: autoPostScheduledTransactions,
+                hideBalances: hideBalances,
+                overviewLayout: overviewLayout,
+                statisticsPreferences: statisticsPreferences,
               ),
           createCompanionCallback:
               ({
@@ -19864,11 +20125,17 @@ class $$AppSettingsTableTableManager
                 Value<bool> autoSaveDraft = const Value.absent(),
                 Value<bool> autoPostScheduledTransactions =
                     const Value.absent(),
+                Value<bool> hideBalances = const Value.absent(),
+                Value<String?> overviewLayout = const Value.absent(),
+                Value<String?> statisticsPreferences = const Value.absent(),
               }) => AppSettingsCompanion.insert(
                 id: id,
                 creditCardDisplay: creditCardDisplay,
                 autoSaveDraft: autoSaveDraft,
                 autoPostScheduledTransactions: autoPostScheduledTransactions,
+                hideBalances: hideBalances,
+                overviewLayout: overviewLayout,
+                statisticsPreferences: statisticsPreferences,
               ),
           withReferenceMapper: (p0) => p0
               .map(

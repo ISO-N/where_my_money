@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../app/ledger_store.dart';
 import '../../../../domain/models/account.dart';
+import '../../../../domain/models/statistics.dart';
+import '../../../../domain/models/transaction_filter.dart';
 import '../../../../domain/models/ledger_failure.dart';
 import '../../../../domain/models/account_type.dart';
 import '../../../../domain/money/money.dart';
@@ -13,11 +15,14 @@ import '../../../core/list_rows.dart';
 import '../../../core/sortable_list_page.dart';
 import '../../../core/tokens.dart';
 import '../../../core/widgets.dart';
+import '../../ledger/views/ledger_page.dart';
 import '../../plans/views/template_dependency_page.dart';
 import '../../statistics/views/statistics_page.dart';
 import '../view_models/accounts_view_model.dart';
+import '../view_models/overview_view_model.dart';
 import 'account_detail_page.dart';
 import 'account_form_page.dart';
+import 'overview_dashboard_section.dart';
 import '../../../core/motion.dart';
 
 /// Vertical gap between two group cards below the expanded class.
@@ -44,6 +49,7 @@ class AccountsPage extends StatefulWidget {
 
 class _AccountsPageState extends State<AccountsPage> {
   late final AccountsViewModel _viewModel;
+  late final OverviewViewModel _overview;
 
   /// Groups folded by the user.
   ///
@@ -56,20 +62,33 @@ class _AccountsPageState extends State<AccountsPage> {
   void initState() {
     super.initState();
     _viewModel = AccountsViewModel(store: widget.store);
+    _overview = OverviewViewModel(
+      accounts: widget.store.accounts,
+      statistics: widget.store.statistics,
+      transactions: widget.store.transactions,
+      currencies: widget.store.currencies,
+      preferences: widget.store.preferences,
+      today: widget.store.timeService.deviceNow().localWall,
+    );
     widget.refreshSignal?.addListener(_onRefreshSignal);
     _viewModel.initialize();
+    _overview.initialize();
   }
 
   @override
   void dispose() {
     widget.refreshSignal?.removeListener(_onRefreshSignal);
     _viewModel.dispose();
+    _overview.dispose();
     super.dispose();
   }
 
   void _onRefreshSignal() {
     if (!_viewModel.isLoading) {
       _viewModel.load();
+    }
+    if (!_overview.isLoading && !_overview.isEditing) {
+      _overview.load();
     }
   }
 
@@ -126,12 +145,34 @@ class _AccountsPageState extends State<AccountsPage> {
     }
   }
 
-  Future<void> _openStatistics() async {
+  Future<void> _openStatistics({
+    StatisticsAnalysis? analysis,
+    StatisticsRange? range,
+  }) async {
     await Navigator.of(context).push<void>(
       ledgerPageRoute<void>(
-        builder: (BuildContext context) => StatisticsPage(store: widget.store),
+        builder: (BuildContext context) => StatisticsPage(
+          store: widget.store,
+          initialAnalysis: analysis,
+          initialRange: range,
+        ),
       ),
     );
+    // The statistics view is read only, but the drill down can edit a
+    // transaction; reloading keeps the visible balances and figures honest.
+    await _viewModel.load();
+    await _overview.load();
+  }
+
+  Future<void> _openFilteredLedger(TransactionFilter filter) async {
+    await Navigator.of(context).push<void>(
+      ledgerPageRoute<void>(
+        builder: (BuildContext context) =>
+            LedgerPage(store: widget.store, initialFilter: filter, title: '流水'),
+      ),
+    );
+    await _viewModel.load();
+    await _overview.load();
   }
 
   Future<void> _toggleGroupHidden(AccountGroup group) async {
@@ -373,65 +414,71 @@ class _AccountsPageState extends State<AccountsPage> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: _viewModel,
+      listenable: Listenable.merge(<Listenable>[_viewModel, _overview]),
       builder: (BuildContext context, Widget? child) {
+        // Editing the overview never offers an account write entry.
+        final editingOverview = _overview.isEditing;
         return Scaffold(
           appBar: AppBar(
             title: const Text('账户'),
-            actions: <Widget>[
-              PopupMenuButton<String>(
-                key: const Key('accountsStructureMenu'),
-                tooltip: '管理结构',
-                onSelected: (String value) async {
-                  switch (value) {
-                    case 'group':
-                      await _createGroup();
-                    case 'types':
-                      await _sortTypes(
-                        await widget.store.accounts.loadTypeOrder(),
-                      );
-                    case 'groups':
-                      await _sortGroups(
-                        await widget.store.accounts.loadGroups(),
-                      );
-                    case 'standalone':
-                      await _sortAccounts(
-                        _viewModel.overview?.standaloneAccounts ??
-                            const <Account>[],
-                      );
-                  }
-                },
-                itemBuilder: (BuildContext context) =>
-                    const <PopupMenuEntry<String>>[
-                      PopupMenuItem<String>(
-                        value: 'group',
-                        child: Text('新建账户组'),
-                      ),
-                      PopupMenuDivider(),
-                      PopupMenuItem<String>(
-                        value: 'types',
-                        child: Text('账户类型排序'),
-                      ),
-                      PopupMenuItem<String>(
-                        value: 'groups',
-                        child: Text('账户组排序'),
-                      ),
-                      PopupMenuItem<String>(
-                        value: 'standalone',
-                        child: Text('独立账户排序'),
-                      ),
-                    ],
-              ),
-            ],
+            actions: editingOverview
+                ? const <Widget>[]
+                : <Widget>[
+                    PopupMenuButton<String>(
+                      key: const Key('accountsStructureMenu'),
+                      tooltip: '管理结构',
+                      onSelected: (String value) async {
+                        switch (value) {
+                          case 'group':
+                            await _createGroup();
+                          case 'types':
+                            await _sortTypes(
+                              await widget.store.accounts.loadTypeOrder(),
+                            );
+                          case 'groups':
+                            await _sortGroups(
+                              await widget.store.accounts.loadGroups(),
+                            );
+                          case 'standalone':
+                            await _sortAccounts(
+                              _viewModel.overview?.standaloneAccounts ??
+                                  const <Account>[],
+                            );
+                        }
+                      },
+                      itemBuilder: (BuildContext context) =>
+                          const <PopupMenuEntry<String>>[
+                            PopupMenuItem<String>(
+                              value: 'group',
+                              child: Text('新建账户组'),
+                            ),
+                            PopupMenuDivider(),
+                            PopupMenuItem<String>(
+                              value: 'types',
+                              child: Text('账户类型排序'),
+                            ),
+                            PopupMenuItem<String>(
+                              value: 'groups',
+                              child: Text('账户组排序'),
+                            ),
+                            PopupMenuItem<String>(
+                              value: 'standalone',
+                              child: Text('独立账户排序'),
+                            ),
+                          ],
+                    ),
+                  ],
           ),
           body: _buildBody(context),
-          floatingActionButton: FloatingActionButton.extended(
-            key: const Key('accountsFab'),
-            heroTag: 'accounts-fab',
-            onPressed: () => _createAccount(),
-            icon: const Icon(Icons.add),
-            label: const Text('新建账户'),
-          ),
+          floatingActionButton: editingOverview
+              ? null
+              : FloatingActionButton.extended(
+                  key: const Key('accountsFab'),
+                  heroTag: 'accounts-fab',
+                  onPressed: () => _createAccount(),
+                  icon: const Icon(Icons.add),
+                  label: const Text('新建账户'),
+                ),
         );
       },
     );
@@ -491,6 +538,18 @@ class _AccountsPageState extends State<AccountsPage> {
       key: const Key('accountsList'),
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
       children: <Widget>[
+        ListenableBuilder(
+          listenable: _overview,
+          builder: (BuildContext context, Widget? child) =>
+              OverviewDashboardSection(
+                viewModel: _overview,
+                onOpenLedger: _openFilteredLedger,
+                onOpenStatistics:
+                    (StatisticsAnalysis analysis, StatisticsRange range) {
+                      _openStatistics(analysis: analysis, range: range);
+                    },
+              ),
+        ),
         _buildStatisticsEntry(context, gap),
         if (expanded)
           _TwoColumnCards(spacing: _kGridGap, children: groupCards)
@@ -511,7 +570,7 @@ class _AccountsPageState extends State<AccountsPage> {
         title: const Text('统计'),
         subtitle: const Text('按期间查看收入、支出、净额与分类构成'),
         trailing: const Icon(Icons.chevron_right),
-        onTap: _openStatistics,
+        onTap: () => _openStatistics(),
       ),
     );
   }

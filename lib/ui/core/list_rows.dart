@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../domain/models/currency.dart';
 import '../../domain/money/money.dart';
+import 'balance_visibility.dart';
 import 'layout.dart';
 import 'motion.dart';
 import 'tokens.dart';
@@ -65,6 +66,7 @@ class MoneyText extends StatelessWidget {
     this.maxLines = 1,
     this.textAlign = TextAlign.right,
     this.color,
+    this.hidden,
   });
 
   final BigInt amount;
@@ -78,11 +80,37 @@ class MoneyText extends StatelessWidget {
   /// Overrides the color derived from [tone].
   final Color? color;
 
+  /// Masks the amount; null follows the enclosing [BalanceVisibility].
+  final bool? hidden;
+
+  /// Replacement text of a masked amount. The currency stays readable so a
+  /// multi currency view still tells its currencies apart.
+  static String maskFor(Currency currency) => '•••• ${currency.code}';
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final masked = hidden ?? BalanceVisibility.of(context);
     final prefix = sign ?? _defaultSign(tone);
+    if (masked) {
+      return Text(
+        maskFor(currency),
+        maxLines: maxLines,
+        overflow: TextOverflow.ellipsis,
+        textAlign: textAlign,
+        style: withTabularFigures(
+          (style ?? theme.textTheme.titleSmall)?.copyWith(
+            color: moneyToneColor(
+              scheme,
+              tone,
+              amount,
+              override: color,
+            ).withValues(alpha: 0.7),
+          ),
+        ),
+      );
+    }
     return Text(
       '$prefix${Money.formatWithSymbol(amount, currency)}',
       maxLines: maxLines,

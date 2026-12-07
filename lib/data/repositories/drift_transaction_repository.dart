@@ -19,6 +19,8 @@ import '../database/app_database.dart';
 import '../database/ledger_write_queue.dart';
 import 'batch_transaction_writer.dart';
 import 'row_mappers.dart';
+import 'transaction_filter_expansion.dart';
+import 'transaction_predicates.dart';
 import 'transaction_attachment_store.dart';
 import 'transaction_write_store.dart';
 
@@ -373,11 +375,7 @@ WHERE t.id = ?
             ),
           );
           await _writeStore.replaceLinks(existing.id, draft.tagIds);
-          await _attachments.replace(
-            existing.id,
-            draft.attachments,
-            now: now,
-          );
+          await _attachments.replace(existing.id, draft.attachments, now: now);
           final after = await _writeStore.requireRecord(existing.id);
           await _writeStore.applyWriteEffects(
             changes: <TransactionWriteChange>[
@@ -594,146 +592,26 @@ SELECT t.id, t.kind, t.source_account_id, t.currency_code, t.amount_minor,
   static String _whereClause(List<String> clauses) =>
       clauses.isEmpty ? '' : 'WHERE ${clauses.join(' AND ')}';
 
-  Future<
-    ({
-      Set<int> accountIds,
-      bool accountSelectionActive,
-      Set<int> categoryIds,
-      bool categorySelectionActive,
-    })
-  >
-  _expandFilter(TransactionFilter filter) async {
-    final accountIds = <int>{...filter.accountIds};
-    final accountSelectionActive =
-        filter.accountIds.isNotEmpty || filter.accountGroupIds.isNotEmpty;
-    if (filter.accountGroupIds.isNotEmpty) {
-      final placeholders = List<String>.filled(
-        filter.accountGroupIds.length,
-        '?',
-      ).join(', ');
-      final rows = await database
-          .customSelect(
-            'SELECT id FROM accounts WHERE group_id IN ($placeholders)',
-            variables: <Variable<Object>>[
-              for (final id in filter.accountGroupIds) Variable<int>(id),
-            ],
-          )
-          .get();
-      accountIds.addAll(rows.map((row) => row.read<int>('id')));
-    }
+  /// Expands the group and root category selections of [filter].
+  Future<ExpandedTransactionFilter> _expandFilter(TransactionFilter filter) =>
+      expandTransactionFilter(database, filter);
 
-    final categoryIds = <int>{...filter.categoryIds};
-    final categorySelectionActive =
-        filter.categoryIds.isNotEmpty || filter.categoryRootIds.isNotEmpty;
-    if (filter.categoryRootIds.isNotEmpty) {
-      final placeholders = List<String>.filled(
-        filter.categoryRootIds.length,
-        '?',
-      ).join(', ');
-      final rows = await database
-          .customSelect(
-            'SELECT id FROM categories WHERE id IN ($placeholders) '
-            'OR parent_id IN ($placeholders)',
-            variables: <Variable<Object>>[
-              for (final id in filter.categoryRootIds) Variable<int>(id),
-              for (final id in filter.categoryRootIds) Variable<int>(id),
-            ],
-          )
-          .get();
-      categoryIds.addAll(rows.map((row) => row.read<int>('id')));
-    }
-
-    return (
-      accountIds: accountIds,
-      accountSelectionActive: accountSelectionActive,
-      categoryIds: categoryIds,
-      categorySelectionActive: categorySelectionActive,
-    );
-  }
-
-  ({List<String> clauses, List<Variable<Object>> variables}) _buildWhere(
+  /// Conditions of [filter] over the list query, which returns either side.
+  TransactionPredicate _buildWhere(
     TransactionFilter filter, {
     required Set<int> accountIds,
     required Set<int> categoryIds,
     required bool accountSelectionActive,
     required bool categorySelectionActive,
   }) {
-    final clauses = <String>[];
-    final variables = <Variable<Object>>[];
-    final start = filter.startLocalDate;
-    if (start != null && start.isNotEmpty) {
-      clauses.add('t.local_date >= ?');
-      variables.add(Variable<String>(start));
-    }
-    final end = filter.endLocalDate;
-    if (end != null && end.isNotEmpty) {
-      clauses.add('t.local_date <= ?');
-      variables.add(Variable<String>(end));
-    }
-    if (filter.kinds.isNotEmpty) {
-      final placeholders = List<String>.filled(
-        filter.kinds.length,
-        '?',
-      ).join(', ');
-      clauses.add('t.kind IN ($placeholders)');
-      for (final kind in filter.kinds) {
-        variables.add(Variable<String>(kind.code));
-      }
-    }
-    if (accountSelectionActive) {
-      final placeholders = List<String>.filled(
-        accountIds.length,
-        '?',
-      ).join(', ');
-      clauses.add(
-        '(t.source_account_id IN ($placeholders) OR '
-        't.destination_account_id IN ($placeholders))',
-      );
-      for (final id in accountIds) {
-        variables.add(Variable<int>(id));
-      }
-      for (final id in accountIds) {
-        variables.add(Variable<int>(id));
-      }
-    }
-    if (categorySelectionActive) {
-      final placeholders = List<String>.filled(
-        categoryIds.length,
-        '?',
-      ).join(', ');
-      clauses.add('t.category_id IN ($placeholders)');
-      for (final id in categoryIds) {
-        variables.add(Variable<int>(id));
-      }
-    }
-    if (filter.tagIds.isNotEmpty) {
-      final tagIds = filter.tagIds.toList();
-      final placeholders = List<String>.filled(tagIds.length, '?').join(', ');
-      final subquery =
-          'SELECT 1 FROM transaction_tags tt '
-          'WHERE tt.transaction_id = t.id AND tt.tag_id IN ($placeholders)';
-      switch (filter.tagMatchMode) {
-        case TagMatchMode.all:
-          clauses.add(
-            '(SELECT COUNT(*) FROM transaction_tags tt '
-            'WHERE tt.transaction_id = t.id AND tt.tag_id IN ($placeholders)) '
-            '= ${tagIds.length}',
-          );
-        case TagMatchMode.any:
-          clauses.add('EXISTS ($subquery)');
-        case TagMatchMode.none:
-          clauses.add('NOT EXISTS ($subquery)');
-      }
-      for (final id in tagIds) {
-        variables.add(Variable<int>(id));
-      }
-    }
-    final keyword = filter.noteKeyword.trim();
-    if (keyword.isNotEmpty) {
-      clauses.add('instr(t.note, ?) > 0');
-      variables.add(Variable<String>(keyword));
-    }
-    return (clauses: clauses, variables: variables);
+    return TransactionPredicates.build(
+      filter: filter,
+      leg: TransactionPredicateLeg.either,
+      accountIds: accountIds,
+      accountSelectionActive: accountSelectionActive,
+      categoryIds: categoryIds,
+      categorySelectionActive: categorySelectionActive,
+    );
   }
 
   TransactionListItem _mapItem(

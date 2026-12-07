@@ -1,23 +1,50 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../app/ledger_store.dart';
+import '../../../../domain/models/asset_trends.dart';
 import '../../../../domain/models/currency.dart';
 import '../../../../domain/models/ledger_failure.dart';
+import '../../../../domain/models/ledger_time.dart';
+import '../../../../domain/money/money.dart';
 import '../../../../domain/models/statistics.dart';
+import '../../../../domain/models/statistics_preferences.dart';
+import '../../../../domain/models/transaction_filter.dart';
+import '../../../../domain/models/transaction_kind.dart';
+import '../../../core/balance_visibility.dart';
 import '../../../core/layout.dart';
 import '../../../core/list_rows.dart';
+import '../../../core/motion.dart';
+import '../../../core/tokens.dart';
 import '../../../core/widgets.dart';
+import '../../ledger/views/ledger_page.dart';
+import '../../ledger/views/transaction_filter_page.dart';
 import '../view_models/statistics_view_model.dart';
+import 'statistics_charts.dart';
 
-/// Read only period statistics of one ledger.
+/// Width at or above which the statistics page pairs controls and results.
+const double kStatisticsTwoColumnBreakpoint = 840;
+
+/// Read only statistics of one ledger.
 ///
-/// The page only reads: it has no edit, delete or batch entry, so opening it
-/// and switching periods can never change a transaction, a balance or a
-/// reconciliation state.
+/// The page only reads: it has no edit, delete or batch entry, so opening it and
+/// switching any selection can never change a transaction, a balance or a
+/// reconciliation state. Every number can be drilled into the transaction list
+/// with the same period and filter, which is the only navigation it offers.
 class StatisticsPage extends StatefulWidget {
-  const StatisticsPage({super.key, required this.store});
+  const StatisticsPage({
+    super.key,
+    required this.store,
+    this.initialAnalysis,
+    this.initialRange,
+  });
 
   final LedgerStore store;
+
+  /// Analysis the page opens on, used by overview drill downs.
+  final StatisticsAnalysis? initialAnalysis;
+
+  /// Period the page opens on, used by overview drill downs.
+  final StatisticsRange? initialRange;
 
   @override
   State<StatisticsPage> createState() => _StatisticsPageState();
@@ -29,12 +56,37 @@ class _StatisticsPageState extends State<StatisticsPage> {
   @override
   void initState() {
     super.initState();
+    final range = widget.initialRange;
+    final analysis = widget.initialAnalysis;
+    final override = analysis == null && range == null
+        ? null
+        : _initialPreferences(range: range, analysis: analysis);
     _viewModel = StatisticsViewModel(
       repository: widget.store.statistics,
       currencies: widget.store.currencies,
       today: widget.store.timeService.deviceNow().localWall,
+      preferences: widget.store.preferences,
+      initial: override,
     );
     _viewModel.initialize();
+  }
+
+  /// Saved preferences with the drill down selections applied over them.
+  StatisticsPreferences _initialPreferences({
+    required StatisticsRange? range,
+    required StatisticsAnalysis? analysis,
+  }) {
+    final saved =
+        widget.store.preferences.statisticsPreferences ??
+        StatisticsPreferences.defaults;
+    return saved.copyWith(
+      analysis: analysis,
+      period: range?.period,
+      customStartLocalDate: range?.startLocalDate,
+      customEndLocalDate: range?.endLocalDate,
+      clearCustomRange:
+          range == null || range.period != StatisticsPeriod.custom,
+    );
   }
 
   @override
@@ -43,22 +95,166 @@ class _StatisticsPageState extends State<StatisticsPage> {
     super.dispose();
   }
 
+  // ---------------------------------------------------------------------------
+  // Navigation
+  // ---------------------------------------------------------------------------
+
+  /// Filter shared by every drill down.
+  ///
+  /// The view's own filter is the base: the currency and note conditions always
+  /// survive, and so does every dimension the tapped figure does not name. A
+  /// category row replaces both category selections, an account row replaces
+  /// both account selections, a tag row replaces the tag selection, and a trend
+  /// bucket only changes the dates.
+  TransactionFilter _drillFilter({
+    Set<int>? accountIds,
+    Set<int>? accountGroupIds,
+    Set<int>? categoryIds,
+    Set<int>? categoryRootIds,
+    Set<int>? tagIds,
+    Set<TransactionKind>? kinds,
+    String? startLocalDate,
+    String? endLocalDate,
+    TagMatchMode? tagMatchMode,
+  }) {
+    final base = _viewModel.filter;
+    final range = _viewModel.range;
+    final start = startLocalDate ?? range.startLocalDate;
+    final end = endLocalDate ?? range.endLocalDate;
+    return base.copyWith(
+      startLocalDate: start,
+      endLocalDate: end,
+      clearStartDate: start == null,
+      clearEndDate: end == null,
+      kinds: kinds ?? base.kinds,
+      accountIds: accountIds ?? base.accountIds,
+      accountGroupIds: accountGroupIds ?? base.accountGroupIds,
+      categoryIds: categoryIds ?? base.categoryIds,
+      categoryRootIds: categoryRootIds ?? base.categoryRootIds,
+      tagIds: tagIds ?? base.tagIds,
+      tagMatchMode: tagMatchMode ?? base.tagMatchMode,
+    );
+  }
+
+  Future<void> _openLedger(TransactionFilter filter) async {
+    await Navigator.of(context).push<void>(
+      ledgerPageRoute<void>(
+        builder: (BuildContext context) =>
+            LedgerPage(store: widget.store, initialFilter: filter, title: '流水'),
+      ),
+    );
+  }
+
+  Future<void> _editFilter() async {
+    final applied = await showTransactionFilter(
+      context,
+      store: widget.store,
+      initialFilter: _viewModel.filter,
+    );
+    if (applied != null) {
+      await _viewModel.setFilter(applied);
+    }
+  }
+
+  TransactionKind? _kindOf(StatisticsMetric metric) {
+    return switch (metric) {
+      StatisticsMetric.income => TransactionKind.income,
+      StatisticsMetric.expense => TransactionKind.expense,
+      StatisticsMetric.transfer || StatisticsMetric.adjustment => null,
+    };
+  }
+
+  void _openMetric(StatisticsMetric metric) {
+    final kind = _kindOf(metric);
+    _openLedger(
+      _drillFilter(kinds: kind == null ? null : <TransactionKind>{kind}),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Build
+  // ---------------------------------------------------------------------------
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: _viewModel,
+      // The page republishes the hidden balance switch itself, so masking works
+      // even when the view is opened outside the ledger shell.
+      listenable: Listenable.merge(<Listenable>[
+        _viewModel,
+        widget.store.preferences,
+      ]),
       builder: (BuildContext context, Widget? child) {
+        final wide =
+            MediaQuery.sizeOf(context).width >= kStatisticsTwoColumnBreakpoint;
+        final controls = _SelectionPanel(
+          viewModel: _viewModel,
+          onEditFilter: _editFilter,
+        );
         return Scaffold(
-          appBar: AppBar(title: const Text('统计')),
-          body: ContentWidth(
-            child: Column(
-              children: <Widget>[
-                _PeriodSelector(
-                  period: _viewModel.period,
-                  onChanged: _viewModel.setPeriod,
+          appBar: AppBar(
+            title: const Text('统计'),
+            actions: <Widget>[
+              ListenableBuilder(
+                listenable: widget.store.preferences,
+                builder: (BuildContext context, Widget? child) {
+                  final hidden = widget.store.preferences.hideBalances;
+                  return IconButton(
+                    key: const Key('statisticsHideBalances'),
+                    tooltip: hidden ? '显示金额' : '隐藏金额',
+                    onPressed: () =>
+                        widget.store.preferences.setHideBalances(!hidden),
+                    icon: Icon(
+                      hidden
+                          ? Icons.visibility_off_outlined
+                          : Icons.visibility_outlined,
+                    ),
+                  );
+                },
+              ),
+              IconButton(
+                key: const Key('statisticsFilter'),
+                tooltip: '筛选',
+                onPressed: _editFilter,
+                icon: Badge(
+                  isLabelVisible: _viewModel.hasFilter,
+                  child: const Icon(Icons.filter_alt_outlined),
                 ),
-                Expanded(child: _buildBody(context)),
-              ],
+              ),
+            ],
+          ),
+          body: BalanceVisibility(
+            hidden: widget.store.preferences.hideBalances,
+            child: ContentWidth(
+              maxWidth: kContentMaxWidth * 2,
+              child: wide
+                  ? Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        SizedBox(
+                          width: 320,
+                          child: SingleChildScrollView(
+                            padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
+                            child: controls,
+                          ),
+                        ),
+                        const VerticalDivider(width: 1),
+                        Expanded(
+                          child: SingleChildScrollView(
+                            padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
+                            child: _buildResults(context),
+                          ),
+                        ),
+                      ],
+                    )
+                  : SingleChildScrollView(
+                      key: const Key('statisticsList'),
+                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 32),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[controls, _buildResults(context)],
+                      ),
+                    ),
             ),
           ),
         );
@@ -66,325 +262,922 @@ class _StatisticsPageState extends State<StatisticsPage> {
     );
   }
 
-  Widget _buildBody(BuildContext context) {
+  Widget _buildResults(BuildContext context) {
     if (_viewModel.isInitialLoad) {
-      return const Center(child: CircularProgressIndicator());
+      return const Padding(
+        padding: EdgeInsets.all(32),
+        child: Center(child: CircularProgressIndicator()),
+      );
     }
     final error = _viewModel.error;
-    if (error != null && _viewModel.summary == null) {
+    final overview = _viewModel.overview;
+    if (error != null && overview == null) {
       return ErrorView(
         message: error is LedgerFailure ? error.message : '统计加载失败',
         onRetry: _viewModel.load,
       );
     }
-    final summary = _viewModel.summary;
-    if (summary == null) {
+    if (overview == null) {
       return const SizedBox.shrink();
     }
-    if (summary.overview.isEmpty) {
-      return EmptyState(
-        icon: Icons.insights_outlined,
-        title: '本期暂无流水',
-        message: '收入、支出与净额均为 0。可以切换到「全部」或上一个月查看。',
+    final failureBanner = error == null
+        ? null
+        : _FailureBanner(
+            message: error is LedgerFailure ? error.message : '统计加载失败',
+            onRetry: _viewModel.load,
+          );
+    if (overview.isEmpty && _viewModel.analysis != StatisticsAnalysis.assets) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          ?failureBanner,
+          EmptyState(
+            icon: Icons.insights_outlined,
+            title: '本期暂无流水',
+            message: '收入、支出与净额均为 0。可以切换期间、清空过滤器，或选择「全部」查看。',
+            action: _viewModel.hasFilter
+                ? TextButton(
+                    onPressed: _viewModel.clearFilter,
+                    child: const Text('清除过滤器'),
+                  )
+                : null,
+          ),
+        ],
       );
     }
-    final showCurrency = summary.overview.singleCurrency == null;
-    return ListView(
-      key: const Key('statisticsList'),
-      padding: const EdgeInsets.fromLTRB(12, 4, 12, 32),
-      children: <Widget>[
-        _OverviewSection(
-          overview: summary.overview,
-          rangeLabel: _rangeLabel,
-          currencyFor: _viewModel.requireCurrency,
+    final results = <Widget>[
+      _OverviewSection(viewModel: _viewModel, onOpenMetric: _openMetric),
+      if (_viewModel.analysis == StatisticsAnalysis.categories)
+        _BreakdownSection(
+          viewModel: _viewModel,
+          onOpenRoot: (int rootId) => _openLedger(
+            _drillFilter(
+              kinds: <TransactionKind>{?_kindOf(_viewModel.metric)},
+              categoryRootIds: <int>{rootId},
+            ),
+          ),
+          onOpenAccountGroup: (int groupId) =>
+              _openLedger(_drillFilter(accountGroupIds: <int>{groupId})),
+          onOpenAccount: (int accountId) =>
+              _openLedger(_drillFilter(accountIds: <int>{accountId})),
+          onOpenTag: (int tagId) =>
+              _openLedger(_drillFilter(tagIds: <int>{tagId})),
         ),
-        _CategorySection(
-          metric: _viewModel.categoryMetric,
-          breakdown: _viewModel.categories,
-          showCurrency: showCurrency,
-          onMetricChanged: _viewModel.setCategoryMetric,
-          currencyFor: _viewModel.requireCurrency,
-        ),
+      if (_viewModel.analysis == StatisticsAnalysis.categories)
+        _DistributionSection(viewModel: _viewModel),
+      if (_viewModel.analysis == StatisticsAnalysis.trend)
         _TrendSection(
-          trend: _viewModel.trend,
-          showCurrency: showCurrency,
-          currencyFor: _viewModel.requireCurrency,
+          viewModel: _viewModel,
+          onOpenBucket: (StatisticsTrendBucket bucket) => _openLedger(
+            _drillFilter(
+              startLocalDate: bucket.startLocalDate,
+              endLocalDate: bucket.endLocalDate,
+            ),
+          ),
         ),
-        const _CaliberNote(),
-      ],
+      if (_viewModel.analysis == StatisticsAnalysis.assets)
+        _AssetTrendSection(viewModel: _viewModel),
+      const _CaliberNote(),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[?failureBanner, ...results],
     );
-  }
-
-  String get _rangeLabel {
-    final range = _viewModel.range;
-    final start = range.startLocalDate;
-    final end = range.endLocalDate;
-    if (start == null || end == null) {
-      return '全部期间';
-    }
-    return '$start 至 $end';
   }
 }
 
-/// Month, year or the whole ledger.
-class _PeriodSelector extends StatelessWidget {
-  const _PeriodSelector({required this.period, required this.onChanged});
+/// Inline failure that keeps the shown figures and offers a retry.
+class _FailureBanner extends StatelessWidget {
+  const _FailureBanner({required this.message, required this.onRetry});
 
-  final StatisticsPeriod period;
-  final ValueChanged<StatisticsPeriod> onChanged;
+  final String message;
+  final VoidCallback onRetry;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
-      child: SegmentedButton<StatisticsPeriod>(
-        key: const Key('statisticsPeriod'),
-        showSelectedIcon: false,
-        segments: <ButtonSegment<StatisticsPeriod>>[
-          for (final value in StatisticsPeriod.values)
-            ButtonSegment<StatisticsPeriod>(
-              value: value,
-              label: Text(value.label),
+    final theme = Theme.of(context);
+    return Card(
+      key: const Key('statisticsFailure'),
+      color: theme.colorScheme.errorContainer,
+      margin: const EdgeInsets.only(bottom: kSectionGap),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+        child: Row(
+          children: <Widget>[
+            Icon(
+              Icons.error_outline,
+              color: theme.colorScheme.onErrorContainer,
             ),
-        ],
-        selected: <StatisticsPeriod>{period},
-        onSelectionChanged: (Set<StatisticsPeriod> selection) =>
-            onChanged(selection.single),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                '$message，已保留上次结果',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onErrorContainer,
+                ),
+              ),
+            ),
+            TextButton(
+              key: const Key('statisticsRetry'),
+              onPressed: onRetry,
+              child: const Text('重试'),
+            ),
+          ],
+        ),
       ),
     );
   }
 }
 
-/// Income, expense, net and the two separately reported metrics.
-class _OverviewSection extends StatelessWidget {
-  const _OverviewSection({
-    required this.overview,
-    required this.rangeLabel,
-    required this.currencyFor,
-  });
+// -----------------------------------------------------------------------------
+// Controls
+// -----------------------------------------------------------------------------
 
-  final StatisticsOverview overview;
-  final String rangeLabel;
-  final Currency Function(String code) currencyFor;
+/// Period, filter, analysis and the four view selectors.
+class _SelectionPanel extends StatelessWidget {
+  const _SelectionPanel({required this.viewModel, required this.onEditFilter});
 
-  @override
-  Widget build(BuildContext context) {
-    final showCurrency = overview.singleCurrency == null;
-    return FormSection(
-      title: '本期总览',
-      icon: Icons.summarize_outlined,
-      summary: rangeLabel,
-      children: <Widget>[
-        for (final currencyCode in overview.currencyCodes)
-          _CurrencyOverviewBlock(
-            overview: overview,
-            currencyCode: currencyCode,
-            currency: currencyFor(currencyCode),
-            showCurrency: showCurrency,
-          ),
-      ],
-    );
-  }
-}
-
-class _CurrencyOverviewBlock extends StatelessWidget {
-  const _CurrencyOverviewBlock({
-    required this.overview,
-    required this.currencyCode,
-    required this.currency,
-    required this.showCurrency,
-  });
-
-  final StatisticsOverview overview;
-  final String currencyCode;
-  final Currency currency;
-  final bool showCurrency;
+  final StatisticsViewModel viewModel;
+  final Future<void> Function() onEditFilter;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final transferIn = currencyTotalIn(overview.transferIn, currencyCode);
-    final transferOut = currencyTotalIn(overview.transferOut, currencyCode);
-    final adjustment = currencyTotalIn(overview.adjustment, currencyCode);
-    final hasTransfers = transferIn != null || transferOut != null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        if (showCurrency)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 4),
-            child: Text(
-              currencyCode,
-              key: Key('statisticsCurrency_$currencyCode'),
-              style: theme.textTheme.titleSmall?.copyWith(
-                color: theme.colorScheme.primary,
+        FormSection(
+          title: '期间',
+          icon: Icons.event_outlined,
+          summary: viewModel.rangeLabel,
+          children: <Widget>[
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: <Widget>[
+                for (final period in StatisticsPeriod.values)
+                  ChoiceChip(
+                    key: Key('statisticsPeriod_${period.name}'),
+                    label: Text(period.label),
+                    selected: viewModel.period == period,
+                    onSelected: (bool selected) {
+                      if (!selected) {
+                        return;
+                      }
+                      if (period.isCustom) {
+                        _pickCustomRange(context);
+                      } else {
+                        viewModel.setPeriod(period);
+                      }
+                    },
+                  ),
+              ],
+            ),
+            if (viewModel.period == StatisticsPeriod.custom) ...<Widget>[
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                key: const Key('statisticsCustomRange'),
+                onPressed: () => _pickCustomRange(context),
+                icon: const Icon(Icons.date_range),
+                label: Text(viewModel.rangeLabel),
+              ),
+            ],
+          ],
+        ),
+        FormSection(
+          title: '过滤器',
+          icon: Icons.filter_alt_outlined,
+          summary: viewModel.hasFilter ? '已生效' : '未限制',
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: OutlinedButton.icon(
+                    key: const Key('statisticsEditFilter'),
+                    onPressed: onEditFilter,
+                    icon: const Icon(Icons.tune),
+                    label: Text(viewModel.hasFilter ? '修改过滤器' : '添加过滤器'),
+                  ),
+                ),
+                if (viewModel.hasFilter) ...<Widget>[
+                  const SizedBox(width: 8),
+                  TextButton(
+                    key: const Key('statisticsClearFilter'),
+                    onPressed: viewModel.clearFilter,
+                    child: const Text('清除'),
+                  ),
+                ],
+              ],
+            ),
+            if (viewModel.hasFilter)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  _filterSummary(viewModel.filter),
+                  key: const Key('statisticsFilterSummary'),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+          ],
+        ),
+        FormSection(
+          title: '分析类型',
+          icon: Icons.tune,
+          children: <Widget>[
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: SegmentedButton<StatisticsAnalysis>(
+                key: const Key('statisticsAnalysis'),
+                showSelectedIcon: false,
+                segments: <ButtonSegment<StatisticsAnalysis>>[
+                  for (final analysis in StatisticsAnalysis.values)
+                    ButtonSegment<StatisticsAnalysis>(
+                      value: analysis,
+                      label: Text(analysis.label),
+                    ),
+                ],
+                selected: <StatisticsAnalysis>{viewModel.analysis},
+                onSelectionChanged: (Set<StatisticsAnalysis> selection) =>
+                    viewModel.setAnalysis(selection.single),
               ),
             ),
-          ),
-        _AmountLine(
-          label: '收入',
-          total: currencyTotalIn(overview.income, currencyCode),
-          currency: currency,
-          tone: MoneyTone.income,
+            if (viewModel.analysis ==
+                StatisticsAnalysis.categories) ...<Widget>[
+              const SizedBox(height: 8),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: SegmentedButton<StatisticsMetric>(
+                  key: const Key('statisticsMetric'),
+                  showSelectedIcon: false,
+                  segments: const <ButtonSegment<StatisticsMetric>>[
+                    ButtonSegment<StatisticsMetric>(
+                      value: StatisticsMetric.expense,
+                      label: Text('支出'),
+                    ),
+                    ButtonSegment<StatisticsMetric>(
+                      value: StatisticsMetric.income,
+                      label: Text('收入'),
+                    ),
+                  ],
+                  selected: <StatisticsMetric>{viewModel.metric},
+                  onSelectionChanged: (Set<StatisticsMetric> selection) =>
+                      viewModel.setMetric(selection.single),
+                ),
+              ),
+              const SizedBox(height: 8),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: SegmentedButton<StatisticsDimension>(
+                  key: const Key('statisticsDimension'),
+                  showSelectedIcon: false,
+                  segments: <ButtonSegment<StatisticsDimension>>[
+                    for (final dimension in viewModel.availableDimensions)
+                      ButtonSegment<StatisticsDimension>(
+                        value: dimension,
+                        label: Text(dimension.label),
+                      ),
+                  ],
+                  selected: <StatisticsDimension>{viewModel.dimension},
+                  onSelectionChanged: (Set<StatisticsDimension> selection) =>
+                      viewModel.setDimension(selection.single),
+                ),
+              ),
+              const SizedBox(height: 8),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: SegmentedButton<StatisticsSort>(
+                  key: const Key('statisticsSort'),
+                  showSelectedIcon: false,
+                  segments: <ButtonSegment<StatisticsSort>>[
+                    for (final sort in StatisticsSort.values)
+                      ButtonSegment<StatisticsSort>(
+                        value: sort,
+                        label: Text(sort.label),
+                      ),
+                  ],
+                  selected: <StatisticsSort>{viewModel.sort},
+                  onSelectionChanged: (Set<StatisticsSort> selection) =>
+                      viewModel.setSort(selection.single),
+                ),
+              ),
+            ],
+            const SizedBox(height: 8),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: SegmentedButton<StatisticsChartType>(
+                key: const Key('statisticsChart'),
+                showSelectedIcon: false,
+                segments: <ButtonSegment<StatisticsChartType>>[
+                  for (final chart in viewModel.availableCharts)
+                    ButtonSegment<StatisticsChartType>(
+                      value: chart,
+                      label: Text(chart.label),
+                    ),
+                ],
+                selected: <StatisticsChartType>{viewModel.chart},
+                onSelectionChanged: (Set<StatisticsChartType> selection) =>
+                    viewModel.setChart(selection.single),
+              ),
+            ),
+            if (viewModel.analysis != StatisticsAnalysis.assets &&
+                viewModel.canCompare)
+              SwitchListTile(
+                key: const Key('statisticsComparison'),
+                contentPadding: EdgeInsets.zero,
+                value: viewModel.comparison,
+                title: const Text('与上一期对比'),
+                subtitle: const Text('收支趋势同时叠加上一年同期'),
+                onChanged: viewModel.setComparison,
+              ),
+          ],
         ),
-        _AmountLine(
-          label: '支出',
-          total: currencyTotalIn(overview.expense, currencyCode),
-          currency: currency,
-          tone: MoneyTone.expense,
-        ),
-        _AmountLine(
-          label: '净额',
-          total: currencyTotalIn(overview.net, currencyCode),
-          currency: currency,
-          tone: MoneyTone.neutral,
-        ),
-        if (hasTransfers) ...<Widget>[
-          const Divider(height: 16),
-          _AmountLine(
-            label: '流入',
-            total: transferIn,
-            currency: currency,
+      ],
+    );
+  }
+
+  static String _filterSummary(TransactionFilter filter) {
+    final parts = <String>[
+      if (filter.accountGroupIds.isNotEmpty)
+        '账户组 ${filter.accountGroupIds.length}',
+      if (filter.accountIds.isNotEmpty) '账户 ${filter.accountIds.length}',
+      if (filter.categoryRootIds.isNotEmpty)
+        '一级分类 ${filter.categoryRootIds.length}',
+      if (filter.categoryIds.isNotEmpty) '子分类 ${filter.categoryIds.length}',
+      if (filter.tagIds.isNotEmpty)
+        '标签 ${filter.tagIds.length} · ${filter.tagMatchMode.label}',
+      if (filter.noteKeyword.trim().isNotEmpty)
+        '备注含「${filter.noteKeyword.trim()}」',
+      if (filter.currencyCodes.isNotEmpty)
+        '币种 ${(filter.currencyCodes.toList()..sort()).join('、')}',
+      if (filter.kinds.isNotEmpty)
+        '类型 ${filter.kinds.map((TransactionKind kind) => kind.label).join('、')}',
+    ];
+    return parts.join(' · ');
+  }
+
+  Future<void> _pickCustomRange(BuildContext context) async {
+    final now = DateTime.now();
+    final initialStart = viewModel.customStartLocalDate == null
+        ? now
+        : parseLocalDate(viewModel.customStartLocalDate!);
+    final initialEnd = viewModel.customEndLocalDate == null
+        ? now
+        : parseLocalDate(viewModel.customEndLocalDate!);
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(1900),
+      lastDate: DateTime(2200),
+      initialDateRange: DateTimeRange(start: initialStart, end: initialEnd),
+    );
+    if (picked == null) {
+      return;
+    }
+    final applied = await viewModel.setCustomRange(
+      startLocalDate: formatLocalDate(picked.start),
+      endLocalDate: formatLocalDate(picked.end),
+    );
+    if (!applied && context.mounted) {
+      _showReverseRange(context);
+    }
+  }
+
+  static void _showReverseRange(BuildContext context) {
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('起始日期不能晚于结束日期')));
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Overview
+// -----------------------------------------------------------------------------
+
+class _OverviewSection extends StatelessWidget {
+  const _OverviewSection({required this.viewModel, required this.onOpenMetric});
+
+  final StatisticsViewModel viewModel;
+  final ValueChanged<StatisticsMetric> onOpenMetric;
+
+  @override
+  Widget build(BuildContext context) {
+    final overview = viewModel.overview!;
+    final showCurrency = overview.singleCurrency == null;
+    final comparison = viewModel.comparisonData;
+    return FormSection(
+      title: '本期总览',
+      icon: Icons.summarize_outlined,
+      summary: viewModel.rangeLabel,
+      children: <Widget>[
+        for (final code in overview.currencyCodes) ...<Widget>[
+          if (showCurrency)
+            Padding(
+              padding: const EdgeInsets.only(top: 4, bottom: 2),
+              child: Text(
+                code,
+                key: Key('statisticsCurrency_$code'),
+                style: Theme.of(context).textTheme.titleSmall
+                    ?.copyWith(color: Theme.of(context).colorScheme.primary),
+              ),
+            ),
+          _AmountRow(
+            label: StatisticsMetric.income.label,
+            total: currencyTotalIn(overview.income, code),
+            currency: viewModel.requireCurrency(code),
             tone: MoneyTone.income,
+            delta: _deltaFor(comparison, StatisticsMetric.income, code),
+            onTap: () => onOpenMetric(StatisticsMetric.income),
           ),
-          _AmountLine(
-            label: '流出',
-            total: transferOut,
-            currency: currency,
+          _AmountRow(
+            label: StatisticsMetric.expense.label,
+            total: currencyTotalIn(overview.expense, code),
+            currency: viewModel.requireCurrency(code),
             tone: MoneyTone.expense,
+            delta: _deltaFor(comparison, StatisticsMetric.expense, code),
+            onTap: () => onOpenMetric(StatisticsMetric.expense),
           ),
-        ],
-        if (adjustment != null) ...<Widget>[
-          if (!hasTransfers) const Divider(height: 16),
-          _AmountLine(
-            label: '余额变动',
-            total: adjustment,
-            currency: currency,
+          _AmountRow(
+            label: '净额',
+            total: currencyTotalIn(overview.net, code),
+            currency: viewModel.requireCurrency(code),
             tone: MoneyTone.neutral,
+            delta: comparison == null ? null : _netDelta(comparison, code),
           ),
+          if (currencyTotalIn(overview.transferIn, code) != null ||
+              currencyTotalIn(overview.transferOut, code) != null) ...<Widget>[
+            const Divider(height: 16),
+            _AmountRow(
+              label: '流入',
+              total: currencyTotalIn(overview.transferIn, code),
+              currency: viewModel.requireCurrency(code),
+              tone: MoneyTone.income,
+              onTap: () => onOpenMetric(StatisticsMetric.transfer),
+            ),
+            _AmountRow(
+              label: '流出',
+              total: currencyTotalIn(overview.transferOut, code),
+              currency: viewModel.requireCurrency(code),
+              tone: MoneyTone.expense,
+              onTap: () => onOpenMetric(StatisticsMetric.transfer),
+            ),
+          ],
+          if (currencyTotalIn(overview.adjustment, code) != null) ...<Widget>[
+            const Divider(height: 16),
+            _AmountRow(
+              label: '余额变动',
+              total: currencyTotalIn(overview.adjustment, code),
+              currency: viewModel.requireCurrency(code),
+              tone: MoneyTone.neutral,
+              onTap: () => onOpenMetric(StatisticsMetric.adjustment),
+            ),
+          ],
+          const SizedBox(height: 8),
         ],
       ],
     );
   }
+
+  static StatisticsDelta? _deltaFor(
+    StatisticsComparison? comparison,
+    StatisticsMetric metric,
+    String code,
+  ) {
+    if (comparison == null) {
+      return null;
+    }
+    for (final delta in comparison.deltasFor(metric)) {
+      if (delta.currencyCode == code) {
+        return delta;
+      }
+    }
+    return null;
+  }
+
+  static StatisticsDelta? _netDelta(
+    StatisticsComparison comparison,
+    String code,
+  ) {
+    for (final delta in comparison.net) {
+      if (delta.currencyCode == code) {
+        return delta;
+      }
+    }
+    return null;
+  }
 }
 
-/// One labelled amount with its transaction count.
-class _AmountLine extends StatelessWidget {
-  const _AmountLine({
+/// One labelled amount with its count, comparison and drill down.
+class _AmountRow extends StatelessWidget {
+  const _AmountRow({
     required this.label,
     required this.total,
     required this.currency,
     required this.tone,
+    this.delta,
+    this.onTap,
   });
 
   final String label;
   final StatisticsCurrencyTotal? total;
   final Currency currency;
   final MoneyTone tone;
+  final StatisticsDelta? delta;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final total = this.total;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Row(
-        children: <Widget>[
-          Expanded(child: Text(label, style: theme.textTheme.bodyMedium)),
-          if (total != null && total.count > 0)
-            Text(
-              '${total.count} 笔',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
+    final delta = this.delta;
+    return InkWell(
+      onTap: onTap,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: kMinTouchTarget),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Row(
+            children: <Widget>[
+              SizedBox(
+                width: 64,
+                child: Text(label, style: theme.textTheme.bodyMedium),
               ),
-            ),
-          const SizedBox(width: 12),
-          Flexible(
-            child: MoneyText(
-              total?.amountMinor ?? BigInt.zero,
-              currency: currency,
-              tone: tone,
-            ),
+              if (total != null && total.count > 0)
+                Text(
+                  '${total.count} 笔',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              const Spacer(),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: <Widget>[
+                  MoneyText(
+                    total?.amountMinor ?? BigInt.zero,
+                    currency: currency,
+                    tone: tone,
+                  ),
+                  if (delta != null)
+                    _DeltaLine(delta: delta, currency: currency),
+                ],
+              ),
+              if (onTap != null) ...<Widget>[
+                const SizedBox(width: 4),
+                Icon(
+                  Icons.chevron_right,
+                  size: 18,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ],
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
 }
 
-/// Root categories of the selected metric with their share bars.
-class _CategorySection extends StatelessWidget {
-  const _CategorySection({
-    required this.metric,
-    required this.breakdown,
-    required this.showCurrency,
-    required this.onMetricChanged,
-    required this.currencyFor,
-  });
+/// Difference and change rate of one currency against the previous period.
+class _DeltaLine extends StatelessWidget {
+  const _DeltaLine({required this.delta, required this.currency});
 
-  final StatisticsMetric metric;
-  final StatisticsCategoryBreakdown? breakdown;
-  final bool showCurrency;
-  final ValueChanged<StatisticsMetric> onMetricChanged;
-  final Currency Function(String code) currencyFor;
+  final StatisticsDelta delta;
+  final Currency currency;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final breakdown = this.breakdown;
+    final percent = delta.changeTenthsPercent;
+    final sign = delta.changeMinor.isNegative ? '' : '+';
+    final changeText =
+        '$sign${Money.formatWithSymbol(delta.changeMinor, currency)}';
+    final percentText = percent == null
+        ? '—'
+        : '$sign${(percent / 10).toStringAsFixed(1)}%';
+    return Text(
+      '差 $changeText · $percentText',
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: theme.textTheme.labelSmall?.copyWith(
+        color: theme.colorScheme.onSurfaceVariant,
+      ),
+    );
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Breakdown
+// -----------------------------------------------------------------------------
+
+class _BreakdownSection extends StatelessWidget {
+  const _BreakdownSection({
+    required this.viewModel,
+    required this.onOpenRoot,
+    required this.onOpenAccountGroup,
+    required this.onOpenAccount,
+    required this.onOpenTag,
+  });
+
+  final StatisticsViewModel viewModel;
+  final ValueChanged<int> onOpenRoot;
+  final ValueChanged<int> onOpenAccountGroup;
+  final ValueChanged<int> onOpenAccount;
+  final ValueChanged<int> onOpenTag;
+
+  @override
+  Widget build(BuildContext context) {
+    final metric = viewModel.metric;
+    switch (viewModel.dimension) {
+      case StatisticsDimension.category:
+        final breakdown = viewModel.categories;
+        return _section(
+          context,
+          title: '分类构成',
+          emptyMessage: '本期没有${metric.label}流水',
+          currencyGroups: _categoryGroups(context, breakdown),
+        );
+      case StatisticsDimension.account:
+        final breakdown = viewModel.accounts;
+        return _section(
+          context,
+          title: '账户构成',
+          emptyMessage: '本期没有${metric.label}流水',
+          currencyGroups: _accountGroups(context, breakdown),
+        );
+      case StatisticsDimension.tag:
+        final breakdown = viewModel.tags;
+        return _section(
+          context,
+          title: '标签构成',
+          emptyMessage: '本期没有${metric.label}流水',
+          currencyGroups: _tagGroups(context, breakdown),
+          note: '同一笔流水命中多个标签时在每个标签下各计一次，各行金额之和可能超过合计。',
+        );
+    }
+  }
+
+  Widget _section(
+    BuildContext context, {
+    required String title,
+    required String emptyMessage,
+    required List<Widget> currencyGroups,
+    String? note,
+  }) {
+    final theme = Theme.of(context);
     return FormSection(
-      title: '分类构成',
+      key: Key('statisticsBreakdown_${viewModel.dimension.name}'),
+      title: title,
       icon: Icons.account_tree_outlined,
+      summary: viewModel.metric.label,
       children: <Widget>[
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: SegmentedButton<StatisticsMetric>(
-            key: const Key('statisticsCategoryMetric'),
-            showSelectedIcon: false,
-            segments: const <ButtonSegment<StatisticsMetric>>[
-              ButtonSegment<StatisticsMetric>(
-                value: StatisticsMetric.expense,
-                label: Text('支出'),
-              ),
-              ButtonSegment<StatisticsMetric>(
-                value: StatisticsMetric.income,
-                label: Text('收入'),
-              ),
-            ],
-            selected: <StatisticsMetric>{metric},
-            onSelectionChanged: (Set<StatisticsMetric> selection) =>
-                onMetricChanged(selection.single),
-          ),
-        ),
-        if (breakdown == null || breakdown.isEmpty)
+        if (currencyGroups.isEmpty)
           Text(
-            '本期没有${metric.label}流水',
+            emptyMessage,
             style: theme.textTheme.bodyMedium?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),
           )
         else
-          for (final group in breakdown.currencies)
-            _CurrencyCategoryList(
-              group: group,
-              currency: currencyFor(group.currencyCode),
-              showCurrency: showCurrency,
+          for (final group in currencyGroups) group,
+        if (note != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              note,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
             ),
+          ),
       ],
+    );
+  }
+
+  /// Chart plus rows of one currency's category roots.
+  List<Widget> _categoryGroups(
+    BuildContext context,
+    StatisticsCategoryBreakdown? breakdown,
+  ) {
+    if (breakdown == null) {
+      return const <Widget>[];
+    }
+    final showCurrency = viewModel.singleCurrency == null;
+    final groups = <Widget>[];
+    for (final group in breakdown.currencies) {
+      final currency = viewModel.requireCurrency(group.currencyCode);
+      final slices = <StatisticsChartSlice>[
+        for (var index = 0; index < group.roots.length; index++)
+          StatisticsChartSlice(
+            label: group.roots[index].name ?? '未命名分类',
+            value: group.roots[index].amountMinor.abs(),
+            color: group.roots[index].colorRgb == null
+                ? statisticsSeriesColor(context, index)
+                : Color(0xFF000000 | group.roots[index].colorRgb!),
+          ),
+      ];
+      groups.add(
+        _CurrencyGroup(
+          title: showCurrency ? group.currencyCode : null,
+          chart: _chart(
+            context,
+            slices,
+            onTap: (int index) => onOpenRoot(group.roots[index].categoryId),
+          ),
+          rows: <Widget>[
+            for (final root in group.roots)
+              _BreakdownRow(
+                key: Key('statisticsCategory_${root.categoryId}'),
+                title: root.name ?? '未命名分类',
+                color: root.colorRgb == null
+                    ? null
+                    : Color(0xFF000000 | root.colorRgb!),
+                amountMinor: root.amountMinor,
+                currency: currency,
+                count: root.count,
+                shareTenthsPercent: root.shareTenthsPercent,
+                children: <Widget>[
+                  if (root.directCount > 0)
+                    _ChildRow(
+                      title: '直接计入本类',
+                      amountMinor: root.directAmountMinor,
+                      count: root.directCount,
+                      currency: currency,
+                    ),
+                  for (final child in root.children)
+                    _ChildRow(
+                      title: child.name ?? '未命名分类',
+                      amountMinor: child.amountMinor,
+                      count: child.count,
+                      currency: currency,
+                    ),
+                ],
+                onTap: () => onOpenRoot(root.categoryId),
+              ),
+            _TotalRow(totalMinor: group.totalMinor, currency: currency),
+          ],
+        ),
+      );
+    }
+    return groups;
+  }
+
+  /// Chart plus rows of one currency's account groups.
+  List<Widget> _accountGroups(
+    BuildContext context,
+    StatisticsAccountBreakdown? breakdown,
+  ) {
+    if (breakdown == null) {
+      return const <Widget>[];
+    }
+    final showCurrency = viewModel.singleCurrency == null;
+    final groups = <Widget>[];
+    for (final group in breakdown.currencies) {
+      final currency = viewModel.requireCurrency(group.currencyCode);
+      final slices = <StatisticsChartSlice>[
+        for (var index = 0; index < group.groups.length; index++)
+          StatisticsChartSlice(
+            label: group.groups[index].name,
+            value: group.groups[index].amountMinor.abs(),
+            color: statisticsSeriesColor(context, index),
+          ),
+      ];
+      groups.add(
+        _CurrencyGroup(
+          title: showCurrency ? group.currencyCode : null,
+          chart: _chart(
+            context,
+            slices,
+            onTap: (int index) {
+              final groupId = group.groups[index].groupId;
+              if (groupId != null) {
+                onOpenAccountGroup(groupId);
+              }
+            },
+          ),
+          rows: <Widget>[
+            for (final accountGroup in group.groups)
+              _BreakdownRow(
+                key: Key(
+                  'statisticsAccountGroup_${accountGroup.groupId ?? 'none'}',
+                ),
+                title: accountGroup.name,
+                amountMinor: accountGroup.amountMinor,
+                currency: currency,
+                count: accountGroup.count,
+                shareTenthsPercent: accountGroup.shareTenthsPercent,
+                onTap: accountGroup.groupId == null
+                    ? null
+                    : () => onOpenAccountGroup(accountGroup.groupId!),
+                children: <Widget>[
+                  for (final account in accountGroup.accounts)
+                    _ChildRow(
+                      key: Key('statisticsAccount_${account.accountId}'),
+                      title: account.name,
+                      amountMinor: account.amountMinor,
+                      count: account.count,
+                      currency: currency,
+                      onTap: () => onOpenAccount(account.accountId),
+                    ),
+                ],
+              ),
+            _TotalRow(totalMinor: group.totalMinor, currency: currency),
+          ],
+        ),
+      );
+    }
+    return groups;
+  }
+
+  /// Chart plus rows of one currency's tags.
+  List<Widget> _tagGroups(
+    BuildContext context,
+    StatisticsTagBreakdown? breakdown,
+  ) {
+    if (breakdown == null) {
+      return const <Widget>[];
+    }
+    final showCurrency = viewModel.singleCurrency == null;
+    final groups = <Widget>[];
+    for (final group in breakdown.currencies) {
+      final currency = viewModel.requireCurrency(group.currencyCode);
+      final slices = <StatisticsChartSlice>[
+        for (var index = 0; index < group.rows.length; index++)
+          StatisticsChartSlice(
+            label: group.rows[index].name,
+            value: group.rows[index].amountMinor.abs(),
+            color: statisticsSeriesColor(context, index),
+          ),
+      ];
+      groups.add(
+        _CurrencyGroup(
+          title: showCurrency ? group.currencyCode : null,
+          chart: _chart(
+            context,
+            slices,
+            onTap: (int index) {
+              final tagId = group.rows[index].tagId;
+              if (tagId != null) {
+                onOpenTag(tagId);
+              }
+            },
+          ),
+          rows: <Widget>[
+            for (final row in group.rows)
+              _BreakdownRow(
+                key: Key('statisticsTag_${row.tagId ?? 'none'}'),
+                title: row.tagGroupName == null
+                    ? row.name
+                    : '${row.name} · ${row.tagGroupName}',
+                amountMinor: row.amountMinor,
+                currency: currency,
+                count: row.count,
+                shareTenthsPercent: row.shareTenthsPercent,
+                onTap: row.tagId == null ? null : () => onOpenTag(row.tagId!),
+              ),
+            _TotalRow(totalMinor: group.totalMinor, currency: currency),
+          ],
+        ),
+      );
+    }
+    return groups;
+  }
+
+  Widget _chart(
+    BuildContext context,
+    List<StatisticsChartSlice> slices, {
+    required ValueChanged<int> onTap,
+  }) {
+    if (slices.length < 2) {
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: _ChartSlot(
+        pointCount: slices.length,
+        onRetry: viewModel.load,
+        builder: () => viewModel.chart.isCircular
+            ? StatisticsCircularChart(
+                slices: slices,
+                doughnut: viewModel.chart == StatisticsChartType.doughnut,
+                onSliceTap: onTap,
+              )
+            : StatisticsBarChart(slices: slices, onSliceTap: onTap),
+      ),
     );
   }
 }
 
-class _CurrencyCategoryList extends StatelessWidget {
-  const _CurrencyCategoryList({
-    required this.group,
-    required this.currency,
-    required this.showCurrency,
+/// One currency group of the breakdown: optional heading, chart and rows.
+class _CurrencyGroup extends StatelessWidget {
+  const _CurrencyGroup({
+    required this.title,
+    required this.chart,
+    required this.rows,
   });
 
-  final StatisticsCurrencyCategories group;
-  final Currency currency;
-  final bool showCurrency;
+  final String? title;
+  final Widget chart;
+  final List<Widget> rows;
 
   @override
   Widget build(BuildContext context) {
@@ -392,85 +1185,77 @@ class _CurrencyCategoryList extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        if (showCurrency)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 4),
-            child: Text(
-              group.currencyCode,
-              style: theme.textTheme.titleSmall?.copyWith(
-                color: theme.colorScheme.primary,
-              ),
+        if (title != null)
+          Text(
+            title!,
+            style: theme.textTheme.titleSmall?.copyWith(
+              color: theme.colorScheme.primary,
             ),
           ),
-        for (final root in group.roots)
-          _CategoryRootTile(root: root, currency: currency),
-        if (showCurrency)
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Row(
-              children: <Widget>[
-                Expanded(child: Text('合计', style: theme.textTheme.bodySmall)),
-                Flexible(
-                  child: MoneyText(
-                    group.totalMinor,
-                    currency: currency,
-                    style: theme.textTheme.bodySmall,
-                  ),
-                ),
-              ],
-            ),
-          ),
+        chart,
+        ...rows,
       ],
     );
   }
 }
 
-class _CategoryRootTile extends StatelessWidget {
-  const _CategoryRootTile({required this.root, required this.currency});
+/// One tappable breakdown row with a share bar and expandable children.
+class _BreakdownRow extends StatelessWidget {
+  const _BreakdownRow({
+    super.key,
+    required this.title,
+    required this.amountMinor,
+    required this.currency,
+    required this.count,
+    required this.shareTenthsPercent,
+    this.color,
+    this.children = const <Widget>[],
+    this.onTap,
+  });
 
-  final StatisticsCategoryRoot root;
+  final String title;
+  final BigInt amountMinor;
   final Currency currency;
+  final int count;
+  final int shareTenthsPercent;
+  final Color? color;
+  final List<Widget> children;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final color = root.colorRgb == null
-        ? theme.colorScheme.primary
-        : Color(0xFF000000 | root.colorRgb!);
-    final name = root.name ?? '未命名分类';
+    final barColor = color ?? theme.colorScheme.primary;
     final content = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         Row(
           children: <Widget>[
-            Container(
-              width: 10,
-              height: 10,
-              decoration: BoxDecoration(
-                color: color,
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-            const SizedBox(width: 8),
             Expanded(
               child: Text(
-                name,
+                title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.bodyMedium,
               ),
             ),
+            Text(
+              '${(shareTenthsPercent / 10).toStringAsFixed(1)}%',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
             const SizedBox(width: 8),
             Text(
-              '${(root.shareTenthsPercent / 10).toStringAsFixed(1)}%',
-              style: theme.textTheme.bodySmall?.copyWith(
+              '$count 笔',
+              style: theme.textTheme.labelSmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
             const SizedBox(width: 8),
             Flexible(
               child: MoneyText(
-                root.amountMinor,
+                amountMinor,
                 currency: currency,
                 style: theme.textTheme.bodyMedium,
               ),
@@ -481,86 +1266,111 @@ class _CategoryRootTile extends StatelessWidget {
         ClipRRect(
           borderRadius: BorderRadius.circular(2),
           child: LinearProgressIndicator(
-            value: (root.shareTenthsPercent / 1000).clamp(0.0, 1.0),
+            value: (shareTenthsPercent / 1000).clamp(0.0, 1.0),
             minHeight: 4,
             backgroundColor: theme.colorScheme.surfaceContainerHighest,
-            color: color,
+            color: barColor,
           ),
         ),
       ],
     );
-    if (root.children.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: content,
-      );
+    final row = InkWell(
+      onTap: onTap,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: kMinTouchTarget),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: content,
+        ),
+      ),
+    );
+    if (children.isEmpty) {
+      return row;
     }
     return ExpansionTile(
-      key: Key('statisticsCategoryRoot_${root.categoryId}'),
       tilePadding: EdgeInsets.zero,
-      childrenPadding: const EdgeInsets.only(left: 18, bottom: 6),
+      childrenPadding: const EdgeInsets.only(left: 16, bottom: 4),
       expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
       shape: const Border(),
       collapsedShape: const Border(),
-      title: content,
-      children: <Widget>[
-        if (root.directCount > 0)
-          _CategoryChildRow(
-            name: '直接计入本类',
-            amountMinor: root.directAmountMinor,
-            count: root.directCount,
-            currency: currency,
-          ),
-        for (final child in root.children)
-          _CategoryChildRow(
-            name: child.name ?? '未命名分类',
-            amountMinor: child.amountMinor,
-            count: child.count,
-            currency: currency,
-          ),
-      ],
+      title: row,
+      children: children,
     );
   }
 }
 
-class _CategoryChildRow extends StatelessWidget {
-  const _CategoryChildRow({
-    required this.name,
+/// One child row inside an expanded breakdown row.
+class _ChildRow extends StatelessWidget {
+  const _ChildRow({
+    super.key,
+    required this.title,
     required this.amountMinor,
     required this.count,
     required this.currency,
+    this.onTap,
   });
 
-  final String name;
+  final String title;
   final BigInt amountMinor;
   final int count;
+  final Currency currency;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return InkWell(
+      onTap: onTap,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: kMinTouchTarget),
+        child: Row(
+          children: <Widget>[
+            Expanded(
+              child: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall,
+              ),
+            ),
+            Text(
+              '$count 笔',
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Flexible(
+              child: MoneyText(
+                amountMinor,
+                currency: currency,
+                style: theme.textTheme.bodySmall,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TotalRow extends StatelessWidget {
+  const _TotalRow({required this.totalMinor, required this.currency});
+
+  final BigInt totalMinor;
   final Currency currency;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
+      padding: const EdgeInsets.only(top: 6),
       child: Row(
         children: <Widget>[
-          Expanded(
-            child: Text(
-              name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodySmall,
-            ),
-          ),
-          Text(
-            '$count 笔',
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(width: 8),
+          Expanded(child: Text('合计', style: theme.textTheme.bodySmall)),
           Flexible(
             child: MoneyText(
-              amountMinor,
+              totalMinor,
               currency: currency,
               style: theme.textTheme.bodySmall,
             ),
@@ -571,22 +1381,137 @@ class _CategoryChildRow extends StatelessWidget {
   }
 }
 
-/// Income and expense bars of the selected period.
-class _TrendSection extends StatelessWidget {
-  const _TrendSection({
-    required this.trend,
-    required this.showCurrency,
-    required this.currencyFor,
+// -----------------------------------------------------------------------------
+// Distribution
+// -----------------------------------------------------------------------------
+
+class _DistributionSection extends StatelessWidget {
+  const _DistributionSection({required this.viewModel});
+
+  final StatisticsViewModel viewModel;
+
+  @override
+  Widget build(BuildContext context) {
+    final distribution = viewModel.distribution;
+    final theme = Theme.of(context);
+    if (distribution == null || distribution.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final showCurrency = distribution.currencies.length > 1;
+    return FormSection(
+      key: const Key('statisticsDistribution'),
+      title: '派生指标',
+      icon: Icons.functions,
+      summary: viewModel.metric.label,
+      children: <Widget>[
+        for (final group in distribution.currencies) ...<Widget>[
+          if (showCurrency)
+            Text(
+              group.currencyCode,
+              style: theme.textTheme.titleSmall?.copyWith(
+                color: theme.colorScheme.primary,
+              ),
+            ),
+          _FigureRow(
+            figure: StatisticsFigure.average,
+            amountMinor: group.averageMinor,
+            currency: viewModel.requireCurrency(group.currencyCode),
+          ),
+          _FigureRow(
+            figure: StatisticsFigure.maximum,
+            amountMinor: group.maximumMinor,
+            currency: viewModel.requireCurrency(group.currencyCode),
+          ),
+          _FigureRow(
+            figure: StatisticsFigure.activeDayAverage,
+            amountMinor: group.activeDayAverageMinor,
+            currency: viewModel.requireCurrency(group.currencyCode),
+          ),
+          _FigureRow(
+            figure: StatisticsFigure.median,
+            amountMinor: group.medianMinor,
+            currency: viewModel.requireCurrency(group.currencyCode),
+          ),
+          _FigureRow(
+            figure: StatisticsFigure.p90,
+            amountMinor: group.p90Minor,
+            currency: viewModel.requireCurrency(group.currencyCode),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    StatisticsFigure.top5Share.label,
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                ),
+                Text(
+                  '${(group.top5ShareTenthsPercent / 10).toStringAsFixed(1)}%',
+                  key: Key('statisticsTop5_${group.currencyCode}'),
+                  style: theme.textTheme.bodyMedium,
+                ),
+              ],
+            ),
+          ),
+          Text(
+            '共 ${group.count} 笔',
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 8),
+        ],
+      ],
+    );
+  }
+}
+
+class _FigureRow extends StatelessWidget {
+  const _FigureRow({
+    required this.figure,
+    required this.amountMinor,
+    required this.currency,
   });
 
-  final StatisticsTrend? trend;
-  final bool showCurrency;
-  final Currency Function(String code) currencyFor;
+  final StatisticsFigure figure;
+  final BigInt amountMinor;
+  final Currency currency;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: Text(
+              figure.label,
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+          ),
+          Flexible(child: MoneyText(amountMinor, currency: currency)),
+        ],
+      ),
+    );
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Trend
+// -----------------------------------------------------------------------------
+
+class _TrendSection extends StatelessWidget {
+  const _TrendSection({required this.viewModel, required this.onOpenBucket});
+
+  final StatisticsViewModel viewModel;
+  final ValueChanged<StatisticsTrendBucket> onOpenBucket;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final trend = this.trend;
+    final trend = viewModel.trend;
     if (trend == null || trend.isEmpty) {
       return FormSection(
         title: '收支趋势',
@@ -601,17 +1526,13 @@ class _TrendSection extends StatelessWidget {
         ],
       );
     }
+    final showCurrency = trend.series.length > 1;
     return FormSection(
+      key: const Key('statisticsTrend'),
       title: '收支趋势',
       icon: Icons.show_chart,
+      summary: '${trend.range.bucket.label}分桶',
       children: <Widget>[
-        Row(
-          children: <Widget>[
-            _LegendDot(color: kIncomeMoneyColor, label: '收入'),
-            const SizedBox(width: 12),
-            _LegendDot(color: theme.colorScheme.error, label: '支出'),
-          ],
-        ),
         for (final series in trend.series) ...<Widget>[
           if (showCurrency)
             Text(
@@ -620,131 +1541,354 @@ class _TrendSection extends StatelessWidget {
                 color: theme.colorScheme.primary,
               ),
             ),
-          SizedBox(
-            height: 120,
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: <Widget>[
-                  for (final bucket in series.buckets)
-                    _TrendBucketBar(
-                      bucket: bucket,
-                      maxValue: series.maxValueMinor,
-                    ),
-                ],
-              ),
+          _ChartSlot(
+            pointCount: series.buckets.length,
+            onRetry: viewModel.load,
+            builder: () => StatisticsTrendChart(
+              points: <StatisticsChartPoint>[
+                for (final bucket in series.buckets)
+                  StatisticsChartPoint(
+                    label: bucket.label,
+                    primary: bucket.incomeMinor.toDouble(),
+                    secondary: bucket.expenseMinor.toDouble(),
+                    priorPrimary: bucket.priorIncomeMinor?.toDouble(),
+                    priorSecondary: bucket.priorExpenseMinor?.toDouble(),
+                  ),
+              ],
+              kind: viewModel.chart.isCircular
+                  ? StatisticsChartType.column
+                  : viewModel.chart,
+              onPointTap: (int index) => onOpenBucket(series.buckets[index]),
             ),
           ),
+          const SizedBox(height: 8),
+          for (final bucket in series.buckets)
+            if (!bucket.isEmpty)
+              InkWell(
+                key: Key('statisticsBucket_${bucket.key}'),
+                onTap: () => onOpenBucket(bucket),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: kMinTouchTarget),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: Text(
+                            bucket.label,
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        ),
+                        MoneyText(
+                          bucket.incomeMinor,
+                          currency: viewModel.requireCurrency(
+                            series.currencyCode,
+                          ),
+                          tone: MoneyTone.income,
+                          style: theme.textTheme.bodySmall,
+                        ),
+                        const SizedBox(width: 8),
+                        MoneyText(
+                          bucket.expenseMinor,
+                          currency: viewModel.requireCurrency(
+                            series.currencyCode,
+                          ),
+                          tone: MoneyTone.expense,
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+          if (series.hasPrior)
+            Text(
+              '虚线与淡色柱为上年同期；点击桶仍按本期区间下钻。',
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
         ],
       ],
     );
   }
 }
 
-class _LegendDot extends StatelessWidget {
-  const _LegendDot({required this.color, required this.label});
+// -----------------------------------------------------------------------------
+// Asset trend
+// -----------------------------------------------------------------------------
 
-  final Color color;
-  final String label;
+class _AssetTrendSection extends StatelessWidget {
+  const _AssetTrendSection({required this.viewModel});
+
+  final StatisticsViewModel viewModel;
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
+    final theme = Theme.of(context);
+    final trend = viewModel.assetTrend;
+    if (trend == null || trend.isEmpty) {
+      return FormSection(
+        title: '资产走势',
+        icon: Icons.trending_up,
+        children: <Widget>[
+          Text(
+            '没有可重放的流水',
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        Container(
-          width: 8,
-          height: 8,
-          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        FormSection(
+          key: const Key('statisticsAssets'),
+          title: '资产与净值',
+          icon: Icons.trending_up,
+          summary: trend.range.label,
+          children: <Widget>[
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: <Widget>[
+                for (final bucket in <StatisticsBucket>[
+                  StatisticsBucket.day,
+                  StatisticsBucket.month,
+                  StatisticsBucket.quarter,
+                  StatisticsBucket.year,
+                ])
+                  ChoiceChip(
+                    key: Key('statisticsAssetBucket_${bucket.name}'),
+                    label: Text('按${bucket.label}'),
+                    selected: trend.range.bucket == bucket,
+                    onSelected: (bool selected) {
+                      if (selected) {
+                        viewModel.setAssetBucket(bucket);
+                      }
+                    },
+                  ),
+              ],
+            ),
+            for (final currency in trend.currencies) ...<Widget>[
+              const SizedBox(height: 8),
+              Text(
+                currency.currencyCode,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  color: theme.colorScheme.primary,
+                ),
+              ),
+              _assetTotals(context, currency),
+              const SizedBox(height: 8),
+              for (final account in currency.accounts)
+                _AccountAssetRow(
+                  account: account,
+                  currency: viewModel.requireCurrency(currency.currencyCode),
+                ),
+            ],
+          ],
         ),
-        const SizedBox(width: 4),
-        Text(label, style: Theme.of(context).textTheme.labelSmall),
+      ],
+    );
+  }
+
+  Widget _assetTotals(BuildContext context, AssetTrendCurrency currency) {
+    final theme = Theme.of(context);
+    if (currency.totals.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final last = currency.totals.last;
+    final formatter = viewModel.requireCurrency(currency.currencyCode);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        _MetricLabelRow(
+          label: '资产',
+          child: MoneyText(
+            last.assetsMinor,
+            currency: formatter,
+            tone: MoneyTone.neutral,
+          ),
+        ),
+        _MetricLabelRow(
+          label: '负债',
+          child: MoneyText(
+            last.liabilitiesMinor,
+            currency: formatter,
+            tone: MoneyTone.expense,
+          ),
+        ),
+        _MetricLabelRow(
+          label: '净值',
+          child: MoneyText(
+            last.netMinor,
+            currency: formatter,
+            tone: MoneyTone.neutral,
+          ),
+        ),
+        const SizedBox(height: 8),
+        StatisticsTrendChart(
+          points: <StatisticsChartPoint>[
+            for (final point in currency.totals)
+              StatisticsChartPoint(
+                label: point.label,
+                primary: point.assetsMinor.toDouble(),
+                secondary: point.liabilitiesMinor.toDouble(),
+                tertiary: point.netMinor.toDouble(),
+              ),
+          ],
+          kind: viewModel.chart == StatisticsChartType.column
+              ? StatisticsChartType.column
+              : StatisticsChartType.line,
+          primaryLabel: '资产',
+          secondaryLabel: '负债',
+          tertiaryLabel: '净值',
+          tertiaryColor: theme.colorScheme.primary,
+          onPointTap: (int index) {},
+        ),
       ],
     );
   }
 }
 
-class _TrendBucketBar extends StatelessWidget {
-  const _TrendBucketBar({required this.bucket, required this.maxValue});
+class _MetricLabelRow extends StatelessWidget {
+  const _MetricLabelRow({required this.label, required this.child});
 
-  final StatisticsTrendBucket bucket;
-  final BigInt maxValue;
+  final String label;
+  final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scale = maxValue.toDouble();
-    double ratio(BigInt value) =>
-        scale == 0 ? 0 : (value.abs().toDouble() / scale).clamp(0.0, 1.0);
-    // Four digit year labels need more room than a day number.
-    final width = bucket.label.length <= 2
-        ? 30.0
-        : 30.0 + (bucket.label.length - 2) * 8;
-    return SizedBox(
-      width: width,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
         children: <Widget>[
           Expanded(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                Expanded(
-                  child: _TrendBar(
-                    ratio: ratio(bucket.incomeMinor),
-                    color: kIncomeMoneyColor,
-                  ),
-                ),
-                const SizedBox(width: 2),
-                Expanded(
-                  child: _TrendBar(
-                    ratio: ratio(bucket.expenseMinor),
-                    color: theme.colorScheme.error,
-                  ),
-                ),
-              ],
-            ),
+            child: Text(label, style: Theme.of(context).textTheme.bodyMedium),
           ),
-          const SizedBox(height: 4),
-          Text(
-            bucket.label,
-            textAlign: TextAlign.center,
-            maxLines: 1,
-            style: theme.textTheme.labelSmall,
-          ),
+          child,
         ],
       ),
     );
   }
 }
 
-class _TrendBar extends StatelessWidget {
-  const _TrendBar({required this.ratio, required this.color});
+class _AccountAssetRow extends StatelessWidget {
+  const _AccountAssetRow({required this.account, required this.currency});
 
-  final double ratio;
-  final Color color;
+  final AssetTrendAccountSeries account;
+  final Currency currency;
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (BuildContext context, BoxConstraints constraints) {
-        final height = constraints.maxHeight * ratio;
-        if (height <= 0) {
-          return const SizedBox.shrink();
-        }
-        return Align(
-          alignment: Alignment.bottomCenter,
-          child: Container(
-            width: 8,
-            height: height,
-            decoration: BoxDecoration(
-              color: color,
-              borderRadius: BorderRadius.circular(2),
+    final theme = Theme.of(context);
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: kMinTouchTarget),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: Text(
+              account.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: account.hidden
+                    ? theme.colorScheme.onSurfaceVariant
+                    : null,
+              ),
             ),
           ),
-        );
-      },
+          if (account.isLiability)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: Text('负债', style: theme.textTheme.labelSmall),
+            ),
+          MoneyText(account.closingMinor, currency: currency),
+        ],
+      ),
+    );
+  }
+}
+
+/// Renders a chart, or the complete fallback text when it cannot be drawn.
+///
+/// A chart is an extra reading of the same figures the list below already
+/// shows. When the data scale is beyond what the chart can draw legibly, the
+/// slot states why and offers a retry that re-reads the view; the text rows
+/// stay visible either way, so no figure is ever lost.
+class _ChartSlot extends StatefulWidget {
+  const _ChartSlot({
+    required this.builder,
+    required this.pointCount,
+    required this.onRetry,
+  });
+
+  final Widget Function() builder;
+
+  /// Number of points the chart would draw.
+  final int pointCount;
+  final Future<void> Function() onRetry;
+
+  /// Largest point count a chart still draws legibly.
+  static const int maxPoints = 124;
+
+  @override
+  State<_ChartSlot> createState() => _ChartSlotState();
+}
+
+class _ChartSlotState extends State<_ChartSlot> {
+  bool _retrying = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    if (widget.pointCount <= _ChartSlot.maxPoints) {
+      return widget.builder();
+    }
+    return Card(
+      key: const Key('statisticsChartFallback'),
+      color: theme.colorScheme.surfaceContainerHighest,
+      elevation: 0,
+      margin: const EdgeInsets.only(bottom: 8),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+        child: Row(
+          children: <Widget>[
+            Icon(
+              Icons.bar_chart_outlined,
+              size: 18,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                '数据点过多，图表暂不呈现；下方文字列表是完整结果。',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+            TextButton(
+              key: const Key('statisticsChartRetry'),
+              onPressed: _retrying
+                  ? null
+                  : () async {
+                      setState(() => _retrying = true);
+                      try {
+                        await widget.onRetry();
+                      } finally {
+                        if (mounted) {
+                          setState(() => _retrying = false);
+                        }
+                      }
+                    },
+              child: const Text('重试'),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -770,7 +1914,7 @@ class _CaliberNote extends StatelessWidget {
             style: style,
           ),
           const SizedBox(height: 4),
-          Text('分类占比逐行四舍五入到 0.1%，各行之和可能不是 100.0%。', style: style),
+          Text('占比逐行四舍五入到 0.1%，各行之和可能不是 100.0%。', style: style),
         ],
       ),
     );

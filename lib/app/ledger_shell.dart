@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../ui/core/balance_visibility.dart';
 import '../ui/core/layout.dart';
 import '../ui/core/motion.dart';
 import '../ui/core/tokens.dart';
@@ -129,37 +130,46 @@ class _LedgerShellState extends State<LedgerShell> {
         ],
       ),
     );
-    return Scaffold(
-      backgroundColor: wide ? kSurfaceContainerLow : kSurface,
-      body: wide
-          ? Row(
-              children: <Widget>[
-                _WideNavigation(
-                  selectedIndex: _index,
-                  onSelected: _select,
-                  extended: extended,
-                  onEntry: _openEntry,
-                ),
-                const VerticalDivider(width: 1),
-                Expanded(child: content),
-              ],
-            )
-          : content,
-      bottomNavigationBar: wide
-          ? null
-          : DecoratedBox(
-              decoration: BoxDecoration(
-                border: Border(
-                  top: BorderSide(
-                    color: Theme.of(context).colorScheme.outlineVariant,
+    // The hidden balance switch is global: every amount below the shell reads
+    // it once from here, so flipping it rebuilds the masked values only.
+    return ListenableBuilder(
+      listenable: widget.store.preferences,
+      builder: (BuildContext context, Widget? child) => BalanceVisibility(
+        hidden: widget.store.preferences.hideBalances,
+        child: child!,
+      ),
+      child: Scaffold(
+        backgroundColor: wide ? kSurfaceContainerLow : kSurface,
+        body: wide
+            ? Row(
+                children: <Widget>[
+                  _WideNavigation(
+                    selectedIndex: _index,
+                    onSelected: _select,
+                    extended: extended,
+                    onEntry: _openEntry,
+                  ),
+                  const VerticalDivider(width: 1),
+                  Expanded(child: content),
+                ],
+              )
+            : content,
+        bottomNavigationBar: wide
+            ? null
+            : DecoratedBox(
+                decoration: BoxDecoration(
+                  border: Border(
+                    top: BorderSide(
+                      color: Theme.of(context).colorScheme.outlineVariant,
+                    ),
                   ),
                 ),
+                child: _BottomNavigation(
+                  selectedIndex: _index,
+                  onSelected: _select,
+                ),
               ),
-              child: _BottomNavigation(
-                selectedIndex: _index,
-                onSelected: _select,
-              ),
-            ),
+      ),
     );
   }
 }

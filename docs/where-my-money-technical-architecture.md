@@ -105,7 +105,20 @@ SQLite 使用 WAL、`synchronous=FULL`、外键和有限忙等待。首期使用
 
 版本 4 需要重建 `app_settings`、`account_groups`、`accounts` 与 `categories`（新增 `custom_icon_id` 与“恰好一项图标”的表级约束），因此迁移在事务外关闭 `PRAGMA foreign_keys`——SQLite 在事务内会忽略该 pragma——事务内再执行建表、重建与创建索引，并在 `finally` 中恢复外键。图标回填使用 `coalesce(builtin_icon_key, <当前显示的回退键>)`，`make-migrations` 生成的步骤与快照必须与迁移助手一并提交。测试覆盖 v3→v4、v1→v4、各阶段故障注入与回滚后重开。 [数据库设计 §7](where-my-money-database-design.md#7-初始化迁移与实现验证) · [Drift 逐版迁移](https://drift.simonbinder.eu/migrations/step_by_step/)
 
-### 3.5 构建身份与账本隔离
+### 3.5 统计与资产走势的口径
+
+统计读取只产出原子事实，派生全部在纯 Dart 规则里完成，因此同一份事实可以由列表、统计与概览三种视图共用而不产生第二套口径：
+
+- **流量事实**：按 `local_date` × 流向 × 币种 × 账户 × 根分类 × 分类分组，转账拆成转出与转入两条腿。总览、分类构成、账户构成、任意分桶趋势、同比与交易日历都由它折叠。
+- **标签事实**：按 `local_date` × 流向 × 币种 × 标签分组，左连接标签表，因此没有标签的流水落进「无标签」而不是消失；占比分母取自流量事实，所以多标签流水不会被重复计入合计。
+- **金额分布事实**：逐笔 `(流向, 币种, 本地日期, 金额)` 投影，只在需要中位数、P90 与前五大占比时读取，其合计必须等于流量事实同口径合计，否则该币种不出结果。
+- **余额事实**：按 `(local_date, occurred_at_ms, id)` 顺序重放全部已提交流水，Dart 侧用 `BigInt` 逐笔累加，得到每账户每保存日期的余额序列（期初 + 逐笔作用后的余额）。符号沿用 `BalanceRules`，余额调整计入所属账户，转账同时影响两侧。
+
+**结构看当前时点、走势看重放。** 账户当前余额仍由 `AccountBalanceReader` 的 SQL 聚合给出，资产走势由流水重放给出，两者是两条读取路径但只有一套口径：重放到当前日期的期末余额必须等于该账户余额，这条不变量由 `test/data/asset_trends_repository_test.dart` 的期末余额比对守住。资产走势不引入余额快照表，也不复用账户余额字段，因此不存在第二条写入路径。
+
+统计页的视图偏好（期间、过滤器、分析类型、指标、维度、排序、图表类型与对比开关）与隐藏余额开关保存在 `app_settings`；偏好只影响呈现，读取路径不因打开统计页而写入任何账本行。 [数据库设计 §6](where-my-money-database-design.md#6-查询与索引) · [统计规格](../openspec/specs/statistics/spec.md)
+
+### 3.6 构建身份与账本隔离
 
 账本路径由应用标识推导：`LedgerDatabaseOpener` 经方法通道取 Kotlin 的 `getNoBackupFilesDir()`，账本、媒体副本、自定义图标与草稿都落在 `/data/data/<applicationId>/no_backup/`。Dart 侧没有硬编码路径，因此隔离只取决于构建身份，不需要运行时分支。`android/app/build.gradle.kts` 让生产标识固定为 `top.kariscode.wmm`，调试与性能构建追加 `.debug` 后缀：
 

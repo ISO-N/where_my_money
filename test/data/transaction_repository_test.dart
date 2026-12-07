@@ -842,6 +842,102 @@ void main() {
     );
   });
 
+  /// One cross currency transfer on the fifth, plus income and expense on the
+  /// second and the third.
+  Future<List<String>> loadKinds(TransactionFilter filter) async {
+    final page = await ledger.store.transactions.loadPage(
+      filter: filter,
+      limit: 50,
+    );
+    return <String>[
+      for (final item in page.items)
+        '${item.record.id}:${item.record.kind.code}',
+    ];
+  }
+
+  test(
+    'currency filter matches either side of a transfer exactly once',
+    () async {
+      await createIncome(day: 2);
+      await createExpense(day: 3);
+      final transferId = await ledger.store.transactions.createTransaction(
+        TransactionInput(
+          kind: TransactionKind.transfer,
+          sourceAccountId: cnyAccount,
+          destinationAccountId: usdAccount,
+          amountMinor: 30000,
+          destinationAmountMinor: 4200,
+          categoryId: transferCategory,
+          occurredAt: ledger.store.timeService.resolveLocal(
+            wall: wall(5),
+            timezoneId: 'Asia/Shanghai',
+          ),
+          note: '',
+          isOpeningBalance: false,
+          tagIds: const <int>{},
+        ),
+      );
+
+      // The source currency of the transfer is CNY, like the two plain rows.
+      expect(
+        await loadKinds(
+          const TransactionFilter(currencyCodes: <String>{'CNY'}),
+        ),
+        <String>['$transferId:transfer', '2:expense', '1:income'],
+      );
+      // The destination currency alone still returns the transfer, and only it.
+      expect(
+        await loadKinds(
+          const TransactionFilter(currencyCodes: <String>{'USD'}),
+        ),
+        <String>['$transferId:transfer'],
+      );
+      // Both sides selected never duplicates the single row.
+      expect(
+        await loadKinds(
+          const TransactionFilter(currencyCodes: <String>{'CNY', 'USD'}),
+        ),
+        hasLength(3),
+      );
+      expect(
+        await loadKinds(
+          const TransactionFilter(
+            currencyCodes: <String>{'USD'},
+            kinds: <TransactionKind>{TransactionKind.expense},
+          ),
+        ),
+        isEmpty,
+      );
+    },
+  );
+
+  test('currency filter counts a matching transfer once', () async {
+    await ledger.store.transactions.createTransaction(
+      TransactionInput(
+        kind: TransactionKind.transfer,
+        sourceAccountId: cnyAccount,
+        destinationAccountId: usdAccount,
+        amountMinor: 30000,
+        destinationAmountMinor: 4200,
+        categoryId: transferCategory,
+        occurredAt: ledger.store.timeService.resolveLocal(
+          wall: wall(5),
+          timezoneId: 'Asia/Shanghai',
+        ),
+        note: '',
+        isOpeningBalance: false,
+        tagIds: const <int>{},
+      ),
+    );
+    final page = await ledger.store.transactions.loadPage(
+      filter: const TransactionFilter(currencyCodes: <String>{'CNY', 'USD'}),
+      limit: 50,
+      includeTotal: true,
+    );
+    expect(page.items, hasLength(1));
+    expect(page.totalCount, 1);
+  });
+
   test('query plans use the intended indexes', () async {
     Future<List<String>> plan(String sql, List<Object?> args) async {
       final rows = await ledger.database

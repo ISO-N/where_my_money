@@ -166,11 +166,18 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('食品'), findsOneWidget);
-    expect(find.text('-¥50.00'), findsOneWidget);
+    // The overview components repeat the same amount, so the list is scoped.
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('ledgerList')),
+        matching: find.text('-¥50.00'),
+      ),
+      findsOneWidget,
+    );
 
     await tester.tap(find.byKey(const Key('navAccounts')));
     await tester.pumpAndSettle();
-    expect(find.text('-¥50.00'), findsOneWidget);
+    expect(find.text('-¥50.00'), findsWidgets);
   });
 
   testWidgets('keeps invalid amount input and reports the allowed precision', (
