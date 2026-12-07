@@ -10,6 +10,7 @@ import 'package:where_my_money/domain/models/transaction_template.dart';
 import 'package:where_my_money/domain/repositories/account_repository.dart';
 import 'package:where_my_money/domain/repositories/category_repository.dart';
 import 'package:where_my_money/domain/repositories/tag_repository.dart';
+import 'package:where_my_money/ui/features/settings/views/settings_page.dart';
 
 import '../support/test_ledger.dart';
 import '../support/viewport.dart';
@@ -180,7 +181,18 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.text('数据字典'), findsOneWidget);
       expect(find.text('记账与显示偏好'), findsOneWidget);
+      // The system section is the last card of a scrolling settings page.
+      final settingsList = find
+          .descendant(
+            of: find.byType(SettingsPage),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      await tester.drag(settingsList, const Offset(0, -600));
+      await tester.pumpAndSettle();
       expect(find.text('系统与更新'), findsOneWidget);
+      await tester.drag(settingsList, const Offset(0, 600));
+      await tester.pumpAndSettle();
 
       // The two management pages opened from settings must also lay out.
       await tester.tap(find.text('分类管理'));

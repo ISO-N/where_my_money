@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:where_my_money/app/app.dart';
 import 'package:where_my_money/app/ledger_store.dart';
+import 'package:where_my_money/data/database/app_database.dart';
 import 'package:where_my_money/domain/models/account_type.dart';
 import 'package:where_my_money/domain/models/transaction_kind.dart';
 import 'package:where_my_money/domain/models/transaction_record.dart';
@@ -27,7 +28,7 @@ Future<void> _openTags(WidgetTester tester) async {
   await tester.tap(find.byKey(const Key('navSettings')));
   await tester.pumpAndSettle();
   // The settings page reports the real ledger schema version.
-  expect(find.text('版本 6'), findsOneWidget);
+  expect(find.text('版本 ${AppDatabase.currentSchemaVersion}'), findsOneWidget);
   await tester.tap(find.text('标签管理'));
   await tester.pumpAndSettle();
 }
