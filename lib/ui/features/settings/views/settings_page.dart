@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../app/ledger_store.dart';
@@ -10,6 +11,7 @@ import '../../categories/views/category_management_page.dart';
 import '../../tags/views/tag_management_page.dart';
 import '../view_models/settings_view_model.dart';
 import 'app_update_page.dart';
+import 'debug_mock_data_page.dart';
 
 /// Ledger settings grouped into data dictionary, recording preferences and
 /// system entries.
@@ -18,9 +20,18 @@ import 'app_update_page.dart';
 /// dictionary and the system card in the left column and the recording
 /// preferences in the right one, so neither column is a stretched single card.
 class SettingsPage extends StatefulWidget {
-  const SettingsPage({super.key, required this.store});
+  const SettingsPage({super.key, required this.store, this.debugTools});
 
   final LedgerStore store;
+
+  /// Whether the debug only entries are shown.
+  ///
+  /// Defaults to [kDebugMode]. The parameter exists so a widget test can assert
+  /// both states: a test always runs in debug mode, so reading [kDebugMode]
+  /// directly would make the release behaviour untestable.
+  final bool? debugTools;
+
+  bool get showsDebugTools => debugTools ?? kDebugMode;
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -54,6 +65,15 @@ class _SettingsPageState extends State<SettingsPage> {
     await Navigator.of(context).push<void>(
       ledgerPageRoute<void>(
         builder: (BuildContext context) => AppUpdatePage(store: widget.store),
+      ),
+    );
+  }
+
+  Future<void> _openMockData() async {
+    await Navigator.of(context).push<void>(
+      ledgerPageRoute<void>(
+        builder: (BuildContext context) =>
+            DebugMockDataPage(store: widget.store),
       ),
     );
   }
@@ -280,6 +300,17 @@ class _SettingsPageState extends State<SettingsPage> {
             title: const Text('数据版本'),
             subtitle: Text('版本 ${widget.store.database.schemaVersion}'),
           ),
+          if (widget.showsDebugTools) ...<Widget>[
+            const Divider(height: 1),
+            ListTile(
+              key: const Key('settingsMockData'),
+              leading: const Icon(Icons.science_outlined),
+              title: const Text('模拟数据'),
+              subtitle: const Text('调试构建专用：批量生成流水以验证列表、账户与统计'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: _openMockData,
+            ),
+          ],
         ],
       ),
     );

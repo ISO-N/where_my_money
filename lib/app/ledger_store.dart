@@ -34,6 +34,7 @@ import '../domain/repositories/transaction_repository.dart';
 import '../domain/repositories/transaction_template_repository.dart';
 import '../domain/time/ledger_time_service.dart';
 import '../domain/use_cases/batch_transaction_use_case.dart';
+import '../domain/use_cases/generate_mock_data_use_case.dart';
 import '../domain/use_cases/migrate_account_transactions_use_case.dart';
 import '../domain/use_cases/reconcile_account_use_case.dart';
 import '../domain/use_cases/scheduled_transaction_scheduler.dart';
@@ -78,6 +79,7 @@ class LedgerStore {
     required this.statistics,
     required this.settings,
     required this.batch,
+    required this.mockData,
     required this.reconcile,
     required this.migration,
     required this.mediaFiles,
@@ -111,6 +113,9 @@ class LedgerStore {
 
   /// Batch entry and history batch actions over [transactions].
   final BatchTransactionUseCase batch;
+
+  /// Debug build only: fills the ledger with generated mock data.
+  final GenerateMockDataUseCase mockData;
 
   /// Account reconciliation previews, summaries and confirmations.
   final ReconcileAccountUseCase reconcile;
@@ -211,9 +216,7 @@ class LedgerStore {
     final timeService = LedgerTimeService(timeSource: timeSource);
     final resolvedMediaFiles =
         mediaFiles ??
-        MediaFileStore(
-          platform: platform ?? const UnavailableLedgerPlatform(),
-        );
+        MediaFileStore(platform: platform ?? const UnavailableLedgerPlatform());
     final media = MediaCoordinator(
       store: resolvedMediaFiles,
       database: database,
@@ -249,22 +252,25 @@ class LedgerStore {
       timeSource: timeSource,
       timeService: timeService,
     );
+    final accountRepository = DriftAccountRepository(
+      database: database,
+      writeQueue: writeQueue,
+      timeSource: timeSource,
+      currencies: currencies,
+    );
+    final categoryRepository = DriftCategoryRepository(
+      database: database,
+      writeQueue: writeQueue,
+    );
+    final batch = BatchTransactionUseCase(transactions: transactions);
     return LedgerStore(
       database: database,
       writeQueue: writeQueue,
       currencies: currencies,
       timeSource: timeSource,
       timeService: timeService,
-      accounts: DriftAccountRepository(
-        database: database,
-        writeQueue: writeQueue,
-        timeSource: timeSource,
-        currencies: currencies,
-      ),
-      categories: DriftCategoryRepository(
-        database: database,
-        writeQueue: writeQueue,
-      ),
+      accounts: accountRepository,
+      categories: categoryRepository,
       tags: DriftTagRepository(database: database, writeQueue: writeQueue),
       transactions: transactions,
       statistics: DriftStatisticsRepository(database: database),
@@ -272,7 +278,14 @@ class LedgerStore {
         database: database,
         writeQueue: writeQueue,
       ),
-      batch: BatchTransactionUseCase(transactions: transactions),
+      batch: batch,
+      mockData: GenerateMockDataUseCase(
+        accounts: accountRepository,
+        categories: categoryRepository,
+        batch: batch,
+        currencies: currencies,
+        timeService: timeService,
+      ),
       reconcile: ReconcileAccountUseCase(
         repository: reconciliation,
         timeService: timeService,
