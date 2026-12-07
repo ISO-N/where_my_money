@@ -15,6 +15,7 @@
 | 本地日期与时区 | `TEXT`、`INTEGER` | 日期使用固定宽度 `YYYY-MM-DD`。时区名称使用 IANA 标识，偏移使用分钟。时区计算使用随应用提供的离线规则。 |
 | 布尔值与枚举 | `INTEGER`、`TEXT` | 布尔值以 `CHECK` 限定为 0 或 1。枚举保存稳定的代码值。 |
 | 金额 | `INTEGER` | 采用币种最小单位。普通金额为正，余额调整用带符号差额。单个落库金额绝对值上限采用参考项目的 `999999999999999` 最小单位。解析时拒绝超出该币种精度的输入。 |
+| 汇率 | `INTEGER` | 以 `1e8` 放大的定点整数保存，含义恒为「1 CNY = rate / 1e8 该币种」。`1e8` 是基准行本身，也是最小可表示汇率 `1e-8`。任意币种对由两行相除得出，不存反向汇率，也不存币种对。 |
 | 可空与删除 | `NULL`、外键 | 字段默认必填，下文明确标为可空的字段例外。外键默认 `ON DELETE RESTRICT`。流水标签、流水附件、模板标签、草稿附件、计划规则值和计划期次在各自所属实体删除时级联清除。计划行本身软删除，计划期次的交易快照列刻意不建外键，历史或待处理快照不锁定账户、分类、标签，也不阻止其删除。 |
 
 ### 1.2 实体关系
@@ -24,6 +25,8 @@ erDiagram
     ACCOUNT_GROUPS o|--o{ ACCOUNTS : groups
     ACCOUNT_TYPES ||--o{ ACCOUNTS : categorizes
     CURRENCIES ||--o{ ACCOUNTS : denominates
+    CURRENCIES ||--o{ EXCHANGE_RATES : rates
+    CURRENCIES ||--o{ EXCHANGE_RATE_OVERRIDES : overrides
     ACCOUNTS ||--o| ACCOUNT_RECONCILIATIONS : reconciles
     ACCOUNTS ||--o{ TRANSACTIONS : source
     ACCOUNTS o|--o{ TRANSACTIONS : destination
@@ -158,7 +161,7 @@ erDiagram
 
 | 表 | 字段 | 约束和用途 |
 | --- | --- | --- |
-| `app_settings` | `id INTEGER PK CHECK (id = 1)`、`auto_save_draft INTEGER DEFAULT 1`、`auto_post_scheduled_transactions INTEGER DEFAULT 1`、`credit_card_display TEXT DEFAULT 'debt'` | 单行设置。信用卡列表可显示欠款 `debt` 或可用额度 `available_credit`。`auto_post_scheduled_transactions` 是全局自动入账开关，新建账本和从旧版本升级的账本都默认为开启；它与计划的 `paused` 相互独立，两者都启用才自动入账。 |
+| `app_settings` | `id INTEGER PK CHECK (id = 1)`、`auto_save_draft INTEGER DEFAULT 1`、`auto_post_scheduled_transactions INTEGER DEFAULT 1`、`credit_card_display TEXT DEFAULT 'debt'`、`exchange_rate_source TEXT DEFAULT 'euro_central_bank'`、`exchange_rate_cache_expiration INTEGER DEFAULT 0`、`auto_update_exchange_rates INTEGER DEFAULT 0`、`exchange_rate_sort TEXT DEFAULT 'code'`、`exchange_rate_proxy TEXT DEFAULT 'system'`、`exchange_rate_skip_tls_verify INTEGER DEFAULT 0` | 单行设置。信用卡列表可显示欠款 `debt` 或可用额度 `available_credit`。`auto_post_scheduled_transactions` 是全局自动入账开关，新建账本和从旧版本升级的账本都默认为开启；它与计划的 `paused` 相互独立，两者都启用才自动入账。汇率相关列分别为：所选数据源标识（`CHECK` 限定 20 个官方源与 `user_custom`）、缓存秒数（`0` 表示缓存不过期，负值表示禁用缓存，因此每次进入汇率页都刷新）、打开汇率页时是否自动刷新一次（默认关闭）、汇率页排序（`code` / `name` / `rate`）、请求代理（`system` / `none` / 代理 URL）与是否跳过 TLS 校验（默认关闭）。 |
 | `transaction_drafts` | `id`、`slot_key TEXT UNIQUE`、`payload_version INTEGER`、`payload_json TEXT`、`updated_at_ms INTEGER` | 槽位键固定为 `new`、`edit:<transactionId>`、`batch`。`payload_json` 保存尚未完成的表单原文（金额、目标余额、日期与时间原文、类型、账户、分类、标签、备注、时区）及批量草稿各子项的稳定键与加入顺序。`payload_version` 与账本版本独立，未知版本整条忽略而不是猜测解码。 |
 | `media_files` | `id`、`relative_path TEXT UNIQUE`、`mime_type TEXT`、`byte_size INTEGER`、`created_at_ms INTEGER` | 只登记完整可读的私有文件副本。路径为应用生成的不可变标识，正整数文件长度。 |
 | `transaction_attachments` | `transaction_id INTEGER`、`media_file_id INTEGER`、`sort_order INTEGER` | 前两列为组合主键。删除流水时清理关联，文件记录受引用保护。每笔最多十张。 |
@@ -171,6 +174,15 @@ erDiagram
 2. 构造正式流水关联时引用已登记的文件。图片替换使用新路径，保留旧副本直到数据库提交。草稿正式保存时，流水、关联和草稿清理在一个事务内完成。草稿关闭时的编辑临时文件也受同一文件发布规则保护，在会话结束或中断恢复后清理。
 3. 启动或空闲时清理遗留临时文件、无数据库记录的已发布文件，以及无任何流水、草稿或图标引用的媒体。清理跳过活跃编辑会话持有的文件。对无引用记录先提交删除记录，再清理文件。进程中断后可继续清理，已提交引用的文件不参与清理。文件外部损坏时保留流水，标示对应图片不可用。
 4. 编辑草稿的流水已删除时清除编辑槽位。恢复其他草稿时重新校验所选账户、分类和标签，保留可用输入供用户修正；已不可用的图片标示后移除。正式提交在同一事务内清除对应槽位并登记最终图片关联，提交失败保留草稿与图片；主动丢弃或确认放弃未保存改动后清除槽位，其专属图片由清理回收。 [参考项目图片元数据](../reference/ezbookkeeping/pkg/models/transaction_picture_info.go#L11)
+
+### 5.2 汇率、覆盖与基准币
+
+| 表 | 字段 | 约束和用途 |
+| --- | --- | --- |
+| `exchange_rates` | `currency TEXT PK`、`rate_scaled INTEGER NULL`、`source TEXT NULL`、`fetched_at_ms INTEGER NULL` | 每币种至多一行，建库与升级时为全部内置币种预置，因此「未设」是被存下来的答案而不是缺失行。`rate_scaled` 可空且必须为正；`source` 与 `fetched_at_ms` 成对记录最近一次刷新；基准行 `CNY` 只能是 `100000000`，且不写来源与时间。一次刷新整体替换本表的抓取值，`user_custom` 源不写本表。 |
+| `exchange_rate_overrides` | `currency TEXT`、`deleted_at_ms INTEGER`、`rate_scaled INTEGER`、`created_at_ms INTEGER`、`updated_at_ms INTEGER` | 前两列为组合主键，`(currency, deleted_at_ms)`。`deleted_at_ms = 0` 表示当前生效版本，大于零表示该版本被取代或删除的时刻，历史版本只保留数据、不参与任何换算。部分唯一索引 `exchange_rate_overrides_current (currency) WHERE deleted_at_ms = 0` 构造性保证同一币种至多一个生效覆盖。`CNY` 不允许出现在本表。 |
+
+有效汇率 = 当前覆盖 `??` 抓取值 `??` 未设，未设绝不当作 `1`。覆盖的新增、修改与删除在同一个事务内「把旧行标记停止时刻 + 插入新行」，停止时刻取 `max(当前毫秒, 该币种已有最大停止时刻 + 1)`，避免同一毫秒内的两次操作撞上组合主键。抓取结果与覆盖都经同一写入队列写入，网络请求在队列与事务之外完成。
 
 ## 6. 查询与索引
 
@@ -188,6 +200,8 @@ erDiagram
 | 层级、排序和删除检查 | 在 `accounts(group_id, sort_order, id)`、`categories(parent_id, sort_order, id)`、`tags(group_id, sort_order, id)` 建索引。为模板的来源账户、目标账户、分类及 `template_tags(tag_id, template_id)` 建反向索引，以便检查删除约束。 |
 
 外键执行删除检查所需的其他子键根据实际查询补齐。用 `EXPLAIN QUERY PLAN` 核实账户两侧查询、标签组合及日期分页的索引使用。
+
+汇率的读取按主键进行：`exchange_rates` 全表 158 行一次取回，`exchange_rate_overrides` 只按 `(currency, deleted_at_ms = 0)` 读取生效行，两者都命中主键或部分唯一索引，不需要额外索引。
 
 统计同样以此核实，并按实测结论为 v7 补齐了索引：
 
@@ -213,6 +227,8 @@ erDiagram
 
 版本 7 只增加统计读取所需的三个索引（`transactions(local_date, kind)`、`transactions(source_account_id, local_date)`、`transactions(destination_account_id, local_date) WHERE destination_account_id IS NOT NULL`）与 `app_settings` 的三个视图偏好列：`hide_balances`（默认关闭）、`overview_layout`（可空，空表示使用默认概览布局）与 `statistics_preferences`（可空，空表示使用默认统计偏好）。`app_settings` 增加了 `hide_balances` 的取值约束，因此该表按现行定义重建，重建逐行保留原值；不新增任何引用检查，既有流水、余额、对账与设置值都不变。
 
+版本 8 增加 `exchange_rates` 与 `exchange_rate_overrides` 两张表及其部分唯一索引，并为 `app_settings` 增加六个汇率列。升级时为 `currencies` 中已有的每个币种插入一行空的 `exchange_rates`，`CNY` 行直接写入固定的 `100000000`，覆盖表初始为空。此次升级不读取、不推断也不改写任何流水、余额、分类、标签、模板、计划、对账或既有设置值，因此升级后的账本在第一次刷新或手工录入之前，除基准币外的币种全部为未设汇率。`app_settings` 因新增带默认值与 `CHECK` 的列而按现行定义重建，重建逐行保留原值。
+
 外键检查需要临时关闭 `PRAGMA foreign_keys`，且 SQLite 在事务内会忽略该 pragma，所以迁移在打开事务之前关闭、在 `finally` 中恢复。同一原子升级事务内可连续执行 v1→v2→v3→v4→v5→v6。任一步骤失败或迁移后的外键检查失败时，结构、数据与 `user_version` 一并回滚，原文件仍可打开并在故障消除后重试；应用不支持更高版本时不修改文件。 [Drift 迁移工作流](where-my-money-technical-architecture.md#34-数据升级与恢复) · [参考项目数据库调查](reference/ezbookkeeping-数据库设计.md) · [SQLite PRAGMA](https://www.sqlite.org/pragma.html)
 
 | 实现验证 | 检查内容 |
@@ -223,6 +239,7 @@ erDiagram
 | 计划生命周期 | 覆盖平年、闰年、30 日月、31 日月、月底倒数日期、夏令时、到期后结束、暂停后恢复、跨时区编辑、删除生成流水及设备时钟回拨。分别在期次提交前和流水提交后模拟中断，确认无重复入账。 |
 | 文件与升级 | 覆盖复制失败、磁盘空间不足、重命名后与数据库提交后中断、替换失败、草稿恢复和多处共用文件清理。用旧版本账本验证迁移后的余额、引用、附件路径和计划期次。 |
 | 模板 | 覆盖三类模板往返、同名独立身份、0/2/3 位币种金额、标签最终集合上限、隐藏引用按角色保留、排序含隐藏项、删除仅级联自身标签关联，以及模板维护不改余额、流水修订或对账状态。 |
+| 汇率与迁移 | 覆盖 v7→v8 后全部币种各有 1 行、基准行恰为 `1e8`、覆盖表为空；部分唯一索引拒绝同币种第二个生效覆盖，`CNY` 不能写入覆盖；历史版本可插入但不参与有效汇率；升级不改写任何流水、账户修订或既有设置值。 |
 
 ## 8. 需求与章节对照
 
@@ -234,3 +251,4 @@ erDiagram
 | CA-01 至 CA-04、TA-01 至 TA-05 | §3、§6 的两级分类、预设、标签关联和筛选 |
 | TP-01 至 TP-06 | §3–§4 的模板字段、期次生成、快照、去重及补记事务，§6 的日历查询 |
 | OF-01 至 OF-05 | §1–§2、§5、§7 的本地存储、外键、写入一致性、故障恢复和迁移 |
+| 汇率（`exchange-rates`） | §1.1 的定点表示、§5.2 的两张表与有效汇率优先级、§6 的读取路径、§7 的 v8 迁移 |

@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 
 import '../../domain/models/account_type.dart';
+import '../../domain/models/exchange_rate.dart';
 import '../../domain/models/icon_keys.dart';
 import '../resources/currencies.dart';
 import 'app_database.steps.dart';
@@ -9,7 +10,7 @@ import 'tables.dart';
 
 part 'app_database.g.dart';
 
-/// The version 7 ledger database.
+/// The version 8 ledger database.
 ///
 /// One instance owns a single SQLite connection (opened on a background
 /// isolate by [LedgerDatabaseOpener]). Every business write goes through
@@ -37,6 +38,8 @@ part 'app_database.g.dart';
     ScheduledPlans,
     ScheduledPlanRuleValues,
     ScheduledOccurrences,
+    ExchangeRates,
+    ExchangeRateOverrides,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -47,7 +50,7 @@ class AppDatabase extends _$AppDatabase {
   /// Exposed as a constant so tests (and test doubles that pretend to be a newer
   /// application) can refer to it instead of pinning a literal that goes stale
   /// with every schema bump.
-  static const int currentSchemaVersion = 7;
+  static const int currentSchemaVersion = 8;
 
   @override
   int get schemaVersion => currentSchemaVersion;
@@ -140,6 +143,13 @@ class AppDatabase extends _$AppDatabase {
   /// the hidden balance switch and the two view preference documents. No
   /// stored transaction, balance, reconciliation or setting value changes; an
   /// upgraded ledger keeps every amount visible and shows the default layouts.
+  ///
+  /// Version 8 adds the single value exchange rate table and the versioned
+  /// manual override table, plus six exchange rate settings. Every bundled
+  /// currency gains one rate row with no fetched value, the base currency row
+  /// carries its fixed `1e8`, and the override table starts empty: an upgraded
+  /// ledger has no rate to show until the user refreshes or enters one, and no
+  /// existing amount, balance or setting is reinterpreted.
   Future<void> runVersionedMigrations(
     Migrator migrator, {
     required int from,
@@ -192,6 +202,40 @@ class AppDatabase extends _$AppDatabase {
                 schema.appSettings.hideBalances,
                 schema.appSettings.overviewLayout,
                 schema.appSettings.statisticsPreferences,
+              ],
+            ),
+          );
+        },
+        from7To8: (Migrator m, Schema8 schema) async {
+          // Both new tables reference `currencies`, which already exists, so
+          // the order is only about the index following its table.
+          await m.createTable(schema.exchangeRates);
+          await m.createTable(schema.exchangeRateOverrides);
+          await m.createIndex(schema.exchangeRateOverridesCurrent);
+          // Every currency this ledger knows gains one unset rate row, and the
+          // fixed base row gains its `1e8`. Using the table instead of the
+          // bundled list keeps a ledger whose currency set was seeded by an
+          // older build consistent with what it actually contains.
+          await customStatement(
+            'INSERT INTO exchange_rates '
+            '(currency, rate_scaled, source, fetched_at_ms) '
+            "SELECT code, CASE WHEN code = 'CNY' THEN 100000000 ELSE NULL END, "
+            'NULL, NULL FROM currencies',
+          );
+          // Existing ledgers keep every setting value and gain the exchange
+          // rate preferences with their defaults: the ECB source, a cache
+          // without expiry, automatic refresh off, sorting by code, the system
+          // proxy and certificate checks on.
+          await m.alterTable(
+            TableMigration(
+              schema.appSettings,
+              newColumns: <GeneratedColumn<Object>>[
+                schema.appSettings.exchangeRateSource,
+                schema.appSettings.exchangeRateCacheExpiration,
+                schema.appSettings.autoUpdateExchangeRates,
+                schema.appSettings.exchangeRateSort,
+                schema.appSettings.exchangeRateProxy,
+                schema.appSettings.exchangeRateSkipTlsVerify,
               ],
             ),
           );
@@ -334,6 +378,18 @@ class AppDatabase extends _$AppDatabase {
         appSettings,
         AppSettingsCompanion.insert(id: const Value<int>(1)),
       );
+      // One row per bundled currency so "not set" is a stored value instead of
+      // a missing row. The base currency carries its fixed `1e8` from the
+      // start, every other row starts unset.
+      batch.insertAll(exchangeRates, <Insertable<ExchangeRateRow>>[
+        for (final currency in kBundledCurrencies.values)
+          ExchangeRatesCompanion.insert(
+            currency: currency.code,
+            rateScaled: Value<int?>(
+              currency.code == kBaseCurrencyCode ? kExchangeRateScale : null,
+            ),
+          ),
+      ]);
     });
   }
 

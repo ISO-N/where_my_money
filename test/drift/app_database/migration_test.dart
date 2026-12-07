@@ -9,6 +9,7 @@ import 'package:sqlite3/sqlite3.dart';
 import 'package:where_my_money/app/ledger_store.dart';
 import 'package:where_my_money/data/database/app_database.dart';
 import 'package:where_my_money/data/media/media_file_store.dart';
+import 'package:where_my_money/data/resources/currencies.dart';
 import 'package:where_my_money/data/database/app_database.steps.dart'
     show Schema4, Schema5, Schema6;
 import 'package:where_my_money/data/database/ledger_database_exceptions.dart';
@@ -24,6 +25,7 @@ import '../../support/v3_fixture.dart';
 import '../../support/v4_fixture.dart';
 import '../../support/v5_fixture.dart';
 import '../../support/v6_fixture.dart';
+import '../../support/v7_fixture.dart';
 import 'generated/schema.dart';
 
 import 'generated/schema_v1.dart' as v1;
@@ -561,7 +563,7 @@ void main() {
   // A real version 3 file must survive the upgrade with byte-identical
   // transactions, tag links and reconciliation state, and gain only the new
   // empty structures plus the icon backfill.
-  test('upgrades a real v3 ledger to v7 without rewriting history', () async {
+  test('upgrades a real v3 ledger to v8 without rewriting history', () async {
     final file = tempLedgerFile('v3_upgrade');
     final ids = await createV3Ledger(file);
 
@@ -571,7 +573,7 @@ void main() {
     final version = await database
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 7);
+    expect(version.read<int>('user_version'), 8);
     expect(await readTransactionRows(database), v2TransactionRows);
     expect(await readIconKeys(database, 'accounts'), v3ExpectedAccountIconKeys);
     expect(
@@ -628,7 +630,7 @@ void main() {
   });
 
   // The cross version path runs every step in one upgrade transaction.
-  test('upgrades a real v1 ledger directly to v7 with icon fallbacks',
+  test('upgrades a real v1 ledger directly to v8 with icon fallbacks',
       () async {
     final file = tempLedgerFile('v1_to_v4');
     await createV1Ledger(file);
@@ -639,7 +641,7 @@ void main() {
     final version = await database
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 7);
+    expect(version.read<int>('user_version'), 8);
     expect(await rowCount(database, 'transactions'), 4);
     expect(await rowCount(database, 'tag_groups'), 0);
     expect(await rowCount(database, 'account_reconciliations'), 0);
@@ -739,7 +741,7 @@ void main() {
       final version = await ledger
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(version.read<int>('user_version'), 7);
+      expect(version.read<int>('user_version'), 8);
       expect(await readTransactionRows(ledger), v2TransactionRows);
       expect(await readIconKeys(ledger, 'accounts'), v3ExpectedAccountIconKeys);
     });
@@ -780,7 +782,7 @@ void main() {
     final ledger = await openLedgerFile(file);
     addTearDown(ledger.close);
     final version = await ledger.customSelect('PRAGMA user_version').getSingle();
-    expect(version.read<int>('user_version'), 7);
+    expect(version.read<int>('user_version'), 8);
     expect(await readIconKeys(ledger, 'accounts'), <String, String?>{
       '1': 'wallet',
       '2': 'bank',
@@ -868,7 +870,7 @@ void main() {
       () async {
     final ledger = await openTestLedger();
     addTearDown(ledger.close);
-    expect(ledger.database.schemaVersion, 7);
+    expect(ledger.database.schemaVersion, 8);
 
     final indexes = await ledger.database
         .customSelect(
@@ -960,7 +962,7 @@ void main() {
   });
 
   test(
-    'upgrades a real v4 ledger to v7 without touching media, drafts or history',
+    'upgrades a real v4 ledger to v8 without touching media, drafts or history',
     () async {
       final platform = TempLedgerPlatform();
       addTearDown(platform.dispose);
@@ -974,7 +976,7 @@ void main() {
       final version = await database
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(version.read<int>('user_version'), 7);
+      expect(version.read<int>('user_version'), 8);
 
       // Every existing identity, amount, zone and association is unchanged.
       final transactions = await database
@@ -1078,7 +1080,7 @@ void main() {
   );
 
   for (final from in <int>[1, 2, 3]) {
-    test('a $from ledger upgrades to v7 with an empty template collection',
+    test('a $from ledger upgrades to v8 with an empty template collection',
         () async {
       final file = tempLedgerFile('v${from}_to_v5');
       switch (from) {
@@ -1097,7 +1099,7 @@ void main() {
       final version = await database
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(version.read<int>('user_version'), 7);
+      expect(version.read<int>('user_version'), 8);
       expect(await rowCount(database, 'transaction_templates'), 0);
       expect(await rowCount(database, 'template_tags'), 0);
       expect(
@@ -1173,7 +1175,7 @@ void main() {
       final version = await ledger
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(version.read<int>('user_version'), 7);
+      expect(version.read<int>('user_version'), 8);
       final enforced = await ledger
           .customSelect('PRAGMA foreign_keys')
           .getSingle();
@@ -1362,7 +1364,7 @@ void main() {
   // The real v5 fixture carries ordinary templates, tags, four kinds of
   // transaction, media and reconciliation state. Upgrading it must keep every
   // stored value and add only empty plan structures plus the default switch.
-  test('upgrades a real v5 ledger to v7 without inferring plans', () async {
+  test('upgrades a real v5 ledger to v8 without inferring plans', () async {
     final file = tempLedgerFile('v5_to_v6');
     final ids = await createV5Ledger(file);
 
@@ -1373,7 +1375,7 @@ void main() {
     final version = await database
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 7);
+    expect(version.read<int>('user_version'), 8);
 
     final transactions = await database
         .customSelect(
@@ -1444,7 +1446,7 @@ void main() {
     expect(await database.customSelect('PRAGMA foreign_key_check').get(), isEmpty);
   });
 
-  test('a v1 ledger upgrades straight to v7 with an empty plan collection',
+  test('a v1 ledger upgrades straight to v8 with an empty plan collection',
       () async {
     final file = tempLedgerFile('v1_to_v6');
     await createV1Ledger(file);
@@ -1456,7 +1458,7 @@ void main() {
     final version = await database
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 7);
+    expect(version.read<int>('user_version'), 8);
     expect(await rowCount(database, 'transactions'), greaterThanOrEqualTo(1));
     expect(await rowCount(database, 'scheduled_plans'), 0);
     expect(await rowCount(database, 'scheduled_occurrences'), 0);
@@ -1553,7 +1555,7 @@ void main() {
       final version = await ledger
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(version.read<int>('user_version'), 7);
+      expect(version.read<int>('user_version'), 8);
       final enforced = await ledger
           .customSelect('PRAGMA foreign_keys')
           .getSingle();
@@ -1567,7 +1569,7 @@ void main() {
   // transactions, templates, tags and reconciliation state. Upgrading it must
   // keep every stored value and add only the statistics indexes plus the three
   // settings columns with their defaults.
-  test('upgrades a real v6 ledger to v7 without rewriting history', () async {
+  test('upgrades a real v6 ledger to v8 without rewriting history', () async {
     final file = tempLedgerFile('v6_to_v7');
     final ids = await createV6Ledger(file);
 
@@ -1578,7 +1580,7 @@ void main() {
     final version = await database
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 7);
+    expect(version.read<int>('user_version'), 8);
 
     final transactions = await database
         .customSelect(
@@ -1680,7 +1682,146 @@ void main() {
     );
   });
 
-  test('a ledger newer than v7 is still rejected without being written',
+  // The real v7 fixture carries every bundled currency, committed
+  // transactions and non default settings. Upgrading it must keep every stored
+  // value and add only the two rate tables, their index and the six settings
+  // columns: every currency starts without a fetched rate and the base row is
+  // the fixed `1e8`.
+  test('upgrades a real v7 ledger to v8 with an unset rate table', () async {
+    final file = tempLedgerFile('v7_to_v8');
+    final ids = await createV7Ledger(file);
+
+    final database = AppDatabase(fileExecutor(file));
+    addTearDown(database.close);
+    await database.customSelect('SELECT 1').get();
+
+    final version = await database
+        .customSelect('PRAGMA user_version')
+        .getSingle();
+    expect(version.read<int>('user_version'), 8);
+
+    expect(
+      await rowCount(database, 'exchange_rates'),
+      kBundledCurrencies.length,
+    );
+    final rates = await database
+        .customSelect(
+          'SELECT currency, rate_scaled, source, fetched_at_ms '
+          'FROM exchange_rates WHERE rate_scaled IS NOT NULL',
+        )
+        .get();
+    expect(
+      <String>[
+        for (final row in rates)
+          '${row.read<String>('currency')}:'
+              '${row.read<int>('rate_scaled')}:'
+              '${row.readNullable<String>('source')}:'
+              '${row.readNullable<int>('fetched_at_ms')}',
+      ],
+      <String>['CNY:100000000:null:null'],
+    );
+    expect(await rowCount(database, 'exchange_rate_overrides'), 0);
+
+    final indexes = await database
+        .customSelect(
+          "SELECT name FROM sqlite_master WHERE type = 'index' "
+          "AND tbl_name = 'exchange_rate_overrides'",
+        )
+        .get();
+    expect(
+      <String>[for (final row in indexes) row.read<String>('name')],
+      contains('exchange_rate_overrides_current'),
+    );
+
+    // Existing settings keep their values and gain the six exchange rate
+    // columns with their defaults.
+    final settings = await database.select(database.appSettings).getSingle();
+    expect(settings.creditCardDisplay, 'available_credit');
+    expect(settings.autoSaveDraft, isFalse);
+    expect(settings.autoPostScheduledTransactions, isTrue);
+    expect(settings.hideBalances, isTrue);
+    expect(settings.overviewLayout, '{"v":1}');
+    expect(settings.statisticsPreferences, '{"v":1}');
+    expect(settings.exchangeRateSource, 'euro_central_bank');
+    expect(settings.exchangeRateCacheExpiration, 0);
+    expect(settings.autoUpdateExchangeRates, isFalse);
+    expect(settings.exchangeRateSort, 'code');
+    expect(settings.exchangeRateProxy, 'system');
+    expect(settings.exchangeRateSkipTlsVerify, isFalse);
+
+    // Every stored transaction and account revision is untouched.
+    final transactions = await database
+        .customSelect(
+          'SELECT id, kind, source_account_id, currency_code, amount_minor, '
+          'destination_account_id, destination_amount_minor, local_date '
+          'FROM transactions ORDER BY id',
+        )
+        .get();
+    expect(
+      <String>[
+        for (final row in transactions)
+          '${row.read<int>('id')}:${row.read<String>('kind')}:'
+              '${row.read<int>('source_account_id')}:'
+              '${row.read<String>('currency_code')}:'
+              '${row.read<int>('amount_minor')}:'
+              '${row.readNullable<int>('destination_account_id')}:'
+              '${row.readNullable<int>('destination_amount_minor')}:'
+              '${row.read<String>('local_date')}',
+      ],
+      <String>[
+        '1:expense:1:CNY:1200:null:null:2026-06-01',
+        '2:transfer:1:CNY:7000:2:1000:2026-06-03',
+      ],
+    );
+    expect(ids.transferTransactionId, 2);
+    final accounts = await database
+        .customSelect('SELECT id, ledger_revision FROM accounts ORDER BY id')
+        .get();
+    expect(
+      <String>[
+        for (final row in accounts)
+          '${row.read<int>('id')}:${row.read<int>('ledger_revision')}',
+      ],
+      <String>['1:3', '2:2'],
+    );
+
+    // The partial unique index keeps at most one current override per currency
+    // while historical versions stay insertable.
+    await database.customStatement(
+      'INSERT INTO exchange_rate_overrides '
+      '(currency, deleted_at_ms, rate_scaled, created_at_ms, updated_at_ms) '
+      "VALUES ('USD', 0, 724000000, 1, 1)",
+    );
+    await database.customStatement(
+      'INSERT INTO exchange_rate_overrides '
+      '(currency, deleted_at_ms, rate_scaled, created_at_ms, updated_at_ms) '
+      "VALUES ('USD', 5, 700000000, 1, 1)",
+    );
+    await expectLater(
+      database.customStatement(
+        'INSERT INTO exchange_rate_overrides '
+        '(currency, deleted_at_ms, rate_scaled, created_at_ms, updated_at_ms) '
+        "VALUES ('USD', 0, 730000000, 2, 2)",
+      ),
+      throwsA(anything),
+    );
+    // The base currency can never be overridden.
+    await expectLater(
+      database.customStatement(
+        'INSERT INTO exchange_rate_overrides '
+        '(currency, deleted_at_ms, rate_scaled, created_at_ms, updated_at_ms) '
+        "VALUES ('CNY', 0, 100000000, 1, 1)",
+      ),
+      throwsA(anything),
+    );
+
+    expect(
+      await database.customSelect('PRAGMA foreign_key_check').get(),
+      isEmpty,
+    );
+  });
+
+  test('a ledger newer than v8 is still rejected without being written',
       () async {
     final platform = TempLedgerPlatform();
     addTearDown(platform.dispose);
@@ -1689,7 +1830,7 @@ void main() {
 
     final raw = sqlite3.open(file.path);
     try {
-      raw.execute('PRAGMA user_version = 8');
+      raw.execute('PRAGMA user_version = 9');
     } finally {
       raw.close();
     }
@@ -1705,7 +1846,7 @@ void main() {
 
     final reopened = sqlite3.open(file.path);
     try {
-      expect(reopened.select('PRAGMA user_version').first['user_version'], 8);
+      expect(reopened.select('PRAGMA user_version').first['user_version'], 9);
     } finally {
       reopened.close();
     }

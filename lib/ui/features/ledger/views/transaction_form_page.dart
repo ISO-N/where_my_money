@@ -719,6 +719,8 @@ class _TransactionFormPageState extends State<TransactionFormPage> {
                             : '金额',
                         currency: currency,
                         error: _controller.fieldErrors['amount'],
+                        // Reference only: never part of validation or saving.
+                        helper: _controller.baseCurrencyReference,
                       ),
                       MotionAnimatedSize(
                         child:
@@ -736,7 +738,7 @@ class _TransactionFormPageState extends State<TransactionFormPage> {
                                   currency: _controller.destination?.currency,
                                   error: _controller
                                       .fieldErrors['destinationAmount'],
-                                  helper: _rateText(),
+                                  helper: _destinationHelper(),
                                 ),
                               )
                             : const SizedBox.shrink(),
@@ -978,6 +980,15 @@ class _TransactionFormPageState extends State<TransactionFormPage> {
         );
       },
     );
+  }
+
+  /// Rate derived from the entered amounts plus the live suggestion note.
+  String? _destinationHelper() {
+    final parts = <String>[
+      if (_rateText() case final String rate) rate,
+      if (_controller.rateSuggestionHint case final String hint) hint,
+    ];
+    return parts.isEmpty ? null : parts.join('\n');
   }
 
   String? _rateText() {

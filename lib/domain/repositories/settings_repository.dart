@@ -1,3 +1,4 @@
+import '../models/exchange_rate_settings.dart';
 import '../models/overview_dashboard.dart';
 import '../models/statistics_preferences.dart';
 import '../services/account_rules.dart';
@@ -36,4 +37,10 @@ abstract interface class SettingsRepository {
 
   /// Stores [layout], or clears the document when it equals the default layout.
   Future<void> saveOverviewLayout(OverviewLayout? layout);
+
+  /// Exchange rate preferences of this ledger, defaults when never changed.
+  Future<ExchangeRateSettings> loadExchangeRateSettings();
+
+  /// Stores every exchange rate preference in one write.
+  Future<void> saveExchangeRateSettings(ExchangeRateSettings settings);
 }

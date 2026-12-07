@@ -2,8 +2,12 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../app/ledger_store.dart';
+import '../../../../domain/models/exchange_rate_settings.dart';
+import '../../../../domain/models/exchange_rate_source.dart';
 import '../../../../domain/services/account_rules.dart';
+import '../../../../domain/services/exchange_rate_sources.dart';
 import '../../../core/layout.dart';
+import '../../../core/selectors.dart';
 import '../../../core/motion.dart';
 import '../../../core/tokens.dart';
 import '../../../core/widgets.dart';
@@ -119,12 +123,23 @@ class _SettingsPageState extends State<SettingsPage> {
                           children: <Widget>[
                             _dictionaryCard(context),
                             const SizedBox(height: kSectionGap),
+                            _exchangeRateCard(context),
+                            const SizedBox(height: kSectionGap),
                             _systemCard(context),
                           ],
                         ),
                       ),
                       const SizedBox(width: 16),
-                      Expanded(child: _preferencesCard(context)),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: <Widget>[
+                            _preferencesCard(context),
+                            const SizedBox(height: kSectionGap),
+                            _exchangeRateCard(context),
+                          ],
+                        ),
+                      ),
                     ],
                   ),
                 )
@@ -134,6 +149,8 @@ class _SettingsPageState extends State<SettingsPage> {
                     _dictionaryCard(context),
                     const SizedBox(height: kSectionGap),
                     _preferencesCard(context),
+                    const SizedBox(height: kSectionGap),
+                    _exchangeRateCard(context),
                     const SizedBox(height: kSectionGap),
                     _systemCard(context),
                   ],
@@ -266,6 +283,270 @@ class _SettingsPageState extends State<SettingsPage> {
         ],
       ),
     );
+  }
+
+  /// Exchange rate source, refresh and network preferences.
+  Widget _exchangeRateCard(BuildContext context) {
+    final theme = Theme.of(context);
+    final settings = _viewModel.rateSettings;
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          _cardHeader(context, '汇率', Icons.currency_exchange),
+          const Divider(height: 1),
+          ListTile(
+            key: const Key('settingsExchangeRateSource'),
+            leading: const Icon(Icons.cloud_outlined),
+            title: const Text('汇率数据源'),
+            subtitle: Text(
+              ExchangeRateSources.displayNameOf(settings.sourceId),
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: _pickRateSource,
+          ),
+          const Divider(height: 1),
+          SwitchListTile(
+            key: const Key('settingsExchangeRateAutoUpdate'),
+            secondary: const Icon(Icons.sync),
+            title: const Text('打开汇率页时自动刷新'),
+            subtitle: const Text('默认关闭。开启后只在打开汇率页时请求一次，失败不打断页面。'),
+            value: settings.autoUpdate,
+            onChanged: _viewModel.isLoading
+                ? null
+                : (bool value) => _viewModel.setRateSettings(
+                    settings.copyWith(autoUpdate: value),
+                  ),
+          ),
+          const Divider(height: 1),
+          ListTile(
+            key: const Key('settingsExchangeRateCache'),
+            leading: const Icon(Icons.hourglass_empty),
+            title: const Text('汇率缓存'),
+            subtitle: Text(_cacheLabel(settings.cacheExpirationSeconds)),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: _pickRateCache,
+          ),
+          const Divider(height: 1),
+          ListTile(
+            key: const Key('settingsExchangeRateProxy'),
+            leading: const Icon(Icons.route_outlined),
+            title: const Text('请求代理'),
+            subtitle: Text(_proxyLabel(settings.proxy)),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: _pickRateProxy,
+          ),
+          const Divider(height: 1),
+          SwitchListTile(
+            key: const Key('settingsExchangeRateSkipTls'),
+            secondary: const Icon(Icons.verified_user_outlined),
+            title: const Text('跳过证书校验'),
+            subtitle: const Text('默认关闭。开启后接受任何服务器证书，只在上游证书出问题时临时使用。'),
+            value: settings.skipTlsVerify,
+            onChanged: _viewModel.isLoading
+                ? null
+                : (bool value) => _viewModel.setRateSettings(
+                    settings.copyWith(skipTlsVerify: value),
+                  ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+            child: Text(
+              '基准币固定为 CNY，不提供更改入口。刷新只请求数据源的固定地址，'
+              '不携带任何账本数据。',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _cacheLabel(int seconds) {
+    if (seconds == 0) {
+      return '缓存不过期（默认）';
+    }
+    if (seconds < 0) {
+      return '禁用缓存，每次进入汇率页都刷新';
+    }
+    if (seconds % 86400 == 0) {
+      return '${seconds ~/ 86400} 天后过期';
+    }
+    if (seconds % 3600 == 0) {
+      return '${seconds ~/ 3600} 小时后过期';
+    }
+    return '$seconds 秒后过期';
+  }
+
+  String _proxyLabel(String proxy) {
+    if (proxy == ExchangeRateProxy.none) {
+      return '直连，不使用代理';
+    }
+    if (proxy == ExchangeRateProxy.system) {
+      return '跟随系统代理（默认）';
+    }
+    return proxy;
+  }
+
+  Future<void> _pickRateSource() async {
+    final settings = _viewModel.rateSettings;
+    final picked = await Navigator.of(context)
+        .push<ExchangeRateSourceDefinition>(
+          ledgerPageRoute<ExchangeRateSourceDefinition>(
+            builder: (BuildContext context) =>
+                SearchablePickerScaffold<ExchangeRateSourceDefinition>(
+                  title: '选择汇率数据源',
+                  items: ExchangeRateSources.all,
+                  searchKey: const Key('exchangeRateSourceSearch'),
+                  hintText: '搜索数据源名称',
+                  emptyTitle: '没有匹配的数据源',
+                  emptyMessage: '换一个关键词，或清除搜索后查看全部数据源。',
+                  matches:
+                      (ExchangeRateSourceDefinition source, String query) =>
+                          source.id.toLowerCase().contains(query) ||
+                          source.displayName.toLowerCase().contains(query),
+                  itemBuilder:
+                      (
+                        BuildContext context,
+                        ExchangeRateSourceDefinition source,
+                      ) {
+                        return ListTile(
+                          key: Key('exchangeRateSource_${source.id}'),
+                          title: Text(source.displayName),
+                          subtitle: Text(
+                            source.isManual
+                                ? '不发请求，只使用手工汇率'
+                                : '${source.baseCurrency} 基准 · 官方公布',
+                          ),
+                          trailing: source.id == settings.sourceId
+                              ? const Icon(Icons.check)
+                              : null,
+                          onTap: () => Navigator.of(context).pop(source),
+                        );
+                      },
+                ),
+          ),
+        );
+    if (picked == null || picked.id == settings.sourceId) {
+      return;
+    }
+    await _viewModel.setRateSettings(settings.copyWith(sourceId: picked.id));
+  }
+
+  Future<void> _pickRateCache() async {
+    final settings = _viewModel.rateSettings;
+    const options = <(int, String)>[
+      (0, '缓存不过期（默认）'),
+      (3600, '1 小时后过期'),
+      (86400, '1 天后过期'),
+      (-1, '禁用缓存，每次进入汇率页都刷新'),
+    ];
+    final picked = await showDialog<int>(
+      context: context,
+      builder: (BuildContext context) => SimpleDialog(
+        title: const Text('汇率缓存'),
+        children: <Widget>[
+          for (final option in options)
+            SimpleDialogOption(
+              key: Key('exchangeRateCache_${option.$1}'),
+              onPressed: () => Navigator.of(context).pop(option.$1),
+              child: Row(
+                children: <Widget>[
+                  Icon(
+                    option.$1 == settings.cacheExpirationSeconds
+                        ? Icons.radio_button_checked
+                        : Icons.radio_button_unchecked,
+                    size: 20,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(child: Text(option.$2)),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+    if (picked == null || picked == settings.cacheExpirationSeconds) {
+      return;
+    }
+    await _viewModel.setRateSettings(
+      settings.copyWith(cacheExpirationSeconds: picked),
+    );
+  }
+
+  Future<void> _pickRateProxy() async {
+    final settings = _viewModel.rateSettings;
+    final picked = await showDialog<String>(
+      context: context,
+      builder: (BuildContext context) => SimpleDialog(
+        title: const Text('请求代理'),
+        children: <Widget>[
+          SimpleDialogOption(
+            key: const Key('exchangeRateProxySystem'),
+            onPressed: () =>
+                Navigator.of(context).pop(ExchangeRateProxy.system),
+            child: const Text('跟随系统代理（默认）'),
+          ),
+          SimpleDialogOption(
+            key: const Key('exchangeRateProxyNone'),
+            onPressed: () => Navigator.of(context).pop(ExchangeRateProxy.none),
+            child: const Text('直连，不使用代理'),
+          ),
+          SimpleDialogOption(
+            key: const Key('exchangeRateProxyCustom'),
+            onPressed: () => Navigator.of(context).pop('custom'),
+            child: const Text('自定义代理地址'),
+          ),
+        ],
+      ),
+    );
+    if (picked == null) {
+      return;
+    }
+    if (picked != 'custom') {
+      await _viewModel.setRateSettings(settings.copyWith(proxy: picked));
+      return;
+    }
+    if (!mounted) {
+      return;
+    }
+    final controller = TextEditingController(
+      text: settings.proxy.startsWith('http') ? settings.proxy : 'http://',
+    );
+    final url = await showDialog<String>(
+      context: context,
+      builder: (BuildContext context) => AlertDialog(
+        title: const Text('自定义代理地址'),
+        content: TextField(
+          key: const Key('exchangeRateProxyUrl'),
+          controller: controller,
+          autofocus: true,
+          decoration: const InputDecoration(
+            labelText: '代理地址',
+            hintText: 'http://127.0.0.1:8080',
+          ),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            key: const Key('exchangeRateProxySave'),
+            onPressed: () => Navigator.of(context).pop(controller.text.trim()),
+            child: const Text('保存'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (url == null || url.isEmpty) {
+      return;
+    }
+    await _viewModel.setRateSettings(settings.copyWith(proxy: url));
   }
 
   /// Update entry plus the local storage facts of this install.

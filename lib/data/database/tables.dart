@@ -458,6 +458,33 @@ class AppSettings extends Table {
   /// sort and chart type the view last used.
   TextColumn get statisticsPreferences => text().nullable()();
 
+  /// Identifier of the exchange rate data source used by the next refresh.
+  TextColumn get exchangeRateSource =>
+      text().withDefault(const Constant('euro_central_bank'))();
+
+  /// Seconds a fetched rate stays usable before it is dropped.
+  ///
+  /// `0` means cached without expiry, any negative value disables the cache so
+  /// every visit refreshes, matching the reference product.
+  IntColumn get exchangeRateCacheExpiration =>
+      integer().withDefault(const Constant(0))();
+
+  /// Whether opening the rates page refreshes once; default off.
+  BoolColumn get autoUpdateExchangeRates =>
+      boolean().withDefault(const Constant(false))();
+
+  /// Sort order of the rates list: `code`, `name` or `rate`.
+  TextColumn get exchangeRateSort =>
+      text().withDefault(const Constant('code'))();
+
+  /// Proxy of the refresh requests: `system`, `none` or a proxy URL.
+  TextColumn get exchangeRateProxy =>
+      text().withDefault(const Constant('system'))();
+
+  /// Whether TLS certificates are accepted unchecked; default off.
+  BoolColumn get exchangeRateSkipTlsVerify =>
+      boolean().withDefault(const Constant(false))();
+
   @override
   Set<Column<Object>> get primaryKey => <Column<Object>>{id};
 
@@ -468,6 +495,100 @@ class AppSettings extends Table {
     'CHECK (auto_save_draft IN (0, 1))',
     'CHECK (auto_post_scheduled_transactions IN (0, 1))',
     'CHECK (hide_balances IN (0, 1))',
+    "CHECK (exchange_rate_source IN ('central_bank_of_argentina', "
+        "'national_bank_of_belarus', 'bank_of_canada', "
+        "'czech_national_bank', 'danmarks_national_bank', "
+        "'euro_central_bank', 'national_bank_of_georgia', "
+        "'central_bank_of_hungary', 'bank_of_israel', 'bank_of_italy', "
+        "'national_bank_of_kazakhstan', 'central_bank_of_malaysia', "
+        "'central_bank_of_myanmar', 'norges_bank', "
+        "'national_bank_of_poland', 'national_bank_of_romania', "
+        "'bank_of_russia', 'swiss_national_bank', "
+        "'national_bank_of_ukraine', 'central_bank_of_uzbekistan', "
+        "'user_custom'))",
+    'CHECK (exchange_rate_cache_expiration BETWEEN -1 AND 315360000)',
+    'CHECK (auto_update_exchange_rates IN (0, 1))',
+    "CHECK (exchange_rate_sort IN ('code', 'name', 'rate'))",
+    'CHECK (length(trim(exchange_rate_proxy)) > 0)',
+    'CHECK (exchange_rate_skip_tls_verify IN (0, 1))',
+  ];
+}
+
+/// Latest fetched rate of one currency, relative to the base currency.
+///
+/// The table holds one row per bundled currency, seeded when the ledger is
+/// created: a missing value is therefore a real "not set" answer instead of a
+/// missing row that would have to be interpreted. A refresh replaces every
+/// fetched value at once; manual overrides live in [ExchangeRateOverrides] and
+/// are never touched by a refresh.
+@DataClassName('ExchangeRateRow')
+class ExchangeRates extends Table {
+  TextColumn get currency => text().references(Currencies, #code)();
+
+  /// `1 base unit = rateScaled / 1e8` units of this currency; null when the
+  /// selected data source did not publish it.
+  IntColumn get rateScaled => integer().nullable()();
+
+  /// Identifier of the data source that produced [rateScaled].
+  TextColumn get source => text().nullable()();
+
+  /// When [rateScaled] was saved, UTC milliseconds.
+  IntColumn get fetchedAtMs => integer().nullable()();
+
+  @override
+  Set<Column<Object>> get primaryKey => <Column<Object>>{currency};
+
+  @override
+  List<String> get customConstraints => <String>[
+    "CHECK (currency GLOB '[A-Z][A-Z][A-Z]')",
+    // Same bounds as `kMinRateScaled` / `kMaxRateScaled` in the domain: drift
+    // can only verify literal constraints, so the values are repeated here.
+    'CHECK (rate_scaled IS NULL OR '
+        '(rate_scaled >= 1 AND rate_scaled <= 9223372036854775807))',
+    'CHECK (fetched_at_ms IS NULL OR fetched_at_ms >= 0)',
+    'CHECK (source IS NULL OR length(source) > 0)',
+    // A refresh time always belongs to a value; only the fixed base row may
+    // carry a value without a source, because it is never fetched.
+    'CHECK (fetched_at_ms IS NULL OR rate_scaled IS NOT NULL)',
+    'CHECK (rate_scaled IS NOT NULL OR source IS NULL)',
+    "CHECK (currency <> 'CNY' OR rate_scaled IS NULL OR "
+        'rate_scaled = 100000000)',
+  ];
+}
+
+/// Versioned manual exchange rate overrides.
+///
+/// The primary key is `(currency, deleted_at_ms)`: every modification marks the
+/// current row with the time it stopped being current and inserts a new row at
+/// zero. Historical rows are kept for audit, never read by a conversion, and a
+/// partial unique index guarantees at most one current row per currency.
+@DataClassName('ExchangeRateOverrideRow')
+@TableIndex.sql(
+  'CREATE UNIQUE INDEX exchange_rate_overrides_current '
+  'ON exchange_rate_overrides (currency) WHERE deleted_at_ms = 0',
+)
+class ExchangeRateOverrides extends Table {
+  TextColumn get currency => text().references(Currencies, #code)();
+
+  /// Zero for the current version, the stop time in milliseconds otherwise.
+  IntColumn get deletedAtMs => integer()();
+
+  IntColumn get rateScaled => integer()();
+
+  IntColumn get createdAtMs => integer()();
+
+  IntColumn get updatedAtMs => integer()();
+
+  @override
+  Set<Column<Object>> get primaryKey => <Column<Object>>{currency, deletedAtMs};
+
+  @override
+  List<String> get customConstraints => <String>[
+    'CHECK (deleted_at_ms >= 0)',
+    'CHECK (rate_scaled >= 1 AND rate_scaled <= 9223372036854775807)',
+    'CHECK (created_at_ms >= 0)',
+    'CHECK (updated_at_ms >= created_at_ms)',
+    "CHECK (currency <> 'CNY')",
   ];
 }
 

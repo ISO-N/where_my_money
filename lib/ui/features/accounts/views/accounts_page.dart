@@ -17,6 +17,8 @@ import '../../../core/tokens.dart';
 import '../../../core/widgets.dart';
 import '../../ledger/views/ledger_page.dart';
 import '../../plans/views/template_dependency_page.dart';
+import '../../exchange_rates/views/exchange_rates_page.dart';
+import '../../exchange_rates/views/net_worth_page.dart';
 import '../../statistics/views/statistics_page.dart';
 import '../view_models/accounts_view_model.dart';
 import '../view_models/overview_view_model.dart';
@@ -162,6 +164,27 @@ class _AccountsPageState extends State<AccountsPage> {
     // transaction; reloading keeps the visible balances and figures honest.
     await _viewModel.load();
     await _overview.load();
+  }
+
+  Future<void> _openExchangeRates() async {
+    await Navigator.of(context).push<void>(
+      ledgerPageRoute<void>(
+        builder: (BuildContext context) =>
+            ExchangeRatesPage(store: widget.store),
+      ),
+    );
+    // Entering the rates page can never change a balance, but a refresh writes
+    // the rate table; reloading keeps the visible figures consistent.
+    await _viewModel.load();
+    await _overview.load();
+  }
+
+  Future<void> _openNetWorth() async {
+    await Navigator.of(context).push<void>(
+      ledgerPageRoute<void>(
+        builder: (BuildContext context) => NetWorthPage(store: widget.store),
+      ),
+    );
   }
 
   Future<void> _openFilteredLedger(TransactionFilter filter) async {
@@ -496,19 +519,30 @@ class _AccountsPageState extends State<AccountsPage> {
       );
     }
     if (_viewModel.isEmpty) {
-      return EmptyState(
-        icon: Icons.account_balance_wallet_outlined,
-        title: '还没有账户',
-        message: '创建独立资金账户，或先建账户组再添加子账户。',
-        action: FilledButton.icon(
-          onPressed: () => _createAccount(),
-          icon: const Icon(Icons.add),
-          label: const Text('新建账户'),
-        ),
-        secondaryAction: TextButton(
-          onPressed: _createGroup,
-          child: const Text('新建账户组'),
-        ),
+      // The exchange rate entry stays reachable before the first account, so a
+      // rate can be prepared while the ledger is still empty.
+      return ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+        children: <Widget>[
+          const SizedBox(height: 32),
+          EmptyState(
+            layout: StateLayout.compact,
+            icon: Icons.account_balance_wallet_outlined,
+            title: '还没有账户',
+            message: '创建独立资金账户，或先建账户组再添加子账户。',
+            action: FilledButton.icon(
+              onPressed: () => _createAccount(),
+              icon: const Icon(Icons.add),
+              label: const Text('新建账户'),
+            ),
+            secondaryAction: TextButton(
+              onPressed: _createGroup,
+              child: const Text('新建账户组'),
+            ),
+          ),
+          const SizedBox(height: kSectionGap),
+          _buildExchangeRatesEntry(context, _kGroupGap),
+        ],
       );
     }
 
@@ -551,6 +585,7 @@ class _AccountsPageState extends State<AccountsPage> {
               ),
         ),
         _buildStatisticsEntry(context, gap),
+        _buildExchangeRatesEntry(context, gap),
         if (expanded)
           _TwoColumnCards(spacing: _kGridGap, children: groupCards)
         else
@@ -571,6 +606,35 @@ class _AccountsPageState extends State<AccountsPage> {
         subtitle: const Text('按期间查看收入、支出、净额与分类构成'),
         trailing: const Icon(Icons.chevron_right),
         onTap: () => _openStatistics(),
+      ),
+    );
+  }
+
+  /// Exchange rate maintenance plus the read only converted net worth.
+  Widget _buildExchangeRatesEntry(BuildContext context, double gap) {
+    return Card(
+      margin: EdgeInsets.only(bottom: gap),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          ListTile(
+            key: const Key('openExchangeRates'),
+            leading: const Icon(Icons.currency_exchange),
+            title: const Text('汇率'),
+            subtitle: const Text('手工维护汇率，或从官方数据源刷新'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: _openExchangeRates,
+          ),
+          const Divider(height: 1),
+          ListTile(
+            key: const Key('openNetWorth'),
+            leading: const Icon(Icons.summarize_outlined),
+            title: const Text('净资产折算'),
+            subtitle: const Text('按当前汇率折算各币种余额，只读'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: _openNetWorth,
+          ),
+        ],
       ),
     );
   }
