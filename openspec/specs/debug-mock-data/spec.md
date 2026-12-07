@@ -1,10 +1,10 @@
-# Spec Delta
+# debug-mock-data Specification
 
 ## Purpose
 
 在调试构建中按可配置的笔数、时间范围与账户组合批量生成可用的模拟账本数据，使列表、账户、统计与对账等界面状态无需手工录入即可验证；发布构建不提供该能力。
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: 调试构建的设置入口
 
