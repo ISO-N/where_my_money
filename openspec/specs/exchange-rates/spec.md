@@ -1,10 +1,10 @@
-# Spec Delta
+# exchange-rates Specification
 
 ## Purpose
 
 让用户在本机维护一套以基准币为枢轴的单值汇率表，可从 20 个官方数据源刷新或纯手工维护，并在汇率页、净资产折算视图与跨币种转账中参考汇率，而不改变任何已保存金额的口径。
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: 固定基准币与单值汇率表
 
