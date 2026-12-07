@@ -20,7 +20,10 @@ import '../../../../domain/models/transaction_attachment.dart';
 import '../../../../domain/models/transaction_draft.dart';
 import '../../../../domain/models/transaction_kind.dart';
 import '../../../../domain/models/transaction_record.dart';
+import '../../../../domain/models/exchange_rate.dart';
 import '../../../../domain/money/money.dart';
+import '../../../../domain/services/exchange_rate_rules.dart';
+import '../../../../domain/services/exchange_rate_sources.dart';
 import '../../../../domain/repositories/transaction_repository.dart';
 import '../../../../domain/services/adjustment_rules.dart';
 import '../../../../domain/services/debouncer.dart';
@@ -198,6 +201,9 @@ class TransactionFormController extends ChangeNotifier {
   final Debouncer _draftDebouncer = Debouncer(window: kDraftAutoSaveDelay);
   bool _autoSaveDraft = true;
   bool _draftReady = false;
+  ExchangeRatesSnapshot? _rates;
+  int? _lastSuggestedDestinationMinor;
+  String? _lastSuggestedCurrency;
   bool _draftSaved = false;
   bool _committed = false;
   TransactionDraft? _recoverableDraft;
@@ -332,6 +338,7 @@ class TransactionFormController extends ChangeNotifier {
   Future<void> load() async {
     _autoSaveDraft = await store.settings.loadAutoSaveDraft();
     final allAccounts = await store.accounts.loadAccounts();
+    _rates = await store.exchangeRates.loadSnapshot();
     final item = transactionId == null
         ? null
         : await store.transactions.findTransaction(transactionId!);
@@ -512,6 +519,7 @@ class TransactionFormController extends ChangeNotifier {
         !_destinationReview!.matches(destinationAccount.currency)) {
       _destinationReview = CurrencyReview.of(destinationAccount.currency);
     }
+    _applyRateSuggestion();
   }
 
   /// Writes the latest snapshot of this slot.
@@ -524,9 +532,7 @@ class TransactionFormController extends ChangeNotifier {
       await store.drafts.save(
         slot,
         _draftPayload(),
-        images: <DraftImages>[
-          DraftImages(selections: attachmentSelections),
-        ],
+        images: <DraftImages>[DraftImages(selections: attachmentSelections)],
       );
       _draftSaved = true;
       _draftError = null;
@@ -537,6 +543,142 @@ class TransactionFormController extends ChangeNotifier {
       _draftSaved = false;
       _draftError = '草稿未能保存，离开后可能无法恢复';
     }
+  }
+
+  /// Suggestion hint of the received amount, null when no suggestion is live.
+  ///
+  /// The hint disappears as soon as the user changes the received amount,
+  /// because the form no longer shows a value that the rate produced.
+  String? get rateSuggestionHint {
+    if (!_isSuggestionLive) {
+      return null;
+    }
+    return '已按汇率换算并截断到目标币种小数位 · 汇率来源：$_suggestionRateSource';
+  }
+
+  /// Where the rates behind the suggestion came from, for the hint only.
+  String get _suggestionRateSource {
+    final sourceAccount = source;
+    final destinationAccount = destination;
+    final usesOverride =
+        sourceAccount != null &&
+            _rates?.entryFor(sourceAccount.currency.code)?.origin ==
+                ExchangeRateOrigin.manualOverride ||
+        destinationAccount != null &&
+            _rates?.entryFor(destinationAccount.currency.code)?.origin ==
+                ExchangeRateOrigin.manualOverride;
+    if (usesOverride) {
+      return ExchangeRateOrigin.manualOverride.label;
+    }
+    final sourceId = _rates?.sourceId;
+    return sourceId == null
+        ? kManualExchangeRateSourceName
+        : ExchangeRateSources.displayNameOf(sourceId);
+  }
+
+  /// Reference amount of the source amount in the base currency.
+  ///
+  /// Presentation only: it never takes part in validation, saving or the
+  /// account balance, and it is absent when the currency has no rate.
+  String? get baseCurrencyReference {
+    final account = source;
+    if (account == null || account.currency.code == kBaseCurrencyCode) {
+      return null;
+    }
+    final base = store.currencies.find(kBaseCurrencyCode);
+    final rate = _rates?.rateFor(account.currency.code);
+    if (base == null || rate == null) {
+      return null;
+    }
+    final amount = Money.parse(amountController.text, account.currency);
+    if (!amount.isValid) {
+      return null;
+    }
+    final converted = ExchangeRateRules.convertMinorAmount(
+      amountMinor: amount.minorAmount!,
+      source: account.currency,
+      target: base,
+      sourceRateScaled: rate,
+      targetRateScaled: kExchangeRateScale,
+    );
+    if (converted == null || converted <= 0) {
+      return null;
+    }
+    return '≈ ${Money.formatWithCode(BigInt.from(converted), base)}';
+  }
+
+  bool get _isSuggestionLive {
+    if (_lastSuggestedDestinationMinor == null) {
+      return false;
+    }
+    final account = destination;
+    if (account == null || account.currency.code != _lastSuggestedCurrency) {
+      return false;
+    }
+    final current = Money.parse(
+      destinationAmountController.text,
+      account.currency,
+    );
+    return current.isValid &&
+        current.minorAmount == _lastSuggestedDestinationMinor;
+  }
+
+  /// Fills the received amount from the rates when, and only when, the user has
+  /// not taken over that field.
+  ///
+  /// The stored values are untouched: the suggestion writes the same text field
+  /// the user would type, so saving still uses both entered amounts and a value
+  /// that departs from the rate never blocks saving. An unset rate on either
+  /// side changes nothing.
+  void _applyRateSuggestion() {
+    if (_disposed || _loading || _fillingFields || _committed) {
+      return;
+    }
+    if (_kind != TransactionKind.transfer) {
+      return;
+    }
+    final sourceAccount = source;
+    final destinationAccount = destination;
+    if (sourceAccount == null || destinationAccount == null) {
+      return;
+    }
+    _lastSuggestedCurrency = destinationAccount.currency.code;
+    final sourceAmount = Money.parse(
+      amountController.text,
+      sourceAccount.currency,
+    );
+    if (!sourceAmount.isValid) {
+      return;
+    }
+    final converted = ExchangeRateRules.convertMinorAmount(
+      amountMinor: sourceAmount.minorAmount!,
+      source: sourceAccount.currency,
+      target: destinationAccount.currency,
+      sourceRateScaled: _rates?.rateFor(sourceAccount.currency.code),
+      targetRateScaled: _rates?.rateFor(destinationAccount.currency.code),
+    );
+    if (converted == null || converted <= 0) {
+      // A missing rate leaves the field exactly as the user left it.
+      return;
+    }
+    final current = Money.parse(
+      destinationAmountController.text,
+      destinationAccount.currency,
+    );
+    final currentMinor = current.isValid ? current.minorAmount : null;
+    final isEmpty = destinationAmountController.text.trim().isEmpty;
+    final matchesLast =
+        currentMinor != null && currentMinor == _lastSuggestedDestinationMinor;
+    if (!isEmpty && !matchesLast) {
+      return;
+    }
+    _lastSuggestedDestinationMinor = converted;
+    _fillingFields = true;
+    destinationAmountController.text = _plainAmount(
+      BigInt.from(converted),
+      destinationAccount.currency,
+    );
+    _fillingFields = false;
   }
 
   TransactionDraftPayload _draftPayload() {
@@ -890,16 +1032,24 @@ class TransactionFormController extends ChangeNotifier {
     _sourceReview = account == null
         ? null
         : CurrencyReview.of(account.currency);
+    _applyRateSuggestion();
     _notify();
     _refreshPreviewQuietly();
   }
 
   void setDestination(int? id) {
+    final previousCurrency = destination?.currency.code;
     _destinationId = id;
     final account = destination;
     _destinationReview = account == null
         ? null
         : CurrencyReview.of(account.currency);
+    if (account?.currency.code != previousCurrency) {
+      // A value computed for another currency is not a suggestion for this one.
+      _lastSuggestedDestinationMinor = null;
+      _lastSuggestedCurrency = null;
+    }
+    _applyRateSuggestion();
     _notify();
   }
 
@@ -1400,9 +1550,7 @@ class TransactionFormController extends ChangeNotifier {
     }
     _formError = null;
     if (collectOnly) {
-      return const TransactionSaveResult._(
-        succeeded: false,
-      );
+      return const TransactionSaveResult._(succeeded: false);
     }
     final parsed = _parseForm();
     final sourceAccount = parsed.source;

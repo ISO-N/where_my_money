@@ -8459,12 +8459,137 @@ class $AppSettingsTable extends AppSettings
         ),
         defaultValue: const Constant(true),
       );
+  static const VerificationMeta _hideBalancesMeta = const VerificationMeta(
+    'hideBalances',
+  );
+  @override
+  late final GeneratedColumn<bool> hideBalances = GeneratedColumn<bool>(
+    'hide_balances',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("hide_balances" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _overviewLayoutMeta = const VerificationMeta(
+    'overviewLayout',
+  );
+  @override
+  late final GeneratedColumn<String> overviewLayout = GeneratedColumn<String>(
+    'overview_layout',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _statisticsPreferencesMeta =
+      const VerificationMeta('statisticsPreferences');
+  @override
+  late final GeneratedColumn<String> statisticsPreferences =
+      GeneratedColumn<String>(
+        'statistics_preferences',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _exchangeRateSourceMeta =
+      const VerificationMeta('exchangeRateSource');
+  @override
+  late final GeneratedColumn<String> exchangeRateSource =
+      GeneratedColumn<String>(
+        'exchange_rate_source',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+        defaultValue: const Constant('euro_central_bank'),
+      );
+  static const VerificationMeta _exchangeRateCacheExpirationMeta =
+      const VerificationMeta('exchangeRateCacheExpiration');
+  @override
+  late final GeneratedColumn<int> exchangeRateCacheExpiration =
+      GeneratedColumn<int>(
+        'exchange_rate_cache_expiration',
+        aliasedName,
+        false,
+        type: DriftSqlType.int,
+        requiredDuringInsert: false,
+        defaultValue: const Constant(0),
+      );
+  static const VerificationMeta _autoUpdateExchangeRatesMeta =
+      const VerificationMeta('autoUpdateExchangeRates');
+  @override
+  late final GeneratedColumn<bool> autoUpdateExchangeRates =
+      GeneratedColumn<bool>(
+        'auto_update_exchange_rates',
+        aliasedName,
+        false,
+        type: DriftSqlType.bool,
+        requiredDuringInsert: false,
+        defaultConstraints: GeneratedColumn.constraintIsAlways(
+          'CHECK ("auto_update_exchange_rates" IN (0, 1))',
+        ),
+        defaultValue: const Constant(false),
+      );
+  static const VerificationMeta _exchangeRateSortMeta = const VerificationMeta(
+    'exchangeRateSort',
+  );
+  @override
+  late final GeneratedColumn<String> exchangeRateSort = GeneratedColumn<String>(
+    'exchange_rate_sort',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('code'),
+  );
+  static const VerificationMeta _exchangeRateProxyMeta = const VerificationMeta(
+    'exchangeRateProxy',
+  );
+  @override
+  late final GeneratedColumn<String> exchangeRateProxy =
+      GeneratedColumn<String>(
+        'exchange_rate_proxy',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+        defaultValue: const Constant('system'),
+      );
+  static const VerificationMeta _exchangeRateSkipTlsVerifyMeta =
+      const VerificationMeta('exchangeRateSkipTlsVerify');
+  @override
+  late final GeneratedColumn<bool> exchangeRateSkipTlsVerify =
+      GeneratedColumn<bool>(
+        'exchange_rate_skip_tls_verify',
+        aliasedName,
+        false,
+        type: DriftSqlType.bool,
+        requiredDuringInsert: false,
+        defaultConstraints: GeneratedColumn.constraintIsAlways(
+          'CHECK ("exchange_rate_skip_tls_verify" IN (0, 1))',
+        ),
+        defaultValue: const Constant(false),
+      );
   @override
   List<GeneratedColumn> get $columns => [
     id,
     creditCardDisplay,
     autoSaveDraft,
     autoPostScheduledTransactions,
+    hideBalances,
+    overviewLayout,
+    statisticsPreferences,
+    exchangeRateSource,
+    exchangeRateCacheExpiration,
+    autoUpdateExchangeRates,
+    exchangeRateSort,
+    exchangeRateProxy,
+    exchangeRateSkipTlsVerify,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -8508,6 +8633,87 @@ class $AppSettingsTable extends AppSettings
         ),
       );
     }
+    if (data.containsKey('hide_balances')) {
+      context.handle(
+        _hideBalancesMeta,
+        hideBalances.isAcceptableOrUnknown(
+          data['hide_balances']!,
+          _hideBalancesMeta,
+        ),
+      );
+    }
+    if (data.containsKey('overview_layout')) {
+      context.handle(
+        _overviewLayoutMeta,
+        overviewLayout.isAcceptableOrUnknown(
+          data['overview_layout']!,
+          _overviewLayoutMeta,
+        ),
+      );
+    }
+    if (data.containsKey('statistics_preferences')) {
+      context.handle(
+        _statisticsPreferencesMeta,
+        statisticsPreferences.isAcceptableOrUnknown(
+          data['statistics_preferences']!,
+          _statisticsPreferencesMeta,
+        ),
+      );
+    }
+    if (data.containsKey('exchange_rate_source')) {
+      context.handle(
+        _exchangeRateSourceMeta,
+        exchangeRateSource.isAcceptableOrUnknown(
+          data['exchange_rate_source']!,
+          _exchangeRateSourceMeta,
+        ),
+      );
+    }
+    if (data.containsKey('exchange_rate_cache_expiration')) {
+      context.handle(
+        _exchangeRateCacheExpirationMeta,
+        exchangeRateCacheExpiration.isAcceptableOrUnknown(
+          data['exchange_rate_cache_expiration']!,
+          _exchangeRateCacheExpirationMeta,
+        ),
+      );
+    }
+    if (data.containsKey('auto_update_exchange_rates')) {
+      context.handle(
+        _autoUpdateExchangeRatesMeta,
+        autoUpdateExchangeRates.isAcceptableOrUnknown(
+          data['auto_update_exchange_rates']!,
+          _autoUpdateExchangeRatesMeta,
+        ),
+      );
+    }
+    if (data.containsKey('exchange_rate_sort')) {
+      context.handle(
+        _exchangeRateSortMeta,
+        exchangeRateSort.isAcceptableOrUnknown(
+          data['exchange_rate_sort']!,
+          _exchangeRateSortMeta,
+        ),
+      );
+    }
+    if (data.containsKey('exchange_rate_proxy')) {
+      context.handle(
+        _exchangeRateProxyMeta,
+        exchangeRateProxy.isAcceptableOrUnknown(
+          data['exchange_rate_proxy']!,
+          _exchangeRateProxyMeta,
+        ),
+      );
+    }
+    if (data.containsKey('exchange_rate_skip_tls_verify')) {
+      context.handle(
+        _exchangeRateSkipTlsVerifyMeta,
+        exchangeRateSkipTlsVerify.isAcceptableOrUnknown(
+          data['exchange_rate_skip_tls_verify']!,
+          _exchangeRateSkipTlsVerifyMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -8533,6 +8739,42 @@ class $AppSettingsTable extends AppSettings
         DriftSqlType.bool,
         data['${effectivePrefix}auto_post_scheduled_transactions'],
       )!,
+      hideBalances: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}hide_balances'],
+      )!,
+      overviewLayout: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}overview_layout'],
+      ),
+      statisticsPreferences: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}statistics_preferences'],
+      ),
+      exchangeRateSource: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}exchange_rate_source'],
+      )!,
+      exchangeRateCacheExpiration: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}exchange_rate_cache_expiration'],
+      )!,
+      autoUpdateExchangeRates: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}auto_update_exchange_rates'],
+      )!,
+      exchangeRateSort: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}exchange_rate_sort'],
+      )!,
+      exchangeRateProxy: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}exchange_rate_proxy'],
+      )!,
+      exchangeRateSkipTlsVerify: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}exchange_rate_skip_tls_verify'],
+      )!,
     );
   }
 
@@ -8554,11 +8796,59 @@ class AppSettingRow extends DataClass implements Insertable<AppSettingRow> {
   /// Enabled by default on a fresh ledger and when upgrading an older one; a
   /// plan level pause stays independent of this switch.
   final bool autoPostScheduledTransactions;
+
+  /// Whether statistics and the overview mask every amount.
+  ///
+  /// A presentation only switch: counts, shares and chart shapes stay visible
+  /// and no read or derived value is affected.
+  final bool hideBalances;
+
+  /// Saved overview component layout, null means the default layout.
+  ///
+  /// A versioned JSON document; `null` instead of a copy of the default keeps
+  /// "this ledger was never customised" readable without comparing documents.
+  final String? overviewLayout;
+
+  /// Saved statistics view preferences, null means every default applies.
+  ///
+  /// A versioned JSON document holding the period, filter, metric, dimension,
+  /// sort and chart type the view last used.
+  final String? statisticsPreferences;
+
+  /// Identifier of the exchange rate data source used by the next refresh.
+  final String exchangeRateSource;
+
+  /// Seconds a fetched rate stays usable before it is dropped.
+  ///
+  /// `0` means cached without expiry, any negative value disables the cache so
+  /// every visit refreshes, matching the reference product.
+  final int exchangeRateCacheExpiration;
+
+  /// Whether opening the rates page refreshes once; default off.
+  final bool autoUpdateExchangeRates;
+
+  /// Sort order of the rates list: `code`, `name` or `rate`.
+  final String exchangeRateSort;
+
+  /// Proxy of the refresh requests: `system`, `none` or a proxy URL.
+  final String exchangeRateProxy;
+
+  /// Whether TLS certificates are accepted unchecked; default off.
+  final bool exchangeRateSkipTlsVerify;
   const AppSettingRow({
     required this.id,
     required this.creditCardDisplay,
     required this.autoSaveDraft,
     required this.autoPostScheduledTransactions,
+    required this.hideBalances,
+    this.overviewLayout,
+    this.statisticsPreferences,
+    required this.exchangeRateSource,
+    required this.exchangeRateCacheExpiration,
+    required this.autoUpdateExchangeRates,
+    required this.exchangeRateSort,
+    required this.exchangeRateProxy,
+    required this.exchangeRateSkipTlsVerify,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -8569,6 +8859,23 @@ class AppSettingRow extends DataClass implements Insertable<AppSettingRow> {
     map['auto_post_scheduled_transactions'] = Variable<bool>(
       autoPostScheduledTransactions,
     );
+    map['hide_balances'] = Variable<bool>(hideBalances);
+    if (!nullToAbsent || overviewLayout != null) {
+      map['overview_layout'] = Variable<String>(overviewLayout);
+    }
+    if (!nullToAbsent || statisticsPreferences != null) {
+      map['statistics_preferences'] = Variable<String>(statisticsPreferences);
+    }
+    map['exchange_rate_source'] = Variable<String>(exchangeRateSource);
+    map['exchange_rate_cache_expiration'] = Variable<int>(
+      exchangeRateCacheExpiration,
+    );
+    map['auto_update_exchange_rates'] = Variable<bool>(autoUpdateExchangeRates);
+    map['exchange_rate_sort'] = Variable<String>(exchangeRateSort);
+    map['exchange_rate_proxy'] = Variable<String>(exchangeRateProxy);
+    map['exchange_rate_skip_tls_verify'] = Variable<bool>(
+      exchangeRateSkipTlsVerify,
+    );
     return map;
   }
 
@@ -8578,6 +8885,19 @@ class AppSettingRow extends DataClass implements Insertable<AppSettingRow> {
       creditCardDisplay: Value(creditCardDisplay),
       autoSaveDraft: Value(autoSaveDraft),
       autoPostScheduledTransactions: Value(autoPostScheduledTransactions),
+      hideBalances: Value(hideBalances),
+      overviewLayout: overviewLayout == null && nullToAbsent
+          ? const Value.absent()
+          : Value(overviewLayout),
+      statisticsPreferences: statisticsPreferences == null && nullToAbsent
+          ? const Value.absent()
+          : Value(statisticsPreferences),
+      exchangeRateSource: Value(exchangeRateSource),
+      exchangeRateCacheExpiration: Value(exchangeRateCacheExpiration),
+      autoUpdateExchangeRates: Value(autoUpdateExchangeRates),
+      exchangeRateSort: Value(exchangeRateSort),
+      exchangeRateProxy: Value(exchangeRateProxy),
+      exchangeRateSkipTlsVerify: Value(exchangeRateSkipTlsVerify),
     );
   }
 
@@ -8593,6 +8913,25 @@ class AppSettingRow extends DataClass implements Insertable<AppSettingRow> {
       autoPostScheduledTransactions: serializer.fromJson<bool>(
         json['autoPostScheduledTransactions'],
       ),
+      hideBalances: serializer.fromJson<bool>(json['hideBalances']),
+      overviewLayout: serializer.fromJson<String?>(json['overviewLayout']),
+      statisticsPreferences: serializer.fromJson<String?>(
+        json['statisticsPreferences'],
+      ),
+      exchangeRateSource: serializer.fromJson<String>(
+        json['exchangeRateSource'],
+      ),
+      exchangeRateCacheExpiration: serializer.fromJson<int>(
+        json['exchangeRateCacheExpiration'],
+      ),
+      autoUpdateExchangeRates: serializer.fromJson<bool>(
+        json['autoUpdateExchangeRates'],
+      ),
+      exchangeRateSort: serializer.fromJson<String>(json['exchangeRateSort']),
+      exchangeRateProxy: serializer.fromJson<String>(json['exchangeRateProxy']),
+      exchangeRateSkipTlsVerify: serializer.fromJson<bool>(
+        json['exchangeRateSkipTlsVerify'],
+      ),
     );
   }
   @override
@@ -8605,6 +8944,23 @@ class AppSettingRow extends DataClass implements Insertable<AppSettingRow> {
       'autoPostScheduledTransactions': serializer.toJson<bool>(
         autoPostScheduledTransactions,
       ),
+      'hideBalances': serializer.toJson<bool>(hideBalances),
+      'overviewLayout': serializer.toJson<String?>(overviewLayout),
+      'statisticsPreferences': serializer.toJson<String?>(
+        statisticsPreferences,
+      ),
+      'exchangeRateSource': serializer.toJson<String>(exchangeRateSource),
+      'exchangeRateCacheExpiration': serializer.toJson<int>(
+        exchangeRateCacheExpiration,
+      ),
+      'autoUpdateExchangeRates': serializer.toJson<bool>(
+        autoUpdateExchangeRates,
+      ),
+      'exchangeRateSort': serializer.toJson<String>(exchangeRateSort),
+      'exchangeRateProxy': serializer.toJson<String>(exchangeRateProxy),
+      'exchangeRateSkipTlsVerify': serializer.toJson<bool>(
+        exchangeRateSkipTlsVerify,
+      ),
     };
   }
 
@@ -8613,12 +8969,37 @@ class AppSettingRow extends DataClass implements Insertable<AppSettingRow> {
     String? creditCardDisplay,
     bool? autoSaveDraft,
     bool? autoPostScheduledTransactions,
+    bool? hideBalances,
+    Value<String?> overviewLayout = const Value.absent(),
+    Value<String?> statisticsPreferences = const Value.absent(),
+    String? exchangeRateSource,
+    int? exchangeRateCacheExpiration,
+    bool? autoUpdateExchangeRates,
+    String? exchangeRateSort,
+    String? exchangeRateProxy,
+    bool? exchangeRateSkipTlsVerify,
   }) => AppSettingRow(
     id: id ?? this.id,
     creditCardDisplay: creditCardDisplay ?? this.creditCardDisplay,
     autoSaveDraft: autoSaveDraft ?? this.autoSaveDraft,
     autoPostScheduledTransactions:
         autoPostScheduledTransactions ?? this.autoPostScheduledTransactions,
+    hideBalances: hideBalances ?? this.hideBalances,
+    overviewLayout: overviewLayout.present
+        ? overviewLayout.value
+        : this.overviewLayout,
+    statisticsPreferences: statisticsPreferences.present
+        ? statisticsPreferences.value
+        : this.statisticsPreferences,
+    exchangeRateSource: exchangeRateSource ?? this.exchangeRateSource,
+    exchangeRateCacheExpiration:
+        exchangeRateCacheExpiration ?? this.exchangeRateCacheExpiration,
+    autoUpdateExchangeRates:
+        autoUpdateExchangeRates ?? this.autoUpdateExchangeRates,
+    exchangeRateSort: exchangeRateSort ?? this.exchangeRateSort,
+    exchangeRateProxy: exchangeRateProxy ?? this.exchangeRateProxy,
+    exchangeRateSkipTlsVerify:
+        exchangeRateSkipTlsVerify ?? this.exchangeRateSkipTlsVerify,
   );
   AppSettingRow copyWithCompanion(AppSettingsCompanion data) {
     return AppSettingRow(
@@ -8632,6 +9013,33 @@ class AppSettingRow extends DataClass implements Insertable<AppSettingRow> {
       autoPostScheduledTransactions: data.autoPostScheduledTransactions.present
           ? data.autoPostScheduledTransactions.value
           : this.autoPostScheduledTransactions,
+      hideBalances: data.hideBalances.present
+          ? data.hideBalances.value
+          : this.hideBalances,
+      overviewLayout: data.overviewLayout.present
+          ? data.overviewLayout.value
+          : this.overviewLayout,
+      statisticsPreferences: data.statisticsPreferences.present
+          ? data.statisticsPreferences.value
+          : this.statisticsPreferences,
+      exchangeRateSource: data.exchangeRateSource.present
+          ? data.exchangeRateSource.value
+          : this.exchangeRateSource,
+      exchangeRateCacheExpiration: data.exchangeRateCacheExpiration.present
+          ? data.exchangeRateCacheExpiration.value
+          : this.exchangeRateCacheExpiration,
+      autoUpdateExchangeRates: data.autoUpdateExchangeRates.present
+          ? data.autoUpdateExchangeRates.value
+          : this.autoUpdateExchangeRates,
+      exchangeRateSort: data.exchangeRateSort.present
+          ? data.exchangeRateSort.value
+          : this.exchangeRateSort,
+      exchangeRateProxy: data.exchangeRateProxy.present
+          ? data.exchangeRateProxy.value
+          : this.exchangeRateProxy,
+      exchangeRateSkipTlsVerify: data.exchangeRateSkipTlsVerify.present
+          ? data.exchangeRateSkipTlsVerify.value
+          : this.exchangeRateSkipTlsVerify,
     );
   }
 
@@ -8642,8 +9050,17 @@ class AppSettingRow extends DataClass implements Insertable<AppSettingRow> {
           ..write('creditCardDisplay: $creditCardDisplay, ')
           ..write('autoSaveDraft: $autoSaveDraft, ')
           ..write(
-            'autoPostScheduledTransactions: $autoPostScheduledTransactions',
+            'autoPostScheduledTransactions: $autoPostScheduledTransactions, ',
           )
+          ..write('hideBalances: $hideBalances, ')
+          ..write('overviewLayout: $overviewLayout, ')
+          ..write('statisticsPreferences: $statisticsPreferences, ')
+          ..write('exchangeRateSource: $exchangeRateSource, ')
+          ..write('exchangeRateCacheExpiration: $exchangeRateCacheExpiration, ')
+          ..write('autoUpdateExchangeRates: $autoUpdateExchangeRates, ')
+          ..write('exchangeRateSort: $exchangeRateSort, ')
+          ..write('exchangeRateProxy: $exchangeRateProxy, ')
+          ..write('exchangeRateSkipTlsVerify: $exchangeRateSkipTlsVerify')
           ..write(')'))
         .toString();
   }
@@ -8654,6 +9071,15 @@ class AppSettingRow extends DataClass implements Insertable<AppSettingRow> {
     creditCardDisplay,
     autoSaveDraft,
     autoPostScheduledTransactions,
+    hideBalances,
+    overviewLayout,
+    statisticsPreferences,
+    exchangeRateSource,
+    exchangeRateCacheExpiration,
+    autoUpdateExchangeRates,
+    exchangeRateSort,
+    exchangeRateProxy,
+    exchangeRateSkipTlsVerify,
   );
   @override
   bool operator ==(Object other) =>
@@ -8663,7 +9089,17 @@ class AppSettingRow extends DataClass implements Insertable<AppSettingRow> {
           other.creditCardDisplay == this.creditCardDisplay &&
           other.autoSaveDraft == this.autoSaveDraft &&
           other.autoPostScheduledTransactions ==
-              this.autoPostScheduledTransactions);
+              this.autoPostScheduledTransactions &&
+          other.hideBalances == this.hideBalances &&
+          other.overviewLayout == this.overviewLayout &&
+          other.statisticsPreferences == this.statisticsPreferences &&
+          other.exchangeRateSource == this.exchangeRateSource &&
+          other.exchangeRateCacheExpiration ==
+              this.exchangeRateCacheExpiration &&
+          other.autoUpdateExchangeRates == this.autoUpdateExchangeRates &&
+          other.exchangeRateSort == this.exchangeRateSort &&
+          other.exchangeRateProxy == this.exchangeRateProxy &&
+          other.exchangeRateSkipTlsVerify == this.exchangeRateSkipTlsVerify);
 }
 
 class AppSettingsCompanion extends UpdateCompanion<AppSettingRow> {
@@ -8671,23 +9107,59 @@ class AppSettingsCompanion extends UpdateCompanion<AppSettingRow> {
   final Value<String> creditCardDisplay;
   final Value<bool> autoSaveDraft;
   final Value<bool> autoPostScheduledTransactions;
+  final Value<bool> hideBalances;
+  final Value<String?> overviewLayout;
+  final Value<String?> statisticsPreferences;
+  final Value<String> exchangeRateSource;
+  final Value<int> exchangeRateCacheExpiration;
+  final Value<bool> autoUpdateExchangeRates;
+  final Value<String> exchangeRateSort;
+  final Value<String> exchangeRateProxy;
+  final Value<bool> exchangeRateSkipTlsVerify;
   const AppSettingsCompanion({
     this.id = const Value.absent(),
     this.creditCardDisplay = const Value.absent(),
     this.autoSaveDraft = const Value.absent(),
     this.autoPostScheduledTransactions = const Value.absent(),
+    this.hideBalances = const Value.absent(),
+    this.overviewLayout = const Value.absent(),
+    this.statisticsPreferences = const Value.absent(),
+    this.exchangeRateSource = const Value.absent(),
+    this.exchangeRateCacheExpiration = const Value.absent(),
+    this.autoUpdateExchangeRates = const Value.absent(),
+    this.exchangeRateSort = const Value.absent(),
+    this.exchangeRateProxy = const Value.absent(),
+    this.exchangeRateSkipTlsVerify = const Value.absent(),
   });
   AppSettingsCompanion.insert({
     this.id = const Value.absent(),
     this.creditCardDisplay = const Value.absent(),
     this.autoSaveDraft = const Value.absent(),
     this.autoPostScheduledTransactions = const Value.absent(),
+    this.hideBalances = const Value.absent(),
+    this.overviewLayout = const Value.absent(),
+    this.statisticsPreferences = const Value.absent(),
+    this.exchangeRateSource = const Value.absent(),
+    this.exchangeRateCacheExpiration = const Value.absent(),
+    this.autoUpdateExchangeRates = const Value.absent(),
+    this.exchangeRateSort = const Value.absent(),
+    this.exchangeRateProxy = const Value.absent(),
+    this.exchangeRateSkipTlsVerify = const Value.absent(),
   });
   static Insertable<AppSettingRow> custom({
     Expression<int>? id,
     Expression<String>? creditCardDisplay,
     Expression<bool>? autoSaveDraft,
     Expression<bool>? autoPostScheduledTransactions,
+    Expression<bool>? hideBalances,
+    Expression<String>? overviewLayout,
+    Expression<String>? statisticsPreferences,
+    Expression<String>? exchangeRateSource,
+    Expression<int>? exchangeRateCacheExpiration,
+    Expression<bool>? autoUpdateExchangeRates,
+    Expression<String>? exchangeRateSort,
+    Expression<String>? exchangeRateProxy,
+    Expression<bool>? exchangeRateSkipTlsVerify,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -8695,6 +9167,20 @@ class AppSettingsCompanion extends UpdateCompanion<AppSettingRow> {
       if (autoSaveDraft != null) 'auto_save_draft': autoSaveDraft,
       if (autoPostScheduledTransactions != null)
         'auto_post_scheduled_transactions': autoPostScheduledTransactions,
+      if (hideBalances != null) 'hide_balances': hideBalances,
+      if (overviewLayout != null) 'overview_layout': overviewLayout,
+      if (statisticsPreferences != null)
+        'statistics_preferences': statisticsPreferences,
+      if (exchangeRateSource != null)
+        'exchange_rate_source': exchangeRateSource,
+      if (exchangeRateCacheExpiration != null)
+        'exchange_rate_cache_expiration': exchangeRateCacheExpiration,
+      if (autoUpdateExchangeRates != null)
+        'auto_update_exchange_rates': autoUpdateExchangeRates,
+      if (exchangeRateSort != null) 'exchange_rate_sort': exchangeRateSort,
+      if (exchangeRateProxy != null) 'exchange_rate_proxy': exchangeRateProxy,
+      if (exchangeRateSkipTlsVerify != null)
+        'exchange_rate_skip_tls_verify': exchangeRateSkipTlsVerify,
     });
   }
 
@@ -8703,6 +9189,15 @@ class AppSettingsCompanion extends UpdateCompanion<AppSettingRow> {
     Value<String>? creditCardDisplay,
     Value<bool>? autoSaveDraft,
     Value<bool>? autoPostScheduledTransactions,
+    Value<bool>? hideBalances,
+    Value<String?>? overviewLayout,
+    Value<String?>? statisticsPreferences,
+    Value<String>? exchangeRateSource,
+    Value<int>? exchangeRateCacheExpiration,
+    Value<bool>? autoUpdateExchangeRates,
+    Value<String>? exchangeRateSort,
+    Value<String>? exchangeRateProxy,
+    Value<bool>? exchangeRateSkipTlsVerify,
   }) {
     return AppSettingsCompanion(
       id: id ?? this.id,
@@ -8710,6 +9205,19 @@ class AppSettingsCompanion extends UpdateCompanion<AppSettingRow> {
       autoSaveDraft: autoSaveDraft ?? this.autoSaveDraft,
       autoPostScheduledTransactions:
           autoPostScheduledTransactions ?? this.autoPostScheduledTransactions,
+      hideBalances: hideBalances ?? this.hideBalances,
+      overviewLayout: overviewLayout ?? this.overviewLayout,
+      statisticsPreferences:
+          statisticsPreferences ?? this.statisticsPreferences,
+      exchangeRateSource: exchangeRateSource ?? this.exchangeRateSource,
+      exchangeRateCacheExpiration:
+          exchangeRateCacheExpiration ?? this.exchangeRateCacheExpiration,
+      autoUpdateExchangeRates:
+          autoUpdateExchangeRates ?? this.autoUpdateExchangeRates,
+      exchangeRateSort: exchangeRateSort ?? this.exchangeRateSort,
+      exchangeRateProxy: exchangeRateProxy ?? this.exchangeRateProxy,
+      exchangeRateSkipTlsVerify:
+          exchangeRateSkipTlsVerify ?? this.exchangeRateSkipTlsVerify,
     );
   }
 
@@ -8730,6 +9238,41 @@ class AppSettingsCompanion extends UpdateCompanion<AppSettingRow> {
         autoPostScheduledTransactions.value,
       );
     }
+    if (hideBalances.present) {
+      map['hide_balances'] = Variable<bool>(hideBalances.value);
+    }
+    if (overviewLayout.present) {
+      map['overview_layout'] = Variable<String>(overviewLayout.value);
+    }
+    if (statisticsPreferences.present) {
+      map['statistics_preferences'] = Variable<String>(
+        statisticsPreferences.value,
+      );
+    }
+    if (exchangeRateSource.present) {
+      map['exchange_rate_source'] = Variable<String>(exchangeRateSource.value);
+    }
+    if (exchangeRateCacheExpiration.present) {
+      map['exchange_rate_cache_expiration'] = Variable<int>(
+        exchangeRateCacheExpiration.value,
+      );
+    }
+    if (autoUpdateExchangeRates.present) {
+      map['auto_update_exchange_rates'] = Variable<bool>(
+        autoUpdateExchangeRates.value,
+      );
+    }
+    if (exchangeRateSort.present) {
+      map['exchange_rate_sort'] = Variable<String>(exchangeRateSort.value);
+    }
+    if (exchangeRateProxy.present) {
+      map['exchange_rate_proxy'] = Variable<String>(exchangeRateProxy.value);
+    }
+    if (exchangeRateSkipTlsVerify.present) {
+      map['exchange_rate_skip_tls_verify'] = Variable<bool>(
+        exchangeRateSkipTlsVerify.value,
+      );
+    }
     return map;
   }
 
@@ -8740,8 +9283,17 @@ class AppSettingsCompanion extends UpdateCompanion<AppSettingRow> {
           ..write('creditCardDisplay: $creditCardDisplay, ')
           ..write('autoSaveDraft: $autoSaveDraft, ')
           ..write(
-            'autoPostScheduledTransactions: $autoPostScheduledTransactions',
+            'autoPostScheduledTransactions: $autoPostScheduledTransactions, ',
           )
+          ..write('hideBalances: $hideBalances, ')
+          ..write('overviewLayout: $overviewLayout, ')
+          ..write('statisticsPreferences: $statisticsPreferences, ')
+          ..write('exchangeRateSource: $exchangeRateSource, ')
+          ..write('exchangeRateCacheExpiration: $exchangeRateCacheExpiration, ')
+          ..write('autoUpdateExchangeRates: $autoUpdateExchangeRates, ')
+          ..write('exchangeRateSort: $exchangeRateSort, ')
+          ..write('exchangeRateProxy: $exchangeRateProxy, ')
+          ..write('exchangeRateSkipTlsVerify: $exchangeRateSkipTlsVerify')
           ..write(')'))
         .toString();
   }
@@ -10237,6 +10789,741 @@ class ScheduledPlanRuleValuesCompanion
   }
 }
 
+class $ExchangeRatesTable extends ExchangeRates
+    with TableInfo<$ExchangeRatesTable, ExchangeRateRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ExchangeRatesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _currencyMeta = const VerificationMeta(
+    'currency',
+  );
+  @override
+  late final GeneratedColumn<String> currency = GeneratedColumn<String>(
+    'currency',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES currencies (code)',
+    ),
+  );
+  static const VerificationMeta _rateScaledMeta = const VerificationMeta(
+    'rateScaled',
+  );
+  @override
+  late final GeneratedColumn<int> rateScaled = GeneratedColumn<int>(
+    'rate_scaled',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _sourceMeta = const VerificationMeta('source');
+  @override
+  late final GeneratedColumn<String> source = GeneratedColumn<String>(
+    'source',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _fetchedAtMsMeta = const VerificationMeta(
+    'fetchedAtMs',
+  );
+  @override
+  late final GeneratedColumn<int> fetchedAtMs = GeneratedColumn<int>(
+    'fetched_at_ms',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    currency,
+    rateScaled,
+    source,
+    fetchedAtMs,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'exchange_rates';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ExchangeRateRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('currency')) {
+      context.handle(
+        _currencyMeta,
+        currency.isAcceptableOrUnknown(data['currency']!, _currencyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_currencyMeta);
+    }
+    if (data.containsKey('rate_scaled')) {
+      context.handle(
+        _rateScaledMeta,
+        rateScaled.isAcceptableOrUnknown(data['rate_scaled']!, _rateScaledMeta),
+      );
+    }
+    if (data.containsKey('source')) {
+      context.handle(
+        _sourceMeta,
+        source.isAcceptableOrUnknown(data['source']!, _sourceMeta),
+      );
+    }
+    if (data.containsKey('fetched_at_ms')) {
+      context.handle(
+        _fetchedAtMsMeta,
+        fetchedAtMs.isAcceptableOrUnknown(
+          data['fetched_at_ms']!,
+          _fetchedAtMsMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {currency};
+  @override
+  ExchangeRateRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ExchangeRateRow(
+      currency: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}currency'],
+      )!,
+      rateScaled: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}rate_scaled'],
+      ),
+      source: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}source'],
+      ),
+      fetchedAtMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}fetched_at_ms'],
+      ),
+    );
+  }
+
+  @override
+  $ExchangeRatesTable createAlias(String alias) {
+    return $ExchangeRatesTable(attachedDatabase, alias);
+  }
+}
+
+class ExchangeRateRow extends DataClass implements Insertable<ExchangeRateRow> {
+  final String currency;
+
+  /// `1 base unit = rateScaled / 1e8` units of this currency; null when the
+  /// selected data source did not publish it.
+  final int? rateScaled;
+
+  /// Identifier of the data source that produced [rateScaled].
+  final String? source;
+
+  /// When [rateScaled] was saved, UTC milliseconds.
+  final int? fetchedAtMs;
+  const ExchangeRateRow({
+    required this.currency,
+    this.rateScaled,
+    this.source,
+    this.fetchedAtMs,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['currency'] = Variable<String>(currency);
+    if (!nullToAbsent || rateScaled != null) {
+      map['rate_scaled'] = Variable<int>(rateScaled);
+    }
+    if (!nullToAbsent || source != null) {
+      map['source'] = Variable<String>(source);
+    }
+    if (!nullToAbsent || fetchedAtMs != null) {
+      map['fetched_at_ms'] = Variable<int>(fetchedAtMs);
+    }
+    return map;
+  }
+
+  ExchangeRatesCompanion toCompanion(bool nullToAbsent) {
+    return ExchangeRatesCompanion(
+      currency: Value(currency),
+      rateScaled: rateScaled == null && nullToAbsent
+          ? const Value.absent()
+          : Value(rateScaled),
+      source: source == null && nullToAbsent
+          ? const Value.absent()
+          : Value(source),
+      fetchedAtMs: fetchedAtMs == null && nullToAbsent
+          ? const Value.absent()
+          : Value(fetchedAtMs),
+    );
+  }
+
+  factory ExchangeRateRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ExchangeRateRow(
+      currency: serializer.fromJson<String>(json['currency']),
+      rateScaled: serializer.fromJson<int?>(json['rateScaled']),
+      source: serializer.fromJson<String?>(json['source']),
+      fetchedAtMs: serializer.fromJson<int?>(json['fetchedAtMs']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'currency': serializer.toJson<String>(currency),
+      'rateScaled': serializer.toJson<int?>(rateScaled),
+      'source': serializer.toJson<String?>(source),
+      'fetchedAtMs': serializer.toJson<int?>(fetchedAtMs),
+    };
+  }
+
+  ExchangeRateRow copyWith({
+    String? currency,
+    Value<int?> rateScaled = const Value.absent(),
+    Value<String?> source = const Value.absent(),
+    Value<int?> fetchedAtMs = const Value.absent(),
+  }) => ExchangeRateRow(
+    currency: currency ?? this.currency,
+    rateScaled: rateScaled.present ? rateScaled.value : this.rateScaled,
+    source: source.present ? source.value : this.source,
+    fetchedAtMs: fetchedAtMs.present ? fetchedAtMs.value : this.fetchedAtMs,
+  );
+  ExchangeRateRow copyWithCompanion(ExchangeRatesCompanion data) {
+    return ExchangeRateRow(
+      currency: data.currency.present ? data.currency.value : this.currency,
+      rateScaled: data.rateScaled.present
+          ? data.rateScaled.value
+          : this.rateScaled,
+      source: data.source.present ? data.source.value : this.source,
+      fetchedAtMs: data.fetchedAtMs.present
+          ? data.fetchedAtMs.value
+          : this.fetchedAtMs,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ExchangeRateRow(')
+          ..write('currency: $currency, ')
+          ..write('rateScaled: $rateScaled, ')
+          ..write('source: $source, ')
+          ..write('fetchedAtMs: $fetchedAtMs')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(currency, rateScaled, source, fetchedAtMs);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ExchangeRateRow &&
+          other.currency == this.currency &&
+          other.rateScaled == this.rateScaled &&
+          other.source == this.source &&
+          other.fetchedAtMs == this.fetchedAtMs);
+}
+
+class ExchangeRatesCompanion extends UpdateCompanion<ExchangeRateRow> {
+  final Value<String> currency;
+  final Value<int?> rateScaled;
+  final Value<String?> source;
+  final Value<int?> fetchedAtMs;
+  final Value<int> rowid;
+  const ExchangeRatesCompanion({
+    this.currency = const Value.absent(),
+    this.rateScaled = const Value.absent(),
+    this.source = const Value.absent(),
+    this.fetchedAtMs = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ExchangeRatesCompanion.insert({
+    required String currency,
+    this.rateScaled = const Value.absent(),
+    this.source = const Value.absent(),
+    this.fetchedAtMs = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : currency = Value(currency);
+  static Insertable<ExchangeRateRow> custom({
+    Expression<String>? currency,
+    Expression<int>? rateScaled,
+    Expression<String>? source,
+    Expression<int>? fetchedAtMs,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (currency != null) 'currency': currency,
+      if (rateScaled != null) 'rate_scaled': rateScaled,
+      if (source != null) 'source': source,
+      if (fetchedAtMs != null) 'fetched_at_ms': fetchedAtMs,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ExchangeRatesCompanion copyWith({
+    Value<String>? currency,
+    Value<int?>? rateScaled,
+    Value<String?>? source,
+    Value<int?>? fetchedAtMs,
+    Value<int>? rowid,
+  }) {
+    return ExchangeRatesCompanion(
+      currency: currency ?? this.currency,
+      rateScaled: rateScaled ?? this.rateScaled,
+      source: source ?? this.source,
+      fetchedAtMs: fetchedAtMs ?? this.fetchedAtMs,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (currency.present) {
+      map['currency'] = Variable<String>(currency.value);
+    }
+    if (rateScaled.present) {
+      map['rate_scaled'] = Variable<int>(rateScaled.value);
+    }
+    if (source.present) {
+      map['source'] = Variable<String>(source.value);
+    }
+    if (fetchedAtMs.present) {
+      map['fetched_at_ms'] = Variable<int>(fetchedAtMs.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ExchangeRatesCompanion(')
+          ..write('currency: $currency, ')
+          ..write('rateScaled: $rateScaled, ')
+          ..write('source: $source, ')
+          ..write('fetchedAtMs: $fetchedAtMs, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $ExchangeRateOverridesTable extends ExchangeRateOverrides
+    with TableInfo<$ExchangeRateOverridesTable, ExchangeRateOverrideRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ExchangeRateOverridesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _currencyMeta = const VerificationMeta(
+    'currency',
+  );
+  @override
+  late final GeneratedColumn<String> currency = GeneratedColumn<String>(
+    'currency',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES currencies (code)',
+    ),
+  );
+  static const VerificationMeta _deletedAtMsMeta = const VerificationMeta(
+    'deletedAtMs',
+  );
+  @override
+  late final GeneratedColumn<int> deletedAtMs = GeneratedColumn<int>(
+    'deleted_at_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _rateScaledMeta = const VerificationMeta(
+    'rateScaled',
+  );
+  @override
+  late final GeneratedColumn<int> rateScaled = GeneratedColumn<int>(
+    'rate_scaled',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _createdAtMsMeta = const VerificationMeta(
+    'createdAtMs',
+  );
+  @override
+  late final GeneratedColumn<int> createdAtMs = GeneratedColumn<int>(
+    'created_at_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMsMeta = const VerificationMeta(
+    'updatedAtMs',
+  );
+  @override
+  late final GeneratedColumn<int> updatedAtMs = GeneratedColumn<int>(
+    'updated_at_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    currency,
+    deletedAtMs,
+    rateScaled,
+    createdAtMs,
+    updatedAtMs,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'exchange_rate_overrides';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ExchangeRateOverrideRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('currency')) {
+      context.handle(
+        _currencyMeta,
+        currency.isAcceptableOrUnknown(data['currency']!, _currencyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_currencyMeta);
+    }
+    if (data.containsKey('deleted_at_ms')) {
+      context.handle(
+        _deletedAtMsMeta,
+        deletedAtMs.isAcceptableOrUnknown(
+          data['deleted_at_ms']!,
+          _deletedAtMsMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_deletedAtMsMeta);
+    }
+    if (data.containsKey('rate_scaled')) {
+      context.handle(
+        _rateScaledMeta,
+        rateScaled.isAcceptableOrUnknown(data['rate_scaled']!, _rateScaledMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_rateScaledMeta);
+    }
+    if (data.containsKey('created_at_ms')) {
+      context.handle(
+        _createdAtMsMeta,
+        createdAtMs.isAcceptableOrUnknown(
+          data['created_at_ms']!,
+          _createdAtMsMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMsMeta);
+    }
+    if (data.containsKey('updated_at_ms')) {
+      context.handle(
+        _updatedAtMsMeta,
+        updatedAtMs.isAcceptableOrUnknown(
+          data['updated_at_ms']!,
+          _updatedAtMsMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMsMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {currency, deletedAtMs};
+  @override
+  ExchangeRateOverrideRow map(
+    Map<String, dynamic> data, {
+    String? tablePrefix,
+  }) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ExchangeRateOverrideRow(
+      currency: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}currency'],
+      )!,
+      deletedAtMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}deleted_at_ms'],
+      )!,
+      rateScaled: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}rate_scaled'],
+      )!,
+      createdAtMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}created_at_ms'],
+      )!,
+      updatedAtMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}updated_at_ms'],
+      )!,
+    );
+  }
+
+  @override
+  $ExchangeRateOverridesTable createAlias(String alias) {
+    return $ExchangeRateOverridesTable(attachedDatabase, alias);
+  }
+}
+
+class ExchangeRateOverrideRow extends DataClass
+    implements Insertable<ExchangeRateOverrideRow> {
+  final String currency;
+
+  /// Zero for the current version, the stop time in milliseconds otherwise.
+  final int deletedAtMs;
+  final int rateScaled;
+  final int createdAtMs;
+  final int updatedAtMs;
+  const ExchangeRateOverrideRow({
+    required this.currency,
+    required this.deletedAtMs,
+    required this.rateScaled,
+    required this.createdAtMs,
+    required this.updatedAtMs,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['currency'] = Variable<String>(currency);
+    map['deleted_at_ms'] = Variable<int>(deletedAtMs);
+    map['rate_scaled'] = Variable<int>(rateScaled);
+    map['created_at_ms'] = Variable<int>(createdAtMs);
+    map['updated_at_ms'] = Variable<int>(updatedAtMs);
+    return map;
+  }
+
+  ExchangeRateOverridesCompanion toCompanion(bool nullToAbsent) {
+    return ExchangeRateOverridesCompanion(
+      currency: Value(currency),
+      deletedAtMs: Value(deletedAtMs),
+      rateScaled: Value(rateScaled),
+      createdAtMs: Value(createdAtMs),
+      updatedAtMs: Value(updatedAtMs),
+    );
+  }
+
+  factory ExchangeRateOverrideRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ExchangeRateOverrideRow(
+      currency: serializer.fromJson<String>(json['currency']),
+      deletedAtMs: serializer.fromJson<int>(json['deletedAtMs']),
+      rateScaled: serializer.fromJson<int>(json['rateScaled']),
+      createdAtMs: serializer.fromJson<int>(json['createdAtMs']),
+      updatedAtMs: serializer.fromJson<int>(json['updatedAtMs']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'currency': serializer.toJson<String>(currency),
+      'deletedAtMs': serializer.toJson<int>(deletedAtMs),
+      'rateScaled': serializer.toJson<int>(rateScaled),
+      'createdAtMs': serializer.toJson<int>(createdAtMs),
+      'updatedAtMs': serializer.toJson<int>(updatedAtMs),
+    };
+  }
+
+  ExchangeRateOverrideRow copyWith({
+    String? currency,
+    int? deletedAtMs,
+    int? rateScaled,
+    int? createdAtMs,
+    int? updatedAtMs,
+  }) => ExchangeRateOverrideRow(
+    currency: currency ?? this.currency,
+    deletedAtMs: deletedAtMs ?? this.deletedAtMs,
+    rateScaled: rateScaled ?? this.rateScaled,
+    createdAtMs: createdAtMs ?? this.createdAtMs,
+    updatedAtMs: updatedAtMs ?? this.updatedAtMs,
+  );
+  ExchangeRateOverrideRow copyWithCompanion(
+    ExchangeRateOverridesCompanion data,
+  ) {
+    return ExchangeRateOverrideRow(
+      currency: data.currency.present ? data.currency.value : this.currency,
+      deletedAtMs: data.deletedAtMs.present
+          ? data.deletedAtMs.value
+          : this.deletedAtMs,
+      rateScaled: data.rateScaled.present
+          ? data.rateScaled.value
+          : this.rateScaled,
+      createdAtMs: data.createdAtMs.present
+          ? data.createdAtMs.value
+          : this.createdAtMs,
+      updatedAtMs: data.updatedAtMs.present
+          ? data.updatedAtMs.value
+          : this.updatedAtMs,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ExchangeRateOverrideRow(')
+          ..write('currency: $currency, ')
+          ..write('deletedAtMs: $deletedAtMs, ')
+          ..write('rateScaled: $rateScaled, ')
+          ..write('createdAtMs: $createdAtMs, ')
+          ..write('updatedAtMs: $updatedAtMs')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(currency, deletedAtMs, rateScaled, createdAtMs, updatedAtMs);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ExchangeRateOverrideRow &&
+          other.currency == this.currency &&
+          other.deletedAtMs == this.deletedAtMs &&
+          other.rateScaled == this.rateScaled &&
+          other.createdAtMs == this.createdAtMs &&
+          other.updatedAtMs == this.updatedAtMs);
+}
+
+class ExchangeRateOverridesCompanion
+    extends UpdateCompanion<ExchangeRateOverrideRow> {
+  final Value<String> currency;
+  final Value<int> deletedAtMs;
+  final Value<int> rateScaled;
+  final Value<int> createdAtMs;
+  final Value<int> updatedAtMs;
+  final Value<int> rowid;
+  const ExchangeRateOverridesCompanion({
+    this.currency = const Value.absent(),
+    this.deletedAtMs = const Value.absent(),
+    this.rateScaled = const Value.absent(),
+    this.createdAtMs = const Value.absent(),
+    this.updatedAtMs = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ExchangeRateOverridesCompanion.insert({
+    required String currency,
+    required int deletedAtMs,
+    required int rateScaled,
+    required int createdAtMs,
+    required int updatedAtMs,
+    this.rowid = const Value.absent(),
+  }) : currency = Value(currency),
+       deletedAtMs = Value(deletedAtMs),
+       rateScaled = Value(rateScaled),
+       createdAtMs = Value(createdAtMs),
+       updatedAtMs = Value(updatedAtMs);
+  static Insertable<ExchangeRateOverrideRow> custom({
+    Expression<String>? currency,
+    Expression<int>? deletedAtMs,
+    Expression<int>? rateScaled,
+    Expression<int>? createdAtMs,
+    Expression<int>? updatedAtMs,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (currency != null) 'currency': currency,
+      if (deletedAtMs != null) 'deleted_at_ms': deletedAtMs,
+      if (rateScaled != null) 'rate_scaled': rateScaled,
+      if (createdAtMs != null) 'created_at_ms': createdAtMs,
+      if (updatedAtMs != null) 'updated_at_ms': updatedAtMs,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ExchangeRateOverridesCompanion copyWith({
+    Value<String>? currency,
+    Value<int>? deletedAtMs,
+    Value<int>? rateScaled,
+    Value<int>? createdAtMs,
+    Value<int>? updatedAtMs,
+    Value<int>? rowid,
+  }) {
+    return ExchangeRateOverridesCompanion(
+      currency: currency ?? this.currency,
+      deletedAtMs: deletedAtMs ?? this.deletedAtMs,
+      rateScaled: rateScaled ?? this.rateScaled,
+      createdAtMs: createdAtMs ?? this.createdAtMs,
+      updatedAtMs: updatedAtMs ?? this.updatedAtMs,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (currency.present) {
+      map['currency'] = Variable<String>(currency.value);
+    }
+    if (deletedAtMs.present) {
+      map['deleted_at_ms'] = Variable<int>(deletedAtMs.value);
+    }
+    if (rateScaled.present) {
+      map['rate_scaled'] = Variable<int>(rateScaled.value);
+    }
+    if (createdAtMs.present) {
+      map['created_at_ms'] = Variable<int>(createdAtMs.value);
+    }
+    if (updatedAtMs.present) {
+      map['updated_at_ms'] = Variable<int>(updatedAtMs.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ExchangeRateOverridesCompanion(')
+          ..write('currency: $currency, ')
+          ..write('deletedAtMs: $deletedAtMs, ')
+          ..write('rateScaled: $rateScaled, ')
+          ..write('createdAtMs: $createdAtMs, ')
+          ..write('updatedAtMs: $updatedAtMs, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -10271,6 +11558,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $TemplateTagsTable templateTags = $TemplateTagsTable(this);
   late final $ScheduledPlanRuleValuesTable scheduledPlanRuleValues =
       $ScheduledPlanRuleValuesTable(this);
+  late final $ExchangeRatesTable exchangeRates = $ExchangeRatesTable(this);
+  late final $ExchangeRateOverridesTable exchangeRateOverrides =
+      $ExchangeRateOverridesTable(this);
   late final Index accountGroupsSort = Index(
     'account_groups_sort',
     'CREATE INDEX account_groups_sort ON account_groups (sort_order, id)',
@@ -10318,6 +11608,18 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final Index transactionsCategoryTime = Index(
     'transactions_category_time',
     'CREATE INDEX transactions_category_time ON transactions (category_id, occurred_at_ms, id)',
+  );
+  late final Index transactionsLocalDateKind = Index(
+    'transactions_local_date_kind',
+    'CREATE INDEX transactions_local_date_kind ON transactions (local_date, kind)',
+  );
+  late final Index transactionsSourceLocalDate = Index(
+    'transactions_source_local_date',
+    'CREATE INDEX transactions_source_local_date ON transactions (source_account_id, local_date)',
+  );
+  late final Index transactionsDestinationLocalDate = Index(
+    'transactions_destination_local_date',
+    'CREATE INDEX transactions_destination_local_date ON transactions (destination_account_id, local_date) WHERE destination_account_id IS NOT NULL',
   );
   late final Index transactionsScheduleOccurrence = Index(
     'transactions_schedule_occurrence',
@@ -10403,6 +11705,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     'scheduled_occurrences_nominal',
     'CREATE INDEX scheduled_occurrences_nominal ON scheduled_occurrences (scheduled_local_date)',
   );
+  late final Index exchangeRateOverridesCurrent = Index(
+    'exchange_rate_overrides_current',
+    'CREATE UNIQUE INDEX exchange_rate_overrides_current ON exchange_rate_overrides (currency) WHERE deleted_at_ms = 0',
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -10429,6 +11735,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     draftAttachments,
     templateTags,
     scheduledPlanRuleValues,
+    exchangeRates,
+    exchangeRateOverrides,
     accountGroupsSort,
     accountsGroupSort,
     accountsTypeSort,
@@ -10441,6 +11749,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     transactionsSourceTime,
     transactionsDestinationTime,
     transactionsCategoryTime,
+    transactionsLocalDateKind,
+    transactionsSourceLocalDate,
+    transactionsDestinationLocalDate,
     transactionsScheduleOccurrence,
     tagGroupsSort,
     tagGroupsNameKey,
@@ -10462,6 +11773,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     scheduledOccurrencesStatusTime,
     scheduledOccurrencesActualDate,
     scheduledOccurrencesNominal,
+    exchangeRateOverridesCurrent,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -10584,6 +11896,49 @@ final class $$CurrenciesTableReferences
       manager.$state.copyWith(prefetchedData: cache),
     );
   }
+
+  static MultiTypedResultKey<$ExchangeRatesTable, List<ExchangeRateRow>>
+  _exchangeRatesRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.exchangeRates,
+    aliasName: 'currencies__code__exchange_rates__currency',
+  );
+
+  $$ExchangeRatesTableProcessedTableManager get exchangeRatesRefs {
+    final manager = $$ExchangeRatesTableTableManager(
+      $_db,
+      $_db.exchangeRates,
+    ).filter((f) => f.currency.code.sqlEquals($_itemColumn<String>('code')!));
+
+    final cache = $_typedResult.readTableOrNull(_exchangeRatesRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<
+    $ExchangeRateOverridesTable,
+    List<ExchangeRateOverrideRow>
+  >
+  _exchangeRateOverridesRefsTable(_$AppDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.exchangeRateOverrides,
+        aliasName: 'currencies__code__exchange_rate_overrides__currency',
+      );
+
+  $$ExchangeRateOverridesTableProcessedTableManager
+  get exchangeRateOverridesRefs {
+    final manager = $$ExchangeRateOverridesTableTableManager(
+      $_db,
+      $_db.exchangeRateOverrides,
+    ).filter((f) => f.currency.code.sqlEquals($_itemColumn<String>('code')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _exchangeRateOverridesRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
 }
 
 class $$CurrenciesTableFilterComposer
@@ -10677,6 +12032,57 @@ class $$CurrenciesTableFilterComposer
                 $removeJoinBuilderFromRootComposer,
           ),
     );
+    return f(composer);
+  }
+
+  Expression<bool> exchangeRatesRefs(
+    Expression<bool> Function($$ExchangeRatesTableFilterComposer f) f,
+  ) {
+    final $$ExchangeRatesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.code,
+      referencedTable: $db.exchangeRates,
+      getReferencedColumn: (t) => t.currency,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ExchangeRatesTableFilterComposer(
+            $db: $db,
+            $table: $db.exchangeRates,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> exchangeRateOverridesRefs(
+    Expression<bool> Function($$ExchangeRateOverridesTableFilterComposer f) f,
+  ) {
+    final $$ExchangeRateOverridesTableFilterComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.code,
+          referencedTable: $db.exchangeRateOverrides,
+          getReferencedColumn: (t) => t.currency,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$ExchangeRateOverridesTableFilterComposer(
+                $db: $db,
+                $table: $db.exchangeRateOverrides,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
     return f(composer);
   }
 }
@@ -10792,6 +12198,57 @@ class $$CurrenciesTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> exchangeRatesRefs<T extends Object>(
+    Expression<T> Function($$ExchangeRatesTableAnnotationComposer a) f,
+  ) {
+    final $$ExchangeRatesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.code,
+      referencedTable: $db.exchangeRates,
+      getReferencedColumn: (t) => t.currency,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ExchangeRatesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.exchangeRates,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<T> exchangeRateOverridesRefs<T extends Object>(
+    Expression<T> Function($$ExchangeRateOverridesTableAnnotationComposer a) f,
+  ) {
+    final $$ExchangeRateOverridesTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.code,
+          referencedTable: $db.exchangeRateOverrides,
+          getReferencedColumn: (t) => t.currency,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$ExchangeRateOverridesTableAnnotationComposer(
+                $db: $db,
+                $table: $db.exchangeRateOverrides,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
 }
 
 class $$CurrenciesTableTableManager
@@ -10811,6 +12268,8 @@ class $$CurrenciesTableTableManager
             bool accountsRefs,
             bool sourceTransactions,
             bool destinationTransactions,
+            bool exchangeRatesRefs,
+            bool exchangeRateOverridesRefs,
           })
         > {
   $$CurrenciesTableTableManager(_$AppDatabase db, $CurrenciesTable table)
@@ -10857,6 +12316,8 @@ class $$CurrenciesTableTableManager
                 accountsRefs = false,
                 sourceTransactions = false,
                 destinationTransactions = false,
+                exchangeRatesRefs = false,
+                exchangeRateOverridesRefs = false,
               }) {
                 return PrefetchHooks(
                   db: db,
@@ -10864,6 +12325,8 @@ class $$CurrenciesTableTableManager
                     if (accountsRefs) db.accounts,
                     if (sourceTransactions) db.transactions,
                     if (destinationTransactions) db.transactions,
+                    if (exchangeRatesRefs) db.exchangeRates,
+                    if (exchangeRateOverridesRefs) db.exchangeRateOverrides,
                   ],
                   addJoins: null,
                   getPrefetchedDataCallback: (items) async {
@@ -10928,6 +12391,46 @@ class $$CurrenciesTableTableManager
                           referencedColumn: 'destination_currency_code',
                           typedResults: items,
                         ),
+                      if (exchangeRatesRefs)
+                        await $_getPrefetchedDataByColumns<
+                          CurrencyRow,
+                          $CurrenciesTable,
+                          ExchangeRateRow,
+                          $ExchangeRatesTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$CurrenciesTableReferences
+                              ._exchangeRatesRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$CurrenciesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).exchangeRatesRefs,
+                          currentColumn: 'code',
+                          referencedColumn: 'currency',
+                          typedResults: items,
+                        ),
+                      if (exchangeRateOverridesRefs)
+                        await $_getPrefetchedDataByColumns<
+                          CurrencyRow,
+                          $CurrenciesTable,
+                          ExchangeRateOverrideRow,
+                          $ExchangeRateOverridesTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$CurrenciesTableReferences
+                              ._exchangeRateOverridesRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$CurrenciesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).exchangeRateOverridesRefs,
+                          currentColumn: 'code',
+                          referencedColumn: 'currency',
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -10952,6 +12455,8 @@ typedef $$CurrenciesTableProcessedTableManager =
         bool accountsRefs,
         bool sourceTransactions,
         bool destinationTransactions,
+        bool exchangeRatesRefs,
+        bool exchangeRateOverridesRefs,
       })
     >;
 typedef $$AccountTypesTableCreateCompanionBuilder =
@@ -19718,6 +21223,15 @@ typedef $$AppSettingsTableCreateCompanionBuilder =
       Value<String> creditCardDisplay,
       Value<bool> autoSaveDraft,
       Value<bool> autoPostScheduledTransactions,
+      Value<bool> hideBalances,
+      Value<String?> overviewLayout,
+      Value<String?> statisticsPreferences,
+      Value<String> exchangeRateSource,
+      Value<int> exchangeRateCacheExpiration,
+      Value<bool> autoUpdateExchangeRates,
+      Value<String> exchangeRateSort,
+      Value<String> exchangeRateProxy,
+      Value<bool> exchangeRateSkipTlsVerify,
     });
 typedef $$AppSettingsTableUpdateCompanionBuilder =
     AppSettingsCompanion Function({
@@ -19725,6 +21239,15 @@ typedef $$AppSettingsTableUpdateCompanionBuilder =
       Value<String> creditCardDisplay,
       Value<bool> autoSaveDraft,
       Value<bool> autoPostScheduledTransactions,
+      Value<bool> hideBalances,
+      Value<String?> overviewLayout,
+      Value<String?> statisticsPreferences,
+      Value<String> exchangeRateSource,
+      Value<int> exchangeRateCacheExpiration,
+      Value<bool> autoUpdateExchangeRates,
+      Value<String> exchangeRateSort,
+      Value<String> exchangeRateProxy,
+      Value<bool> exchangeRateSkipTlsVerify,
     });
 
 class $$AppSettingsTableFilterComposer
@@ -19753,6 +21276,51 @@ class $$AppSettingsTableFilterComposer
 
   ColumnFilters<bool> get autoPostScheduledTransactions => $composableBuilder(
     column: $table.autoPostScheduledTransactions,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get hideBalances => $composableBuilder(
+    column: $table.hideBalances,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get overviewLayout => $composableBuilder(
+    column: $table.overviewLayout,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get statisticsPreferences => $composableBuilder(
+    column: $table.statisticsPreferences,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get exchangeRateSource => $composableBuilder(
+    column: $table.exchangeRateSource,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get exchangeRateCacheExpiration => $composableBuilder(
+    column: $table.exchangeRateCacheExpiration,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get autoUpdateExchangeRates => $composableBuilder(
+    column: $table.autoUpdateExchangeRates,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get exchangeRateSort => $composableBuilder(
+    column: $table.exchangeRateSort,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get exchangeRateProxy => $composableBuilder(
+    column: $table.exchangeRateProxy,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get exchangeRateSkipTlsVerify => $composableBuilder(
+    column: $table.exchangeRateSkipTlsVerify,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -19785,6 +21353,51 @@ class $$AppSettingsTableOrderingComposer
     column: $table.autoPostScheduledTransactions,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<bool> get hideBalances => $composableBuilder(
+    column: $table.hideBalances,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get overviewLayout => $composableBuilder(
+    column: $table.overviewLayout,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get statisticsPreferences => $composableBuilder(
+    column: $table.statisticsPreferences,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get exchangeRateSource => $composableBuilder(
+    column: $table.exchangeRateSource,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get exchangeRateCacheExpiration => $composableBuilder(
+    column: $table.exchangeRateCacheExpiration,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get autoUpdateExchangeRates => $composableBuilder(
+    column: $table.autoUpdateExchangeRates,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get exchangeRateSort => $composableBuilder(
+    column: $table.exchangeRateSort,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get exchangeRateProxy => $composableBuilder(
+    column: $table.exchangeRateProxy,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get exchangeRateSkipTlsVerify => $composableBuilder(
+    column: $table.exchangeRateSkipTlsVerify,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$AppSettingsTableAnnotationComposer
@@ -19811,6 +21424,51 @@ class $$AppSettingsTableAnnotationComposer
 
   GeneratedColumn<bool> get autoPostScheduledTransactions => $composableBuilder(
     column: $table.autoPostScheduledTransactions,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get hideBalances => $composableBuilder(
+    column: $table.hideBalances,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get overviewLayout => $composableBuilder(
+    column: $table.overviewLayout,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get statisticsPreferences => $composableBuilder(
+    column: $table.statisticsPreferences,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get exchangeRateSource => $composableBuilder(
+    column: $table.exchangeRateSource,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get exchangeRateCacheExpiration => $composableBuilder(
+    column: $table.exchangeRateCacheExpiration,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get autoUpdateExchangeRates => $composableBuilder(
+    column: $table.autoUpdateExchangeRates,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get exchangeRateSort => $composableBuilder(
+    column: $table.exchangeRateSort,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get exchangeRateProxy => $composableBuilder(
+    column: $table.exchangeRateProxy,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get exchangeRateSkipTlsVerify => $composableBuilder(
+    column: $table.exchangeRateSkipTlsVerify,
     builder: (column) => column,
   );
 }
@@ -19851,11 +21509,29 @@ class $$AppSettingsTableTableManager
                 Value<bool> autoSaveDraft = const Value.absent(),
                 Value<bool> autoPostScheduledTransactions =
                     const Value.absent(),
+                Value<bool> hideBalances = const Value.absent(),
+                Value<String?> overviewLayout = const Value.absent(),
+                Value<String?> statisticsPreferences = const Value.absent(),
+                Value<String> exchangeRateSource = const Value.absent(),
+                Value<int> exchangeRateCacheExpiration = const Value.absent(),
+                Value<bool> autoUpdateExchangeRates = const Value.absent(),
+                Value<String> exchangeRateSort = const Value.absent(),
+                Value<String> exchangeRateProxy = const Value.absent(),
+                Value<bool> exchangeRateSkipTlsVerify = const Value.absent(),
               }) => AppSettingsCompanion(
                 id: id,
                 creditCardDisplay: creditCardDisplay,
                 autoSaveDraft: autoSaveDraft,
                 autoPostScheduledTransactions: autoPostScheduledTransactions,
+                hideBalances: hideBalances,
+                overviewLayout: overviewLayout,
+                statisticsPreferences: statisticsPreferences,
+                exchangeRateSource: exchangeRateSource,
+                exchangeRateCacheExpiration: exchangeRateCacheExpiration,
+                autoUpdateExchangeRates: autoUpdateExchangeRates,
+                exchangeRateSort: exchangeRateSort,
+                exchangeRateProxy: exchangeRateProxy,
+                exchangeRateSkipTlsVerify: exchangeRateSkipTlsVerify,
               ),
           createCompanionCallback:
               ({
@@ -19864,11 +21540,29 @@ class $$AppSettingsTableTableManager
                 Value<bool> autoSaveDraft = const Value.absent(),
                 Value<bool> autoPostScheduledTransactions =
                     const Value.absent(),
+                Value<bool> hideBalances = const Value.absent(),
+                Value<String?> overviewLayout = const Value.absent(),
+                Value<String?> statisticsPreferences = const Value.absent(),
+                Value<String> exchangeRateSource = const Value.absent(),
+                Value<int> exchangeRateCacheExpiration = const Value.absent(),
+                Value<bool> autoUpdateExchangeRates = const Value.absent(),
+                Value<String> exchangeRateSort = const Value.absent(),
+                Value<String> exchangeRateProxy = const Value.absent(),
+                Value<bool> exchangeRateSkipTlsVerify = const Value.absent(),
               }) => AppSettingsCompanion.insert(
                 id: id,
                 creditCardDisplay: creditCardDisplay,
                 autoSaveDraft: autoSaveDraft,
                 autoPostScheduledTransactions: autoPostScheduledTransactions,
+                hideBalances: hideBalances,
+                overviewLayout: overviewLayout,
+                statisticsPreferences: statisticsPreferences,
+                exchangeRateSource: exchangeRateSource,
+                exchangeRateCacheExpiration: exchangeRateCacheExpiration,
+                autoUpdateExchangeRates: autoUpdateExchangeRates,
+                exchangeRateSort: exchangeRateSort,
+                exchangeRateProxy: exchangeRateProxy,
+                exchangeRateSkipTlsVerify: exchangeRateSkipTlsVerify,
               ),
           withReferenceMapper: (p0) => p0
               .map(
@@ -21661,6 +23355,657 @@ typedef $$ScheduledPlanRuleValuesTableProcessedTableManager =
       ScheduledPlanRuleValueRow,
       PrefetchHooks Function({bool planId})
     >;
+typedef $$ExchangeRatesTableCreateCompanionBuilder =
+    ExchangeRatesCompanion Function({
+      required String currency,
+      Value<int?> rateScaled,
+      Value<String?> source,
+      Value<int?> fetchedAtMs,
+      Value<int> rowid,
+    });
+typedef $$ExchangeRatesTableUpdateCompanionBuilder =
+    ExchangeRatesCompanion Function({
+      Value<String> currency,
+      Value<int?> rateScaled,
+      Value<String?> source,
+      Value<int?> fetchedAtMs,
+      Value<int> rowid,
+    });
+
+final class $$ExchangeRatesTableReferences
+    extends
+        BaseReferences<_$AppDatabase, $ExchangeRatesTable, ExchangeRateRow> {
+  $$ExchangeRatesTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $CurrenciesTable _currencyTable(_$AppDatabase db) =>
+      db.currencies.createAlias('exchange_rates__currency__currencies__code');
+
+  $$CurrenciesTableProcessedTableManager get currency {
+    final $_column = $_itemColumn<String>('currency')!;
+
+    final manager = $$CurrenciesTableTableManager(
+      $_db,
+      $_db.currencies,
+    ).filter((f) => f.code.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_currencyTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$ExchangeRatesTableFilterComposer
+    extends Composer<_$AppDatabase, $ExchangeRatesTable> {
+  $$ExchangeRatesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get rateScaled => $composableBuilder(
+    column: $table.rateScaled,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get source => $composableBuilder(
+    column: $table.source,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get fetchedAtMs => $composableBuilder(
+    column: $table.fetchedAtMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$CurrenciesTableFilterComposer get currency {
+    final $$CurrenciesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.currency,
+      referencedTable: $db.currencies,
+      getReferencedColumn: (t) => t.code,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CurrenciesTableFilterComposer(
+            $db: $db,
+            $table: $db.currencies,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ExchangeRatesTableOrderingComposer
+    extends Composer<_$AppDatabase, $ExchangeRatesTable> {
+  $$ExchangeRatesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get rateScaled => $composableBuilder(
+    column: $table.rateScaled,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get source => $composableBuilder(
+    column: $table.source,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get fetchedAtMs => $composableBuilder(
+    column: $table.fetchedAtMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$CurrenciesTableOrderingComposer get currency {
+    final $$CurrenciesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.currency,
+      referencedTable: $db.currencies,
+      getReferencedColumn: (t) => t.code,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CurrenciesTableOrderingComposer(
+            $db: $db,
+            $table: $db.currencies,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ExchangeRatesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $ExchangeRatesTable> {
+  $$ExchangeRatesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get rateScaled => $composableBuilder(
+    column: $table.rateScaled,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get source =>
+      $composableBuilder(column: $table.source, builder: (column) => column);
+
+  GeneratedColumn<int> get fetchedAtMs => $composableBuilder(
+    column: $table.fetchedAtMs,
+    builder: (column) => column,
+  );
+
+  $$CurrenciesTableAnnotationComposer get currency {
+    final $$CurrenciesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.currency,
+      referencedTable: $db.currencies,
+      getReferencedColumn: (t) => t.code,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CurrenciesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.currencies,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ExchangeRatesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $ExchangeRatesTable,
+          ExchangeRateRow,
+          $$ExchangeRatesTableFilterComposer,
+          $$ExchangeRatesTableOrderingComposer,
+          $$ExchangeRatesTableAnnotationComposer,
+          $$ExchangeRatesTableCreateCompanionBuilder,
+          $$ExchangeRatesTableUpdateCompanionBuilder,
+          (ExchangeRateRow, $$ExchangeRatesTableReferences),
+          ExchangeRateRow,
+          PrefetchHooks Function({bool currency})
+        > {
+  $$ExchangeRatesTableTableManager(_$AppDatabase db, $ExchangeRatesTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ExchangeRatesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$ExchangeRatesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$ExchangeRatesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> currency = const Value.absent(),
+                Value<int?> rateScaled = const Value.absent(),
+                Value<String?> source = const Value.absent(),
+                Value<int?> fetchedAtMs = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ExchangeRatesCompanion(
+                currency: currency,
+                rateScaled: rateScaled,
+                source: source,
+                fetchedAtMs: fetchedAtMs,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String currency,
+                Value<int?> rateScaled = const Value.absent(),
+                Value<String?> source = const Value.absent(),
+                Value<int?> fetchedAtMs = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ExchangeRatesCompanion.insert(
+                currency: currency,
+                rateScaled: rateScaled,
+                source: source,
+                fetchedAtMs: fetchedAtMs,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$ExchangeRatesTable, ExchangeRateRow>(table),
+                  $$ExchangeRatesTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({currency = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (currency) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.currency,
+                        referencedTable: $$ExchangeRatesTableReferences
+                            ._currencyTable(db),
+                        referencedColumn: $$ExchangeRatesTableReferences
+                            ._currencyTable(db)
+                            .code,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$ExchangeRatesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $ExchangeRatesTable,
+      ExchangeRateRow,
+      $$ExchangeRatesTableFilterComposer,
+      $$ExchangeRatesTableOrderingComposer,
+      $$ExchangeRatesTableAnnotationComposer,
+      $$ExchangeRatesTableCreateCompanionBuilder,
+      $$ExchangeRatesTableUpdateCompanionBuilder,
+      (ExchangeRateRow, $$ExchangeRatesTableReferences),
+      ExchangeRateRow,
+      PrefetchHooks Function({bool currency})
+    >;
+typedef $$ExchangeRateOverridesTableCreateCompanionBuilder =
+    ExchangeRateOverridesCompanion Function({
+      required String currency,
+      required int deletedAtMs,
+      required int rateScaled,
+      required int createdAtMs,
+      required int updatedAtMs,
+      Value<int> rowid,
+    });
+typedef $$ExchangeRateOverridesTableUpdateCompanionBuilder =
+    ExchangeRateOverridesCompanion Function({
+      Value<String> currency,
+      Value<int> deletedAtMs,
+      Value<int> rateScaled,
+      Value<int> createdAtMs,
+      Value<int> updatedAtMs,
+      Value<int> rowid,
+    });
+
+final class $$ExchangeRateOverridesTableReferences
+    extends
+        BaseReferences<
+          _$AppDatabase,
+          $ExchangeRateOverridesTable,
+          ExchangeRateOverrideRow
+        > {
+  $$ExchangeRateOverridesTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $CurrenciesTable _currencyTable(_$AppDatabase db) => db.currencies
+      .createAlias('exchange_rate_overrides__currency__currencies__code');
+
+  $$CurrenciesTableProcessedTableManager get currency {
+    final $_column = $_itemColumn<String>('currency')!;
+
+    final manager = $$CurrenciesTableTableManager(
+      $_db,
+      $_db.currencies,
+    ).filter((f) => f.code.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_currencyTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$ExchangeRateOverridesTableFilterComposer
+    extends Composer<_$AppDatabase, $ExchangeRateOverridesTable> {
+  $$ExchangeRateOverridesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get deletedAtMs => $composableBuilder(
+    column: $table.deletedAtMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get rateScaled => $composableBuilder(
+    column: $table.rateScaled,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get createdAtMs => $composableBuilder(
+    column: $table.createdAtMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get updatedAtMs => $composableBuilder(
+    column: $table.updatedAtMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$CurrenciesTableFilterComposer get currency {
+    final $$CurrenciesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.currency,
+      referencedTable: $db.currencies,
+      getReferencedColumn: (t) => t.code,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CurrenciesTableFilterComposer(
+            $db: $db,
+            $table: $db.currencies,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ExchangeRateOverridesTableOrderingComposer
+    extends Composer<_$AppDatabase, $ExchangeRateOverridesTable> {
+  $$ExchangeRateOverridesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get deletedAtMs => $composableBuilder(
+    column: $table.deletedAtMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get rateScaled => $composableBuilder(
+    column: $table.rateScaled,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get createdAtMs => $composableBuilder(
+    column: $table.createdAtMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get updatedAtMs => $composableBuilder(
+    column: $table.updatedAtMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$CurrenciesTableOrderingComposer get currency {
+    final $$CurrenciesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.currency,
+      referencedTable: $db.currencies,
+      getReferencedColumn: (t) => t.code,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CurrenciesTableOrderingComposer(
+            $db: $db,
+            $table: $db.currencies,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ExchangeRateOverridesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $ExchangeRateOverridesTable> {
+  $$ExchangeRateOverridesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get deletedAtMs => $composableBuilder(
+    column: $table.deletedAtMs,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get rateScaled => $composableBuilder(
+    column: $table.rateScaled,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get createdAtMs => $composableBuilder(
+    column: $table.createdAtMs,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get updatedAtMs => $composableBuilder(
+    column: $table.updatedAtMs,
+    builder: (column) => column,
+  );
+
+  $$CurrenciesTableAnnotationComposer get currency {
+    final $$CurrenciesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.currency,
+      referencedTable: $db.currencies,
+      getReferencedColumn: (t) => t.code,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CurrenciesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.currencies,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ExchangeRateOverridesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $ExchangeRateOverridesTable,
+          ExchangeRateOverrideRow,
+          $$ExchangeRateOverridesTableFilterComposer,
+          $$ExchangeRateOverridesTableOrderingComposer,
+          $$ExchangeRateOverridesTableAnnotationComposer,
+          $$ExchangeRateOverridesTableCreateCompanionBuilder,
+          $$ExchangeRateOverridesTableUpdateCompanionBuilder,
+          (ExchangeRateOverrideRow, $$ExchangeRateOverridesTableReferences),
+          ExchangeRateOverrideRow,
+          PrefetchHooks Function({bool currency})
+        > {
+  $$ExchangeRateOverridesTableTableManager(
+    _$AppDatabase db,
+    $ExchangeRateOverridesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ExchangeRateOverridesTableFilterComposer(
+                $db: db,
+                $table: table,
+              ),
+          createOrderingComposer: () =>
+              $$ExchangeRateOverridesTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$ExchangeRateOverridesTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> currency = const Value.absent(),
+                Value<int> deletedAtMs = const Value.absent(),
+                Value<int> rateScaled = const Value.absent(),
+                Value<int> createdAtMs = const Value.absent(),
+                Value<int> updatedAtMs = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ExchangeRateOverridesCompanion(
+                currency: currency,
+                deletedAtMs: deletedAtMs,
+                rateScaled: rateScaled,
+                createdAtMs: createdAtMs,
+                updatedAtMs: updatedAtMs,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String currency,
+                required int deletedAtMs,
+                required int rateScaled,
+                required int createdAtMs,
+                required int updatedAtMs,
+                Value<int> rowid = const Value.absent(),
+              }) => ExchangeRateOverridesCompanion.insert(
+                currency: currency,
+                deletedAtMs: deletedAtMs,
+                rateScaled: rateScaled,
+                createdAtMs: createdAtMs,
+                updatedAtMs: updatedAtMs,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<
+                    $ExchangeRateOverridesTable,
+                    ExchangeRateOverrideRow
+                  >(table),
+                  $$ExchangeRateOverridesTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({currency = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (currency) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.currency,
+                        referencedTable: $$ExchangeRateOverridesTableReferences
+                            ._currencyTable(db),
+                        referencedColumn: $$ExchangeRateOverridesTableReferences
+                            ._currencyTable(db)
+                            .code,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$ExchangeRateOverridesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $ExchangeRateOverridesTable,
+      ExchangeRateOverrideRow,
+      $$ExchangeRateOverridesTableFilterComposer,
+      $$ExchangeRateOverridesTableOrderingComposer,
+      $$ExchangeRateOverridesTableAnnotationComposer,
+      $$ExchangeRateOverridesTableCreateCompanionBuilder,
+      $$ExchangeRateOverridesTableUpdateCompanionBuilder,
+      (ExchangeRateOverrideRow, $$ExchangeRateOverridesTableReferences),
+      ExchangeRateOverrideRow,
+      PrefetchHooks Function({bool currency})
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -21715,4 +24060,8 @@ class $AppDatabaseManager {
         _db,
         _db.scheduledPlanRuleValues,
       );
+  $$ExchangeRatesTableTableManager get exchangeRates =>
+      $$ExchangeRatesTableTableManager(_db, _db.exchangeRates);
+  $$ExchangeRateOverridesTableTableManager get exchangeRateOverrides =>
+      $$ExchangeRateOverridesTableTableManager(_db, _db.exchangeRateOverrides);
 }

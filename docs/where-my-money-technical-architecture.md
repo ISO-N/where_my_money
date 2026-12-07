@@ -105,7 +105,20 @@ SQLite 使用 WAL、`synchronous=FULL`、外键和有限忙等待。首期使用
 
 版本 4 需要重建 `app_settings`、`account_groups`、`accounts` 与 `categories`（新增 `custom_icon_id` 与“恰好一项图标”的表级约束），因此迁移在事务外关闭 `PRAGMA foreign_keys`——SQLite 在事务内会忽略该 pragma——事务内再执行建表、重建与创建索引，并在 `finally` 中恢复外键。图标回填使用 `coalesce(builtin_icon_key, <当前显示的回退键>)`，`make-migrations` 生成的步骤与快照必须与迁移助手一并提交。测试覆盖 v3→v4、v1→v4、各阶段故障注入与回滚后重开。 [数据库设计 §7](where-my-money-database-design.md#7-初始化迁移与实现验证) · [Drift 逐版迁移](https://drift.simonbinder.eu/migrations/step_by_step/)
 
-### 3.5 构建身份与账本隔离
+### 3.5 统计与资产走势的口径
+
+统计读取只产出原子事实，派生全部在纯 Dart 规则里完成，因此同一份事实可以由列表、统计与概览三种视图共用而不产生第二套口径：
+
+- **流量事实**：按 `local_date` × 流向 × 币种 × 账户 × 根分类 × 分类分组，转账拆成转出与转入两条腿。总览、分类构成、账户构成、任意分桶趋势、同比与交易日历都由它折叠。
+- **标签事实**：按 `local_date` × 流向 × 币种 × 标签分组，左连接标签表，因此没有标签的流水落进「无标签」而不是消失；占比分母取自流量事实，所以多标签流水不会被重复计入合计。
+- **金额分布事实**：逐笔 `(流向, 币种, 本地日期, 金额)` 投影，只在需要中位数、P90 与前五大占比时读取，其合计必须等于流量事实同口径合计，否则该币种不出结果。
+- **余额事实**：按 `(local_date, occurred_at_ms, id)` 顺序重放全部已提交流水，Dart 侧用 `BigInt` 逐笔累加，得到每账户每保存日期的余额序列（期初 + 逐笔作用后的余额）。符号沿用 `BalanceRules`，余额调整计入所属账户，转账同时影响两侧。
+
+**结构看当前时点、走势看重放。** 账户当前余额仍由 `AccountBalanceReader` 的 SQL 聚合给出，资产走势由流水重放给出，两者是两条读取路径但只有一套口径：重放到当前日期的期末余额必须等于该账户余额，这条不变量由 `test/data/asset_trends_repository_test.dart` 的期末余额比对守住。资产走势不引入余额快照表，也不复用账户余额字段，因此不存在第二条写入路径。
+
+统计页的视图偏好（期间、过滤器、分析类型、指标、维度、排序、图表类型与对比开关）与隐藏余额开关保存在 `app_settings`；偏好只影响呈现，读取路径不因打开统计页而写入任何账本行。 [数据库设计 §6](where-my-money-database-design.md#6-查询与索引) · [统计规格](../openspec/specs/statistics/spec.md)
+
+### 3.6 构建身份与账本隔离
 
 账本路径由应用标识推导：`LedgerDatabaseOpener` 经方法通道取 Kotlin 的 `getNoBackupFilesDir()`，账本、媒体副本、自定义图标与草稿都落在 `/data/data/<applicationId>/no_backup/`。Dart 侧没有硬编码路径，因此隔离只取决于构建身份，不需要运行时分支。`android/app/build.gradle.kts` 让生产标识固定为 `top.kariscode.wmm`，调试与性能构建追加 `.debug` 后缀：
 
@@ -120,6 +133,26 @@ SQLite 使用 WAL、`synchronous=FULL`、外键和有限忙等待。首期使用
 `release` 构建即生产构建，只用于发布与最终验收：`flutter run --release` 会直接写生产账本，需要 release 模式的测试包时应另提变更新增构建类型。当前没有 flavor，也没有按构建模式分支的运行时逻辑。`tool/template_interruption_acceptance.sh`、`tool/scheduled_interruption_acceptance.sh` 的所有设备侧操作都要求可调试包，因此固定使用 `top.kariscode.wmm.debug`。
 
 旧标识 `com.example.where_my_money` 的安装与账本属于另一个应用：新包无法读取其私有目录，设备上卸载旧包时该目录由系统一并清除。这是应用标识变更的预期结果，本次不做账本迁移。
+
+### 3.7 汇率的分层与刷新流程
+
+汇率只有一条写入路径和一套读取口径，并且**不参与任何已保存金额的计算**：
+
+| 层 | 内容 |
+| --- | --- |
+| 领域模型 | `ExchangeRateEntry` / `ExchangeRatesSnapshot`（每币种的有效汇率与来源）、`ExchangeRateSettings`（数据源、缓存、自动刷新、排序、代理、证书校验）、`ParsedExchangeRates`（一次响应的基准币、更新时间与逐币种汇率）、`RateDecimal`（解析阶段的精确十进制）。基准币、`1e8` 放大因子与可表示范围是常量：`kBaseCurrencyCode = 'CNY'`、`kExchangeRateScale`、`kMinRateScaled` / `kMaxRateScaled`。 |
+| 领域规则 | `ExchangeRateRules` 负责有效汇率相除、任意两币种换算（`BigInt` 精确乘除、按目标币种截断）、比例式录入解析、自适应展示（`x : 1` / `1 : x`，至少六字符与四位有效数字）以及折算文本。`ExchangeRateSources` 内置 20 个官方源与纯手工源的定义（固定地址、原生名称、参考链接、源基准币、请求列表与解析函数），解析器是纯函数：输入响应正文，输出该源自身的基准币与汇率，不触网、不触库。 |
+| 用例 | `RefreshExchangeRatesUseCase` 编排一次刷新：读取设置、按缓存与节流规则决定是否请求、调用 `ExchangeRateFetcher`、解析并换算为相对 CNY、判断「数据已是最新」、最后写入仓储。`onPageOpen` 是页面入口的唯一触发点，默认不请求。 |
+| 数据 | `DriftExchangeRateRepository` 读取「抓取值 + 当前生效覆盖」的合并结果，写入手工覆盖（历史版本软删）与整表抓取值；`HttpExchangeRateFetcher` 是唯一触网实现，用 `package:http` + `IOClient`，支持系统代理、直连与显式代理 URL、十秒超时与证书校验开关。 |
+| 界面 | 账户页的汇率入口与净资产折算入口；汇率页（展示基准与金额、搜索、排序、手工覆盖、刷新与清除）；折算视图；转账表单的实收金额建议与金额旁的基准币折算参考。 |
+
+**写入与读取的关系**：网络请求在写队列与数据库事务之外完成，拿到结果并解析成功后才经 `LedgerWriteQueue.run` 在**一个事务**内整体替换抓取值；手工覆盖的每次修改同样是一个事务，「标记旧版本停止时刻 + 插入新版本」。因此刷新失败、限流或断开网络都不会留下半张表，账本的打开、写入与既有离线能力不受影响。手工覆盖优先于抓取值，删除覆盖即回落到抓取值；两者都没有时该币种为未设，绝不按 1 参与换算或合计。
+
+**基准币与精度**：汇率表恒表示「1 CNY 等于该币种多少单位」，CNY 行由数据库约束固定为 `1e8` 且不允许写入覆盖表。任意币种对由两行相除得出，不存反向汇率，也不存币种对。落值前把数据源自身基准币换算为 CNY（`rate_src[X] ÷ rate_src[CNY]`）；数据源未公布 CNY 时本次刷新整体失败并保留原有汇率，不做跨币种桥接。金额换算全部使用 `BigInt`，按目标币种小数位**截断**，不使用 `double`。
+
+**时间与格式**：每个数据源按官方发布格式推导更新时间，并在其发布时区里定点（例如 ECB 的 16:00 柏林、捷克 14:30 布拉格、匈牙利 11:00 布达佩斯）。应用改用完整的 IANA 数据集（`timezone/data/latest_all.dart`），因为精简集不包含 `Europe/Copenhagen`、`Europe/Oslo`、`Asia/Kuala_Lumpur` 等发布时区；这同时让设备时区解析覆盖全部地区。
+
+**与参考项目的差异**：基准币由用户自选改为固定 CNY；自动刷新默认关闭且只在打开汇率页时请求一次；抓取结果预置 158 行而不是懒创建；汇率运算改为 `1e8` 定点整数而不是 `float64`；拒绝小于 `1e-8` 的汇率并保持未设；不指定马来西亚源的 TLS cipher suite，改为依赖平台默认握手并在失败时明确报错。
 
 ## 4. 实现顺序与验证
 

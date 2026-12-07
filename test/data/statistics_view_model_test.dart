@@ -2,172 +2,249 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:where_my_money/data/resources/currency_lookup.dart';
-import 'package:where_my_money/domain/models/currency.dart';
 import 'package:where_my_money/domain/models/statistics.dart';
+import 'package:where_my_money/domain/models/statistics_facts.dart';
+import 'package:where_my_money/domain/models/transaction_filter.dart';
 import 'package:where_my_money/domain/repositories/statistics_repository.dart';
 import 'package:where_my_money/ui/features/statistics/view_models/statistics_view_model.dart';
 
-import '../support/fixtures.dart';
-
-/// Repository double whose summary reads complete in the order the test says.
-class _PendingStatisticsRepository implements StatisticsRepository {
-  final List<StatisticsRange> summaryRanges = <StatisticsRange>[];
-  final List<Completer<StatisticsSummary>> pending =
-      <Completer<StatisticsSummary>>[];
-
-  @override
-  Future<StatisticsSummary> loadSummary(StatisticsRange range) {
-    summaryRanges.add(range);
-    final completer = Completer<StatisticsSummary>();
-    pending.add(completer);
-    return completer.future;
-  }
-
-  @override
-  Future<StatisticsTrend> loadTrend(StatisticsRange range) async =>
-      StatisticsTrend(range: range, series: const <StatisticsTrendSeries>[]);
-}
-
-StatisticsSummary _summaryWith(String marker) {
-  return StatisticsSummary(
-    overview: StatisticsOverview(
-      range: _placeholderRange,
-      income: <StatisticsCurrencyTotal>[
-        StatisticsCurrencyTotal(
-          currencyCode: marker,
-          amountMinor: BigInt.one,
-          count: 1,
-        ),
-      ],
-      expense: const <StatisticsCurrencyTotal>[],
-      net: const <StatisticsCurrencyTotal>[],
-      transferIn: const <StatisticsCurrencyTotal>[],
-      transferOut: const <StatisticsCurrencyTotal>[],
-      adjustment: const <StatisticsCurrencyTotal>[],
-    ),
-    expenseCategories: const StatisticsCategoryBreakdown(
-      metric: StatisticsMetric.expense,
-      currencies: <StatisticsCurrencyCategories>[],
-    ),
-    incomeCategories: const StatisticsCategoryBreakdown(
-      metric: StatisticsMetric.income,
-      currencies: <StatisticsCurrencyCategories>[],
-    ),
+/// One expense fact on a fixed day, enough for every derived figure.
+StatisticsFlowFact _fact({
+  String date = '2026-03-05',
+  int amount = 1000,
+  StatisticsFlow flow = StatisticsFlow.expense,
+  String currency = 'CNY',
+}) {
+  return StatisticsFlowFact(
+    localDate: date,
+    flow: flow,
+    currencyCode: currency,
+    amountMinor: BigInt.from(amount),
+    count: 1,
+    accountId: 1,
+    accountName: '现金',
+    rootCategoryId: 1,
+    rootCategoryName: '餐饮',
+    categoryId: 1,
+    categoryName: '餐饮',
   );
 }
 
-/// A range usable as a placeholder inside a faked summary.
-const StatisticsRange _placeholderRange = StatisticsRange(
-  period: StatisticsPeriod.month,
-  startLocalDate: '2026-12-01',
-  endLocalDate: '2026-12-31',
-);
+/// Repository double that counts reads and can hold them pending.
+class _CountingRepository implements StatisticsRepository {
+  final List<StatisticsQuery> flowQueries = <StatisticsQuery>[];
+  final List<StatisticsQuery> tagQueries = <StatisticsQuery>[];
+  final List<StatisticsQuery> amountQueries = <StatisticsQuery>[];
+  final List<StatisticsQuery> balanceQueries = <StatisticsQuery>[];
+
+  List<StatisticsFlowFact> facts = <StatisticsFlowFact>[_fact()];
+  Object? failure;
+  Completer<void>? gate;
+
+  Future<void> _wait() async {
+    final gate = this.gate;
+    if (gate != null) {
+      await gate.future;
+    }
+    final failure = this.failure;
+    if (failure != null) {
+      throw failure;
+    }
+  }
+
+  @override
+  Future<List<StatisticsFlowFact>> loadFlowFacts(StatisticsQuery query) async {
+    flowQueries.add(query);
+    await _wait();
+    return facts;
+  }
+
+  @override
+  Future<List<StatisticsTagFact>> loadTagFacts(StatisticsQuery query) async {
+    tagQueries.add(query);
+    await _wait();
+    return const <StatisticsTagFact>[];
+  }
+
+  @override
+  Future<List<StatisticsAmountFact>> loadAmountFacts(
+    StatisticsQuery query,
+  ) async {
+    amountQueries.add(query);
+    await _wait();
+    return <StatisticsAmountFact>[
+      for (final fact in facts)
+        StatisticsAmountFact(
+          flow: fact.flow,
+          currencyCode: fact.currencyCode,
+          localDate: fact.localDate,
+          amountMinor: fact.amountMinor,
+        ),
+    ];
+  }
+
+  @override
+  Future<StatisticsBalanceFacts> loadBalanceFacts(StatisticsQuery query) async {
+    balanceQueries.add(query);
+    await _wait();
+    return const StatisticsBalanceFacts(
+      accounts: <StatisticsAccountInfo>[],
+      days: <StatisticsBalanceDay>[],
+      replayEndLocalDate: null,
+    );
+  }
+}
 
 void main() {
-  late _PendingStatisticsRepository repository;
+  late _CountingRepository repository;
   late StatisticsViewModel viewModel;
 
-  setUp(() {
-    repository = _PendingStatisticsRepository();
-    viewModel = StatisticsViewModel(
+  StatisticsViewModel build({DateTime? today}) {
+    return StatisticsViewModel(
       repository: repository,
-      currencies: LedgerCurrencyLookup(<Currency>[cny, usd]),
-      today: DateTime.utc(2026, 12, 6),
+      currencies: LedgerCurrencyLookup.bundled(),
+      today: today ?? DateTime.utc(2026, 3, 15),
     );
+  }
+
+  setUp(() {
+    repository = _CountingRepository();
+    viewModel = build();
   });
 
-  tearDown(() {
-    viewModel.dispose();
-  });
+  tearDown(() => viewModel.dispose());
 
   test('默认按月并读取当前月份', () async {
-    final loading = viewModel.initialize();
-    expect(viewModel.isInitialLoad, isTrue);
-    expect(viewModel.range.startLocalDate, '2026-12-01');
-    expect(viewModel.range.endLocalDate, '2026-12-31');
-    expect(viewModel.isLoading, isTrue);
+    await viewModel.initialize();
+    expect(viewModel.period, StatisticsPeriod.month);
+    expect(viewModel.range.startLocalDate, '2026-03-01');
+    expect(viewModel.range.endLocalDate, '2026-03-31');
+    expect(repository.flowQueries, hasLength(1));
+    expect(repository.flowQueries.single.range.startLocalDate, '2026-03-01');
+    expect(viewModel.overview!.expense.single.amountMinor, BigInt.from(1000));
+  });
 
-    repository.pending.single.complete(_summaryWith('CNY'));
-    await loading;
+  test('切换期间重新读取，切换排序与图表不再读取', () async {
+    await viewModel.initialize();
+    await viewModel.setPeriod(StatisticsPeriod.year);
+    expect(repository.flowQueries, hasLength(2));
+    expect(viewModel.range.startLocalDate, '2026-01-01');
+    expect(viewModel.range.bucket, StatisticsBucket.month);
 
+    viewModel.setSort(StatisticsSort.name);
+    viewModel.setChart(StatisticsChartType.line);
+    await Future<void>.delayed(Duration.zero);
+    expect(repository.flowQueries, hasLength(2));
+    expect(viewModel.sort, StatisticsSort.name);
+    expect(viewModel.chart, StatisticsChartType.line);
+  });
+
+  test('区间预设与自定义区间', () async {
+    await viewModel.initialize();
+    await viewModel.setPeriod(StatisticsPeriod.last7Days);
+    expect(viewModel.range.startLocalDate, '2026-03-09');
+    expect(viewModel.range.endLocalDate, '2026-03-15');
+
+    expect(
+      await viewModel.setCustomRange(
+        startLocalDate: '2026-03-20',
+        endLocalDate: '2026-03-01',
+      ),
+      isFalse,
+    );
+    expect(viewModel.period, StatisticsPeriod.last7Days);
+
+    expect(
+      await viewModel.setCustomRange(
+        startLocalDate: '2026-02-01',
+        endLocalDate: '2026-02-28',
+      ),
+      isTrue,
+    );
+    expect(viewModel.period, StatisticsPeriod.custom);
+    expect(viewModel.range.startLocalDate, '2026-02-01');
+  });
+
+  test('维度切换到标签时才读取标签事实', () async {
+    await viewModel.initialize();
+    expect(repository.tagQueries, isEmpty);
+    await viewModel.setDimension(StatisticsDimension.tag);
+    expect(repository.tagQueries, hasLength(1));
+    await viewModel.setDimension(StatisticsDimension.account);
+    expect(repository.tagQueries, hasLength(1));
+    expect(viewModel.accounts, isNotNull);
+  });
+
+  test('过滤器变化重新读取并进入查询', () async {
+    await viewModel.initialize();
+    await viewModel.setFilter(
+      const TransactionFilter(currencyCodes: <String>{'USD'}),
+    );
+    expect(repository.flowQueries, hasLength(2));
+    expect(repository.flowQueries.last.filter.currencyCodes, <String>{'USD'});
+    expect(viewModel.hasFilter, isTrue);
+    await viewModel.clearFilter();
+    expect(viewModel.hasFilter, isFalse);
+  });
+
+  test('开启对比时读取覆盖上一期的区间并给出变化率', () async {
+    repository.facts = <StatisticsFlowFact>[
+      _fact(date: '2026-03-05', amount: 300),
+      _fact(date: '2026-02-05', amount: 100),
+    ];
+    await viewModel.initialize();
+    await viewModel.setComparison(true);
+    expect(repository.flowQueries.last.range.startLocalDate, '2026-02-01');
+    expect(repository.flowQueries.last.range.endLocalDate, '2026-03-31');
+    final delta = viewModel.comparisonData!.expense.single;
+    expect(delta.currentMinor, BigInt.from(300));
+    expect(delta.previousMinor, BigInt.from(100));
+    expect(delta.changeTenthsPercent, 2000);
+    expect(viewModel.trend!.hasComparison, isTrue);
+  });
+
+  test('分析类型切换保持期间与过滤器', () async {
+    await viewModel.initialize();
+    await viewModel.setFilter(const TransactionFilter(noteKeyword: '咖啡'));
+    await viewModel.setAnalysis(StatisticsAnalysis.assets);
+    expect(repository.balanceQueries, hasLength(1));
     expect(viewModel.isLoading, isFalse);
-    expect(viewModel.isEmpty, isFalse);
-    expect(viewModel.summary!.overview.income.single.currencyCode, 'CNY');
+    expect(viewModel.filter.noteKeyword, '咖啡');
+    expect(viewModel.range.startLocalDate, '2026-03-01');
+  });
+
+  test('读取失败时报告错误且保留上次结果', () async {
+    await viewModel.initialize();
+    expect(viewModel.overview, isNotNull);
+    repository.failure = StateError('读失败');
+    await viewModel.setPeriod(StatisticsPeriod.year);
+    expect(viewModel.error, isA<StateError>());
+    expect(viewModel.overview, isNotNull);
+    expect(viewModel.categories, isNotNull);
+
+    repository.failure = null;
+    await viewModel.load();
+    expect(viewModel.error, isNull);
+    expect(viewModel.range.startLocalDate, '2026-01-01');
   });
 
   test('快速连续切换期间后只保留最后一次结果', () async {
-    final firstLoad = viewModel.initialize();
-    expect(repository.summaryRanges.single.period, StatisticsPeriod.month);
-
-    final secondLoad = viewModel.setPeriod(StatisticsPeriod.year);
-    expect(repository.summaryRanges.length, 2);
-    expect(repository.summaryRanges.last.period, StatisticsPeriod.year);
-
-    // The year request answers first, then the stale month request.
-    repository.pending[1].complete(_summaryWith('YEAR'));
-    await secondLoad;
-    expect(viewModel.summary!.overview.income.single.currencyCode, 'YEAR');
-    expect(viewModel.isLoading, isFalse);
-
-    repository.pending[0].complete(_summaryWith('MONTH'));
-    await firstLoad;
-
-    expect(viewModel.period, StatisticsPeriod.year);
-    // The stale month result is discarded instead of replacing the year view.
-    expect(viewModel.summary!.overview.income.single.currencyCode, 'YEAR');
-    expect(viewModel.isLoading, isFalse);
-  });
-
-  test('切换到全部期间得到无界区间', () async {
-    final firstLoad = viewModel.initialize();
-    repository.pending.single.complete(_summaryWith('CNY'));
-    await firstLoad;
-
-    final secondLoad = viewModel.setPeriod(StatisticsPeriod.all);
-    final range = repository.summaryRanges.last;
-    expect(range.period, StatisticsPeriod.all);
-    expect(range.startLocalDate, isNull);
-    expect(range.endLocalDate, isNull);
-
-    repository.pending.last.complete(_summaryWith('ALL'));
-    await secondLoad;
-    expect(viewModel.summary!.overview.income.single.currencyCode, 'ALL');
-  });
-
-  test('分类指标切换不重新读取', () async {
-    final loading = viewModel.initialize();
-    repository.pending.single.complete(_summaryWith('CNY'));
-    await loading;
-    final reads = repository.summaryRanges.length;
-
-    expect(viewModel.categoryMetric, StatisticsMetric.expense);
-    viewModel.setCategoryMetric(StatisticsMetric.income);
-    expect(viewModel.categoryMetric, StatisticsMetric.income);
-    expect(viewModel.categories!.metric, StatisticsMetric.income);
-    expect(repository.summaryRanges.length, reads);
-
-    // Metrics without categories report no breakdown.
-    viewModel.setCategoryMetric(StatisticsMetric.transfer);
-    expect(viewModel.categories, isNull);
-  });
-
-  test('读取失败时报告错误且保留可重试状态', () async {
-    final loading = viewModel.initialize();
-    repository.pending.single.completeError(StateError('boom'));
-    await loading;
-
-    expect(viewModel.error, isA<StateError>());
-    expect(viewModel.isLoading, isFalse);
-
-    final retry = viewModel.load();
-    repository.pending.last.complete(_summaryWith('CNY'));
-    await retry;
+    await viewModel.initialize();
+    final gate = Completer<void>();
+    repository.gate = gate;
+    final first = viewModel.setPeriod(StatisticsPeriod.year);
+    final second = viewModel.setPeriod(StatisticsPeriod.all);
+    gate.complete();
+    await Future.wait<void>(<Future<void>>[first, second]);
+    expect(viewModel.period, StatisticsPeriod.all);
+    expect(viewModel.range.isUnbounded, isTrue);
     expect(viewModel.error, isNull);
-    expect(viewModel.summary!.overview.income.single.currencyCode, 'CNY');
   });
 
-  test('currencyFor 解析币种元数据', () {
-    expect(viewModel.currencyFor('CNY')!.minorDigits, 2);
-    expect(viewModel.currencyFor('XXX'), isNull);
+  test('currencyFor 解析币种元数据', () async {
+    await viewModel.initialize();
+    expect(viewModel.currencyFor('CNY')?.minorDigits, 2);
+    expect(viewModel.currencyFor('ZZZ'), isNull);
+    expect(viewModel.requireCurrency('USD').code, 'USD');
   });
 }

@@ -1,14 +1,14 @@
 # 不变量登记、属性测试与反例日志
 
-本文件回答三件事：我们修过的 bug 现在由哪个测试守着、代码里有哪些隐式不变量、这些不变量是被证明了还是找到了反例。规则编号对应 [记账边界规则](where-my-money-bookkeeping-edge-cases.md) 的 E01–E32。
+本文件回答三件事：我们修过的 bug 现在由哪个测试守着、代码里有哪些隐式不变量、这些不变量是被证明了还是找到了反例。规则编号对应 [记账边界规则](where-my-money-bookkeeping-edge-cases.md) 的 E01–E37。
 
 ## 0. 摘要
 
 | 项 | 结果 |
 | --- | --- |
 | 修复过的 bug | 4 条 `fix` 提交（B1–B4）全部有测试；B5 是测试基建问题，豁免并记录原因 |
-| 边界规则 | E01–E32 全部登记，见 §4；其中 19 条由本次新增的属性/证明用例直接覆盖，其余由既有用例覆盖或属于无代码路径的产品组合规则 |
-| 隐式不变量 | 登记 24 条（INV-1–INV-24），见 §3 |
+| 边界规则 | E01–E37 全部登记，见 §4；其中 19 条由属性/证明用例直接覆盖，其余由既有用例覆盖或属于无代码路径的产品组合规则 |
+| 隐式不变量 | 登记 32 条（INV-1–INV-32），见 §3 |
 | 证明 | schema 构造性保证、有限域穷举、随机属性 + 收缩、代数归纳证明草图；不声称机器验证的全称证明 |
 | 反例 | 未发现产品 bug 反例；发现 2 处语义澄清（§5）和 4 处“仅靠代码、数据库不强制”的缺口（§6） |
 
@@ -62,6 +62,14 @@ Dart 没有依赖类型或精化类型，仓库也没有 TLA+/Coq 工具链。�
 | INV-22 | 每个表单槽位至多一份草稿；保存/丢弃清除对应槽位 | 草稿 | SCHEMA + 既有 | `transaction_drafts_slot_key`；草稿用例 |
 | INV-23 | `local_date` 等于 `occurred_at_ms + 保存偏移` 的本地日期 | 写入派生 | 属性（检查） | `ledger_invariants` 每笔校验 |
 | INV-24 | 账户修订号只在有流水变更时递增，且每次写入至多一次 | 写入漏斗 | 属性 | `reference_properties`「revisions move by exactly one…」；批量失败/对账用例 |
+| INV-25 | 有效汇率 = 当前手工覆盖 ?? 抓取值 ?? 未设；未设绝不按 1 参与换算或合计 | `ExchangeRateEntry` + 仓储 join | SCHEMA + 既有 | `exchange_rate_repository_test`（覆盖优先、删除回落、未设）；`exchange_rate_rules_test` |
+| INV-26 | 同一币种至多一行生效覆盖（`deleted_at_ms = 0`）；基准币不出现在覆盖表 | 部分唯一索引 + CHECK | SCHEMA | `migration_test`「upgrades a real v7 ledger to v8…」重复插入用例；仓储删除用例 |
+| INV-27 | 汇率表 CNY 行恒为 `1e8`，刷新与清除都不写来源与抓取时间 | CHECK + 写入漏斗 | SCHEMA | 迁移与仓储用例（刷新后 CNY 行、清除后 CNY 行） |
+| INV-28 | `rate_scaled` 为正且不超过 int64；小于 `1e-8` 的汇率被拒绝并保持未设 | CHECK + 录入/抓取校验 | 有限域 + 既有 | `exchange_rate_conversion_test` 精度上下界；各数据源解析用例；约束由迁移用例覆盖 |
+| INV-29 | 换算 = `BigInt` 精确乘除并按目标币种小数位截断，全程不用 `double` | `ExchangeRateRules` | 属性 + 既有 | `exchange_rate_conversion_test`（0/2/3 位小数、截断方向、极大金额）；`exchange_rate_display_test` |
+| INV-30 | 实收建议只在为空或仍等于上一次换算值时填入；用户改过的值不被覆盖；缺汇率不动作 | 表单控制器 | 既有 | `transaction_form_rate_suggestion_test` 四个覆盖/不覆盖用例 |
+| INV-31 | 纯手工源不发起任何网络请求；刷新请求只含数据源固定地址 | 用例分支 + 抓取客户端 | 既有 | `exchange_rate_fetcher_test`「the manual source never requests」「the request carries only the fixed source address」「a manual source never opens a connection」 |
+| INV-32 | 刷新写库整体替换且经写队列；失败不改变任何汇率与手工覆盖 | 仓储 + 用例 | 既有 | `exchange_rate_repository_test`（整体替换、清除、写入顺序）；`exchange_rate_fetcher_test`（失败保留、账本仍可写） |
 
 ### 3.1 INV-8 的归纳证明草图
 

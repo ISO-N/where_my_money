@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../app/ledger_store.dart';
 import '../../../../domain/models/app_update.dart';
+import '../../../../domain/models/exchange_rate_settings.dart';
 import '../../../../domain/services/account_rules.dart';
 
 /// State for the settings screen.
@@ -13,6 +14,7 @@ class SettingsViewModel extends ChangeNotifier {
   CreditCardDisplay _display = CreditCardDisplay.debt;
   bool _autoSaveDraft = true;
   bool _autoPostScheduled = true;
+  ExchangeRateSettings _rateSettings = ExchangeRateSettings.defaults;
   bool _loading = true;
   String? _message;
   String? _appVersion;
@@ -29,6 +31,9 @@ class SettingsViewModel extends ChangeNotifier {
 
   String? get message => _message;
 
+  /// Exchange rate source, cache and network preferences of this ledger.
+  ExchangeRateSettings get rateSettings => _rateSettings;
+
   /// `versionName` of the running install, null when it is unavailable.
   String? get appVersion => _appVersion;
 
@@ -37,8 +42,9 @@ class SettingsViewModel extends ChangeNotifier {
     notifyListeners();
     _display = await store.settings.loadCreditCardDisplay();
     _autoSaveDraft = await store.settings.loadAutoSaveDraft();
-    _autoPostScheduled =
-        await store.settings.loadAutoPostScheduledTransactions();
+    _autoPostScheduled = await store.settings
+        .loadAutoPostScheduledTransactions();
+    _rateSettings = await store.settings.loadExchangeRateSettings();
     _appVersion = await _loadAppVersion();
     _loading = false;
     notifyListeners();
@@ -80,6 +86,17 @@ class SettingsViewModel extends ChangeNotifier {
     // so enabling it takes effect without waiting for a restart.
     await store.scheduler.refreshTimer();
     _message = enabled ? '已开启计划自动入账' : '已关闭计划自动入账，期间到期期次会记为已跳过';
+    notifyListeners();
+  }
+
+  /// Stores every exchange rate preference in one write.
+  Future<void> setRateSettings(ExchangeRateSettings settings) async {
+    if (_rateSettings == settings) {
+      return;
+    }
+    await store.settings.saveExchangeRateSettings(settings);
+    _rateSettings = settings;
+    _message = '已更新汇率设置';
     notifyListeners();
   }
 

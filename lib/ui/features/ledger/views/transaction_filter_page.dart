@@ -75,7 +75,11 @@ class _TransactionFilterPageState extends State<TransactionFilterPage> {
   Set<int> _categoryRootIds = <int>{};
   Set<int> _tagIds = <int>{};
   TagMatchMode _tagMatchMode = TagMatchMode.all;
+  Set<String> _currencyCodes = <String>{};
   List<Tag> _tags = const <Tag>[];
+
+  /// Currencies the ledger actually uses, ascending.
+  List<String> _currencies = const <String>[];
 
   List<AccountGroupSummary> _groups = const <AccountGroupSummary>[];
   List<Account> _standaloneAccounts = const <Account>[];
@@ -94,6 +98,7 @@ class _TransactionFilterPageState extends State<TransactionFilterPage> {
     _categoryRootIds = <int>{...filter.categoryRootIds};
     _tagIds = <int>{...filter.tagIds};
     _tagMatchMode = filter.tagMatchMode;
+    _currencyCodes = <String>{...filter.currencyCodes};
     _noteController.text = filter.noteKeyword;
     if (filter.startLocalDate != null) {
       _startDate = parseLocalDate(filter.startLocalDate!);
@@ -128,12 +133,19 @@ class _TransactionFilterPageState extends State<TransactionFilterPage> {
         trees[kind] = built;
       }
     }
+    final currencies = <String>{
+      for (final section in overview.sections)
+        for (final Account account in section.accounts) account.currency.code,
+      for (final Account account in overview.standaloneAccounts)
+        account.currency.code,
+    }.toList()..sort();
     if (mounted) {
       setState(() {
         _groups = overview.sections;
         _standaloneAccounts = overview.standaloneAccounts;
         _categoryTrees = trees;
         _tags = tags;
+        _currencies = currencies;
         _loading = false;
       });
     }
@@ -175,6 +187,7 @@ class _TransactionFilterPageState extends State<TransactionFilterPage> {
       _categoryRootIds = <int>{};
       _tagIds = <int>{};
       _tagMatchMode = TagMatchMode.all;
+      _currencyCodes = <String>{};
       _noteController.clear();
     });
   }
@@ -194,6 +207,7 @@ class _TransactionFilterPageState extends State<TransactionFilterPage> {
         tagIds: _tagIds,
         tagMatchMode: _tagMatchMode,
         noteKeyword: _noteController.text.trim(),
+        currencyCodes: _currencyCodes,
       ),
     );
   }
@@ -307,6 +321,13 @@ class _TransactionFilterPageState extends State<TransactionFilterPage> {
                       badgeCount: _tagIds.length,
                       collapsible: true,
                       child: _buildTags(),
+                    ),
+                    _section(
+                      title: '币种',
+                      summary: _currencySummary(),
+                      badgeCount: _currencyCodes.length,
+                      collapsible: true,
+                      child: _buildCurrencies(),
                     ),
                     _section(
                       title: '备注关键词',
@@ -438,6 +459,43 @@ class _TransactionFilterPageState extends State<TransactionFilterPage> {
       return '未限制';
     }
     return '已选 ${_tagIds.length} 个标签 · ${_tagMatchMode.label}';
+  }
+
+  String _currencySummary() {
+    if (_currencyCodes.isEmpty) {
+      return '未限制';
+    }
+    final codes = _currencyCodes.toList()..sort();
+    return '已选 ${codes.join('、')}';
+  }
+
+  /// One selectable chip per currency the ledger uses.
+  ///
+  /// A cross currency transfer matches when either side uses a selected
+  /// currency; the row is still returned once.
+  Widget _buildCurrencies() {
+    if (_currencies.isEmpty) {
+      return const Text('没有币种');
+    }
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: <Widget>[
+        for (final code in _currencies)
+          FilterChip(
+            key: Key('filterCurrency_$code'),
+            label: Text(code),
+            selected: _currencyCodes.contains(code),
+            onSelected: (bool selected) {
+              setState(() {
+                _currencyCodes = selected
+                    ? <String>{..._currencyCodes, code}
+                    : (<String>{..._currencyCodes}..remove(code));
+              });
+            },
+          ),
+      ],
+    );
   }
 
   Widget _buildTags() {

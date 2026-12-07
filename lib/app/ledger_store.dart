@@ -2,6 +2,7 @@ import '../domain/models/currency.dart';
 import '../data/database/app_database.dart';
 import '../data/database/ledger_database_opener.dart';
 import '../data/database/ledger_write_queue.dart';
+import '../data/exchange_rates/http_exchange_rate_fetcher.dart';
 import '../data/media/media_coordinator.dart';
 import '../data/media/media_file_store.dart';
 import '../data/platform/ledger_platform.dart';
@@ -11,6 +12,7 @@ import '../data/repositories/drift_account_transaction_migration_repository.dart
 import '../data/repositories/drift_account_repository.dart';
 import '../data/repositories/drift_category_repository.dart';
 import '../data/repositories/drift_custom_icon_repository.dart';
+import '../data/repositories/drift_exchange_rate_repository.dart';
 import '../data/repositories/drift_settings_repository.dart';
 import '../data/repositories/drift_tag_repository.dart';
 import '../data/repositories/drift_transaction_draft_repository.dart';
@@ -25,6 +27,8 @@ import '../domain/repositories/account_repository.dart';
 import '../domain/repositories/app_update_repository.dart';
 import '../domain/repositories/category_repository.dart';
 import '../domain/repositories/custom_icon_repository.dart';
+import '../domain/repositories/exchange_rate_fetcher.dart';
+import '../domain/repositories/exchange_rate_repository.dart';
 import '../domain/repositories/scheduled_transaction_repository.dart';
 import '../domain/repositories/settings_repository.dart';
 import '../domain/repositories/statistics_repository.dart';
@@ -34,9 +38,12 @@ import '../domain/repositories/transaction_repository.dart';
 import '../domain/repositories/transaction_template_repository.dart';
 import '../domain/time/ledger_time_service.dart';
 import '../domain/use_cases/batch_transaction_use_case.dart';
+import '../domain/use_cases/generate_mock_data_use_case.dart';
 import '../domain/use_cases/migrate_account_transactions_use_case.dart';
 import '../domain/use_cases/reconcile_account_use_case.dart';
+import '../domain/use_cases/refresh_exchange_rates_use_case.dart';
 import '../domain/use_cases/scheduled_transaction_scheduler.dart';
+import 'ledger_preferences.dart';
 
 /// The system clock plus the platform time zone, cached for synchronous use.
 ///
@@ -76,8 +83,12 @@ class LedgerStore {
     required this.tags,
     required this.transactions,
     required this.statistics,
+    required this.exchangeRates,
+    required this.refreshExchangeRates,
     required this.settings,
+    required this.preferences,
     required this.batch,
+    required this.mockData,
     required this.reconcile,
     required this.migration,
     required this.mediaFiles,
@@ -107,10 +118,22 @@ class LedgerStore {
   /// Read only period figures of the statistics view.
   final StatisticsRepository statistics;
 
+  /// Effective exchange rates, manual overrides and refresh state.
+  final ExchangeRateRepository exchangeRates;
+
+  /// Fetching and storing the rates of the selected source.
+  final RefreshExchangeRatesUseCase refreshExchangeRates;
+
   final SettingsRepository settings;
+
+  /// Hidden balance and statistics view preferences of this ledger.
+  final LedgerPreferences preferences;
 
   /// Batch entry and history batch actions over [transactions].
   final BatchTransactionUseCase batch;
+
+  /// Debug build only: fills the ledger with generated mock data.
+  final GenerateMockDataUseCase mockData;
 
   /// Account reconciliation previews, summaries and confirmations.
   final ReconcileAccountUseCase reconcile;
@@ -165,6 +188,7 @@ class LedgerStore {
     required LedgerPlatform platform,
     MediaPicker? picker,
     AppUpdateRepository? updates,
+    ExchangeRateFetcher? exchangeRateFetcher,
   }) async {
     final timezone = await platform.systemTimeZoneId();
     final opener = LedgerDatabaseOpener(platform: platform);
@@ -179,6 +203,7 @@ class LedgerStore {
         platform: platform,
         picker: picker ?? PlatformMediaPicker(),
         updates: updates,
+        exchangeRateFetcher: exchangeRateFetcher,
       );
     } on Object {
       await database.close();
@@ -199,6 +224,7 @@ class LedgerStore {
     MediaPicker? picker,
     MediaFileStore? mediaFiles,
     AppUpdateRepository? updates,
+    ExchangeRateFetcher? exchangeRateFetcher,
   }) async {
     final currencyRows = await database
         .customSelect('SELECT code, minor_digits FROM currencies ORDER BY code')
@@ -211,9 +237,7 @@ class LedgerStore {
     final timeService = LedgerTimeService(timeSource: timeSource);
     final resolvedMediaFiles =
         mediaFiles ??
-        MediaFileStore(
-          platform: platform ?? const UnavailableLedgerPlatform(),
-        );
+        MediaFileStore(platform: platform ?? const UnavailableLedgerPlatform());
     final media = MediaCoordinator(
       store: resolvedMediaFiles,
       database: database,
@@ -249,30 +273,57 @@ class LedgerStore {
       timeSource: timeSource,
       timeService: timeService,
     );
+    final accountRepository = DriftAccountRepository(
+      database: database,
+      writeQueue: writeQueue,
+      timeSource: timeSource,
+      currencies: currencies,
+    );
+    final categoryRepository = DriftCategoryRepository(
+      database: database,
+      writeQueue: writeQueue,
+    );
+    final batch = BatchTransactionUseCase(transactions: transactions);
+    final settings = DriftSettingsRepository(
+      database: database,
+      writeQueue: writeQueue,
+    );
+    final exchangeRates = DriftExchangeRateRepository(
+      database: database,
+      writeQueue: writeQueue,
+      timeSource: timeSource,
+    );
+    final preferences = LedgerPreferences(settings);
+    await preferences.load();
     return LedgerStore(
       database: database,
       writeQueue: writeQueue,
       currencies: currencies,
       timeSource: timeSource,
       timeService: timeService,
-      accounts: DriftAccountRepository(
-        database: database,
-        writeQueue: writeQueue,
-        timeSource: timeSource,
-        currencies: currencies,
-      ),
-      categories: DriftCategoryRepository(
-        database: database,
-        writeQueue: writeQueue,
-      ),
+      accounts: accountRepository,
+      categories: categoryRepository,
       tags: DriftTagRepository(database: database, writeQueue: writeQueue),
       transactions: transactions,
       statistics: DriftStatisticsRepository(database: database),
-      settings: DriftSettingsRepository(
-        database: database,
-        writeQueue: writeQueue,
+      exchangeRates: exchangeRates,
+      refreshExchangeRates: RefreshExchangeRatesUseCase(
+        repository: exchangeRates,
+        settings: settings,
+        fetcher: exchangeRateFetcher ?? HttpExchangeRateFetcher(),
+        timeSource: timeSource,
+        currencies: currencies,
       ),
-      batch: BatchTransactionUseCase(transactions: transactions),
+      settings: settings,
+      preferences: preferences,
+      batch: batch,
+      mockData: GenerateMockDataUseCase(
+        accounts: accountRepository,
+        categories: categoryRepository,
+        batch: batch,
+        currencies: currencies,
+        timeService: timeService,
+      ),
       reconcile: ReconcileAccountUseCase(
         repository: reconciliation,
         timeService: timeService,

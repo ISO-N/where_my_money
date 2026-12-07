@@ -10,6 +10,7 @@ import 'package:where_my_money/data/media/media_file_store.dart';
 import 'package:where_my_money/data/platform/ledger_platform.dart';
 import 'package:where_my_money/data/platform/media_picker.dart';
 import 'package:where_my_money/domain/repositories/app_update_repository.dart';
+import 'package:where_my_money/domain/repositories/exchange_rate_fetcher.dart';
 import 'package:where_my_money/domain/time/ledger_time_service.dart';
 
 import 'app_update_fixtures.dart';
@@ -103,6 +104,7 @@ Future<TestLedger> openTestLedger({
   MediaPicker? picker,
   Map<MediaIoStep, MediaIoHook> mediaHooks = const <MediaIoStep, MediaIoHook>{},
   AppUpdateRepository? updates,
+  ExchangeRateFetcher? exchangeRateFetcher,
 }) async {
   ensureTimeZonesInitialized();
   final database = AppDatabase(executor ?? memoryExecutor());
@@ -120,6 +122,7 @@ Future<TestLedger> openTestLedger({
     mediaFiles: mediaFiles,
     // The default double keeps widget tests off the network.
     updates: updates ?? FakeAppUpdateRepository(),
+    exchangeRateFetcher: exchangeRateFetcher,
   );
   return TestLedger(
     database: database,
