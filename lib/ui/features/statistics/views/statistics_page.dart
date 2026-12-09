@@ -1,9 +1,16 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../app/ledger_store.dart';
+import '../../../../data/media/media_file_store.dart';
+import '../../../../domain/repositories/account_repository.dart';
+import '../../../../domain/repositories/category_repository.dart';
+import '../../../../domain/repositories/custom_icon_repository.dart';
+import '../../../../domain/repositories/statistics_repository.dart';
+import '../../../../domain/repositories/tag_repository.dart';
+import '../../../../domain/time/ledger_time_service.dart';
+import '../../../core/ledger_navigation.dart';
+import '../../../core/ledger_preferences.dart';
 import '../../../../domain/models/asset_trends.dart';
 import '../../../../domain/models/currency.dart';
-import '../../../../domain/models/ledger_failure.dart';
 import '../../../../domain/models/ledger_time.dart';
 import '../../../../domain/money/money.dart';
 import '../../../../domain/models/statistics.dart';
@@ -13,10 +20,7 @@ import '../../../../domain/models/transaction_kind.dart';
 import '../../../core/balance_visibility.dart';
 import '../../../core/layout.dart';
 import '../../../core/list_rows.dart';
-import '../../../core/motion.dart';
-import '../../../core/tokens.dart';
 import '../../../core/widgets.dart';
-import '../../ledger/views/ledger_page.dart';
 import '../../ledger/views/transaction_filter_page.dart';
 import '../view_models/statistics_view_model.dart';
 import 'statistics_charts.dart';
@@ -33,12 +37,30 @@ const double kStatisticsTwoColumnBreakpoint = 840;
 class StatisticsPage extends StatefulWidget {
   const StatisticsPage({
     super.key,
-    required this.store,
+    required this.statistics,
+    required this.accounts,
+    required this.categories,
+    required this.tags,
+    required this.currencies,
+    required this.icons,
+    required this.mediaFiles,
+    required this.preferences,
+    required this.timeService,
+    required this.navigation,
     this.initialAnalysis,
     this.initialRange,
   });
 
-  final LedgerStore store;
+  final StatisticsRepository statistics;
+  final AccountRepository accounts;
+  final CategoryRepository categories;
+  final TagRepository tags;
+  final CurrencyLookup currencies;
+  final CustomIconRepository icons;
+  final MediaFileStore mediaFiles;
+  final LedgerPreferences preferences;
+  final LedgerTimeService timeService;
+  final LedgerNavigation navigation;
 
   /// Analysis the page opens on, used by overview drill downs.
   final StatisticsAnalysis? initialAnalysis;
@@ -62,10 +84,10 @@ class _StatisticsPageState extends State<StatisticsPage> {
         ? null
         : _initialPreferences(range: range, analysis: analysis);
     _viewModel = StatisticsViewModel(
-      repository: widget.store.statistics,
-      currencies: widget.store.currencies,
-      today: widget.store.timeService.deviceNow().localWall,
-      preferences: widget.store.preferences,
+      repository: widget.statistics,
+      currencies: widget.currencies,
+      today: widget.timeService.deviceNow().localWall,
+      preferences: widget.preferences,
       initial: override,
     );
     _viewModel.initialize();
@@ -77,7 +99,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
     required StatisticsAnalysis? analysis,
   }) {
     final saved =
-        widget.store.preferences.statisticsPreferences ??
+        widget.preferences.statisticsPreferences ??
         StatisticsPreferences.defaults;
     return saved.copyWith(
       analysis: analysis,
@@ -137,18 +159,21 @@ class _StatisticsPageState extends State<StatisticsPage> {
   }
 
   Future<void> _openLedger(TransactionFilter filter) async {
-    await Navigator.of(context).push<void>(
-      ledgerPageRoute<void>(
-        builder: (BuildContext context) =>
-            LedgerPage(store: widget.store, initialFilter: filter, title: '流水'),
-      ),
+    await widget.navigation.openLedger(
+      context,
+      initialFilter: filter,
+      title: '流水',
     );
   }
 
   Future<void> _editFilter() async {
     final applied = await showTransactionFilter(
       context,
-      store: widget.store,
+      accounts: widget.accounts,
+      categories: widget.categories,
+      tags: widget.tags,
+      icons: widget.icons,
+      mediaFiles: widget.mediaFiles,
       initialFilter: _viewModel.filter,
     );
     if (applied != null) {
@@ -182,7 +207,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
       // even when the view is opened outside the ledger shell.
       listenable: Listenable.merge(<Listenable>[
         _viewModel,
-        widget.store.preferences,
+        widget.preferences,
       ]),
       builder: (BuildContext context, Widget? child) {
         final wide =
@@ -196,14 +221,14 @@ class _StatisticsPageState extends State<StatisticsPage> {
             title: const Text('统计'),
             actions: <Widget>[
               ListenableBuilder(
-                listenable: widget.store.preferences,
+                listenable: widget.preferences,
                 builder: (BuildContext context, Widget? child) {
-                  final hidden = widget.store.preferences.hideBalances;
+                  final hidden = widget.preferences.hideBalances;
                   return IconButton(
                     key: const Key('statisticsHideBalances'),
                     tooltip: hidden ? '显示金额' : '隐藏金额',
                     onPressed: () =>
-                        widget.store.preferences.setHideBalances(!hidden),
+                        widget.preferences.setHideBalances(!hidden),
                     icon: Icon(
                       hidden
                           ? Icons.visibility_off_outlined
@@ -224,7 +249,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
             ],
           ),
           body: BalanceVisibility(
-            hidden: widget.store.preferences.hideBalances,
+            hidden: widget.preferences.hideBalances,
             child: ContentWidth(
               maxWidth: kContentMaxWidth * 2,
               child: wide
@@ -263,48 +288,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
   }
 
   Widget _buildResults(BuildContext context) {
-    if (_viewModel.isInitialLoad) {
-      return const Padding(
-        padding: EdgeInsets.all(32),
-        child: Center(child: CircularProgressIndicator()),
-      );
-    }
-    final error = _viewModel.error;
     final overview = _viewModel.overview;
-    if (error != null && overview == null) {
-      return ErrorView(
-        message: error is LedgerFailure ? error.message : '统计加载失败',
-        onRetry: _viewModel.load,
-      );
-    }
-    if (overview == null) {
-      return const SizedBox.shrink();
-    }
-    final failureBanner = error == null
-        ? null
-        : _FailureBanner(
-            message: error is LedgerFailure ? error.message : '统计加载失败',
-            onRetry: _viewModel.load,
-          );
-    if (overview.isEmpty && _viewModel.analysis != StatisticsAnalysis.assets) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          ?failureBanner,
-          EmptyState(
-            icon: Icons.insights_outlined,
-            title: '本期暂无流水',
-            message: '收入、支出与净额均为 0。可以切换期间、清空过滤器，或选择「全部」查看。',
-            action: _viewModel.hasFilter
-                ? TextButton(
-                    onPressed: _viewModel.clearFilter,
-                    child: const Text('清除过滤器'),
-                  )
-                : null,
-          ),
-        ],
-      );
-    }
     final results = <Widget>[
       _OverviewSection(viewModel: _viewModel, onOpenMetric: _openMetric),
       if (_viewModel.analysis == StatisticsAnalysis.categories)
@@ -339,51 +323,29 @@ class _StatisticsPageState extends State<StatisticsPage> {
         _AssetTrendSection(viewModel: _viewModel),
       const _CaliberNote(),
     ];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[?failureBanner, ...results],
-    );
-  }
-}
-
-/// Inline failure that keeps the shown figures and offers a retry.
-class _FailureBanner extends StatelessWidget {
-  const _FailureBanner({required this.message, required this.onRetry});
-
-  final String message;
-  final VoidCallback onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Card(
-      key: const Key('statisticsFailure'),
-      color: theme.colorScheme.errorContainer,
-      margin: const EdgeInsets.only(bottom: kSectionGap),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
-        child: Row(
-          children: <Widget>[
-            Icon(
-              Icons.error_outline,
-              color: theme.colorScheme.onErrorContainer,
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                '$message，已保留上次结果',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onErrorContainer,
-                ),
-              ),
-            ),
-            TextButton(
-              key: const Key('statisticsRetry'),
-              onPressed: onRetry,
-              child: const Text('重试'),
-            ),
-          ],
-        ),
+    return AsyncSection<StatisticsOverview>(
+      part: _viewModel.part,
+      expandContent: false,
+      isEmpty:
+          overview != null &&
+          overview.isEmpty &&
+          _viewModel.analysis != StatisticsAnalysis.assets,
+      empty: EmptyState(
+        icon: Icons.insights_outlined,
+        title: '本期暂无流水',
+        message: '收入、支出与净额均为 0。可以切换期间、清空过滤器，或选择「全部」查看。',
+        action: _viewModel.hasFilter
+            ? TextButton(
+                onPressed: _viewModel.clearFilter,
+                child: const Text('清除过滤器'),
+              )
+            : null,
+      ),
+      onRetry: _viewModel.load,
+      fallbackMessage: '统计加载失败',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: results,
       ),
     );
   }
@@ -851,9 +813,7 @@ class _DeltaLine extends StatelessWidget {
     final sign = delta.changeMinor.isNegative ? '' : '+';
     final changeText =
         '$sign${Money.formatWithSymbol(delta.changeMinor, currency)}';
-    final percentText = percent == null
-        ? '—'
-        : '$sign${(percent / 10).toStringAsFixed(1)}%';
+    final percentText = PercentText.format(percent, prefix: sign);
     return Text(
       '差 $changeText · $percentText',
       maxLines: 1,
@@ -1239,8 +1199,8 @@ class _BreakdownRow extends StatelessWidget {
                 style: theme.textTheme.bodyMedium,
               ),
             ),
-            Text(
-              '${(shareTenthsPercent / 10).toStringAsFixed(1)}%',
+            PercentText(
+              shareTenthsPercent,
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),
@@ -1447,8 +1407,8 @@ class _DistributionSection extends StatelessWidget {
                     style: theme.textTheme.bodyMedium,
                   ),
                 ),
-                Text(
-                  '${(group.top5ShareTenthsPercent / 10).toStringAsFixed(1)}%',
+                PercentText(
+                  group.top5ShareTenthsPercent,
                   key: Key('statisticsTop5_${group.currencyCode}'),
                   style: theme.textTheme.bodyMedium,
                 ),

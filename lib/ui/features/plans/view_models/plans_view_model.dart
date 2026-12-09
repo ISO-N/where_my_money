@@ -1,64 +1,94 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../app/ledger_store.dart';
+import '../../../../domain/repositories/scheduled_transaction_repository.dart';
+import '../../../../domain/repositories/settings_repository.dart';
+import '../../../../domain/use_cases/scheduled_transaction_scheduler.dart';
 import '../../../../domain/models/ledger_failure.dart';
 import '../../../../domain/models/scheduled_transaction.dart';
+import '../../../core/async_part.dart';
 
 /// State of the plan partition: live plans and the global switch.
 class PlansViewModel extends ChangeNotifier {
-  PlansViewModel({required this.store});
+  PlansViewModel({
+    required this.planRepository,
+    required this.occurrenceRepository,
+    required this.settingsRepository,
+    required this.scheduler,
+  });
 
-  final LedgerStore store;
+  final ScheduledPlanRepository planRepository;
+  final ScheduledOccurrenceRepository occurrenceRepository;
+  final SettingsRepository settingsRepository;
+  final ScheduledTransactionScheduler scheduler;
 
-  bool _loading = true;
-  String? _error;
-  List<ScheduledPlanView> _plans = const <ScheduledPlanView>[];
-  List<ScheduledOccurrence> _pending = const <ScheduledOccurrence>[];
-  bool _autoPostEnabled = true;
+  AsyncPart<
+    ({
+      List<ScheduledPlanView> plans,
+      List<ScheduledOccurrence> pending,
+      bool autoPostEnabled,
+    })
+  >
+  _state = const AsyncPart.loading();
 
-  bool get isLoading => _loading;
-  String? get error => _error;
-  List<ScheduledPlanView> get plans => _plans;
-  bool get autoPostEnabled => _autoPostEnabled;
-  bool get isEmpty => _plans.isEmpty;
+  bool get isLoading => _state.isLoading;
+  String? get error => _state.error as String?;
 
-  int get pausedCount => _plans.where((view) => view.isPaused).length;
+  /// Loading, failure and last lists of the partition.
+  AsyncPart<
+    ({
+      List<ScheduledPlanView> plans,
+      List<ScheduledOccurrence> pending,
+      bool autoPostEnabled,
+    })
+  >
+  get part => _state;
+  List<ScheduledPlanView> get plans =>
+      _state.value?.plans ?? const <ScheduledPlanView>[];
+  bool get autoPostEnabled => _state.value?.autoPostEnabled ?? true;
+  bool get isEmpty => plans.isEmpty;
+
+  int get pausedCount => plans.where((view) => view.isPaused).length;
 
   /// Pending occurrences waiting for a correction or a retry.
-  List<ScheduledOccurrence> get pendingOccurrences => _pending;
+  List<ScheduledOccurrence> get pendingOccurrences =>
+      _state.value?.pending ?? const <ScheduledOccurrence>[];
 
-  int get pendingCount => _pending.length;
+  int get pendingCount => pendingOccurrences.length;
 
   /// Pending occurrences of one plan.
-  int pendingCountOf(int planId) =>
-      _pending.where((occurrence) => occurrence.planId == planId).length;
+  int pendingCountOf(int planId) => pendingOccurrences
+      .where((occurrence) => occurrence.planId == planId)
+      .length;
 
   /// The plan a pending banner should open first, null when nothing is pending.
   int? get firstPendingPlanId =>
-      _pending.isEmpty ? null : _pending.first.planId;
+      pendingOccurrences.isEmpty ? null : pendingOccurrences.first.planId;
 
   Future<void> load() async {
-    _loading = true;
-    _error = null;
+    _state = _state.withLoading();
     notifyListeners();
     try {
-      _plans = await store.scheduledPlans.loadPlans();
-      _pending = await store.scheduledOccurrences.loadPendingOccurrences();
-      _autoPostEnabled = await store.settings
+      final plans = await planRepository.loadPlans();
+      final pending = await occurrenceRepository.loadPendingOccurrences();
+      final autoPostEnabled = await settingsRepository
           .loadAutoPostScheduledTransactions();
+      _state = AsyncPart.ready((
+        plans: plans,
+        pending: pending,
+        autoPostEnabled: autoPostEnabled,
+      ));
     } on LedgerFailure catch (failure) {
-      _error = failure.message;
+      _state = _state.withFailure(failure.message);
     } on Object {
-      _error = '无法读取计划';
+      _state = _state.withFailure('无法读取计划');
     } finally {
-      _loading = false;
       notifyListeners();
     }
   }
 
   Future<void> delete(int planId) async {
-    await store.scheduledPlans.deletePlan(planId);
-    await store.scheduler.refreshTimer();
+    await planRepository.deletePlan(planId);
+    await scheduler.refreshTimer();
     await load();
   }
 }

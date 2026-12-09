@@ -4,7 +4,6 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:where_my_money/data/media/media_file_store.dart';
-import 'package:where_my_money/data/platform/media_picker.dart';
 import 'package:where_my_money/domain/models/media_file.dart';
 import 'package:where_my_money/domain/services/media_rules.dart';
 
@@ -43,15 +42,9 @@ void main() {
     });
 
     test('rejects unknown and truncated content', () {
-      expect(
-        detectMediaFormat(Uint8List.fromList('GIF89a'.codeUnits)),
-        isNull,
-      );
+      expect(detectMediaFormat(Uint8List.fromList('GIF89a'.codeUnits)), isNull);
       expect(detectMediaFormat(Uint8List(0)), isNull);
-      expect(
-        detectMediaFormat(Uint8List.fromList(<int>[0x89, 0x50])),
-        isNull,
-      );
+      expect(detectMediaFormat(Uint8List.fromList(<int>[0x89, 0x50])), isNull);
       expect(
         detectMediaFormat(Uint8List.fromList('not an image'.codeUnits)),
         isNull,
@@ -123,11 +116,7 @@ void main() {
         'not svg at all': '<html><body/></html>',
       };
       invalid.forEach((String name, String content) {
-        expect(
-          validateSelfContainedSvg(content),
-          isNotNull,
-          reason: name,
-        );
+        expect(validateSelfContainedSvg(content), isNotNull, reason: name);
       });
     });
   });
@@ -155,16 +144,18 @@ void main() {
 
       // The original selection can disappear: the copy stays readable.
       File(source.path).deleteSync();
-      expect(await (await store.fileFor(published.relativePath)).exists(), isTrue);
+      expect(
+        await (await store.fileFor(published.relativePath)).exists(),
+        isTrue,
+      );
     });
 
     test('publishes JPEG and WebP receipts with the right extension', () async {
-      for (final (String name, Uint8List bytes, String extension) in <
-        (String, Uint8List, String)
-      >[
-        ('photo.jpg', jpegBytes(), '.jpg'),
-        ('scan.webp', webpBytes(), '.webp'),
-      ]) {
+      for (final (String name, Uint8List bytes, String extension)
+          in <(String, Uint8List, String)>[
+            ('photo.jpg', jpegBytes(), '.jpg'),
+            ('scan.webp', webpBytes(), '.webp'),
+          ]) {
         final prepared = await store.stage(
           picked(platform, name, bytes),
           kind: MediaKind.receipt,
@@ -196,9 +187,16 @@ void main() {
 
     test('rejects corrupt, unsupported and over limit inputs', () async {
       final cases = <String, PickedMediaFile>{
-        'gif':
-            picked(platform, 'a.gif', Uint8List.fromList('GIF89a'.codeUnits)),
-        'corrupt': picked(platform, 'a.png', Uint8List.fromList(<int>[0, 1, 2])),
+        'gif': picked(
+          platform,
+          'a.gif',
+          Uint8List.fromList('GIF89a'.codeUnits),
+        ),
+        'corrupt': picked(
+          platform,
+          'a.png',
+          Uint8List.fromList(<int>[0, 1, 2]),
+        ),
         'empty': picked(platform, 'empty.png', Uint8List(0)),
         'external svg': picked(
           platform,
@@ -278,30 +276,32 @@ void main() {
       expect(filesIn(platform, 'receipt'), isEmpty);
     });
 
-    test('an interruption after the copy leaves a purgeable staging file',
-        () async {
-      final failing = MediaFileStore(
-        platform: platform,
-        hooks: <MediaIoStep, MediaIoHook>{
-          MediaIoStep.copied: (MediaIoStep step, String path) {
-            throw const FileSystemException('进程终止');
+    test(
+      'an interruption after the copy leaves a purgeable staging file',
+      () async {
+        final failing = MediaFileStore(
+          platform: platform,
+          hooks: <MediaIoStep, MediaIoHook>{
+            MediaIoStep.copied: (MediaIoStep step, String path) {
+              throw const FileSystemException('进程终止');
+            },
           },
-        },
-      );
-      await expectLater(
-        failing.stage(
-          picked(platform, 'a.png', pngBytes()),
-          kind: MediaKind.receipt,
-        ),
-        throwsA(isA<MediaFailure>()),
-      );
-      expect(filesIn(platform, 'tmp'), hasLength(1));
-      expect(filesIn(platform, 'receipt'), isEmpty);
+        );
+        await expectLater(
+          failing.stage(
+            picked(platform, 'a.png', pngBytes()),
+            kind: MediaKind.receipt,
+          ),
+          throwsA(isA<MediaFailure>()),
+        );
+        expect(filesIn(platform, 'tmp'), hasLength(1));
+        expect(filesIn(platform, 'receipt'), isEmpty);
 
-      // The next start removes the abandoned staging file.
-      expect(await store.purgeTemporaryFiles(), 1);
-      expect(filesIn(platform, 'tmp'), isEmpty);
-    });
+        // The next start removes the abandoned staging file.
+        expect(await store.purgeTemporaryFiles(), 1);
+        expect(filesIn(platform, 'tmp'), isEmpty);
+      },
+    );
 
     test('publishing after an interruption keeps the earlier file', () async {
       final first = await store.publish(
@@ -318,18 +318,14 @@ void main() {
       // removed between the two phases.
       File(second.temporaryPath).deleteSync();
 
-      await expectLater(
-        store.publish(second),
-        throwsA(isA<MediaFailure>()),
-      );
+      await expectLater(store.publish(second), throwsA(isA<MediaFailure>()));
       expect(await store.exists(first.relativePath), isTrue);
       expect(filesIn(platform, 'receipt'), <String>{
         p.basename(first.relativePath),
       });
     });
 
-    test('a crash after the rename leaves a complete published file',
-        () async {
+    test('a crash after the rename leaves a complete published file', () async {
       final crashing = MediaFileStore(
         platform: platform,
         hooks: <MediaIoStep, MediaIoHook>{
@@ -370,7 +366,9 @@ void main() {
         hasLength(1),
       );
       expect(
-        files.where((StoredMediaFile file) => !file.isTemporary).single
+        files
+            .where((StoredMediaFile file) => !file.isTemporary)
+            .single
             .relativePath,
         startsWith('receipt/'),
       );
@@ -390,18 +388,20 @@ void main() {
       await store.deletePublished(published.relativePath);
     });
 
-    test('a corrupt private copy is detectable without deleting the ledger',
-        () async {
-      final published = await store.publish(
-        await store.stage(
-          picked(platform, 'a.png', pngBytes()),
-          kind: MediaKind.receipt,
-        ),
-      );
-      final file = await store.fileFor(published.relativePath);
-      file.writeAsBytesSync(<int>[1, 2, 3]);
-      expect(await store.exists(published.relativePath), isTrue);
-      expect(detectMediaFormat(file.readAsBytesSync()), isNull);
-    });
+    test(
+      'a corrupt private copy is detectable without deleting the ledger',
+      () async {
+        final published = await store.publish(
+          await store.stage(
+            picked(platform, 'a.png', pngBytes()),
+            kind: MediaKind.receipt,
+          ),
+        );
+        final file = await store.fileFor(published.relativePath);
+        file.writeAsBytesSync(<int>[1, 2, 3]);
+        expect(await store.exists(published.relativePath), isTrue);
+        expect(detectMediaFormat(file.readAsBytesSync()), isNull);
+      },
+    );
   });
 }

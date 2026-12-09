@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../app/ledger_store.dart';
+import '../../../../domain/repositories/transaction_template_repository.dart';
+import '../../../core/async_part.dart';
 import '../../../../domain/models/ledger_failure.dart';
 import '../../../../domain/models/transaction_template.dart';
 
@@ -10,58 +11,66 @@ import '../../../../domain/models/transaction_template.dart';
 /// and full lists so the daily list and the management page never disagree
 /// about order or hidden state.
 class TemplatesViewModel extends ChangeNotifier {
-  TemplatesViewModel({required this.store});
+  TemplatesViewModel({required this.templates});
 
-  final LedgerStore store;
+  final TransactionTemplateRepository templates;
 
-  bool _loading = true;
-  String? _error;
-  List<TransactionTemplateView> _visible = const <TransactionTemplateView>[];
-  List<TransactionTemplateView> _all = const <TransactionTemplateView>[];
+  AsyncPart<
+    ({List<TransactionTemplateView> visible, List<TransactionTemplateView> all})
+  >
+  _state = const AsyncPart.loading();
 
-  bool get isLoading => _loading;
-  String? get error => _error;
+  bool get isLoading => _state.isLoading;
+  String? get error => _state.error as String?;
+
+  /// Loading, failure and last lists of the partition.
+  AsyncPart<
+    ({List<TransactionTemplateView> visible, List<TransactionTemplateView> all})
+  >
+  get part => _state;
 
   /// Templates shown in the daily list and the application picker.
-  List<TransactionTemplateView> get visibleTemplates => _visible;
+  List<TransactionTemplateView> get visibleTemplates =>
+      _state.value?.visible ?? const <TransactionTemplateView>[];
 
   /// Every template, hidden ones included, for management.
-  List<TransactionTemplateView> get allTemplates => _all;
+  List<TransactionTemplateView> get allTemplates =>
+      _state.value?.all ?? const <TransactionTemplateView>[];
 
-  bool get isEmpty => _all.isEmpty;
+  bool get isEmpty => allTemplates.isEmpty;
 
   Future<void> load() async {
-    _loading = true;
-    _error = null;
+    _state = _state.withLoading();
     notifyListeners();
     try {
-      final all = await store.templates.loadTemplates();
-      _all = all;
-      _visible = all
-          .where((view) => !view.template.hidden)
-          .toList(growable: false);
+      final all = await templates.loadTemplates();
+      _state = AsyncPart.ready((
+        visible: all
+            .where((view) => !view.template.hidden)
+            .toList(growable: false),
+        all: all,
+      ));
     } on LedgerFailure catch (failure) {
-      _error = failure.message;
+      _state = _state.withFailure(failure.message);
     } on Object {
-      _error = '无法读取模板';
+      _state = _state.withFailure('无法读取模板');
     } finally {
-      _loading = false;
       notifyListeners();
     }
   }
 
   Future<void> setHidden(int id, bool hidden) async {
-    await store.templates.setTemplateHidden(id, hidden);
+    await templates.setTemplateHidden(id, hidden);
     await load();
   }
 
   Future<void> delete(int id) async {
-    await store.templates.deleteTemplate(id);
+    await templates.deleteTemplate(id);
     await load();
   }
 
   Future<void> reorder(List<int> orderedIds) async {
-    await store.templates.reorderTemplates(orderedIds);
+    await templates.reorderTemplates(orderedIds);
     await load();
   }
 }

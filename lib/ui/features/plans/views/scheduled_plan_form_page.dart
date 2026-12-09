@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../app/ledger_store.dart';
+import '../../../core/date_fields.dart';
+
+import '../plans_deps.dart';
 import '../../../../domain/models/ledger_time.dart';
 import '../../../../domain/models/scheduled_transaction.dart';
 import '../../../../domain/models/transaction_kind.dart';
@@ -20,9 +22,9 @@ import '../../../core/motion.dart';
 /// an ordinary template. The page is split into three groups on one page:
 /// transaction content, recurrence rule, and time and time zone.
 class ScheduledPlanFormPage extends StatefulWidget {
-  const ScheduledPlanFormPage({super.key, required this.store, this.planId});
+  const ScheduledPlanFormPage({super.key, required this.deps, this.planId});
 
-  final LedgerStore store;
+  final PlansDeps deps;
   final int? planId;
 
   @override
@@ -37,7 +39,13 @@ class _ScheduledPlanFormPageState extends State<ScheduledPlanFormPage> {
   void initState() {
     super.initState();
     _controller = ScheduledPlanFormController(
-      store: widget.store,
+      scheduledPlans: widget.deps.scheduledPlans,
+      scheduler: widget.deps.scheduler,
+      timeService: widget.deps.timeService,
+      accounts: widget.deps.accounts,
+      categories: widget.deps.categories,
+      tags: widget.deps.tags,
+      templates: widget.deps.templates,
       planId: widget.planId,
     );
     _controller.addListener(_onChanged);
@@ -61,7 +69,10 @@ class _ScheduledPlanFormPageState extends State<ScheduledPlanFormPage> {
     final fields = _controller.fields!;
     final category = await showCategoryPicker(
       context,
-      store: widget.store,
+      categories: widget.deps.categories,
+      icons: widget.deps.icons,
+      mediaFiles: widget.deps.mediaFiles,
+      picker: widget.deps.picker,
       kind: fields.kind,
       selectedId: fields.category?.id,
     );
@@ -79,7 +90,7 @@ class _ScheduledPlanFormPageState extends State<ScheduledPlanFormPage> {
     };
     final selected = await showTagPicker(
       context,
-      store: widget.store,
+      tags: widget.deps.tags,
       selectedIds: fields.tagIds,
       originalHiddenIds: hiddenOwned,
       maxSelection: 10,
@@ -92,11 +103,9 @@ class _ScheduledPlanFormPageState extends State<ScheduledPlanFormPage> {
 
   /// Opens the calendar picker and writes the chosen day back as `YYYY-MM-DD`.
   Future<void> _pickDate(TextEditingController controller) async {
-    final picked = await showDatePicker(
-      context: context,
+    final picked = await showLedgerDatePicker(
+      context,
       initialDate: _dateOf(controller.text) ?? _today(),
-      firstDate: DateTime(1900),
-      lastDate: DateTime(2200),
     );
     if (picked == null || !mounted) {
       return;
@@ -126,7 +135,7 @@ class _ScheduledPlanFormPageState extends State<ScheduledPlanFormPage> {
     final zone = await Navigator.of(context).push<String>(
       ledgerPageRoute<String>(
         builder: (BuildContext context) => TimeZonePickerPage(
-          timeService: widget.store.timeService,
+          timeService: widget.deps.timeService,
           selectedZoneId: _controller.timezoneId,
         ),
       ),
@@ -152,7 +161,7 @@ class _ScheduledPlanFormPageState extends State<ScheduledPlanFormPage> {
   }
 
   DateTime _today() {
-    final wall = widget.store.timeService.deviceNow().localWall;
+    final wall = widget.deps.timeService.deviceNow().localWall;
     return DateTime(wall.year, wall.month, wall.day);
   }
 
@@ -218,15 +227,16 @@ class _ScheduledPlanFormPageState extends State<ScheduledPlanFormPage> {
   }
 
   Widget _body(BuildContext context) {
-    if (_controller.isLoading) {
-      return const Center(child: CircularProgressIndicator());
-    }
-    if (_controller.loadError != null) {
-      return ErrorView(
-        message: _controller.loadError!,
-        onRetry: _controller.load,
-      );
-    }
+    return AsyncSection<bool>(
+      part: _controller.part,
+      isEmpty: false,
+      onRetry: _controller.load,
+      fallbackMessage: '无法读取计划',
+      child: Builder(builder: _buildLoadedBody),
+    );
+  }
+
+  Widget _buildLoadedBody(BuildContext context) {
     final fields = _controller.fields!;
     final errors = <String, String>{
       ...fields.fieldErrors,
@@ -401,56 +411,37 @@ class _ScheduledPlanFormPageState extends State<ScheduledPlanFormPage> {
       icon: Icons.schedule,
       summary: _timeSummary(),
       children: <Widget>[
-        InkWell(
+        LedgerDateField(
           key: const Key('planStartDate'),
-          onTap: _controller.isSubmitting
-              ? null
-              : () => _pickDate(_controller.startDateController),
-          borderRadius: BorderRadius.circular(8),
-          child: InputDecorator(
-            decoration: InputDecoration(
-              labelText: '开始日期',
-              suffixIcon: const Icon(Icons.event),
-              errorText: errors['startDate'],
-            ),
-            child: Text(
-              _controller.startDateController.text.trim().isEmpty
-                  ? '选择开始日期'
-                  : _controller.startDateController.text,
-            ),
-          ),
+          label: '开始日期',
+          value: _controller.startDateController.text,
+          placeholder: '选择开始日期',
+          errorText: errors['startDate'],
+          enabled: !_controller.isSubmitting,
+          onTap: () => _pickDate(_controller.startDateController),
         ),
-        InkWell(
+        LedgerDateField(
           key: const Key('planEndDate'),
-          onTap: _controller.isSubmitting
-              ? null
-              : () => _pickDate(_controller.endDateController),
-          borderRadius: BorderRadius.circular(8),
-          child: InputDecorator(
-            decoration: InputDecoration(
-              labelText: '结束日期（可空）',
-              suffixIcon: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  if (_controller.endDateController.text.trim().isNotEmpty)
-                    IconButton(
-                      key: const Key('planEndDateClear'),
-                      tooltip: '清除结束日期',
-                      onPressed: _controller.isSubmitting
-                          ? null
-                          : () => _controller.endDateController.clear(),
-                      icon: const Icon(Icons.clear),
-                    ),
-                  const Icon(Icons.event_busy),
-                ],
-              ),
-              errorText: errors['endDate'],
-            ),
-            child: Text(
-              _controller.endDateController.text.trim().isEmpty
-                  ? '不设结束日期'
-                  : _controller.endDateController.text,
-            ),
+          label: '结束日期（可空）',
+          value: _controller.endDateController.text,
+          placeholder: '不设结束日期',
+          errorText: errors['endDate'],
+          enabled: !_controller.isSubmitting,
+          onTap: () => _pickDate(_controller.endDateController),
+          suffixIcon: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              if (_controller.endDateController.text.trim().isNotEmpty)
+                IconButton(
+                  key: const Key('planEndDateClear'),
+                  tooltip: '清除结束日期',
+                  onPressed: _controller.isSubmitting
+                      ? null
+                      : () => _controller.endDateController.clear(),
+                  icon: const Icon(Icons.clear),
+                ),
+              const Icon(Icons.event_busy),
+            ],
           ),
         ),
         InkWell(

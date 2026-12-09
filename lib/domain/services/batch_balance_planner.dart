@@ -1,6 +1,6 @@
 import '../models/batch_item_issue.dart';
 import '../models/transaction_kind.dart';
-import '../money/money.dart';
+import 'adjustment_rules.dart';
 import 'balance_rules.dart';
 
 /// One committed transaction the planner has to merge in.
@@ -61,24 +61,16 @@ class BatchPlannerItem {
 }
 
 /// Difference the planner computed for one pending adjustment.
-class BatchPlannedAdjustment {
+class BatchPlannedAdjustment extends AdjustmentDelta {
   const BatchPlannedAdjustment({
     required this.itemKey,
     required this.accountId,
-    required this.balanceBefore,
-    required this.targetBalance,
+    required super.balanceBefore,
+    required super.targetBalance,
   });
 
   final String itemKey;
   final int accountId;
-  final BigInt balanceBefore;
-  final BigInt targetBalance;
-
-  BigInt get difference => targetBalance - balanceBefore;
-
-  bool get isStorable => difference.abs() <= BigInt.from(kMaxMinorAmount);
-
-  int? get storableDifference => isStorable ? difference.toInt() : null;
 }
 
 /// Complete result of planning one batch against one ledger snapshot.
@@ -204,9 +196,7 @@ abstract final class BatchBalancePlanner {
               kind: BatchIssueKind.validation,
               message: '差额超出可保存范围',
               itemKey: item.itemKey,
-              fieldErrors: const <String, String>{
-                'targetBalance': '差额超出可保存范围',
-              },
+              fieldErrors: const <String, String>{'targetBalance': '差额超出可保存范围'},
             ),
           );
           taintedAccounts.add(item.sourceAccountId);
@@ -253,17 +243,16 @@ abstract final class BatchBalancePlanner {
   }
 
   static int _compareEvents(_BatchEvent a, _BatchEvent b) {
-    final byTime = a.occurredAtMs.compareTo(b.occurredAtMs);
-    if (byTime != 0) {
-      return byTime;
+    final byOrder = AdjustmentRules.compareOrder(
+      occurredAtMs: a.occurredAtMs,
+      id: a.existing?.id,
+      otherOccurredAtMs: b.occurredAtMs,
+      otherId: b.existing?.id,
+    );
+    if (byOrder != 0 || a.isExisting || b.isExisting) {
+      return byOrder;
     }
-    // Committed rows at the same instant always precede new items.
-    if (a.isExisting != b.isExisting) {
-      return a.isExisting ? -1 : 1;
-    }
-    if (a.isExisting) {
-      return a.existing!.id.compareTo(b.existing!.id);
-    }
+    // Two pending items at the same instant keep their join order.
     return a.item!.joinSequence.compareTo(b.item!.joinSequence);
   }
 }
@@ -282,6 +271,5 @@ class _BatchEvent {
 
   bool get isExisting => existing != null;
 
-  int get occurredAtMs =>
-      existing?.occurredAtMs ?? item!.occurredAtMs;
+  int get occurredAtMs => existing?.occurredAtMs ?? item!.occurredAtMs;
 }

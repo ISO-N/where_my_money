@@ -118,47 +118,38 @@ class OverviewDashboardSection extends StatelessWidget {
               expanded: true,
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-                    if (!viewModel.isEditing && viewModel.isInitialLoad)
-                      const Padding(
-                        padding: EdgeInsets.all(16),
-                        child: Center(child: CircularProgressIndicator()),
-                      )
-                    else ...<Widget>[
-                      if (viewModel.error != null)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: Text(
-                            '概览读取失败，可点击重试',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: theme.colorScheme.error,
-                            ),
-                          ),
-                        ),
-                      for (
-                        var index = 0;
-                        index < layout.components.length;
-                        index++
-                      )
-                        _ComponentCard(
-                          key: Key(
-                            'overviewComponent_${layout.components[index].id}',
-                          ),
-                          viewModel: viewModel,
-                          component: layout.components[index],
-                          index: index,
-                          onOpenLedger: onOpenLedger,
-                          onOpenStatistics: onOpenStatistics,
-                        ),
-                    ],
-                  ],
-                ),
+                child: viewModel.isEditing
+                    ? _buildComponents(layout)
+                    : AsyncSection<OverviewSnapshot>(
+                        part: viewModel.part,
+                        layout: StateLayout.compact,
+                        expandContent: false,
+                        isEmpty: false,
+                        onRetry: viewModel.load,
+                        fallbackMessage: '概览读取失败',
+                        child: _buildComponents(layout),
+                      ),
               ),
             ),
         ],
       ),
+    );
+  }
+
+  Widget _buildComponents(OverviewLayout layout) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        for (var index = 0; index < layout.components.length; index++)
+          _ComponentCard(
+            key: Key('overviewComponent_${layout.components[index].id}'),
+            viewModel: viewModel,
+            component: layout.components[index],
+            index: index,
+            onOpenLedger: onOpenLedger,
+            onOpenStatistics: onOpenStatistics,
+          ),
+      ],
     );
   }
 }
@@ -762,8 +753,8 @@ class _Preview extends StatelessWidget {
                         style: theme.textTheme.bodySmall,
                       ),
                     ),
-                    Text(
-                      '${(root.shareTenthsPercent / 10).toStringAsFixed(1)}%',
+                    PercentText(
+                      root.shareTenthsPercent,
                       style: theme.textTheme.labelSmall?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                       ),

@@ -439,18 +439,16 @@ WHERE t.id = ?
           savedId = await database
               .into(database.transactions)
               .insert(
-                TransactionsCompanion.insert(
-                  kind: TransactionKind.adjustment.code,
+                _writeStore.rowCompanion(
+                  kind: TransactionKind.adjustment,
                   sourceAccountId: account.id,
-                  currencyCode: account.currency.code,
+                  sourceCurrency: account.currency,
                   amountMinor: preview.storableDifference!,
-                  occurredAtMs: draft.occurredAt.occurredAtMs,
-                  localDate: draft.occurredAt.localDate,
-                  timezoneId: draft.occurredAt.timezoneId,
-                  utcOffsetMinutes: draft.occurredAt.utcOffsetMinutes,
-                  note: Value<String>(draft.note),
-                  createdAtMs: now,
-                  updatedAtMs: now,
+                  occurredAt: draft.occurredAt,
+                  note: draft.note,
+                  isOpeningBalance: false,
+                  createdAt: now,
+                  now: now,
                 ),
               );
         } else {

@@ -80,7 +80,11 @@ void main() {
     await openLedger();
     await createExpense(amount: 100);
     await createExpense(amount: 200, hour: 11);
-    final viewModel = LedgerViewModel(store: ledger.store);
+    final viewModel = LedgerViewModel(
+      accounts: ledger.store.accounts,
+      tags: ledger.store.tags,
+      transactions: ledger.store.transactions,
+    );
     addTearDown(viewModel.dispose);
     await viewModel.initialize();
     expect(viewModel.items, hasLength(2));
@@ -103,42 +107,54 @@ void main() {
     expect(viewModel.isSelectionMode, isFalse);
   });
 
-  test('a new filter clears the selection and refresh keeps the identity',
-      () async {
-    await openLedger();
-    final first = await createExpense(amount: 100);
-    final second = await createExpense(amount: 200, hour: 11);
-    final viewModel = LedgerViewModel(store: ledger.store);
-    addTearDown(viewModel.dispose);
-    await viewModel.initialize();
+  test(
+    'a new filter clears the selection and refresh keeps the identity',
+    () async {
+      await openLedger();
+      final first = await createExpense(amount: 100);
+      final second = await createExpense(amount: 200, hour: 11);
+      final viewModel = LedgerViewModel(
+        accounts: ledger.store.accounts,
+        tags: ledger.store.tags,
+        transactions: ledger.store.transactions,
+      );
+      addTearDown(viewModel.dispose);
+      await viewModel.initialize();
 
-    // The list is newest first, so the older row is the last one.
-    viewModel.beginSelection();
-    viewModel.toggleSelection(viewModel.items.last);
-    expect(viewModel.selectedIds, <int>{first});
+      // The list is newest first, so the older row is the last one.
+      viewModel.beginSelection();
+      viewModel.toggleSelection(viewModel.items.last);
+      expect(viewModel.selectedIds, <int>{first});
 
-    await viewModel.applyFilter(
-      const TransactionFilter(kinds: <TransactionKind>{TransactionKind.expense}),
-    );
-    expect(viewModel.isSelectionMode, isTrue);
-    expect(viewModel.selectedCount, 0);
+      await viewModel.applyFilter(
+        const TransactionFilter(
+          kinds: <TransactionKind>{TransactionKind.expense},
+        ),
+      );
+      expect(viewModel.isSelectionMode, isTrue);
+      expect(viewModel.selectedCount, 0);
 
-    viewModel.toggleSelection(viewModel.items.last);
-    expect(viewModel.isSelected(first), isTrue);
-    expect(viewModel.isSelected(second), isFalse);
+      viewModel.toggleSelection(viewModel.items.last);
+      expect(viewModel.isSelected(first), isTrue);
+      expect(viewModel.isSelected(second), isFalse);
 
-    // A refresh under the same conditions keeps the selection identity.
-    await viewModel.refresh();
-    expect(viewModel.selectedCount, 1);
-    expect(viewModel.isSelected(first), isTrue);
-  });
+      // A refresh under the same conditions keeps the selection identity.
+      await viewModel.refresh();
+      expect(viewModel.selectedCount, 1);
+      expect(viewModel.isSelected(first), isTrue);
+    },
+  );
 
   test('a stale page never repopulates the list', () async {
     await openLedger();
     for (var index = 0; index < 40; index++) {
       await createExpense(amount: 100 + index, minute: index);
     }
-    final viewModel = LedgerViewModel(store: ledger.store);
+    final viewModel = LedgerViewModel(
+      accounts: ledger.store.accounts,
+      tags: ledger.store.tags,
+      transactions: ledger.store.transactions,
+    );
     addTearDown(viewModel.dispose);
     await viewModel.initialize();
     expect(viewModel.items, hasLength(LedgerViewModel.pageSize));
@@ -164,10 +180,18 @@ void main() {
       TagDraft(groupId: tagGroup, name: '隐藏'),
     );
     final first = await createExpense(tagIds: <int>{shared, hidden});
-    final second = await createExpense(amount: 200, hour: 11, tagIds: <int>{shared});
+    final second = await createExpense(
+      amount: 200,
+      hour: 11,
+      tagIds: <int>{shared},
+    );
     await ledger.store.tags.setTagHidden(hidden, true);
 
-    final viewModel = LedgerViewModel(store: ledger.store);
+    final viewModel = LedgerViewModel(
+      accounts: ledger.store.accounts,
+      tags: ledger.store.tags,
+      transactions: ledger.store.transactions,
+    );
     addTearDown(viewModel.dispose);
     await viewModel.initialize();
     viewModel.beginSelection();
@@ -183,7 +207,11 @@ void main() {
   test('a missing selected id can be dropped from the selection', () async {
     await openLedger();
     final id = await createExpense();
-    final viewModel = LedgerViewModel(store: ledger.store);
+    final viewModel = LedgerViewModel(
+      accounts: ledger.store.accounts,
+      tags: ledger.store.tags,
+      transactions: ledger.store.transactions,
+    );
     addTearDown(viewModel.dispose);
     await viewModel.initialize();
     viewModel.beginSelection();

@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../app/ledger_store.dart';
+import '../ledger_deps.dart';
 import '../../../../domain/models/batch_transaction.dart';
 import '../../../../domain/models/currency.dart';
 import '../../../../domain/models/ledger_failure.dart';
@@ -17,9 +17,7 @@ import '../../../core/list_rows.dart';
 import '../../../core/motion.dart';
 import '../../../core/tokens.dart';
 import '../../../core/widgets.dart';
-import '../../accounts/views/account_form_page.dart';
 import '../../accounts/views/account_picker_page.dart';
-import '../../plans/views/scheduled_plan_detail_page.dart';
 import '../view_models/ledger_view_model.dart';
 import '../../tags/views/tag_picker_page.dart';
 import 'batch_action_pages.dart';
@@ -27,7 +25,6 @@ import '../../categories/views/category_picker_page.dart';
 import 'batch_entry_page.dart';
 import 'transaction_detail_page.dart';
 import 'transaction_filter_page.dart';
-import 'transaction_form_page.dart';
 
 /// Height of the pinned natural day header.
 const double kLedgerDayHeaderHeight = 32;
@@ -53,14 +50,14 @@ const Duration kLedgerDetailCrossFade = Duration(milliseconds: 140);
 class LedgerPage extends StatefulWidget {
   const LedgerPage({
     super.key,
-    required this.store,
+    required this.deps,
     this.initialFilter = TransactionFilter.empty,
     this.title = '流水',
     this.refreshSignal,
     this.selectionResetSignal,
   });
 
-  final LedgerStore store;
+  final LedgerDeps deps;
   final TransactionFilter initialFilter;
   final String title;
 
@@ -88,7 +85,9 @@ class _LedgerPageState extends State<LedgerPage> {
   void initState() {
     super.initState();
     _viewModel = LedgerViewModel(
-      store: widget.store,
+      accounts: widget.deps.accounts,
+      tags: widget.deps.tags,
+      transactions: widget.deps.transactions,
       initialFilter: widget.initialFilter,
     );
     _scrollController.addListener(_onScroll);
@@ -131,11 +130,7 @@ class _LedgerPageState extends State<LedgerPage> {
   }
 
   Future<void> _openAccountForm() async {
-    final created = await Navigator.of(context).push<bool>(
-      ledgerPageRoute<bool>(
-        builder: (BuildContext context) => AccountFormPage(store: widget.store),
-      ),
-    );
+    final created = await widget.deps.navigation.openAccountForm(context);
     if (created == true) {
       await _viewModel.refresh();
       if (!mounted) {
@@ -151,12 +146,7 @@ class _LedgerPageState extends State<LedgerPage> {
       await _openAccountForm();
       return;
     }
-    final saved = await Navigator.of(context).push<bool>(
-      ledgerFormRoute<bool>(
-        builder: (BuildContext context) =>
-            TransactionFormPage(store: widget.store),
-      ),
-    );
+    final saved = await widget.deps.navigation.openTransactionForm(context);
     if (saved == true) {
       await _refreshAfterWrite();
     }
@@ -246,7 +236,10 @@ class _LedgerPageState extends State<LedgerPage> {
   Future<void> _changeCategory(Set<int> ids) async {
     final category = await showCategoryPicker(
       context,
-      store: widget.store,
+      categories: widget.deps.categories,
+      icons: widget.deps.icons,
+      mediaFiles: widget.deps.mediaFiles,
+      picker: widget.deps.picker,
       kind: TransactionKind.expense,
       batchMode: true,
     );
@@ -259,7 +252,7 @@ class _LedgerPageState extends State<LedgerPage> {
   Future<void> _changeSourceAccount(Set<int> ids) async {
     final account = await showAccountPicker(
       context,
-      store: widget.store,
+      accounts: widget.deps.accounts,
       title: '批量改来源账户',
     );
     if (account == null || !mounted) {
@@ -288,7 +281,7 @@ class _LedgerPageState extends State<LedgerPage> {
     }
     final selected = await showTagPicker(
       context,
-      store: widget.store,
+      tags: widget.deps.tags,
       selectedIds: const <int>{},
       title: mode == BatchTagSelectionMode.add ? '选择要添加的标签' : '选择要移除的标签',
       allowHiddenSelection: mode == BatchTagSelectionMode.remove,
@@ -334,7 +327,7 @@ class _LedgerPageState extends State<LedgerPage> {
     }
     setState(() => _actionInProgress = true);
     try {
-      final result = await widget.store.batch.applyHistory(
+      final result = await widget.deps.batch.applyHistory(
         BatchHistoryRequest(transactionIds: ids, action: action),
       );
       if (!mounted) {
@@ -421,7 +414,7 @@ class _LedgerPageState extends State<LedgerPage> {
     }
     final saved = await Navigator.of(context).push<bool>(
       ledgerPageRoute<bool>(
-        builder: (BuildContext context) => BatchEntryPage(store: widget.store),
+        builder: (BuildContext context) => BatchEntryPage(deps: widget.deps),
       ),
     );
     if (saved == true) {
@@ -441,7 +434,7 @@ class _LedgerPageState extends State<LedgerPage> {
     final changed = await Navigator.of(context).push<bool>(
       ledgerPageRoute<bool>(
         builder: (BuildContext context) =>
-            TransactionDetailPage(store: widget.store, transactionId: id),
+            TransactionDetailPage(deps: widget.deps, transactionId: id),
       ),
     );
     if (changed == true) {
@@ -459,7 +452,11 @@ class _LedgerPageState extends State<LedgerPage> {
   Future<void> _openFilter() async {
     final filter = await showTransactionFilter(
       context,
-      store: widget.store,
+      accounts: widget.deps.accounts,
+      categories: widget.deps.categories,
+      tags: widget.deps.tags,
+      icons: widget.deps.icons,
+      mediaFiles: widget.deps.mediaFiles,
       initialFilter: _viewModel.filter,
     );
     if (filter != null) {
@@ -623,16 +620,16 @@ class _LedgerPageState extends State<LedgerPage> {
   }
 
   Widget _buildBody(BuildContext context) {
-    if (_viewModel.isInitialLoad) {
-      return const Center(child: CircularProgressIndicator());
-    }
-    final error = _viewModel.error;
-    if (error != null && _viewModel.items.isEmpty) {
-      return ErrorView(
-        message: _errorMessage(error),
-        onRetry: _viewModel.refresh,
-      );
-    }
+    return AsyncSection<List<TransactionListItem>>(
+      part: _viewModel.part,
+      isEmpty: false,
+      onRetry: _viewModel.refresh,
+      fallbackMessage: '流水加载失败',
+      child: _buildLoadedBody(context),
+    );
+  }
+
+  Widget _buildLoadedBody(BuildContext context) {
     if (!_viewModel.hasAccounts) {
       return EmptyState(
         icon: Icons.account_balance_wallet_outlined,
@@ -712,7 +709,7 @@ class _LedgerPageState extends State<LedgerPage> {
                 key: ValueKey<String>('ledgerPane-$pane'),
                 onReturn: _onPaneRouteReturned,
                 child: TransactionDetailPage(
-                  store: widget.store,
+                  deps: widget.deps,
                   transactionId: pane,
                   embedded: true,
                   onDeleted: () {
@@ -757,7 +754,7 @@ class _LedgerPageState extends State<LedgerPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        _PendingScheduledBanner(store: widget.store),
+        _PendingScheduledBanner(deps: widget.deps),
         if (_viewModel.filterActive)
           FilterChipBar(
             labels: _filterLabels(),
@@ -770,7 +767,7 @@ class _LedgerPageState extends State<LedgerPage> {
 
   /// Year the ledger treats as the current one, so only older days print it.
   int _currentYear() {
-    final now = widget.store.timeService.deviceNow();
+    final now = widget.deps.timeService.deviceNow();
     return int.tryParse(now.localDate.split('-').first) ?? now.localWall.year;
   }
 
@@ -794,7 +791,7 @@ class _LedgerPageState extends State<LedgerPage> {
             child: _DayHeader(
               localDate: group.localDate,
               items: group.items,
-              currencies: widget.store.currencies,
+              currencies: widget.deps.currencies,
               currentYear: _currentYear(),
             ),
           ),
@@ -842,7 +839,7 @@ class _LedgerPageState extends State<LedgerPage> {
     final selected = _viewModel.isSelected(item.record.id);
     return TransactionTile(
       key: Key('ledgerRow-${item.record.id}'),
-      store: widget.store,
+      deps: widget.deps,
       item: item,
       wide: wide,
       selectionMode: selectionMode,
@@ -875,13 +872,6 @@ class _LedgerPageState extends State<LedgerPage> {
       groups.last.items.add(item);
     }
     return groups;
-  }
-
-  String _errorMessage(Object error) {
-    if (error is LedgerFailure) {
-      return error.message;
-    }
-    return '流水加载失败';
   }
 }
 
@@ -1454,7 +1444,7 @@ class _SelectionBarAction extends StatelessWidget {
 class TransactionTile extends StatelessWidget {
   const TransactionTile({
     super.key,
-    required this.store,
+    required this.deps,
     required this.item,
     required this.onTap,
     this.onLongPress,
@@ -1464,7 +1454,7 @@ class TransactionTile extends StatelessWidget {
     this.wide = false,
   });
 
-  final LedgerStore store;
+  final LedgerDeps deps;
   final TransactionListItem item;
   final VoidCallback onTap;
   final VoidCallback? onLongPress;
@@ -1807,10 +1797,10 @@ class TransactionTile extends StatelessWidget {
   Widget _amounts(BuildContext context, {required bool small}) {
     final theme = Theme.of(context);
     final record = item.record;
-    final currency = store.currencies.find(record.currencyCode);
+    final currency = deps.currencies.find(record.currencyCode);
     final destinationCurrency = record.destinationCurrencyCode == null
         ? null
-        : store.currencies.find(record.destinationCurrencyCode!);
+        : deps.currencies.find(record.destinationCurrencyCode!);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.end,
@@ -1872,9 +1862,9 @@ class TransactionTile extends StatelessWidget {
 /// reads the current pending rows, so the ledger entry never hides a failed
 /// occurrence that still waits for a retry.
 class _PendingScheduledBanner extends StatefulWidget {
-  const _PendingScheduledBanner({required this.store});
+  const _PendingScheduledBanner({required this.deps});
 
-  final LedgerStore store;
+  final LedgerDeps deps;
 
   @override
   State<_PendingScheduledBanner> createState() =>
@@ -1891,7 +1881,7 @@ class _PendingScheduledBannerState extends State<_PendingScheduledBanner> {
   }
 
   Future<void> _load() async {
-    final pending = await widget.store.scheduledOccurrences
+    final pending = await widget.deps.scheduledOccurrences
         .loadPendingOccurrences();
     if (mounted) {
       setState(() => _pending = pending);
@@ -1902,13 +1892,9 @@ class _PendingScheduledBannerState extends State<_PendingScheduledBanner> {
     if (_pending.isEmpty) {
       return;
     }
-    await Navigator.of(context).push<bool>(
-      ledgerPageRoute<bool>(
-        builder: (BuildContext context) => ScheduledPlanDetailPage(
-          store: widget.store,
-          planId: _pending.first.planId,
-        ),
-      ),
+    await widget.deps.navigation.openScheduledPlanDetail(
+      context,
+      _pending.first.planId,
     );
     await _load();
   }

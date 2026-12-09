@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../app/ledger_store.dart';
+import '../plans_deps.dart';
 import '../../../../domain/models/ledger_failure.dart';
 import '../../../../domain/models/scheduled_transaction.dart';
 import '../../../../domain/models/transaction_kind.dart';
@@ -33,9 +33,9 @@ import 'template_form_page.dart';
 /// space from the template tab; the tab badge keeps the pending count visible
 /// from either tab.
 class PlansPage extends StatefulWidget {
-  const PlansPage({super.key, required this.store, this.refreshSignal});
+  const PlansPage({super.key, required this.deps, this.refreshSignal});
 
-  final LedgerStore store;
+  final PlansDeps deps;
 
   /// Bumped by the shell when this partition becomes visible again.
   ///
@@ -57,8 +57,13 @@ class _PlansPageState extends State<PlansPage>
   void initState() {
     super.initState();
     _tabs = TabController(length: 2, vsync: this);
-    _viewModel = TemplatesViewModel(store: widget.store);
-    _plans = PlansViewModel(store: widget.store);
+    _viewModel = TemplatesViewModel(templates: widget.deps.templates);
+    _plans = PlansViewModel(
+      planRepository: widget.deps.scheduledPlans,
+      occurrenceRepository: widget.deps.scheduledOccurrences,
+      settingsRepository: widget.deps.settings,
+      scheduler: widget.deps.scheduler,
+    );
     _viewModel.addListener(_onChanged);
     _plans.addListener(_onChanged);
     widget.refreshSignal?.addListener(_onRefreshSignal);
@@ -95,8 +100,7 @@ class _PlansPageState extends State<PlansPage>
   Future<void> _create() async {
     final saved = await Navigator.of(context).push<bool>(
       ledgerPageRoute<bool>(
-        builder: (BuildContext context) =>
-            TemplateFormPage(store: widget.store),
+        builder: (BuildContext context) => TemplateFormPage(deps: widget.deps),
       ),
     );
     if (saved == true && mounted) {
@@ -108,7 +112,7 @@ class _PlansPageState extends State<PlansPage>
     await Navigator.of(context).push<void>(
       ledgerPageRoute<void>(
         builder: (BuildContext context) => TemplateDetailPage(
-          store: widget.store,
+          deps: widget.deps,
           templateId: view.template.id,
           onApply: () => _apply(view.template.id),
         ),
@@ -122,7 +126,7 @@ class _PlansPageState extends State<PlansPage>
   Future<void> _apply(int templateId) async {
     final saved = await pushTemplateApplication(
       context,
-      store: widget.store,
+      navigation: widget.deps.navigation,
       templateId: templateId,
     );
     if (saved == true && mounted) {
@@ -134,7 +138,7 @@ class _PlansPageState extends State<PlansPage>
     final saved = await Navigator.of(context).push<bool>(
       ledgerPageRoute<bool>(
         builder: (BuildContext context) =>
-            TemplateFormPage(store: widget.store, templateId: view.template.id),
+            TemplateFormPage(deps: widget.deps, templateId: view.template.id),
       ),
     );
     if (saved == true && mounted) {
@@ -215,7 +219,7 @@ class _PlansPageState extends State<PlansPage>
     final saved = await Navigator.of(context).push<bool>(
       ledgerPageRoute<bool>(
         builder: (BuildContext context) =>
-            ScheduledPlanFormPage(store: widget.store),
+            ScheduledPlanFormPage(deps: widget.deps),
       ),
     );
     if (saved == true && mounted) {
@@ -227,7 +231,7 @@ class _PlansPageState extends State<PlansPage>
     await Navigator.of(context).push<bool>(
       ledgerPageRoute<bool>(
         builder: (BuildContext context) =>
-            ScheduledPlanDetailPage(store: widget.store, planId: view.plan.id),
+            ScheduledPlanDetailPage(deps: widget.deps, planId: view.plan.id),
       ),
     );
     if (mounted) {
@@ -239,7 +243,7 @@ class _PlansPageState extends State<PlansPage>
     await Navigator.of(context).push<void>(
       ledgerPageRoute<void>(
         builder: (BuildContext context) =>
-            ScheduledCalendarPage(store: widget.store),
+            ScheduledCalendarPage(deps: widget.deps),
       ),
     );
     if (mounted) {
@@ -319,20 +323,21 @@ class _PlansPageState extends State<PlansPage>
   }
 
   Widget _templateBody(BuildContext context) {
-    if (_viewModel.isLoading) {
-      return const Center(child: CircularProgressIndicator());
-    }
-    final error = _viewModel.error;
-    if (error != null) {
-      return ErrorView(message: error, onRetry: _viewModel.load);
-    }
-    if (_viewModel.isEmpty) {
-      return const EmptyState(
+    return AsyncSection(
+      part: _viewModel.part,
+      isEmpty: _viewModel.isEmpty,
+      empty: const EmptyState(
         icon: Icons.bookmarks_outlined,
         title: '还没有普通模板',
         message: '把常用的收入、支出或转账字段保存成模板，之后核对预填内容再单独保存流水。',
-      );
-    }
+      ),
+      onRetry: _viewModel.load,
+      fallbackMessage: '无法读取模板',
+      child: _buildTemplateList(context),
+    );
+  }
+
+  Widget _buildTemplateList(BuildContext context) {
     final templates = _showHidden
         ? _viewModel.allTemplates
         : _viewModel.visibleTemplates;
@@ -541,22 +546,23 @@ class _PlansPageState extends State<PlansPage>
   }
 
   Widget _planBody(BuildContext context) {
-    if (_plans.isLoading) {
-      return const Center(child: CircularProgressIndicator());
-    }
-    final error = _plans.error;
-    if (error != null) {
-      return ErrorView(message: error, onRetry: _plans.load);
-    }
-    if (_plans.isEmpty) {
-      return const EmptyState(
+    return AsyncSection(
+      part: _plans.part,
+      isEmpty: _plans.isEmpty,
+      empty: const EmptyState(
         icon: Icons.event_repeat_outlined,
         title: '还没有周期计划',
         message:
             '为房租、工资或订阅设置周期、开始日和当地入账时间，'
             '应用会在运行期间按原定时刻自动补记。',
-      );
-    }
+      ),
+      onRetry: _plans.load,
+      fallbackMessage: '无法读取计划',
+      child: _buildPlanList(context),
+    );
+  }
+
+  Widget _buildPlanList(BuildContext context) {
     return RefreshIndicator(
       onRefresh: _plans.load,
       child: CustomScrollView(

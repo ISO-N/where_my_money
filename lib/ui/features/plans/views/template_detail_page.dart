@@ -1,12 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../app/ledger_store.dart';
+import '../plans_deps.dart';
 import '../../../../domain/models/account.dart';
 import '../../../../domain/models/currency.dart';
 import '../../../../domain/models/ledger_failure.dart';
 import '../../../../domain/models/transaction_kind.dart';
 import '../../../../domain/models/transaction_template.dart';
 import '../../../../domain/money/money.dart';
+import '../../../core/async_part.dart';
 import '../../../core/layout.dart';
 import '../../../core/list_rows.dart';
 import '../../../core/widgets.dart';
@@ -21,12 +22,12 @@ import '../../../core/motion.dart';
 class TemplateDetailPage extends StatefulWidget {
   const TemplateDetailPage({
     super.key,
-    required this.store,
+    required this.deps,
     required this.templateId,
     this.onApply,
   });
 
-  final LedgerStore store;
+  final PlansDeps deps;
   final int templateId;
 
   /// Opens the prefilled bookkeeping form; supplied by the list or dependency
@@ -37,11 +38,20 @@ class TemplateDetailPage extends StatefulWidget {
   State<TemplateDetailPage> createState() => _TemplateDetailPageState();
 }
 
+/// Loaded template and the accounts its references resolve against.
+typedef _TemplateDetailData = ({
+  TransactionTemplateView view,
+  Map<int, Account> accounts,
+});
+
 class _TemplateDetailPageState extends State<TemplateDetailPage> {
-  TransactionTemplateView? _view;
-  Map<int, Account> _accounts = const <int, Account>{};
-  String? _error;
-  bool _loading = true;
+  AsyncPart<_TemplateDetailData> _part =
+      const AsyncPart<_TemplateDetailData>.loading();
+
+  TransactionTemplateView? get _view => _part.value?.view;
+
+  Map<int, Account> get _accounts =>
+      _part.value?.accounts ?? const <int, Account>{};
 
   @override
   void initState() {
@@ -50,41 +60,46 @@ class _TemplateDetailPageState extends State<TemplateDetailPage> {
   }
 
   Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+    setState(() => _part = _part.withLoading(keepValue: false));
     try {
-      final view = await widget.store.templates.findTemplate(widget.templateId);
-      final accounts = await widget.store.accounts.loadAccounts();
+      final view = await widget.deps.templates.findTemplate(widget.templateId);
+      if (view == null) {
+        if (!mounted) {
+          return;
+        }
+        setState(
+          () => _part = _part.withFailure(
+            LedgerFailure.notFound('模板已不存在'),
+            keepValue: false,
+          ),
+        );
+        return;
+      }
+      final accounts = await widget.deps.accounts.loadAccounts();
       if (!mounted) {
         return;
       }
-      setState(() {
-        _view = view;
-        _accounts = <int, Account>{
-          for (final account in accounts) account.id: account,
-        };
-        _error = view == null ? '模板已不存在' : null;
-        _loading = false;
-      });
-    } on LedgerFailure catch (failure) {
-      if (mounted) {
-        setState(() {
-          _error = failure.message;
-          _loading = false;
-        });
+      setState(
+        () => _part = AsyncPart<_TemplateDetailData>.ready((
+          view: view,
+          accounts: <int, Account>{
+            for (final account in accounts) account.id: account,
+          },
+        )),
+      );
+    } on Object catch (error) {
+      if (!mounted) {
+        return;
       }
+      setState(() => _part = _part.withFailure(error, keepValue: false));
     }
   }
 
   Future<void> _edit() async {
     final saved = await Navigator.of(context).push<bool>(
       ledgerPageRoute<bool>(
-        builder: (BuildContext context) => TemplateFormPage(
-          store: widget.store,
-          templateId: widget.templateId,
-        ),
+        builder: (BuildContext context) =>
+            TemplateFormPage(deps: widget.deps, templateId: widget.templateId),
       ),
     );
     if (saved == true && mounted) {
@@ -128,17 +143,21 @@ class _TemplateDetailPageState extends State<TemplateDetailPage> {
   }
 
   Widget _body(BuildContext context) {
-    final view = _view;
-    if (_loading) {
-      return const Center(child: CircularProgressIndicator());
-    }
-    if (_error != null || view == null) {
-      return ErrorView(message: _error ?? '模板已不存在', onRetry: _load);
-    }
+    return AsyncSection<_TemplateDetailData>(
+      part: _part,
+      isEmpty: false,
+      onRetry: _load,
+      fallbackMessage: '模板加载失败',
+      child: Builder(builder: _buildLoadedBody),
+    );
+  }
+
+  Widget _buildLoadedBody(BuildContext context) {
+    final view = _view!;
     final template = view.template;
     final currency =
         _currencyFor(template.sourceAccountId) ??
-        widget.store.currencies.find('CNY')!;
+        widget.deps.currencies.find('CNY')!;
     final destinationCurrency = _currencyFor(template.destinationAccountId);
     final destinationText = template.destinationAmountMinor == null
         ? null

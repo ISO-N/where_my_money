@@ -7,7 +7,6 @@ import 'package:where_my_money/domain/models/account_type.dart';
 import 'package:where_my_money/domain/repositories/account_reconciliation_repository.dart';
 import 'package:where_my_money/domain/repositories/account_repository.dart';
 import 'package:where_my_money/domain/time/ledger_time_service.dart';
-import 'package:where_my_money/domain/use_cases/migrate_account_transactions_use_case.dart';
 import 'package:where_my_money/domain/use_cases/reconcile_account_use_case.dart';
 import 'package:where_my_money/ui/features/accounts/view_models/account_migration_controller.dart';
 import 'package:where_my_money/ui/features/accounts/view_models/account_reconciliation_controller.dart';
@@ -147,8 +146,7 @@ class FakeReconciliationRepository implements AccountReconciliationRepository {
   }
 }
 
-class FakeMigrationRepository
-    implements AccountTransactionMigrationRepository {
+class FakeMigrationRepository implements AccountTransactionMigrationRepository {
   int previewCalls = 0;
   int commitCalls = 0;
 
@@ -275,7 +273,7 @@ void main() {
     setUp(() {
       repository = FakeReconciliationRepository();
       controller = AccountReconciliationController(
-        store: ledger.store,
+        timeService: ledger.store.timeService,
         accountId: 1,
         reconcile: ReconcileAccountUseCase(
           repository: repository,
@@ -305,24 +303,26 @@ void main() {
       expect(repository.previewCalls, 2);
     });
 
-    test('a confirmation that saved but failed to refresh only re-reads',
-        () async {
-      repository.summary = summaryOf();
-      await controller.initialize();
-      repository.failSummaryAfter = repository.summaryCalls;
-      repository.summaryError = StateError('read failed');
+    test(
+      'a confirmation that saved but failed to refresh only re-reads',
+      () async {
+        repository.summary = summaryOf();
+        await controller.initialize();
+        repository.failSummaryAfter = repository.summaryCalls;
+        repository.summaryError = StateError('read failed');
 
-      await controller.confirm();
-      expect(repository.confirmCalls, 1);
-      expect(controller.savedButRefreshFailed, isTrue);
-      expect(controller.errorMessage, contains('刷新失败'));
+        await controller.confirm();
+        expect(repository.confirmCalls, 1);
+        expect(controller.savedButRefreshFailed, isTrue);
+        expect(controller.errorMessage, contains('刷新失败'));
 
-      // Retrying reads only; it never confirms again.
-      repository.summaryError = null;
-      await controller.retryRead();
-      expect(repository.confirmCalls, 1);
-      expect(controller.savedButRefreshFailed, isFalse);
-    });
+        // Retrying reads only; it never confirms again.
+        repository.summaryError = null;
+        await controller.retryRead();
+        expect(repository.confirmCalls, 1);
+        expect(controller.savedButRefreshFailed, isFalse);
+      },
+    );
 
     test('an unknown result reads the ledger instead of replaying', () async {
       repository.summary = summaryOf();
@@ -355,41 +355,47 @@ void main() {
       expect(repository.confirmCalls, 1);
     });
 
-    test('a stale result replaces the preview and keeps the conditions',
-        () async {
-      repository.summary = summaryOf();
-      await controller.initialize();
-      final fresh = previewOf('2026-06-01', '2026-06-30', ledgerRevision: 9);
-      repository.confirmResult = (_) =>
-          ReconciliationStale(preview: fresh, message: '该账户的流水已变化');
+    test(
+      'a stale result replaces the preview and keeps the conditions',
+      () async {
+        repository.summary = summaryOf();
+        await controller.initialize();
+        final fresh = previewOf('2026-06-01', '2026-06-30', ledgerRevision: 9);
+        repository.confirmResult = (_) =>
+            ReconciliationStale(preview: fresh, message: '该账户的流水已变化');
 
-      await controller.confirm();
-      expect(controller.message, contains('流水已变化'));
-      expect(identical(controller.preview, fresh), isTrue);
-      expect(controller.startDateText, isNotEmpty);
-      expect(repository.confirmCalls, 1);
-    });
+        await controller.confirm();
+        expect(controller.message, contains('流水已变化'));
+        expect(identical(controller.preview, fresh), isTrue);
+        expect(controller.startDateText, isNotEmpty);
+        expect(repository.confirmCalls, 1);
+      },
+    );
 
-    test('an insufficient range keeps the marker and shows the reason',
-        () async {
-      final state = AccountReconciliationState(
-        confirmedLocalDate: '2026-06-30',
-        timezoneId: kZone,
-        cutoffAtMs: rangeOf('2026-06-01', '2026-06-30').endExclusiveMs,
-        confirmedAtMs: 1,
-        reviewFromMs: rangeOf('2026-06-01', '2026-06-10').startAtMs,
-        stateRevision: 2,
-      );
-      repository.summary = summaryOf(state: state);
-      await controller.initialize();
-      final fresh = previewOf('2026-06-05', '2026-06-30', state: state);
-      repository.confirmResult = (_) =>
-          ReconciliationCoverageInsufficient(preview: fresh, message: '需要覆盖更早');
+    test(
+      'an insufficient range keeps the marker and shows the reason',
+      () async {
+        final state = AccountReconciliationState(
+          confirmedLocalDate: '2026-06-30',
+          timezoneId: kZone,
+          cutoffAtMs: rangeOf('2026-06-01', '2026-06-30').endExclusiveMs,
+          confirmedAtMs: 1,
+          reviewFromMs: rangeOf('2026-06-01', '2026-06-10').startAtMs,
+          stateRevision: 2,
+        );
+        repository.summary = summaryOf(state: state);
+        await controller.initialize();
+        final fresh = previewOf('2026-06-05', '2026-06-30', state: state);
+        repository.confirmResult = (_) => ReconciliationCoverageInsufficient(
+          preview: fresh,
+          message: '需要覆盖更早',
+        );
 
-      await controller.confirm();
-      expect(controller.errorMessage, contains('需要覆盖'));
-      expect(controller.canConfirm, isFalse);
-    });
+        await controller.confirm();
+        expect(controller.errorMessage, contains('需要覆盖'));
+        expect(controller.canConfirm, isFalse);
+      },
+    );
   });
 
   group('migration controller', () {
@@ -403,18 +409,19 @@ void main() {
       target = await newAccount(ledger, '迁移目标');
       repository = FakeMigrationRepository();
       controller = AccountMigrationController(
-        store: ledger.store,
+        accounts: ledger.store.accounts,
+        migration: repository,
         sourceAccountId: source,
-        migration: MigrateAccountTransactionsUseCase(repository: repository),
       );
     });
 
     tearDown(() => controller.dispose());
 
     test('only usable same currency accounts are candidates', () async {
-      await newAccount(ledger, '隐藏候选').then(
-        (int id) => ledger.store.accounts.setAccountHidden(id, true),
-      );
+      await newAccount(
+        ledger,
+        '隐藏候选',
+      ).then((int id) => ledger.store.accounts.setAccountHidden(id, true));
       await ledger.store.accounts.createAccount(
         const AccountDraft(
           name: '美元候选',
@@ -450,23 +457,25 @@ void main() {
       expect(controller.message, contains('已迁移 2 笔流水'));
     });
 
-    test('a stale result keeps the selection and refreshes the preview',
-        () async {
-      await controller.initialize();
-      await controller.selectTarget(target);
-      final fresh = migrationPreviewOf(ids: const <int>[1, 2, 3]);
-      repository.commitResult = (_) => AccountMigrationResult(
-        status: AccountMigrationStatus.stale,
-        preview: fresh,
-        migratedCount: 0,
-        message: '账户流水已变化',
-      );
-      await controller.commit();
-      expect(controller.targetId, target);
-      expect(controller.errorMessage, contains('再次确认'));
-      expect(controller.preview!.transactionIds, hasLength(3));
-      expect(controller.changed, isFalse);
-    });
+    test(
+      'a stale result keeps the selection and refreshes the preview',
+      () async {
+        await controller.initialize();
+        await controller.selectTarget(target);
+        final fresh = migrationPreviewOf(ids: const <int>[1, 2, 3]);
+        repository.commitResult = (_) => AccountMigrationResult(
+          status: AccountMigrationStatus.stale,
+          preview: fresh,
+          migratedCount: 0,
+          message: '账户流水已变化',
+        );
+        await controller.commit();
+        expect(controller.targetId, target);
+        expect(controller.errorMessage, contains('再次确认'));
+        expect(controller.preview!.transactionIds, hasLength(3));
+        expect(controller.changed, isFalse);
+      },
+    );
 
     test('a rejected target keeps everything and writes nothing', () async {
       await controller.initialize();
@@ -510,7 +519,7 @@ void main() {
   test('the controllers ignore a preview after dispose', () async {
     final repository = FakeReconciliationRepository();
     final controller = AccountReconciliationController(
-      store: ledger.store,
+      timeService: ledger.store.timeService,
       accountId: 1,
       reconcile: ReconcileAccountUseCase(
         repository: repository,

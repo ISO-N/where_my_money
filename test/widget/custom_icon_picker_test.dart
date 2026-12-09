@@ -63,7 +63,18 @@ void main() {
   ) async {
     await openLedger();
     final iconId = await importIcon(tester);
-    await pumpPage(tester, AccountFormPage(store: ledger.store));
+    await pumpPage(
+      tester,
+      AccountFormPage(
+        accounts: ledger.store.accounts,
+        currencies: ledger.store.currencies,
+        icons: ledger.store.icons,
+        mediaFiles: ledger.store.mediaFiles,
+        picker: ledger.store.picker,
+        timeService: ledger.store.timeService,
+        timeSource: ledger.store.timeSource,
+      ),
+    );
 
     await tester.tap(find.byKey(const Key('accountFormIcon')));
     await tester.pumpAndSettle();
@@ -93,7 +104,16 @@ void main() {
     // Reopening the form shows the stored custom icon.
     await pumpPage(
       tester,
-      AccountFormPage(store: ledger.store, accountId: account.id),
+      AccountFormPage(
+        accounts: ledger.store.accounts,
+        currencies: ledger.store.currencies,
+        icons: ledger.store.icons,
+        mediaFiles: ledger.store.mediaFiles,
+        picker: ledger.store.picker,
+        timeService: ledger.store.timeService,
+        timeSource: ledger.store.timeSource,
+        accountId: account.id,
+      ),
     );
     expect(find.text('自定义图标'), findsOneWidget);
   });
@@ -102,7 +122,18 @@ void main() {
     WidgetTester tester,
   ) async {
     await openLedger();
-    await pumpPage(tester, AccountFormPage(store: ledger.store));
+    await pumpPage(
+      tester,
+      AccountFormPage(
+        accounts: ledger.store.accounts,
+        currencies: ledger.store.currencies,
+        icons: ledger.store.icons,
+        mediaFiles: ledger.store.mediaFiles,
+        picker: ledger.store.picker,
+        timeService: ledger.store.timeService,
+        timeSource: ledger.store.timeSource,
+      ),
+    );
     await tester.tap(find.byKey(const Key('accountFormIcon')));
     await tester.pumpAndSettle();
 
@@ -155,7 +186,16 @@ void main() {
 
     await pumpPage(
       tester,
-      AccountFormPage(store: ledger.store, accountId: accountId),
+      AccountFormPage(
+        accounts: ledger.store.accounts,
+        currencies: ledger.store.currencies,
+        icons: ledger.store.icons,
+        mediaFiles: ledger.store.mediaFiles,
+        picker: ledger.store.picker,
+        timeService: ledger.store.timeService,
+        timeSource: ledger.store.timeSource,
+        accountId: accountId,
+      ),
     );
     await tester.tap(find.byKey(const Key('accountFormIcon')));
     await tester.pumpAndSettle();
@@ -212,7 +252,10 @@ void main() {
     await pumpPage(
       tester,
       CategoryFormPage(
-        store: ledger.store,
+        categories: ledger.store.categories,
+        icons: ledger.store.icons,
+        mediaFiles: ledger.store.mediaFiles,
+        picker: ledger.store.picker,
         kind: TransactionKind.expense,
         categoryId: categoryId,
       ),
@@ -221,7 +264,16 @@ void main() {
 
     await pumpPage(
       tester,
-      AccountFormPage(store: ledger.store, accountId: accountId),
+      AccountFormPage(
+        accounts: ledger.store.accounts,
+        currencies: ledger.store.currencies,
+        icons: ledger.store.icons,
+        mediaFiles: ledger.store.mediaFiles,
+        picker: ledger.store.picker,
+        timeService: ledger.store.timeService,
+        timeSource: ledger.store.timeSource,
+        accountId: accountId,
+      ),
     );
     expect(find.text('自定义图标'), findsOneWidget);
 
@@ -262,7 +314,14 @@ void main() {
       ),
     );
 
-    await pumpPage(tester, IconLibraryPage(store: ledger.store));
+    await pumpPage(
+      tester,
+      IconLibraryPage(
+        icons: ledger.store.icons,
+        mediaFiles: ledger.store.mediaFiles,
+        picker: ledger.store.picker,
+      ),
+    );
     // Deleting lives in the custom icon management mode.
     await tester.tap(find.byKey(const Key('iconLibraryManage')));
     await tester.pumpAndSettle();
@@ -291,7 +350,14 @@ void main() {
     final iconId = await importIcon(tester);
     final icon = (await ledger.store.icons.find(iconId))!;
 
-    await pumpPage(tester, IconLibraryPage(store: ledger.store));
+    await pumpPage(
+      tester,
+      IconLibraryPage(
+        icons: ledger.store.icons,
+        mediaFiles: ledger.store.mediaFiles,
+        picker: ledger.store.picker,
+      ),
+    );
     await tester.tap(find.byKey(const Key('iconLibraryManage')));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(

@@ -1,26 +1,37 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../app/ledger_store.dart';
+import '../../../../data/media/media_file_store.dart';
+import '../../../../data/platform/media_picker.dart';
+import '../../../../domain/models/category.dart';
+import '../../../../domain/repositories/custom_icon_repository.dart';
 import '../../../../domain/models/ledger_failure.dart';
 import '../../../../domain/models/transaction_kind.dart';
 import '../../../../domain/repositories/category_repository.dart';
+import '../../../core/async_part.dart';
 import '../../../core/custom_icons.dart';
 import '../../../core/layout.dart';
 import '../../../../domain/models/icon_keys.dart';
 import '../../../../domain/services/icon_selection.dart';
 import '../../../core/tokens.dart';
+import '../../../core/widgets.dart';
 
 /// Creates or edits one category.
 class CategoryFormPage extends StatefulWidget {
   const CategoryFormPage({
     super.key,
-    required this.store,
+    required this.categories,
+    required this.icons,
+    required this.mediaFiles,
+    required this.picker,
     required this.kind,
     this.parentId,
     this.categoryId,
   });
 
-  final LedgerStore store;
+  final CategoryRepository categories;
+  final CustomIconRepository icons;
+  final MediaFileStore mediaFiles;
+  final MediaPicker picker;
   final TransactionKind kind;
   final int? parentId;
   final int? categoryId;
@@ -30,6 +41,9 @@ class CategoryFormPage extends StatefulWidget {
   @override
   State<CategoryFormPage> createState() => _CategoryFormPageState();
 }
+
+/// Categories read once when the form opens.
+typedef _CategoryFormSeed = ({Category? category, Category? parent});
 
 class _CategoryFormPageState extends State<CategoryFormPage> {
   /// Palette of the form, derived from [kCategoryPalette].
@@ -47,7 +61,8 @@ class _CategoryFormPageState extends State<CategoryFormPage> {
   String? _parentName;
   String? _formError;
   Map<String, String> _fieldErrors = const <String, String>{};
-  bool _loading = true;
+  AsyncPart<_CategoryFormSeed> _part =
+      const AsyncPart<_CategoryFormSeed>.loading();
   bool _submitting = false;
 
   @override
@@ -63,32 +78,42 @@ class _CategoryFormPageState extends State<CategoryFormPage> {
   }
 
   Future<void> _load() async {
-    if (widget.categoryId != null) {
-      final category = await widget.store.categories.findCategory(
-        widget.categoryId!,
-      );
-      if (category != null) {
-        _nameController.text = category.name;
-        _color = category.colorRgb;
-        _iconKey = category.builtinIconKey;
-        _customIconId = category.customIconId;
-        if (category.parentId != null) {
-          final parent = await widget.store.categories.findCategory(
-            category.parentId!,
-          );
-          _parentName = parent?.name;
+    setState(() => _part = _part.withLoading(keepValue: false));
+    try {
+      Category? category;
+      Category? parent;
+      if (widget.categoryId != null) {
+        category = await widget.categories.findCategory(widget.categoryId!);
+        if (category != null) {
+          _nameController.text = category.name;
+          _color = category.colorRgb;
+          _iconKey = category.builtinIconKey;
+          _customIconId = category.customIconId;
+          if (category.parentId != null) {
+            parent = await widget.categories.findCategory(category.parentId!);
+            _parentName = parent?.name;
+          }
         }
+      } else if (widget.parentId != null) {
+        parent = await widget.categories.findCategory(widget.parentId!);
+        _parentName = parent?.name;
+        _iconKey = parent?.builtinIconKey;
+        _color = parent?.colorRgb ?? _color;
       }
-    } else if (widget.parentId != null) {
-      final parent = await widget.store.categories.findCategory(
-        widget.parentId!,
+      if (!mounted) {
+        return;
+      }
+      setState(
+        () => _part = AsyncPart<_CategoryFormSeed>.ready((
+          category: category,
+          parent: parent,
+        )),
       );
-      _parentName = parent?.name;
-      _iconKey = parent?.builtinIconKey;
-      _color = parent?.colorRgb ?? _color;
-    }
-    if (mounted) {
-      setState(() => _loading = false);
+    } on Object catch (error) {
+      if (!mounted) {
+        return;
+      }
+      setState(() => _part = _part.withFailure(error, keepValue: false));
     }
   }
 
@@ -100,7 +125,7 @@ class _CategoryFormPageState extends State<CategoryFormPage> {
     });
     try {
       if (widget.isEditing) {
-        await widget.store.categories.updateCategory(
+        await widget.categories.updateCategory(
           widget.categoryId!,
           CategoryUpdate(
             name: _nameController.text,
@@ -110,7 +135,7 @@ class _CategoryFormPageState extends State<CategoryFormPage> {
           ),
         );
       } else {
-        await widget.store.categories.createCategory(
+        await widget.categories.createCategory(
           CategoryDraft(
             kind: widget.kind,
             parentId: widget.parentId,
@@ -147,108 +172,114 @@ class _CategoryFormPageState extends State<CategoryFormPage> {
       onSubmit: _save,
       submitting: _submitting,
       formError: _formError,
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : ListView(
-              padding: const EdgeInsets.all(16),
+      body: AsyncSection<_CategoryFormSeed>(
+        part: _part,
+        isEmpty: false,
+        onRetry: _load,
+        fallbackMessage: '分类加载失败',
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: <Widget>[
+            Row(
               children: <Widget>[
-                Row(
-                  children: <Widget>[
-                    CircleAvatar(
-                      radius: 24,
-                      backgroundColor: Color(0xFF000000 | _color)
-                          .withValues(alpha: 0.15),
-                      foregroundColor: Color(0xFF000000 | _color),
-                      child: IconSelectionView(
-                        store: widget.store,
-                        builtinIconKey: _iconKey,
-                        customIconId: _customIconId,
-                        size: 24,
-                        fallback: Icons.label_outline,
-                      ),
-                    ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Text(
-                        '${widget.kind.label}'
-                        '${_parentName == null ? ' · 一级分类' : ' · $_parentName 的子分类'}',
-                        style: Theme.of(context).textTheme.bodyMedium,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 20),
-                TextField(
-                  key: const Key('categoryFormName'),
-                  controller: _nameController,
-                  decoration: InputDecoration(
-                    labelText: '分类名称',
-                    errorText: _fieldErrors['name'],
+                CircleAvatar(
+                  radius: 24,
+                  backgroundColor: Color(0xFF000000 | _color)
+                      .withValues(alpha: 0.15),
+                  foregroundColor: Color(0xFF000000 | _color),
+                  child: IconSelectionView(
+                    icons: widget.icons,
+                    mediaFiles: widget.mediaFiles,
+                    builtinIconKey: _iconKey,
+                    customIconId: _customIconId,
+                    size: 24,
+                    fallback: Icons.label_outline,
                   ),
                 ),
-                const SizedBox(height: 16),
-                InkWell(
-                  key: const Key('categoryFormIcon'),
-                  borderRadius: BorderRadius.circular(8),
-                  onTap: () async {
-                    final selection = await pickIconSelection(
-                      context,
-                      store: widget.store,
-                      selected: _customIconId != null
-                          ? IconSelection.custom(_customIconId!)
-                          : (_iconKey == null
-                                ? null
-                                : IconSelection.builtin(_iconKey!)),
-                      fallbackBuiltinIconKey: kFallbackCategoryIconKey,
-                    );
-                    if (selection == null || !mounted) {
-                      return;
-                    }
-                    setState(() {
-                      _iconKey = selection.builtinIconKey;
-                      _customIconId = selection.customIconId;
-                    });
-                  },
-                  child: InputDecorator(
-                    decoration: const InputDecoration(
-                      labelText: '图标',
-                      suffixIcon: Icon(Icons.chevron_right),
-                    ),
-                    child: Row(
-                      children: <Widget>[
-                        IconSelectionView(
-                          store: widget.store,
-                          builtinIconKey: _iconKey,
-                          customIconId: _customIconId,
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          _customIconId != null
-                              ? '自定义图标'
-                              : (_iconKey ?? '选择图标'),
-                        ),
-                      ],
-                    ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Text(
+                    '${widget.kind.label}'
+                    '${_parentName == null ? ' · 一级分类' : ' · $_parentName 的子分类'}',
+                    style: Theme.of(context).textTheme.bodyMedium,
                   ),
-                ),
-                const SizedBox(height: 16),
-                Text('颜色', style: Theme.of(context).textTheme.labelLarge),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: <Widget>[
-                    for (var index = 0; index < _palette.length; index++)
-                      _ColorSwatch(
-                        key: Key('categoryColor$index'),
-                        color: Color(0xFF000000 | _palette[index]),
-                        selected: _palette[index] == _color,
-                        onTap: () => setState(() => _color = _palette[index]),
-                      ),
-                  ],
                 ),
               ],
             ),
+            const SizedBox(height: 20),
+            TextField(
+              key: const Key('categoryFormName'),
+              controller: _nameController,
+              decoration: InputDecoration(
+                labelText: '分类名称',
+                errorText: _fieldErrors['name'],
+              ),
+            ),
+            const SizedBox(height: 16),
+            InkWell(
+              key: const Key('categoryFormIcon'),
+              borderRadius: BorderRadius.circular(8),
+              onTap: () async {
+                final selection = await pickIconSelection(
+                  context,
+                  icons: widget.icons,
+                  mediaFiles: widget.mediaFiles,
+                  picker: widget.picker,
+                  selected: _customIconId != null
+                      ? IconSelection.custom(_customIconId!)
+                      : (_iconKey == null
+                            ? null
+                            : IconSelection.builtin(_iconKey!)),
+                  fallbackBuiltinIconKey: kFallbackCategoryIconKey,
+                );
+                if (selection == null || !mounted) {
+                  return;
+                }
+                setState(() {
+                  _iconKey = selection.builtinIconKey;
+                  _customIconId = selection.customIconId;
+                });
+              },
+              child: InputDecorator(
+                decoration: const InputDecoration(
+                  labelText: '图标',
+                  suffixIcon: Icon(Icons.chevron_right),
+                ),
+                child: Row(
+                  children: <Widget>[
+                    IconSelectionView(
+                      icons: widget.icons,
+                      mediaFiles: widget.mediaFiles,
+                      builtinIconKey: _iconKey,
+                      customIconId: _customIconId,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      _customIconId != null ? '自定义图标' : (_iconKey ?? '选择图标'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text('颜色', style: Theme.of(context).textTheme.labelLarge),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: <Widget>[
+                for (var index = 0; index < _palette.length; index++)
+                  _ColorSwatch(
+                    key: Key('categoryColor$index'),
+                    color: Color(0xFF000000 | _palette[index]),
+                    selected: _palette[index] == _color,
+                    onTap: () => setState(() => _color = _palette[index]),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

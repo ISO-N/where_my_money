@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../app/ledger_store.dart';
+import '../../../../domain/repositories/tag_repository.dart';
 import '../../../../domain/models/ledger_failure.dart';
 import '../../../core/layout.dart';
 import '../../../core/motion.dart';
@@ -15,12 +15,12 @@ import '../../../core/tokens.dart';
 class TagBatchCreatePage extends StatefulWidget {
   const TagBatchCreatePage({
     super.key,
-    required this.store,
+    required this.tags,
     required this.groupId,
     required this.groupName,
   });
 
-  final LedgerStore store;
+  final TagRepository tags;
   final int groupId;
   final String groupName;
 
@@ -139,7 +139,7 @@ class _TagBatchCreatePageState extends State<TagBatchCreatePage> {
       _fieldErrors = const <String, String>{};
     });
     try {
-      await widget.store.tags.createTags(widget.groupId, <String>[
+      await widget.tags.createTags(widget.groupId, <String>[
         for (final controller in _controllers) controller.text,
       ]);
       if (mounted) {

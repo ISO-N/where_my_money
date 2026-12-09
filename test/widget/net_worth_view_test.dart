@@ -45,7 +45,13 @@ void main() {
 
   Future<void> pumpPage(WidgetTester tester) async {
     await tester.pumpWidget(
-      MaterialApp(home: NetWorthPage(store: ledger.store)),
+      MaterialApp(
+        home: NetWorthPage(
+          accounts: ledger.store.accounts,
+          exchangeRates: ledger.store.exchangeRates,
+          currencies: ledger.store.currencies,
+        ),
+      ),
     );
     await tester.pumpAndSettle();
   }

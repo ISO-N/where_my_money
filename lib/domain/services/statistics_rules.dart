@@ -1,8 +1,8 @@
 import '../models/ledger_time.dart';
-import '../models/scheduled_transaction.dart' show daysInMonth;
 import '../models/statistics.dart';
 import '../models/statistics_facts.dart';
 import '../models/transaction_kind.dart';
+import '../time/local_months.dart';
 
 /// Period, caliber, bucket and rounding rules of the statistics views.
 ///

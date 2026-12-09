@@ -1,10 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../app/ledger_store.dart';
 import '../../../../domain/models/currency.dart';
 import '../../../../domain/models/exchange_rate.dart';
+import '../../../core/async_part.dart';
 import '../../../../domain/models/exchange_rate_refresh.dart';
 import '../../../../domain/models/exchange_rate_settings.dart';
+import '../../../../domain/repositories/exchange_rate_repository.dart';
+import '../../../../domain/repositories/settings_repository.dart';
+import '../../../../domain/use_cases/refresh_exchange_rates_use_case.dart';
 import '../../../../domain/models/ledger_failure.dart';
 import '../../../../domain/money/money.dart';
 import '../../../../domain/services/exchange_rate_rules.dart';
@@ -37,24 +40,45 @@ class ExchangeRateRowView {
 const int kDefaultExchangeRateBaseAmountMinor = 10000;
 
 /// State behind the exchange rates page.
+/// Rates and settings shown by the exchange rate page.
+typedef ExchangeRatesData = ({
+  ExchangeRatesSnapshot snapshot,
+  ExchangeRateSettings settings,
+});
+
 class ExchangeRatesViewModel extends ChangeNotifier {
-  ExchangeRatesViewModel({required this.store});
+  ExchangeRatesViewModel({
+    required this.currencies,
+    required this.exchangeRates,
+    required this.refreshExchangeRates,
+    required this.settingsRepository,
+  });
 
-  final LedgerStore store;
+  final CurrencyLookup currencies;
+  final ExchangeRateRepository exchangeRates;
+  final RefreshExchangeRatesUseCase refreshExchangeRates;
+  final SettingsRepository settingsRepository;
 
-  ExchangeRatesSnapshot? _snapshot;
-  ExchangeRateSettings _settings = ExchangeRateSettings.defaults;
+  AsyncPart<ExchangeRatesData> _part =
+      const AsyncPart<ExchangeRatesData>.loading();
   String _baseCurrencyCode = kBaseCurrencyCode;
   int? _baseAmountMinor = kDefaultExchangeRateBaseAmountMinor;
   String _query = '';
   String? _message;
-  bool _loading = true;
   bool _refreshing = false;
   bool _disposed = false;
+
+  ExchangeRatesSnapshot? get _snapshot => _part.value?.snapshot;
+
+  ExchangeRateSettings get _settings =>
+      _part.value?.settings ?? ExchangeRateSettings.defaults;
 
   ExchangeRatesSnapshot? get snapshot => _snapshot;
 
   ExchangeRateSettings get settings => _settings;
+
+  /// Loading, failure and last rates of the page.
+  AsyncPart<ExchangeRatesData> get part => _part;
 
   String get baseCurrencyCode => _baseCurrencyCode;
 
@@ -65,10 +89,10 @@ class ExchangeRatesViewModel extends ChangeNotifier {
       : Money.format(BigInt.from(_baseAmountMinor!), baseCurrency);
 
   Currency get baseCurrency =>
-      store.currencies.find(_baseCurrencyCode) ??
-      store.currencies.require(kBaseCurrencyCode);
+      currencies.find(_baseCurrencyCode) ??
+      currencies.require(kBaseCurrencyCode);
 
-  bool get isLoading => _loading;
+  bool get isLoading => _part.isLoading;
 
   bool get isRefreshing => _refreshing;
 
@@ -89,12 +113,12 @@ class ExchangeRatesViewModel extends ChangeNotifier {
   List<Currency> get selectableBaseCurrencies {
     final snapshot = _snapshot;
     if (snapshot == null) {
-      return <Currency>[store.currencies.require(kBaseCurrencyCode)];
+      return <Currency>[currencies.require(kBaseCurrencyCode)];
     }
     return <Currency>[
       for (final entry in snapshot.entries)
         if (entry.isSet)
-          store.currencies.find(entry.currency) ??
+          currencies.find(entry.currency) ??
               Currency(
                 code: entry.currency,
                 minorDigits: 2,
@@ -134,7 +158,7 @@ class ExchangeRatesViewModel extends ChangeNotifier {
     final query = _query.trim().toLowerCase();
     final result = <ExchangeRateRowView>[];
     for (final entry in snapshot.entries) {
-      final currency = store.currencies.find(entry.currency);
+      final currency = currencies.find(entry.currency);
       if (currency == null) {
         continue;
       }
@@ -149,19 +173,48 @@ class ExchangeRatesViewModel extends ChangeNotifier {
     return result;
   }
 
+  void _withSnapshot(ExchangeRatesSnapshot snapshot) {
+    final current = _part.value;
+    if (current == null) {
+      return;
+    }
+    _part = AsyncPart<ExchangeRatesData>.ready((
+      snapshot: snapshot,
+      settings: current.settings,
+    ));
+  }
+
+  void _withSettings(ExchangeRateSettings settings) {
+    final current = _part.value;
+    if (current == null) {
+      return;
+    }
+    _part = AsyncPart<ExchangeRatesData>.ready((
+      snapshot: current.snapshot,
+      settings: settings,
+    ));
+  }
+
   Future<void> load() async {
-    _loading = true;
+    _part = _part.withLoading();
     _notify();
-    _settings = await store.settings.loadExchangeRateSettings();
-    _snapshot = await store.exchangeRates.loadSnapshot();
-    _loading = false;
+    try {
+      final settings = await settingsRepository.loadExchangeRateSettings();
+      final snapshot = await exchangeRates.loadSnapshot();
+      _part = AsyncPart<ExchangeRatesData>.ready((
+        snapshot: snapshot,
+        settings: settings,
+      ));
+    } on Object catch (error) {
+      _part = _part.withFailure(error);
+    }
     _notify();
 
     // Automatic refresh happens at most once per page visit and stays silent on
     // failure: the page keeps showing the saved rates.
-    final result = await store.refreshExchangeRates.onPageOpen();
+    final result = await refreshExchangeRates.onPageOpen();
     if (result.didWrite) {
-      _snapshot = await store.exchangeRates.loadSnapshot();
+      _withSnapshot(await exchangeRates.loadSnapshot());
       _notify();
     }
   }
@@ -175,11 +228,11 @@ class ExchangeRatesViewModel extends ChangeNotifier {
     _notify();
     ExchangeRateRefreshResult result;
     try {
-      result = await store.refreshExchangeRates.refresh(force: true);
+      result = await refreshExchangeRates.refresh(force: true);
     } on Object {
       result = const ExchangeRateRefreshResult.failed('刷新汇率失败，已保留原有汇率');
     }
-    _snapshot = await store.exchangeRates.loadSnapshot();
+    _withSnapshot(await exchangeRates.loadSnapshot());
     _refreshing = false;
     _message = _refreshMessage(result);
     _notify();
@@ -188,8 +241,8 @@ class ExchangeRatesViewModel extends ChangeNotifier {
   /// Removes every fetched value, keeping manual overrides and the base row.
   Future<void> clearFetchedRates() async {
     try {
-      await store.exchangeRates.clearFetchedRates();
-      _snapshot = await store.exchangeRates.loadSnapshot();
+      await exchangeRates.clearFetchedRates();
+      _withSnapshot(await exchangeRates.loadSnapshot());
       _message = '已清除抓取到的汇率，手工覆盖保持不变';
     } on LedgerFailure catch (failure) {
       _message = failure.message;
@@ -232,19 +285,19 @@ class ExchangeRatesViewModel extends ChangeNotifier {
       return;
     }
     final updated = _settings.copyWith(sort: sort);
-    await store.settings.saveExchangeRateSettings(updated);
-    _settings = updated;
+    await settingsRepository.saveExchangeRateSettings(updated);
+    _withSettings(updated);
     _notify();
   }
 
   /// Saves a manual override of [currency].
   Future<bool> saveOverride(String currency, int rateScaled) async {
     try {
-      await store.exchangeRates.saveOverride(
+      await exchangeRates.saveOverride(
         currency: currency,
         rateScaled: rateScaled,
       );
-      _snapshot = await store.exchangeRates.loadSnapshot();
+      _withSnapshot(await exchangeRates.loadSnapshot());
       _message = '已保存 $currency 的手工汇率';
       _notify();
       return true;
@@ -259,11 +312,11 @@ class ExchangeRatesViewModel extends ChangeNotifier {
   /// the deleted rate was the display base.
   Future<bool> deleteOverride(String currency) async {
     try {
-      await store.exchangeRates.deleteOverride(currency);
+      await exchangeRates.deleteOverride(currency);
       if (_baseCurrencyCode == currency) {
         _baseCurrencyCode = kBaseCurrencyCode;
       }
-      _snapshot = await store.exchangeRates.loadSnapshot();
+      _withSnapshot(await exchangeRates.loadSnapshot());
       _message = '已删除 $currency 的手工汇率';
       _notify();
       return true;

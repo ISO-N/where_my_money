@@ -1,7 +1,6 @@
 import 'package:drift/drift.dart' show Variable;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:where_my_money/data/media/media_coordinator.dart';
-import 'package:where_my_money/data/platform/media_picker.dart';
 import 'package:where_my_money/domain/models/account_type.dart';
 import 'package:where_my_money/domain/models/batch_transaction.dart';
 import 'package:where_my_money/domain/models/media_file.dart';
@@ -19,6 +18,7 @@ import 'package:where_my_money/ui/features/ledger/view_models/transaction_form_c
 import '../support/batch_fixtures.dart';
 import '../support/media_fixtures.dart';
 import '../support/test_ledger.dart';
+import '../support/controller_wiring.dart';
 
 void main() {
   late TestLedger ledger;
@@ -61,7 +61,11 @@ void main() {
 
   Future<PublishedMediaFile> publishReceipt({int padding = 16}) async {
     final prepared = await ledger.store.mediaFiles.stage(
-      pickedMedia(ledger.platform, 'r-$padding.png', pngBytes(padding: padding)),
+      pickedMedia(
+        ledger.platform,
+        'r-$padding.png',
+        pngBytes(padding: padding),
+      ),
       kind: MediaKind.receipt,
     );
     final batch = await ledger.store.media.publish(<PreparedMediaFile>[
@@ -72,8 +76,8 @@ void main() {
   }
 
   Future<TransactionFormController> openForm({int? transactionId}) async {
-    final controller = TransactionFormController(
-      store: ledger.store,
+    final controller = newTransactionFormController(
+      ledger.store,
       transactionId: transactionId,
       initialAccountId: accountId,
     );
@@ -96,44 +100,49 @@ void main() {
     controller.amountController.text = '12';
   }
 
-  test('a successful create commits the row and clears the draft together',
-      () async {
-    await openLedger();
-    final image = await publishReceipt();
-    ledger.picker.selection = <PickedMediaFile>[
-      pickedMedia(ledger.platform, 'picked.png', pngBytes(padding: 24)),
-    ];
-    final controller = await openForm();
-    await fillMandatory(controller);
-    await controller.addImages();
-    await controller.flushDraft();
+  test(
+    'a successful create commits the row and clears the draft together',
+    () async {
+      await openLedger();
+      final image = await publishReceipt();
+      ledger.picker.selection = <PickedMediaFile>[
+        pickedMedia(ledger.platform, 'picked.png', pngBytes(padding: 24)),
+      ];
+      final controller = await openForm();
+      await fillMandatory(controller);
+      await controller.addImages();
+      await controller.flushDraft();
 
-    expect(await ledger.store.drafts.find(DraftSlot.newTransaction), isNotNull);
-    final result = await controller.save();
+      expect(
+        await ledger.store.drafts.find(DraftSlot.newTransaction),
+        isNotNull,
+      );
+      final result = await controller.save();
 
-    expect(result.succeeded, isTrue);
-    expect(await ledger.store.drafts.find(DraftSlot.newTransaction), isNull);
-    expect(await rowCount('transaction_drafts'), 0);
-    final rows = await ledger.database
-        .customSelect('SELECT id FROM transactions')
-        .get();
-    final item = await ledger.store.transactions.findTransaction(
-      rows.single.read<int>('id'),
-    );
-    expect(item!.attachments, hasLength(1));
-    expect(item.record.amountMinor, 1200);
-    // The committed reference keeps the image readable.
-    expect(await ledger.store.mediaFiles.exists(image.relativePath), isTrue);
-    expect(
-      await ledger.store.mediaFiles.exists(
-        item.attachments.single.relativePath,
-      ),
-      isTrue,
-    );
-    final report = await ledger.store.media.cleanup();
-    expect(report.mediaRowsRemoved, 0);
-    expect(report.orphanFilesRemoved, 0);
-  });
+      expect(result.succeeded, isTrue);
+      expect(await ledger.store.drafts.find(DraftSlot.newTransaction), isNull);
+      expect(await rowCount('transaction_drafts'), 0);
+      final rows = await ledger.database
+          .customSelect('SELECT id FROM transactions')
+          .get();
+      final item = await ledger.store.transactions.findTransaction(
+        rows.single.read<int>('id'),
+      );
+      expect(item!.attachments, hasLength(1));
+      expect(item.record.amountMinor, 1200);
+      // The committed reference keeps the image readable.
+      expect(await ledger.store.mediaFiles.exists(image.relativePath), isTrue);
+      expect(
+        await ledger.store.mediaFiles.exists(
+          item.attachments.single.relativePath,
+        ),
+        isTrue,
+      );
+      final report = await ledger.store.media.cleanup();
+      expect(report.mediaRowsRemoved, 0);
+      expect(report.orphanFilesRemoved, 0);
+    },
+  );
 
   test('a successful edit commits and clears the edit slot', () async {
     await openLedger();
@@ -247,11 +256,10 @@ void main() {
       );
     }
 
-    test('a committed batch clears its slot in the same transaction',
-        () async {
+    test('a committed batch clears its slot in the same transaction', () async {
       await openLedger();
       final receipt = await publishReceipt();
-      final viewModel = BatchEntryViewModel(store: ledger.store);
+      final viewModel = newBatchEntryViewModel(ledger.store);
       addTearDown(viewModel.dispose);
       await viewModel.initialize();
       viewModel.upsert(
@@ -278,7 +286,7 @@ void main() {
 
     test('a rejected batch keeps its draft and images', () async {
       await openLedger();
-      final viewModel = BatchEntryViewModel(store: ledger.store);
+      final viewModel = newBatchEntryViewModel(ledger.store);
       addTearDown(viewModel.dispose);
       await viewModel.initialize();
       viewModel.upsert(await item());
@@ -301,37 +309,39 @@ void main() {
       expect(draftAfter.payload.items.single.itemKey, 'b1-1');
     });
 
-    test('discarding the list removes the batch slot and releases images',
-        () async {
-      await openLedger();
-      final receipt = await publishReceipt();
-      final viewModel = BatchEntryViewModel(store: ledger.store);
-      await viewModel.initialize();
-      viewModel.upsert(
-        await item(
-          attachments: <AttachmentSelection>[
-            AttachmentSelection.published(receipt),
-          ],
-        ),
-      );
-      await viewModel.flushDraft();
-      expect(await ledger.store.drafts.find(DraftSlot.batch), isNotNull);
+    test(
+      'discarding the list removes the batch slot and releases images',
+      () async {
+        await openLedger();
+        final receipt = await publishReceipt();
+        final viewModel = newBatchEntryViewModel(ledger.store);
+        await viewModel.initialize();
+        viewModel.upsert(
+          await item(
+            attachments: <AttachmentSelection>[
+              AttachmentSelection.published(receipt),
+            ],
+          ),
+        );
+        await viewModel.flushDraft();
+        expect(await ledger.store.drafts.find(DraftSlot.batch), isNotNull);
 
-      await viewModel.discardDraft();
-      viewModel.dispose();
-      expect(await ledger.store.drafts.find(DraftSlot.batch), isNull);
-      // Release the publishing session's lease, as a closed picker would.
-      for (final batch in batches) {
-        batch.release();
-      }
-      batches.clear();
-      final report = await ledger.store.media.cleanup();
-      expect(report.mediaRowsRemoved, 1);
-      expect(
-        await ledger.store.mediaFiles.exists(receipt.relativePath),
-        isFalse,
-      );
-    });
+        await viewModel.discardDraft();
+        viewModel.dispose();
+        expect(await ledger.store.drafts.find(DraftSlot.batch), isNull);
+        // Release the publishing session's lease, as a closed picker would.
+        for (final batch in batches) {
+          batch.release();
+        }
+        batches.clear();
+        final report = await ledger.store.media.cleanup();
+        expect(report.mediaRowsRemoved, 1);
+        expect(
+          await ledger.store.mediaFiles.exists(receipt.relativePath),
+          isFalse,
+        );
+      },
+    );
   });
 
   test('a draft written before the commit is never left behind', () async {
@@ -340,9 +350,8 @@ void main() {
     await fillMandatory(controller);
     controller.noteController.text = '第一次';
     await controller.flushDraft();
-    final firstId = (await ledger.store.drafts.find(
-      DraftSlot.newTransaction,
-    ))!.id;
+    final firstId = (await ledger.store.drafts.find(DraftSlot.newTransaction))!
+        .id;
 
     const slot = DraftSlot.newTransaction;
     final payload = TransactionDraftPayload.single(

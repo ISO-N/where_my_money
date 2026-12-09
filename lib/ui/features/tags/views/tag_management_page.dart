@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../app/ledger_store.dart';
+import '../../../../domain/repositories/tag_repository.dart';
+import '../../../core/ledger_navigation.dart';
 import '../../../../domain/models/ledger_failure.dart';
 import '../../../../domain/models/tag.dart';
 import '../../../../domain/models/transaction_filter.dart';
@@ -10,8 +11,6 @@ import '../../../core/motion.dart';
 import '../../../core/sortable_list_page.dart';
 import '../../../core/tokens.dart';
 import '../../../core/widgets.dart';
-import '../../ledger/views/ledger_page.dart';
-import '../../plans/views/template_dependency_page.dart';
 import '../view_models/tag_management_view_model.dart';
 import 'tag_batch_create_page.dart';
 import 'tag_group_dialog.dart';
@@ -27,9 +26,14 @@ enum _BlockedTagAction { hide, viewTransactions, viewTemplates }
 /// move, hide and delete actions, so the former per-group page is gone while
 /// every operation stays reachable.
 class TagManagementPage extends StatefulWidget {
-  const TagManagementPage({super.key, required this.store});
+  const TagManagementPage({
+    super.key,
+    required this.tags,
+    required this.navigation,
+  });
 
-  final LedgerStore store;
+  final TagRepository tags;
+  final LedgerNavigation navigation;
 
   @override
   State<TagManagementPage> createState() => _TagManagementPageState();
@@ -44,7 +48,7 @@ class _TagManagementPageState extends State<TagManagementPage> {
   @override
   void initState() {
     super.initState();
-    _viewModel = TagManagementViewModel(store: widget.store);
+    _viewModel = TagManagementViewModel(tags: widget.tags);
     _viewModel.addListener(_onChanged);
     _viewModel.initialize();
   }
@@ -71,7 +75,7 @@ class _TagManagementPageState extends State<TagManagementPage> {
   }
 
   Future<void> _createGroup() async {
-    final created = await showTagGroupDialog(context, store: widget.store);
+    final created = await showTagGroupDialog(context, tags: widget.tags);
     if (created) {
       await _viewModel.load();
     }
@@ -80,7 +84,7 @@ class _TagManagementPageState extends State<TagManagementPage> {
   Future<void> _renameGroup(TagGroupSummary summary) async {
     final changed = await showTagGroupDialog(
       context,
-      store: widget.store,
+      tags: widget.tags,
       groupId: summary.group.id,
     );
     if (changed) {
@@ -91,7 +95,7 @@ class _TagManagementPageState extends State<TagManagementPage> {
   Future<void> _createTag(int groupId) async {
     final created = await showTagFormModal(
       context,
-      store: widget.store,
+      tags: widget.tags,
       groupId: groupId,
     );
     if (created) {
@@ -103,7 +107,7 @@ class _TagManagementPageState extends State<TagManagementPage> {
     final created = await Navigator.of(context).push<bool>(
       ledgerPageRoute<bool>(
         builder: (BuildContext context) => TagBatchCreatePage(
-          store: widget.store,
+          tags: widget.tags,
           groupId: summary.group.id,
           groupName: summary.group.name,
         ),
@@ -279,7 +283,7 @@ class _TagManagementPageState extends State<TagManagementPage> {
       case 'edit':
         final changed = await showTagFormModal(
           context,
-          store: widget.store,
+          tags: widget.tags,
           groupId: tag.groupId,
           tagId: tag.id,
         );
@@ -442,25 +446,20 @@ class _TagManagementPageState extends State<TagManagementPage> {
           showMessage(context, '已隐藏「${tag.name}」，历史关联保持');
         }
       case _BlockedTagAction.viewTemplates:
-        await openTemplateDependency(
+        await widget.navigation.openTemplateDependency(
           context,
-          store: widget.store,
-          dependency: dependencies.templates,
+          dependencies.templates,
         );
         if (mounted) {
           await _viewModel.load();
         }
       case _BlockedTagAction.viewTransactions:
-        await Navigator.of(context).push<void>(
-          ledgerPageRoute<void>(
-            builder: (BuildContext context) => LedgerPage(
-              store: widget.store,
-              title: '标签：${tag.name}',
-              initialFilter: TransactionFilter(
-                tagIds: <int>{tag.id},
-                tagMatchMode: TagMatchMode.any,
-              ),
-            ),
+        await widget.navigation.openLedger(
+          context,
+          title: '标签：${tag.name}',
+          initialFilter: TransactionFilter(
+            tagIds: <int>{tag.id},
+            tagMatchMode: TagMatchMode.any,
           ),
         );
         if (mounted) {
@@ -518,18 +517,10 @@ class _TagManagementPageState extends State<TagManagementPage> {
   }
 
   Widget _buildBody(BuildContext context) {
-    if (_viewModel.isInitialLoad) {
-      return const Center(child: CircularProgressIndicator());
-    }
-    final error = _viewModel.error;
-    if (error != null && _viewModel.groups.isEmpty) {
-      return ErrorView(
-        message: error is LedgerFailure ? error.message : '标签加载失败',
-        onRetry: _viewModel.load,
-      );
-    }
-    if (_viewModel.isEmpty) {
-      return EmptyState(
+    return AsyncSection(
+      part: _viewModel.part,
+      isEmpty: _viewModel.isEmpty,
+      empty: EmptyState(
         icon: Icons.sell_outlined,
         title: '还没有标签组',
         message: '先创建标签组，再在组内添加「出差」「报销」等标签。',
@@ -538,16 +529,19 @@ class _TagManagementPageState extends State<TagManagementPage> {
           icon: const Icon(Icons.add),
           label: const Text('新建标签组'),
         ),
-      );
-    }
-    return RefreshIndicator(
-      onRefresh: _viewModel.load,
-      child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
-        children: <Widget>[
-          for (final summary in _viewModel.groups) _groupCard(context, summary),
-        ],
+      ),
+      onRetry: _viewModel.load,
+      fallbackMessage: '标签加载失败',
+      child: RefreshIndicator(
+        onRefresh: _viewModel.load,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+          children: <Widget>[
+            for (final summary in _viewModel.groups)
+              _groupCard(context, summary),
+          ],
+        ),
       ),
     );
   }

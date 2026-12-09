@@ -28,7 +28,12 @@ void main() {
   /// Pumps the page on its own; the entry gate is covered by its own test file.
   Future<void> pumpPage(WidgetTester tester) async {
     await tester.pumpWidget(
-      MaterialApp(home: DebugMockDataPage(store: ledger.store)),
+      MaterialApp(
+        home: DebugMockDataPage(
+          mockData: ledger.store.mockData,
+          timeService: ledger.store.timeService,
+        ),
+      ),
     );
     await tester.pumpAndSettle();
   }

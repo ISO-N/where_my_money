@@ -1,5 +1,24 @@
 import '../services/media_rules.dart';
 
+/// One file the user selected, before it is copied into the private media root.
+///
+/// The path is a readable copy owned by the picking plugin (usually in the
+/// application cache). The media store copies it before the source can change,
+/// so this path is never stored.
+class PickedMediaFile {
+  const PickedMediaFile({
+    required this.path,
+    required this.name,
+    required this.byteSize,
+  });
+
+  final String path;
+  final String name;
+
+  /// Size reported by the picker, or 0 when it did not report one.
+  final int byteSize;
+}
+
 /// A registered private file copy.
 class MediaFile {
   const MediaFile({

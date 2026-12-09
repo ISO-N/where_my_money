@@ -12,6 +12,7 @@ import 'package:where_my_money/ui/features/ledger/views/ledger_page.dart';
 import 'package:where_my_money/ui/features/statistics/views/statistics_page.dart';
 
 import '../support/test_ledger.dart';
+import '../support/page_wiring.dart';
 
 void main() {
   late TestLedger ledger;
@@ -51,7 +52,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
-      MaterialApp(home: AccountsPage(store: ledger.store)),
+      MaterialApp(home: AccountsPage(deps: accountsDepsFor(ledger.store))),
     );
     await tester.pumpAndSettle();
   }

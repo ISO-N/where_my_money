@@ -23,7 +23,8 @@ import 'package:where_my_money/domain/repositories/category_repository.dart';
 import 'package:where_my_money/domain/repositories/tag_repository.dart';
 import 'package:where_my_money/domain/services/media_rules.dart';
 import 'package:where_my_money/ui/features/ledger/view_models/template_application_controller.dart';
-import 'package:where_my_money/ui/features/ledger/view_models/transaction_form_controller.dart';
+
+import '../test/support/controller_wiring.dart';
 
 /// Real private root on the device, so native SQLite and files are exercised.
 class _DevicePlatform implements LedgerPlatform {
@@ -256,8 +257,10 @@ void main() {
           .map((view) => view.template.id),
       <int>[expense, income],
     );
-    expect((await store.templates.findTemplate(transfer))!.template.hidden,
-        isTrue);
+    expect(
+      (await store.templates.findTemplate(transfer))!.template.hidden,
+      isTrue,
+    );
     await store.templates.setTemplateHidden(transfer, false);
 
     // Reorder the complete set, including a hidden entry, and reopen.
@@ -282,18 +285,23 @@ void main() {
     WidgetTester tester,
   ) async {
     final templateId = await transferTemplate();
-    final application = TemplateApplicationController(store: store);
+    final application = TemplateApplicationController(
+      templates: store.templates,
+      templateApplication: store.templateApplication,
+      drafts: store.drafts,
+      timeService: store.timeService,
+    );
     final start = await application.start(templateId);
     expect(start.requiresDraftChoice, isFalse);
-    expect(start.seed.destinationCurrency, CurrencyReview.of(store.currencies.require('USD')));
+    expect(
+      start.seed.destinationCurrency,
+      CurrencyReview.of(store.currencies.require('USD')),
+    );
 
-    final form = TransactionFormController(store: store);
+    final form = newTransactionFormController(store);
     addTearDown(form.dispose);
     await form.load();
-    await form.applyTemplateSeed(
-      start.seed,
-      occurredAt: application.now(),
-    );
+    await form.applyTemplateSeed(start.seed, occurredAt: application.now());
     expect(form.amountController.text, '70.00');
     expect(form.destinationAmountController.text, '10.00');
     // Applying alone never writes a transaction or changes a balance.
@@ -309,17 +317,19 @@ void main() {
     expect(saved.succeeded, isTrue);
     final row = (await store.transactions.loadPage(
       filter: const TransactionFilter(),
-    ))
-        .items
-        .single;
+    )).items.single;
     expect(row.record.kind, TransactionKind.transfer);
     expect(row.record.amountMinor, 7000);
     expect(row.record.destinationAmountMinor, 1000);
     expect(row.record.note, '');
-    expect(await store.transactions.accountBalance(cnyAccount),
-        BigInt.from(-7000));
-    expect(await store.transactions.accountBalance(usdAccount),
-        BigInt.from(1000));
+    expect(
+      await store.transactions.accountBalance(cnyAccount),
+      BigInt.from(-7000),
+    );
+    expect(
+      await store.transactions.accountBalance(usdAccount),
+      BigInt.from(1000),
+    );
     // The template keeps its own values.
     final template = await store.templates.findTemplate(templateId);
     expect(template!.template.amountMinor, 7000);
@@ -330,11 +340,14 @@ void main() {
   ) async {
     await expenseTemplate(tagIds: <int>{tagId});
     // Account on the source side.
-    final accountDependency = await store.accounts
-        .accountTemplateDependencies(cnyAccount);
+    final accountDependency = await store.accounts.accountTemplateDependencies(
+      cnyAccount,
+    );
     expect(accountDependency.totalCount, 1);
-    expect(accountDependency.items.single.roles,
-        contains(TemplateReferenceRole.sourceAccount));
+    expect(
+      accountDependency.items.single.roles,
+      contains(TemplateReferenceRole.sourceAccount),
+    );
     // Transfer target side.
     final transferTemplateId = await transferTemplate();
     final destinationDependency = await store.accounts
@@ -350,10 +363,7 @@ void main() {
           .totalCount,
       1,
     );
-    expect(
-      (await store.tags.tagDependencies(tagId)).templates.totalCount,
-      1,
-    );
+    expect((await store.tags.tagDependencies(tagId)).templates.totalCount, 1);
     await expectLater(
       store.categories.deleteCategory(expenseCategory),
       throwsA(isA<LedgerFailure>()),
@@ -379,10 +389,7 @@ void main() {
       await store.templates.deleteTemplate(view.template.id);
     }
     expect(await store.accounts.isCurrencyLocked(cnyAccount), isFalse);
-    expect(
-      (await store.tags.tagDependencies(tagId)).isEmpty,
-      isTrue,
-    );
+    expect((await store.tags.tagDependencies(tagId)).isEmpty, isTrue);
   });
 
   testWidgets('the shared new draft answers continue, discard and cancel', (
@@ -410,7 +417,12 @@ void main() {
     );
 
     // Cancel keeps the draft and its image.
-    var application = TemplateApplicationController(store: store);
+    var application = TemplateApplicationController(
+      templates: store.templates,
+      templateApplication: store.templateApplication,
+      drafts: store.drafts,
+      timeService: store.timeService,
+    );
     var start = await application.start(templateId);
     expect(start.requiresDraftChoice, isTrue);
     var result = await application.choose(start, TemplateDraftChoice.cancel);
@@ -420,13 +432,18 @@ void main() {
     expect(kept.imagesFor('').single.relativePath, published.relativePath);
 
     // Continue restores the old snapshot and mixes no template field.
-    application = TemplateApplicationController(store: store);
+    application = TemplateApplicationController(
+      templates: store.templates,
+      templateApplication: store.templateApplication,
+      drafts: store.drafts,
+      timeService: store.timeService,
+    );
     start = await application.start(templateId);
     result = await application.choose(
       start,
       TemplateDraftChoice.continueOldDraft,
     );
-    final form = TransactionFormController(store: store);
+    final form = newTransactionFormController(store);
     addTearDown(form.dispose);
     await form.load();
     await form.restoreDraft(result.draft!);
@@ -435,7 +452,12 @@ void main() {
     expect(form.attachmentCount, 1);
 
     // Discard removes only that slot, then prefill uses the current time.
-    application = TemplateApplicationController(store: store);
+    application = TemplateApplicationController(
+      templates: store.templates,
+      templateApplication: store.templateApplication,
+      drafts: store.drafts,
+      timeService: store.timeService,
+    );
     start = await application.start(templateId);
     result = await application.choose(
       start,
@@ -450,10 +472,13 @@ void main() {
       afterDiscard == null || afterDiscard.payload.form?.amountText != '12.50',
       isTrue,
     );
-    final second = TransactionFormController(store: store);
+    final second = newTransactionFormController(store);
     addTearDown(second.dispose);
     await second.load();
-    await second.applyTemplateSeed(result.seed!, occurredAt: result.occurredAt!);
+    await second.applyTemplateSeed(
+      result.seed!,
+      occurredAt: result.occurredAt!,
+    );
     expect(second.amountController.text, '15.00');
     expect(second.noteController.text, '集成备注');
   });
@@ -463,7 +488,12 @@ void main() {
   ) async {
     final templateId = await expenseTemplate();
     final published = await _publishImage(root, store);
-    final application = TemplateApplicationController(store: store);
+    final application = TemplateApplicationController(
+      templates: store.templates,
+      templateApplication: store.templateApplication,
+      drafts: store.drafts,
+      timeService: store.timeService,
+    );
     final start = await application.start(templateId);
 
     // The stored draft carries one real image; restoring it keeps the file.
@@ -486,7 +516,7 @@ void main() {
       ],
     );
     final draft = (await store.drafts.find(DraftSlot.newTransaction))!;
-    final form = TransactionFormController(store: store);
+    final form = newTransactionFormController(store);
     addTearDown(form.dispose);
     await form.load();
     final report = await form.restoreDraft(draft);
@@ -502,21 +532,19 @@ void main() {
     expect(saved.succeeded, isTrue);
     final item = (await store.transactions.loadPage(
       filter: const TransactionFilter(),
-    ))
-        .items
-        .single;
+    )).items.single;
     expect(item.attachments.single.relativePath, published.relativePath);
     expect(await store.mediaFiles.exists(published.relativePath), isTrue);
     expect(item.referencesHiddenObject, isFalse);
     // Applying and saving the prefilled copy changed no reconciliation state.
     expect(
       (await store.database
-              .customSelect(
-                'SELECT review_from_ms FROM account_reconciliations '
-                'WHERE account_id = ?',
-                variables: <Variable<int>>[Variable<int>(cnyAccount)],
-              )
-              .getSingleOrNull()),
+          .customSelect(
+            'SELECT review_from_ms FROM account_reconciliations '
+            'WHERE account_id = ?',
+            variables: <Variable<int>>[Variable<int>(cnyAccount)],
+          )
+          .getSingleOrNull()),
       isNull,
     );
   });
@@ -538,9 +566,14 @@ void main() {
         1,
       ],
     );
-    final application = TemplateApplicationController(store: store);
+    final application = TemplateApplicationController(
+      templates: store.templates,
+      templateApplication: store.templateApplication,
+      drafts: store.drafts,
+      timeService: store.timeService,
+    );
     final start = await application.start(templateId);
-    final form = TransactionFormController(store: store);
+    final form = newTransactionFormController(store);
     addTearDown(form.dispose);
     await form.load();
     final occurred = store.timeService.resolveLocal(
@@ -574,7 +607,10 @@ void main() {
 }
 
 /// Publishes one real PNG through the device media protocol.
-Future<PublishedMediaFile> _publishImage(Directory root, LedgerStore store) async {
+Future<PublishedMediaFile> _publishImage(
+  Directory root,
+  LedgerStore store,
+) async {
   final source = File(p.join(root.path, 'picked-receipt.png'));
   await source.writeAsBytes(_png());
   final staged = await store.mediaFiles.stage(

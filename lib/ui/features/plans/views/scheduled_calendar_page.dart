@@ -2,17 +2,19 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../app/ledger_store.dart';
+import '../plans_deps.dart';
 import '../../../../domain/models/ledger_time.dart';
 import '../../../../domain/models/scheduled_transaction.dart';
 import '../../../../domain/repositories/scheduled_transaction_repository.dart';
 import '../../../../domain/money/money.dart';
-import '../../ledger/views/transaction_detail_page.dart';
+import '../../../../domain/time/local_months.dart';
 import 'scheduled_occurrence_page.dart';
 import 'scheduled_plan_detail_page.dart';
+import '../../../core/async_part.dart';
 import '../../../core/layout.dart';
 import '../../../core/motion.dart';
 import '../../../core/tokens.dart';
+import '../../../core/widgets.dart';
 
 /// Month calendar of the plan rules and their persisted occurrences.
 ///
@@ -22,13 +24,13 @@ import '../../../core/tokens.dart';
 class ScheduledCalendarPage extends StatefulWidget {
   const ScheduledCalendarPage({
     super.key,
-    required this.store,
+    required this.deps,
     this.initialMonth,
     this.initialDay,
     this.planId,
   });
 
-  final LedgerStore store;
+  final PlansDeps deps;
   final DateTime? initialMonth;
   final int? initialDay;
   final int? planId;
@@ -40,13 +42,15 @@ class ScheduledCalendarPage extends StatefulWidget {
 class _ScheduledCalendarPageState extends State<ScheduledCalendarPage> {
   late DateTime _month;
   int _selectedDay = 1;
-  ScheduledCalendarMonth? _monthData;
-  bool _loading = true;
+  AsyncPart<ScheduledCalendarMonth> _part =
+      const AsyncPart<ScheduledCalendarMonth>.loading();
+
+  ScheduledCalendarMonth? get _monthData => _part.value;
 
   @override
   void initState() {
     super.initState();
-    final now = widget.store.timeService.deviceNow();
+    final now = widget.deps.timeService.deviceNow();
     final current = parseLocalDate(now.localDate);
     final month =
         widget.initialMonth ?? DateTime.utc(current.year, current.month);
@@ -56,24 +60,28 @@ class _ScheduledCalendarPageState extends State<ScheduledCalendarPage> {
   }
 
   Future<void> _load() async {
-    setState(() => _loading = true);
-    final data = await widget.store.scheduledCalendar.loadMonth(
-      month: _month,
-      nowMs: widget.store.timeSource.nowUtc().millisecondsSinceEpoch,
-      planId: widget.planId,
-    );
-    if (!mounted) {
-      return;
+    setState(() => _part = _part.withLoading(keepValue: false));
+    try {
+      final data = await widget.deps.scheduledCalendar.loadMonth(
+        month: _month,
+        nowMs: widget.deps.timeSource.nowUtc().millisecondsSinceEpoch,
+        planId: widget.planId,
+      );
+      if (!mounted) {
+        return;
+      }
+      setState(() => _part = AsyncPart<ScheduledCalendarMonth>.ready(data));
+    } on Object catch (error) {
+      if (!mounted) {
+        return;
+      }
+      setState(() => _part = _part.withFailure(error, keepValue: false));
     }
-    setState(() {
-      _monthData = data;
-      _loading = false;
-    });
   }
 
   /// Returns to the current month and day.
   Future<void> _goToToday() async {
-    final now = widget.store.timeService.deviceNow();
+    final now = widget.deps.timeService.deviceNow();
     final current = parseLocalDate(now.localDate);
     setState(() {
       _month = DateTime.utc(current.year, current.month);
@@ -93,13 +101,9 @@ class _ScheduledCalendarPageState extends State<ScheduledCalendarPage> {
 
   Future<void> _openEntry(ScheduledCalendarEntry entry) async {
     if (entry.transactionId != null) {
-      await Navigator.of(context).push<void>(
-        ledgerPageRoute<void>(
-          builder: (BuildContext context) => TransactionDetailPage(
-            store: widget.store,
-            transactionId: entry.transactionId!,
-          ),
-        ),
+      await widget.deps.navigation.openTransactionDetail(
+        context,
+        entry.transactionId!,
       );
       await _load();
       return;
@@ -109,7 +113,7 @@ class _ScheduledCalendarPageState extends State<ScheduledCalendarPage> {
       await Navigator.of(context).push<bool>(
         ledgerPageRoute<bool>(
           builder: (BuildContext context) => ScheduledOccurrencePage(
-            store: widget.store,
+            deps: widget.deps,
             occurrenceId: entry.persistedOccurrenceId!,
           ),
         ),
@@ -120,7 +124,7 @@ class _ScheduledCalendarPageState extends State<ScheduledCalendarPage> {
     await Navigator.of(context).push<bool>(
       ledgerPageRoute<bool>(
         builder: (BuildContext context) =>
-            ScheduledPlanDetailPage(store: widget.store, planId: entry.planId),
+            ScheduledPlanDetailPage(deps: widget.deps, planId: entry.planId),
       ),
     );
     await _load();
@@ -130,11 +134,15 @@ class _ScheduledCalendarPageState extends State<ScheduledCalendarPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('计划月历')),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : Breakpoints.isExpanded(context)
-          ? _wideBody(context)
-          : _compactBody(context),
+      body: AsyncSection<ScheduledCalendarMonth>(
+        part: _part,
+        isEmpty: false,
+        onRetry: _load,
+        fallbackMessage: '计划月历加载失败',
+        child: Breakpoints.isExpanded(context)
+            ? _wideBody(context)
+            : _compactBody(context),
+      ),
     );
   }
 
@@ -325,8 +333,8 @@ class _ScheduledCalendarPageState extends State<ScheduledCalendarPage> {
 
   int get _weekRowCount {
     final first = DateTime.utc(_month.year, _month.month, 1);
-    final daysInMonth = DateTime.utc(_month.year, _month.month + 1, 0).day;
-    return ((first.weekday - 1) + daysInMonth) / 7 > 5 ? 6 : 5;
+    final length = daysInMonth(_month.year, _month.month);
+    return ((first.weekday - 1) + length) / 7 > 5 ? 6 : 5;
   }
 
   /// Height of one calendar row; the scaled day label never clips.
@@ -446,12 +454,12 @@ class _ScheduledCalendarPageState extends State<ScheduledCalendarPage> {
     final data = _monthData;
     final theme = Theme.of(context);
     final first = DateTime.utc(_month.year, _month.month, 1);
-    final daysInMonth = DateTime.utc(_month.year, _month.month + 1, 0).day;
+    final length = daysInMonth(_month.year, _month.month);
     final leading = first.weekday - 1;
     const labels = <String>['一', '二', '三', '四', '五', '六', '日'];
     final cells = <Widget>[
       for (var index = 0; index < leading; index++) const SizedBox.shrink(),
-      for (var day = 1; day <= daysInMonth; day++)
+      for (var day = 1; day <= length; day++)
         _dayCell(
           context,
           day,
@@ -615,7 +623,7 @@ class _ScheduledCalendarPageState extends State<ScheduledCalendarPage> {
   }
 
   String _amountLabel(ScheduledCalendarEntry entry) {
-    final currency = widget.store.currencies.find(entry.currencyCode);
+    final currency = widget.deps.currencies.find(entry.currencyCode);
     if (currency == null) {
       return '${entry.amountMinor}';
     }
@@ -626,7 +634,7 @@ class _ScheduledCalendarPageState extends State<ScheduledCalendarPage> {
     if (entry.destinationAmountMinor == null) {
       return amount;
     }
-    final destinationCurrency = widget.store.currencies.find(
+    final destinationCurrency = widget.deps.currencies.find(
       entry.destinationCurrencyCode ?? '',
     );
     final destinationAmount = destinationCurrency == null

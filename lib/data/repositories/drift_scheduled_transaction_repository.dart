@@ -100,16 +100,17 @@ class DriftScheduledTransactionRepository
   @override
   Future<List<ScheduledPlanView>> loadPlans() {
     return database.transaction(() async {
-      final planRows = await (database.select(database.scheduledPlans)
-            ..where(
-              (table) =>
-                  table.deletedAtMs.isNull() & table.templateId.isNotNull(),
-            )
-            ..orderBy(<OrderClauseGenerator<$ScheduledPlansTable>>[
-              (table) => OrderingTerm(expression: table.startDate),
-              (table) => OrderingTerm(expression: table.id),
-            ]))
-          .get();
+      final planRows =
+          await (database.select(database.scheduledPlans)
+                ..where(
+                  (table) =>
+                      table.deletedAtMs.isNull() & table.templateId.isNotNull(),
+                )
+                ..orderBy(<OrderClauseGenerator<$ScheduledPlansTable>>[
+                  (table) => OrderingTerm(expression: table.startDate),
+                  (table) => OrderingTerm(expression: table.id),
+                ]))
+              .get();
       return _viewsOf(planRows);
     });
   }
@@ -139,9 +140,9 @@ class DriftScheduledTransactionRepository
     ];
     final templateRows = templateIds.isEmpty
         ? const <TransactionTemplateRow>[]
-        : await (database.select(database.transactionTemplates)
-                ..where((table) => table.id.isIn(templateIds)))
-              .get();
+        : await (database.select(
+            database.transactionTemplates,
+          )..where((table) => table.id.isIn(templateIds))).get();
     final ownership = <int, int>{
       for (final row in planRows)
         if (row.templateId != null) row.templateId!: row.id,
@@ -249,43 +250,40 @@ class DriftScheduledTransactionRepository
         // so a due moment exactly at the switch follows the new rule.
         await _scanPlanTo(
           planRow: planRow,
-          rule: _ruleFor(
-            planRow,
-            await _storedValuesOf(planRow.id),
-          ),
+          rule: _ruleFor(planRow, await _storedValuesOf(planRow.id)),
           pausedForScan: planRow.paused,
           globalEnabled: await _globalEnabled(),
           throughMs: now - 1,
         );
-        await (database.update(database.transactionTemplates)
-              ..where((table) => table.id.equals(templateId)))
-            .write(
-              _templateCompanion(
-                input,
-                validated: validated,
-                sortOrder: templateRow.sortOrder,
-                hidden: templateRow.hidden,
-              ),
-            );
+        await (database.update(
+          database.transactionTemplates,
+        )..where((table) => table.id.equals(templateId))).write(
+          _templateCompanion(
+            input,
+            validated: validated,
+            sortOrder: templateRow.sortOrder,
+            hidden: templateRow.hidden,
+          ),
+        );
         await _replaceTagLinks(templateId, validated.tagIds);
-        await (database.update(database.scheduledPlans)
-              ..where((table) => table.id.equals(id)))
-            .write(
-              ScheduledPlansCompanion(
-                timezoneId: Value<String>(validated.timezoneId),
-                startDate: Value<String>(formatLocalDate(validated.startDate)),
-                endDate: Value<String?>(
-                  validated.endDate == null
-                      ? null
-                      : formatLocalDate(validated.endDate!),
-                ),
-                localMinuteOfDay: Value<int>(validated.minuteOfDay),
-                frequency: Value<String>(validated.rule.frequency.code),
-                intervalDays: Value<int?>(validated.rule.intervalDays),
-                nextScanFromMs: Value<int>(_scanCursorFor(planRow, now)),
-                updatedAtMs: Value<int>(now),
-              ),
-            );
+        await (database.update(
+          database.scheduledPlans,
+        )..where((table) => table.id.equals(id))).write(
+          ScheduledPlansCompanion(
+            timezoneId: Value<String>(validated.timezoneId),
+            startDate: Value<String>(formatLocalDate(validated.startDate)),
+            endDate: Value<String?>(
+              validated.endDate == null
+                  ? null
+                  : formatLocalDate(validated.endDate!),
+            ),
+            localMinuteOfDay: Value<int>(validated.minuteOfDay),
+            frequency: Value<String>(validated.rule.frequency.code),
+            intervalDays: Value<int?>(validated.rule.intervalDays),
+            nextScanFromMs: Value<int>(_scanCursorFor(planRow, now)),
+            updatedAtMs: Value<int>(now),
+          ),
+        );
         await _replaceRuleValues(id, validated.rule);
       });
     });
@@ -309,15 +307,15 @@ class DriftScheduledTransactionRepository
           globalEnabled: await _globalEnabled(),
           throughMs: now - 1,
         );
-        await (database.update(database.scheduledPlans)
-              ..where((table) => table.id.equals(id)))
-            .write(
-              ScheduledPlansCompanion(
-                paused: Value<bool>(paused),
-                nextScanFromMs: Value<int>(_scanCursorFor(planRow, now)),
-                updatedAtMs: Value<int>(now),
-              ),
-            );
+        await (database.update(
+          database.scheduledPlans,
+        )..where((table) => table.id.equals(id))).write(
+          ScheduledPlansCompanion(
+            paused: Value<bool>(paused),
+            nextScanFromMs: Value<int>(_scanCursorFor(planRow, now)),
+            updatedAtMs: Value<int>(now),
+          ),
+        );
       });
     });
   }
@@ -332,11 +330,11 @@ class DriftScheduledTransactionRepository
           throw LedgerFailure.notFound('计划模板不存在');
         }
         final affected =
-            await (database.update(database.transactionTemplates)
-                  ..where((table) => table.id.equals(templateId)))
-                .write(
-                  TransactionTemplatesCompanion(hidden: Value<bool>(hidden)),
-                );
+            await (database.update(
+              database.transactionTemplates,
+            )..where((table) => table.id.equals(templateId))).write(
+              TransactionTemplatesCompanion(hidden: Value<bool>(hidden)),
+            );
         if (affected == 0) {
           throw LedgerFailure.notFound('计划模板不存在');
         }
@@ -364,30 +362,27 @@ class DriftScheduledTransactionRepository
           throughMs: now - 1,
         );
         // Pending occurrences are cancelled, posted and skipped history stays.
-        await (database.update(database.scheduledOccurrences)
-              ..where(
-                (table) =>
-                    table.planId.equals(id) &
-                    table.status.equals(ScheduledOccurrenceStatus.pending.code),
-              ))
+        await (database.update(database.scheduledOccurrences)..where(
+              (table) =>
+                  table.planId.equals(id) &
+                  table.status.equals(ScheduledOccurrenceStatus.pending.code),
+            ))
             .write(
               ScheduledOccurrencesCompanion(
-                status: Value<String>(
-                  ScheduledOccurrenceStatus.cancelled.code,
-                ),
+                status: Value<String>(ScheduledOccurrenceStatus.cancelled.code),
                 updatedAtMs: Value<int>(now),
               ),
             );
         final templateId = planRow.templateId;
-        await (database.update(database.scheduledPlans)
-              ..where((table) => table.id.equals(id)))
-            .write(
-              ScheduledPlansCompanion(
-                templateId: const Value<int?>(null),
-                deletedAtMs: Value<int>(now),
-                updatedAtMs: Value<int>(now),
-              ),
-            );
+        await (database.update(
+          database.scheduledPlans,
+        )..where((table) => table.id.equals(id))).write(
+          ScheduledPlansCompanion(
+            templateId: const Value<int?>(null),
+            deletedAtMs: Value<int>(now),
+            updatedAtMs: Value<int>(now),
+          ),
+        );
         if (templateId != null) {
           await (database.delete(
             database.transactionTemplates,
@@ -405,10 +400,12 @@ class DriftScheduledTransactionRepository
   Future<ScheduledScanResult> scan({required int nowMs}) {
     return writeQueue.run(() async {
       final globalEnabled = await _globalEnabled();
-      final planRows = await (database.select(database.scheduledPlans)..where(
-            (table) => table.deletedAtMs.isNull() & table.templateId.isNotNull(),
-          ))
-          .get();
+      final planRows =
+          await (database.select(database.scheduledPlans)..where(
+                (table) =>
+                    table.deletedAtMs.isNull() & table.templateId.isNotNull(),
+              ))
+              .get();
       final ruleValues = await _ruleValuesByPlan();
       var created = 0;
       for (final planRow in planRows) {
@@ -536,10 +533,9 @@ class DriftScheduledTransactionRepository
       final status = skipReason == null
           ? ScheduledOccurrenceStatus.pending
           : ScheduledOccurrenceStatus.skipped;
-      final existing = await _existingNominalDays(
-        planRow.id,
-        <String>[for (final entry in due) formatLocalDate(entry.$1)],
-      );
+      final existing = await _existingNominalDays(planRow.id, <String>[
+        for (final entry in due) formatLocalDate(entry.$1),
+      ]);
       var created = 0;
       for (final entry in due) {
         final nominalDate = entry.$1;
@@ -586,14 +582,14 @@ class DriftScheduledTransactionRepository
             );
         created++;
       }
-      await (database.update(database.scheduledPlans)
-            ..where((table) => table.id.equals(planRow.id)))
-          .write(
-            ScheduledPlansCompanion(
-              // The next scan starts at the first instant after this batch.
-              nextScanFromMs: Value<int>(toMs + 1),
-            ),
-          );
+      await (database.update(
+        database.scheduledPlans,
+      )..where((table) => table.id.equals(planRow.id))).write(
+        ScheduledPlansCompanion(
+          // The next scan starts at the first instant after this batch.
+          nextScanFromMs: Value<int>(toMs + 1),
+        ),
+      );
       return created;
     });
   }
@@ -638,7 +634,8 @@ class DriftScheduledTransactionRepository
 
   DateTime _localDateOfInstant(String timezoneId, int instantMs) {
     return parseLocalDate(
-      timeService.wallClockAt(instantMs: instantMs, timezoneId: timezoneId)
+      timeService
+          .wallClockAt(instantMs: instantMs, timezoneId: timezoneId)
           .localDate,
     );
   }
@@ -661,7 +658,9 @@ class DriftScheduledTransactionRepository
           ],
         )
         .get();
-    return <String>{for (final row in rows) row.read<String>('scheduled_local_date')};
+    return <String>{
+      for (final row in rows) row.read<String>('scheduled_local_date'),
+    };
   }
 
   Future<int> _pendingCount() async {
@@ -783,9 +782,7 @@ class DriftScheduledTransactionRepository
     int nowMs,
   ) async {
     try {
-      await database.transaction(
-        () => _writeFailure(id, code, message, nowMs),
-      );
+      await database.transaction(() => _writeFailure(id, code, message, nowMs));
       return _PostOutcome.failed;
     } on Object {
       // The ledger cannot even record the reason: the occurrence stays pending
@@ -839,16 +836,13 @@ class DriftScheduledTransactionRepository
                 _writeStore.currencyFor(snapshot.destinationCurrencyCode!),
               ),
       );
-      final preparation = await _writeStore.prepareCreate(input, now: nowMs);
+      final preparation = await _writeStore.prepareCreate(
+        input,
+        now: nowMs,
+        scheduleOccurrenceId: id,
+      );
       final transactionId = await _writeStore.insertPrepared(preparation);
       await _writeStore.replaceLinks(transactionId, preparation.tagIds);
-      await (database.update(database.transactions)
-            ..where((table) => table.id.equals(transactionId)))
-          .write(
-            TransactionsCompanion(
-              scheduleOccurrenceId: Value<int>(id),
-            ),
-          );
       final after = await _writeStore.requireRecord(transactionId);
       await _writeStore.applyWriteEffects(
         changes: <TransactionWriteChange>[
@@ -856,17 +850,17 @@ class DriftScheduledTransactionRepository
         ],
         revisionAccountIds: preparation.affectedAccountIds,
       );
-      await (database.update(database.scheduledOccurrences)
-            ..where((table) => table.id.equals(id)))
-          .write(
-            ScheduledOccurrencesCompanion(
-              status: Value<String>(ScheduledOccurrenceStatus.posted.code),
-              failureCode: const Value<String?>(null),
-              failureField: const Value<String?>(null),
-              failureMessage: const Value<String?>(null),
-              updatedAtMs: Value<int>(nowMs),
-            ),
-          );
+      await (database.update(
+        database.scheduledOccurrences,
+      )..where((table) => table.id.equals(id))).write(
+        ScheduledOccurrencesCompanion(
+          status: Value<String>(ScheduledOccurrenceStatus.posted.code),
+          failureCode: const Value<String?>(null),
+          failureField: const Value<String?>(null),
+          failureMessage: const Value<String?>(null),
+          updatedAtMs: Value<int>(nowMs),
+        ),
+      );
       return _TryPost.posted;
     });
   }
@@ -978,8 +972,7 @@ class DriftScheduledTransactionRepository
         )
         .get();
     return <int, bool>{
-      for (final row in rows)
-        row.read<int>('id'): row.read<int>('hidden') == 1,
+      for (final row in rows) row.read<int>('id'): row.read<int>('hidden') == 1,
     };
   }
 
@@ -989,16 +982,16 @@ class DriftScheduledTransactionRepository
     String message,
     int nowMs,
   ) async {
-    await (database.update(database.scheduledOccurrences)
-          ..where((table) => table.id.equals(id)))
-        .write(
-          ScheduledOccurrencesCompanion(
-            failureCode: Value<String>(code.code),
-            failureField: Value<String>(code.field.code),
-            failureMessage: Value<String>(message),
-            updatedAtMs: Value<int>(nowMs),
-          ),
-        );
+    await (database.update(
+      database.scheduledOccurrences,
+    )..where((table) => table.id.equals(id))).write(
+      ScheduledOccurrencesCompanion(
+        failureCode: Value<String>(code.code),
+        failureField: Value<String>(code.field.code),
+        failureMessage: Value<String>(message),
+        updatedAtMs: Value<int>(nowMs),
+      ),
+    );
   }
 
   @override
@@ -1020,20 +1013,17 @@ class DriftScheduledTransactionRepository
       if (rows.isEmpty) {
         return const <ScheduledOccurrence>[];
       }
-      final transactions = await _transactionsForOccurrences(
-        <int>[for (final row in rows) row.id],
-      );
+      final transactions = await _transactionsForOccurrences(<int>[
+        for (final row in rows) row.id,
+      ]);
       return <ScheduledOccurrence>[
-        for (final row in rows)
-          _occurrenceFromRow(row, transactions[row.id]),
+        for (final row in rows) _occurrenceFromRow(row, transactions[row.id]),
       ];
     });
   }
 
   @override
-  Future<ScheduledTransactionSource?> loadTransactionSource(
-    int transactionId,
-  ) {
+  Future<ScheduledTransactionSource?> loadTransactionSource(int transactionId) {
     return database.transaction(() async {
       final rows = await database
           .customSelect(
@@ -1063,11 +1053,12 @@ class DriftScheduledTransactionRepository
   @override
   Future<int?> nextDueAtMs({required int afterMs}) {
     return database.transaction(() async {
-      final planRows = await (database.select(database.scheduledPlans)..where(
-            (table) =>
-                table.deletedAtMs.isNull() & table.templateId.isNotNull(),
-          ))
-          .get();
+      final planRows =
+          await (database.select(database.scheduledPlans)..where(
+                (table) =>
+                    table.deletedAtMs.isNull() & table.templateId.isNotNull(),
+              ))
+              .get();
       final ruleValues = await _ruleValuesByPlan();
       int? earliest;
       for (final row in planRows) {
@@ -1128,24 +1119,24 @@ class DriftScheduledTransactionRepository
           throw LedgerFailure.validation('请检查修正内容', fieldErrors: errors);
         }
         final isTransfer = snapshot.kind == TransactionKind.transfer;
-        await (database.update(database.scheduledOccurrences)
-              ..where((table) => table.id.equals(correction.occurrenceId)))
-            .write(
-              ScheduledOccurrencesCompanion(
-                sourceAccountId: Value<int>(correction.sourceAccountId),
-                destinationAccountId: Value<int?>(
-                  isTransfer ? correction.destinationAccountId : null,
-                ),
-                categoryId: Value<int?>(correction.categoryId),
-                tagIdsJson: Value<String>(
-                  jsonEncode(correction.tagIds.toList()..sort()),
-                ),
-                failureCode: const Value<String?>(null),
-                failureField: const Value<String?>(null),
-                failureMessage: const Value<String?>(null),
-                updatedAtMs: Value<int>(now),
-              ),
-            );
+        await (database.update(
+          database.scheduledOccurrences,
+        )..where((table) => table.id.equals(correction.occurrenceId))).write(
+          ScheduledOccurrencesCompanion(
+            sourceAccountId: Value<int>(correction.sourceAccountId),
+            destinationAccountId: Value<int?>(
+              isTransfer ? correction.destinationAccountId : null,
+            ),
+            categoryId: Value<int?>(correction.categoryId),
+            tagIdsJson: Value<String>(
+              jsonEncode(correction.tagIds.toList()..sort()),
+            ),
+            failureCode: const Value<String?>(null),
+            failureField: const Value<String?>(null),
+            failureMessage: const Value<String?>(null),
+            updatedAtMs: Value<int>(now),
+          ),
+        );
       });
     });
   }
@@ -1246,22 +1237,19 @@ class DriftScheduledTransactionRepository
       }
       final occurrenceRows = await occurrenceQuery.get();
 
-      final planRows = await (database.select(database.scheduledPlans)..where(
-            (table) {
-              final live =
-                  table.deletedAtMs.isNull() & table.templateId.isNotNull();
-              return planId == null ? live : live & table.id.equals(planId);
-            },
-          ))
-          .get();
+      final planRows =
+          await (database.select(database.scheduledPlans)..where((table) {
+                final live =
+                    table.deletedAtMs.isNull() & table.templateId.isNotNull();
+                return planId == null ? live : live & table.id.equals(planId);
+              }))
+              .get();
       final views = await _viewsOf(planRows);
 
-      final postedTransactionIds = await _transactionsForOccurrences(
-        <int>[
-          for (final row in occurrenceRows)
-            if (row.status == ScheduledOccurrenceStatus.posted.code) row.id,
-        ],
-      );
+      final postedTransactionIds = await _transactionsForOccurrences(<int>[
+        for (final row in occurrenceRows)
+          if (row.status == ScheduledOccurrenceStatus.posted.code) row.id,
+      ]);
       final entries = <int, List<ScheduledCalendarEntry>>{};
       void addEntry(DateTime nominalDate, ScheduledCalendarEntry entry) {
         entries
@@ -1351,17 +1339,17 @@ class DriftScheduledTransactionRepository
               sourceAccountId: view.templateFields.sourceAccountId,
               destinationAccountId: view.templateFields.destinationAccountId,
               amountMinor: view.templateFields.amountMinor,
-              currencyCode: predictedAccounts[view.templateFields.sourceAccountId]
-                      ?.currency.code ??
+              currencyCode:
+                  predictedAccounts[view.templateFields.sourceAccountId]
+                      ?.currency
+                      .code ??
                   '',
               destinationAmountMinor:
                   view.templateFields.destinationAmountMinor,
               destinationCurrencyCode:
                   view.templateFields.destinationAccountId == null
                   ? null
-                  : predictedAccounts[view
-                            .templateFields
-                            .destinationAccountId!]
+                  : predictedAccounts[view.templateFields.destinationAccountId!]
                         ?.currency
                         .code,
               status: null,
@@ -1521,9 +1509,7 @@ class DriftScheduledTransactionRepository
         startDate: parseLocalDate(row.startDate),
         endDate: row.endDate == null ? null : parseLocalDate(row.endDate!),
         minuteOfDay: row.localMinuteOfDay,
-        rule:
-            rule ??
-            const ScheduledRule(frequency: ScheduledFrequency.daily),
+        rule: rule ?? const ScheduledRule(frequency: ScheduledFrequency.daily),
       ),
       paused: row.paused,
       nextScanFromMs: row.nextScanFromMs,
@@ -1704,9 +1690,9 @@ class DriftScheduledTransactionRepository
   }
 
   Future<void> _replaceRuleValues(int planId, ScheduledRule rule) async {
-    await (database.delete(database.scheduledPlanRuleValues)
-          ..where((table) => table.planId.equals(planId)))
-        .go();
+    await (database.delete(
+      database.scheduledPlanRuleValues,
+    )..where((table) => table.planId.equals(planId))).go();
     final kind = _ruleValueKind(rule.frequency);
     if (kind == null) {
       return;

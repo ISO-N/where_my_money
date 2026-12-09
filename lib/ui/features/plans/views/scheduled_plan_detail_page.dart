@@ -1,11 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../app/ledger_store.dart';
+import '../plans_deps.dart';
+import '../../../../domain/models/ledger_failure.dart';
 import '../../../../domain/models/ledger_time.dart';
 import '../../../../domain/models/scheduled_transaction.dart';
 import '../../../../domain/models/transaction_kind.dart';
 import '../../../../domain/services/scheduled_date_calculator.dart';
 import '../../../../domain/services/scheduled_transaction_rules.dart';
+import '../../../core/async_part.dart';
 import '../../../core/layout.dart';
 import '../../../core/list_rows.dart';
 import '../../../core/tokens.dart';
@@ -19,11 +21,11 @@ import '../../../core/motion.dart';
 class ScheduledPlanDetailPage extends StatefulWidget {
   const ScheduledPlanDetailPage({
     super.key,
-    required this.store,
+    required this.deps,
     required this.planId,
   });
 
-  final LedgerStore store;
+  final PlansDeps deps;
   final int planId;
 
   @override
@@ -31,12 +33,24 @@ class ScheduledPlanDetailPage extends StatefulWidget {
       _ScheduledPlanDetailPageState();
 }
 
+/// Loaded plan, its pending rows and the currency of its source account.
+typedef _ScheduledPlanDetailData = ({
+  ScheduledPlanView plan,
+  String currencyCode,
+  List<ScheduledOccurrence> pending,
+});
+
 class _ScheduledPlanDetailPageState extends State<ScheduledPlanDetailPage> {
-  ScheduledPlanView? _plan;
-  String _currencyCode = 'CNY';
-  List<ScheduledOccurrence> _pending = const <ScheduledOccurrence>[];
-  bool _loading = true;
+  AsyncPart<_ScheduledPlanDetailData> _part =
+      const AsyncPart<_ScheduledPlanDetailData>.loading();
   bool _changed = false;
+
+  ScheduledPlanView? get _plan => _part.value?.plan;
+
+  String get _currencyCode => _part.value?.currencyCode ?? 'CNY';
+
+  List<ScheduledOccurrence> get _pending =>
+      _part.value?.pending ?? const <ScheduledOccurrence>[];
 
   @override
   void initState() {
@@ -45,32 +59,49 @@ class _ScheduledPlanDetailPageState extends State<ScheduledPlanDetailPage> {
   }
 
   Future<void> _load() async {
-    final plan = await widget.store.scheduledPlans.findPlan(widget.planId);
-    final pending = await widget.store.scheduledOccurrences
-        .loadPendingOccurrences(planId: widget.planId);
-    var currencyCode = 'CNY';
-    if (plan != null) {
-      final account = await widget.store.accounts.findAccount(
+    setState(() => _part = _part.withLoading(keepValue: false));
+    try {
+      final plan = await widget.deps.scheduledPlans.findPlan(widget.planId);
+      if (plan == null) {
+        if (!mounted) {
+          return;
+        }
+        setState(
+          () => _part = _part.withFailure(
+            LedgerFailure.notFound('计划不存在'),
+            keepValue: false,
+          ),
+        );
+        return;
+      }
+      final pending = await widget.deps.scheduledOccurrences
+          .loadPendingOccurrences(planId: widget.planId);
+      final account = await widget.deps.accounts.findAccount(
         plan.template.template.sourceAccountId,
       );
-      currencyCode = account?.currency.code ?? 'CNY';
+      if (!mounted) {
+        return;
+      }
+      setState(
+        () => _part = AsyncPart<_ScheduledPlanDetailData>.ready((
+          plan: plan,
+          currencyCode: account?.currency.code ?? 'CNY',
+          pending: pending,
+        )),
+      );
+    } on Object catch (error) {
+      if (!mounted) {
+        return;
+      }
+      setState(() => _part = _part.withFailure(error, keepValue: false));
     }
-    if (!mounted) {
-      return;
-    }
-    setState(() {
-      _plan = plan;
-      _pending = pending;
-      _currencyCode = currencyCode;
-      _loading = false;
-    });
   }
 
   Future<void> _edit() async {
     final saved = await Navigator.of(context).push<bool>(
       ledgerPageRoute<bool>(
         builder: (BuildContext context) =>
-            ScheduledPlanFormPage(store: widget.store, planId: widget.planId),
+            ScheduledPlanFormPage(deps: widget.deps, planId: widget.planId),
       ),
     );
     if (saved == true) {
@@ -86,7 +117,7 @@ class _ScheduledPlanDetailPageState extends State<ScheduledPlanDetailPage> {
     }
     try {
       if (plan.isPaused) {
-        await widget.store.scheduledPlans.setPlanPaused(widget.planId, false);
+        await widget.deps.scheduledPlans.setPlanPaused(widget.planId, false);
       } else {
         final confirmed = await confirmDestructive(
           context,
@@ -99,9 +130,9 @@ class _ScheduledPlanDetailPageState extends State<ScheduledPlanDetailPage> {
         if (!confirmed) {
           return;
         }
-        await widget.store.scheduledPlans.setPlanPaused(widget.planId, true);
+        await widget.deps.scheduledPlans.setPlanPaused(widget.planId, true);
       }
-      await widget.store.scheduler.refreshTimer();
+      await widget.deps.scheduler.refreshTimer();
       _changed = true;
       await _load();
     } on Object catch (error) {
@@ -131,7 +162,7 @@ class _ScheduledPlanDetailPageState extends State<ScheduledPlanDetailPage> {
           return;
         }
       }
-      await widget.store.scheduledPlans.setPlanTemplateHidden(
+      await widget.deps.scheduledPlans.setPlanTemplateHidden(
         widget.planId,
         !hidden,
       );
@@ -151,7 +182,7 @@ class _ScheduledPlanDetailPageState extends State<ScheduledPlanDetailPage> {
     }
     final saved = await pushTemplateApplication(
       context,
-      store: widget.store,
+      navigation: widget.deps.navigation,
       templateId: plan.template.template.id,
     );
     if (saved == true && mounted) {
@@ -174,9 +205,9 @@ class _ScheduledPlanDetailPageState extends State<ScheduledPlanDetailPage> {
       return;
     }
     try {
-      await widget.store.scheduler.runOnce();
-      await widget.store.scheduledPlans.deletePlan(widget.planId);
-      await widget.store.scheduler.refreshTimer();
+      await widget.deps.scheduler.runOnce();
+      await widget.deps.scheduledPlans.deletePlan(widget.planId);
+      await widget.deps.scheduler.refreshTimer();
       if (mounted) {
         Navigator.of(context).pop(true);
       }
@@ -191,7 +222,7 @@ class _ScheduledPlanDetailPageState extends State<ScheduledPlanDetailPage> {
     final changed = await Navigator.of(context).push<bool>(
       ledgerPageRoute<bool>(
         builder: (BuildContext context) => ScheduledOccurrencePage(
-          store: widget.store,
+          deps: widget.deps,
           occurrenceId: occurrence.id,
         ),
       ),
@@ -291,17 +322,21 @@ class _ScheduledPlanDetailPageState extends State<ScheduledPlanDetailPage> {
   }
 
   Widget _body(BuildContext context) {
-    if (_loading) {
-      return const Center(child: CircularProgressIndicator());
-    }
-    final plan = _plan;
-    if (plan == null) {
-      return const ErrorView(message: '计划不存在');
-    }
+    return AsyncSection<_ScheduledPlanDetailData>(
+      part: _part,
+      isEmpty: false,
+      onRetry: _load,
+      fallbackMessage: '计划加载失败',
+      child: Builder(builder: _buildLoadedBody),
+    );
+  }
+
+  Widget _buildLoadedBody(BuildContext context) {
+    final plan = _plan!;
     final template = plan.template.template;
     final currency =
-        widget.store.currencies.find(_currencyCode) ??
-        widget.store.currencies.find('CNY')!;
+        widget.deps.currencies.find(_currencyCode) ??
+        widget.deps.currencies.find('CNY')!;
     final hero = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
@@ -482,7 +517,7 @@ class _ScheduledPlanDetailPageState extends State<ScheduledPlanDetailPage> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final definition = plan.plan.definition;
-    final now = widget.store.timeService.deviceNow();
+    final now = widget.deps.timeService.deviceNow();
     final today = parseLocalDate(now.localDate);
     final dates = ScheduledDateCalculator.nominalDates(
       definition: definition,
@@ -553,6 +588,9 @@ class _ScheduledPlanDetailPageState extends State<ScheduledPlanDetailPage> {
   }
 
   String _messageOf(Object error) {
+    if (error is LedgerFailure) {
+      return error.message;
+    }
     if (error is Exception) {
       return error.toString().replaceFirst('Exception: ', '');
     }

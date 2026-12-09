@@ -1,12 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../app/ledger_store.dart';
+import '../ledger_deps.dart';
 import '../../../../domain/models/currency.dart';
+import '../../../../domain/models/ledger_failure.dart';
 import '../../../../domain/models/transaction_attachment.dart';
 import '../../../../domain/models/scheduled_transaction.dart';
 import '../../../../domain/models/transaction_kind.dart';
 import '../../../../domain/models/transaction_record.dart';
 import '../../../../domain/money/money.dart';
+import '../../../core/async_part.dart';
 import '../../../core/builtin_icons.dart';
 import '../../../core/layout.dart';
 import '../../../core/list_rows.dart';
@@ -20,13 +22,13 @@ import '../../../core/motion.dart';
 class TransactionDetailPage extends StatefulWidget {
   const TransactionDetailPage({
     super.key,
-    required this.store,
+    required this.deps,
     required this.transactionId,
     this.embedded = false,
     this.onDeleted,
   });
 
-  final LedgerStore store;
+  final LedgerDeps deps;
   final int transactionId;
 
   /// Whether the page is the detail pane of a master-detail layout instead of
@@ -40,13 +42,23 @@ class TransactionDetailPage extends StatefulWidget {
   State<TransactionDetailPage> createState() => _TransactionDetailPageState();
 }
 
-class _TransactionDetailPageState extends State<TransactionDetailPage> {
-  TransactionListItem? _item;
+/// Loaded detail of one transaction.
+typedef _TransactionDetailData = ({
+  TransactionListItem item,
 
   /// Origin of an automatic transaction, null for a manual entry.
-  ScheduledTransactionSource? _scheduleSource;
-  bool _loading = true;
+  ScheduledTransactionSource? scheduleSource,
+});
+
+class _TransactionDetailPageState extends State<TransactionDetailPage> {
+  AsyncPart<_TransactionDetailData> _part =
+      const AsyncPart<_TransactionDetailData>.loading();
   bool _changed = false;
+
+  TransactionListItem? get _item => _part.value?.item;
+
+  ScheduledTransactionSource? get _scheduleSource =>
+      _part.value?.scheduleSource;
 
   @override
   void initState() {
@@ -55,21 +67,43 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
   }
 
   Future<void> _load() async {
-    final item = await widget.store.transactions.findTransaction(
-      widget.transactionId,
-    );
-    ScheduledTransactionSource? source;
-    if (item != null && item.record.scheduleOccurrenceId != null) {
-      source = await widget.store.scheduledOccurrences.loadTransactionSource(
+    setState(() => _part = _part.withLoading());
+    try {
+      final item = await widget.deps.transactions.findTransaction(
         widget.transactionId,
       );
-    }
-    if (mounted) {
-      setState(() {
-        _item = item;
-        _scheduleSource = source;
-        _loading = false;
-      });
+      if (item == null) {
+        if (!mounted) {
+          return;
+        }
+        setState(
+          () => _part = _part.withFailure(
+            LedgerFailure.notFound('流水不存在'),
+            keepValue: false,
+          ),
+        );
+        return;
+      }
+      ScheduledTransactionSource? source;
+      if (item.record.scheduleOccurrenceId != null) {
+        source = await widget.deps.scheduledOccurrences.loadTransactionSource(
+          widget.transactionId,
+        );
+      }
+      if (!mounted) {
+        return;
+      }
+      setState(
+        () => _part = AsyncPart<_TransactionDetailData>.ready((
+          item: item,
+          scheduleSource: source,
+        )),
+      );
+    } on Object catch (error) {
+      if (!mounted) {
+        return;
+      }
+      setState(() => _part = _part.withFailure(error, keepValue: false));
     }
   }
 
@@ -77,7 +111,7 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
     final changed = await Navigator.of(context).push<bool>(
       ledgerPageRoute<bool>(
         builder: (BuildContext context) => TransactionFormPage(
-          store: widget.store,
+          deps: widget.deps,
           transactionId: widget.transactionId,
         ),
       ),
@@ -98,7 +132,7 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
       return;
     }
     try {
-      await widget.store.transactions.deleteTransaction(widget.transactionId);
+      await widget.deps.transactions.deleteTransaction(widget.transactionId);
       if (!mounted) {
         return;
       }
@@ -165,11 +199,13 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
           ],
         ],
       ),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : _item == null
-          ? const ErrorView(message: '流水不存在')
-          : _buildBody(context),
+      body: AsyncSection<_TransactionDetailData>(
+        part: _part,
+        isEmpty: false,
+        onRetry: _load,
+        fallbackMessage: '流水加载失败',
+        child: Builder(builder: _buildBody),
+      ),
     );
     if (widget.embedded) {
       return content;
@@ -190,7 +226,7 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
     final item = _item!;
     final record = item.record;
     final scheme = Theme.of(context).colorScheme;
-    final currency = widget.store.currencies.find(record.currencyCode);
+    final currency = widget.deps.currencies.find(record.currencyCode);
     final categoryColor = item.categoryColorRgb == null
         ? scheme.primary
         : Color(0xFF000000 | item.categoryColorRgb!);
@@ -392,7 +428,7 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
                       )
                         MediaThumbnailTile(
                           key: Key('detailAttachment_$index'),
-                          store: widget.store.mediaFiles,
+                          store: widget.deps.mediaFiles,
                           relativePath: item.attachments[index].relativePath,
                           mimeType: item.attachments[index].mimeType,
                           size: 88,
@@ -400,7 +436,7 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
                             ledgerPageRoute<void>(
                               builder: (BuildContext context) =>
                                   AttachmentPreviewPage(
-                                    store: widget.store,
+                                    deps: widget.deps,
                                     relativePath:
                                         item.attachments[index].relativePath,
                                     mimeType: item.attachments[index].mimeType,
@@ -457,10 +493,10 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
   }
 
   Widget _transferAmounts(TransactionRecord record) {
-    final sourceCurrency = widget.store.currencies.find(record.currencyCode);
+    final sourceCurrency = widget.deps.currencies.find(record.currencyCode);
     final destinationCurrency = record.destinationCurrencyCode == null
         ? null
-        : widget.store.currencies.find(record.destinationCurrencyCode!);
+        : widget.deps.currencies.find(record.destinationCurrencyCode!);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
@@ -486,7 +522,7 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
   }
 
   String? _rateText(TransactionRecord record) {
-    final source = widget.store.currencies.find(record.currencyCode);
+    final source = widget.deps.currencies.find(record.currencyCode);
     final destinationCode = record.destinationCurrencyCode;
     final destinationAmount = record.destinationAmountMinor;
     if (source == null ||
@@ -494,7 +530,7 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
         destinationAmount == null) {
       return null;
     }
-    final destination = widget.store.currencies.find(destinationCode);
+    final destination = widget.deps.currencies.find(destinationCode);
     if (destination == null) {
       return null;
     }

@@ -1,12 +1,13 @@
 import 'package:material_ui/material_ui.dart' show ChangeNotifier;
 
-import '../../../../app/ledger_store.dart';
 import '../../../../domain/models/account.dart';
 import '../../../../domain/models/account_migration.dart';
 import '../../../../domain/models/currency.dart';
 import '../../../../domain/models/ledger_failure.dart';
 import '../../../../domain/money/money.dart';
-import '../../../../domain/use_cases/migrate_account_transactions_use_case.dart';
+import '../../../../domain/repositories/account_reconciliation_repository.dart';
+import '../../../../domain/repositories/account_repository.dart';
+import '../../../core/async_part.dart';
 
 /// Page state of "move every transaction of this account".
 ///
@@ -16,17 +17,17 @@ import '../../../../domain/use_cases/migrate_account_transactions_use_case.dart'
 /// the preview instead of silently migrating rows the user never saw.
 class AccountMigrationController extends ChangeNotifier {
   AccountMigrationController({
-    required this.store,
+    required this.accounts,
     required this.sourceAccountId,
-    MigrateAccountTransactionsUseCase? migration,
-  }) : _migration = migration ?? store.migration;
+    required this.migration,
+  });
 
-  final LedgerStore store;
+  final AccountRepository accounts;
   final int sourceAccountId;
-  final MigrateAccountTransactionsUseCase _migration;
+  final AccountTransactionMigrationRepository migration;
 
-  Account? _source;
-  List<Account> _candidates = const <Account>[];
+  AsyncPart<({Account source, List<Account> candidates})> _part =
+      const AsyncPart<({Account source, List<Account> candidates})>.loading();
   int? _targetId;
   AccountMigrationPreview? _preview;
   bool _loading = true;
@@ -38,10 +39,13 @@ class AccountMigrationController extends ChangeNotifier {
   int _generation = 0;
   bool _disposed = false;
 
-  Account? get source => _source;
+  Account? get source => _part.value?.source;
+
+  /// Loading, failure and accounts of the page.
+  AsyncPart<({Account source, List<Account> candidates})> get part => _part;
 
   /// Usable same currency targets: different account, not hidden.
-  List<Account> get candidates => _candidates;
+  List<Account> get candidates => _part.value?.candidates ?? const <Account>[];
 
   int? get targetId => _targetId;
 
@@ -62,14 +66,11 @@ class AccountMigrationController extends ChangeNotifier {
   bool get changed => _changed;
 
   bool get canCommit =>
-      !_submitting &&
-      !_loading &&
-      _preview != null &&
-      _preview!.canCommit;
+      !_submitting && !_loading && _preview != null && _preview!.canCommit;
 
-  String get currencyCode => _source?.currency.code ?? '';
+  String get currencyCode => source?.currency.code ?? '';
 
-  int get currencyMinorDigits => _source?.currency.minorDigits ?? 2;
+  int get currencyMinorDigits => source?.currency.minorDigits ?? 2;
 
   /// Formats [minor] with the source currency, matching the ledger formatting.
   String formatAmount(BigInt minor) {
@@ -86,37 +87,50 @@ class AccountMigrationController extends ChangeNotifier {
 
   Future<void> initialize() async {
     final generation = ++_generation;
-    _loading = true;
+    _part = _part.withLoading();
     _notify();
     try {
-      final accounts = await store.accounts.loadAccounts();
+      final loadedAccounts = await accounts.loadAccounts();
       if (_disposed || generation != _generation) {
         return;
       }
-      _source = accounts
-          .where((Account account) => account.id == sourceAccountId)
-          .firstOrNull;
-      _candidates = _candidatesFor(_source, accounts);
+      _setLoadedAccounts(loadedAccounts);
+      _loading = false;
       // Keep a still valid target across reloads, drop an invalid one.
       if (_targetId != null &&
-          !_candidates.any((Account account) => account.id == _targetId)) {
+          !candidates.any((Account account) => account.id == _targetId)) {
         _targetId = null;
         _preview = null;
       }
-      _loading = false;
       _notify();
       if (_targetId != null) {
         await _loadPreview();
       }
-    } on LedgerFailure catch (failure) {
+    } on Object catch (error) {
+      if (_disposed || generation != _generation) {
+        return;
+      }
+      _part = _part.withFailure(error, keepValue: false);
       _loading = false;
-      _errorMessage = failure.message;
-      _notify();
-    } on Object {
-      _loading = false;
-      _errorMessage = '无法读取账户，请稍后重试';
       _notify();
     }
+  }
+
+  void _setLoadedAccounts(List<Account> loadedAccounts) {
+    final source = loadedAccounts
+        .where((Account account) => account.id == sourceAccountId)
+        .firstOrNull;
+    if (source == null) {
+      _part = _part.withFailure(
+        LedgerFailure.notFound('来源账户不存在'),
+        keepValue: false,
+      );
+      return;
+    }
+    _part = AsyncPart<({Account source, List<Account> candidates})>.ready((
+      source: source,
+      candidates: _candidatesFor(source, loadedAccounts),
+    ));
   }
 
   static List<Account> _candidatesFor(Account? source, List<Account> accounts) {
@@ -164,7 +178,7 @@ class AccountMigrationController extends ChangeNotifier {
     _errorMessage = null;
     _notify();
     try {
-      final preview = await _migration.preview(
+      final preview = await migration.preview(
         sourceAccountId: sourceAccountId,
         targetAccountId: targetId,
       );
@@ -205,7 +219,7 @@ class AccountMigrationController extends ChangeNotifier {
     _unknownResult = false;
     _notify();
     try {
-      final result = await _migration.commit(preview.confirmation);
+      final result = await migration.commit(preview.confirmation);
       if (_disposed) {
         return;
       }
@@ -257,17 +271,14 @@ class AccountMigrationController extends ChangeNotifier {
 
   Future<void> _refreshAfterCommit({bool readOnly = false}) async {
     try {
-      final accounts = await store.accounts.loadAccounts();
+      final loadedAccounts = await accounts.loadAccounts();
       if (_disposed) {
         return;
       }
-      _source = accounts
-          .where((Account account) => account.id == sourceAccountId)
-          .firstOrNull;
-      _candidates = _candidatesFor(_source, accounts);
+      _setLoadedAccounts(loadedAccounts);
       if (_targetId != null) {
         final targetId = _targetId!;
-        final preview = await _migration.preview(
+        final preview = await migration.preview(
           sourceAccountId: sourceAccountId,
           targetAccountId: targetId,
         );
@@ -291,14 +302,11 @@ class AccountMigrationController extends ChangeNotifier {
 
   Future<void> _readOnly() async {
     try {
-      final accounts = await store.accounts.loadAccounts();
+      final loadedAccounts = await accounts.loadAccounts();
       if (_disposed) {
         return;
       }
-      _source = accounts
-          .where((Account account) => account.id == sourceAccountId)
-          .firstOrNull;
-      _candidates = _candidatesFor(_source, accounts);
+      _setLoadedAccounts(loadedAccounts);
       _notify();
     } on Object {
       // Keep the unknown result message.

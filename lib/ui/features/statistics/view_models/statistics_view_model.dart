@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../app/ledger_preferences.dart';
+import '../../../core/ledger_preferences.dart';
 import '../../../../domain/models/asset_trends.dart';
 import '../../../../domain/models/currency.dart';
 import '../../../../domain/models/statistics.dart';
@@ -8,8 +8,10 @@ import '../../../../domain/models/statistics_facts.dart';
 import '../../../../domain/models/statistics_preferences.dart';
 import '../../../../domain/models/transaction_filter.dart';
 import '../../../../domain/repositories/statistics_repository.dart';
+import '../../../core/async_part.dart';
 import '../../../../domain/services/asset_trends_rules.dart';
 import '../../../../domain/services/statistics_rules.dart';
+import '../../../core/statistics_fact_cache.dart';
 
 /// State of the statistics page.
 ///
@@ -56,7 +58,8 @@ class StatisticsViewModel extends ChangeNotifier {
   StatisticsChartType _chart = StatisticsChartType.bar;
   bool _comparison = false;
 
-  StatisticsOverview? _overview;
+  AsyncPart<StatisticsOverview> _part =
+      const AsyncPart<StatisticsOverview>.loading();
   StatisticsCategoryBreakdown? _categories;
   StatisticsAccountBreakdown? _accounts;
   StatisticsTagBreakdown? _tags;
@@ -75,11 +78,10 @@ class StatisticsViewModel extends ChangeNotifier {
   String? _amountKey;
   String? _balanceKey;
 
-  bool _loading = true;
+  late final StatisticsFactCache _factCache = StatisticsFactCache(repository);
+
   bool _initialized = false;
-  bool _hasLoaded = false;
   bool _disposed = false;
-  Object? _error;
   int _requestSequence = 0;
 
   // ---------------------------------------------------------------------------
@@ -120,7 +122,10 @@ class StatisticsViewModel extends ChangeNotifier {
   // Derived figures
   // ---------------------------------------------------------------------------
 
-  StatisticsOverview? get overview => _overview;
+  StatisticsOverview? get overview => _part.value;
+
+  /// Loading, failure and last figures of the whole page.
+  AsyncPart<StatisticsOverview> get part => _part;
 
   StatisticsCategoryBreakdown? get categories => _categories;
 
@@ -136,18 +141,18 @@ class StatisticsViewModel extends ChangeNotifier {
 
   AssetTrend? get assetTrend => _assetTrend;
 
-  bool get isLoading => _loading;
+  bool get isLoading => _part.isLoading;
 
   /// True only while the first read of this page is still running.
-  bool get isInitialLoad => _loading && !_hasLoaded;
+  bool get isInitialLoad => _part.isInitialLoad;
 
-  Object? get error => _error;
+  Object? get error => _part.error;
 
   /// Whether the period holds no transaction at all.
-  bool get isEmpty => _overview?.isEmpty ?? true;
+  bool get isEmpty => overview?.isEmpty ?? true;
 
   /// The single currency of the period, null when there are none or many.
-  String? get singleCurrency => _overview?.singleCurrency;
+  String? get singleCurrency => overview?.singleCurrency;
 
   /// Currency groups shown by the current analysis, ascending.
   List<String> get currencyCodes {
@@ -361,38 +366,37 @@ class StatisticsViewModel extends ChangeNotifier {
 
   /// Re-reads everything for the current selections, keeping the old figures
   /// when the read fails.
-  Future<void> load() async {
+  Future<void> load() => _load(force: true);
+
+  Future<void> _load({required bool force}) async {
     final request = ++_requestSequence;
-    _loading = true;
-    _error = null;
+    _part = _part.withLoading();
     _notify();
     try {
+      if (force) {
+        _factCache.clear();
+      }
       final query = StatisticsQuery(range: _readRange, filter: _filter);
-      final flowFacts = await repository.loadFlowFacts(query);
-      List<StatisticsTagFact>? tagFacts;
-      if (_needsTagFacts) {
-        tagFacts = await repository.loadTagFacts(query);
-      }
-      List<StatisticsAmountFact>? amountFacts;
-      if (_needsAmountFacts) {
-        amountFacts = await repository.loadAmountFacts(query);
-      }
-      StatisticsBalanceFacts? balanceFacts;
-      if (_needsBalanceFacts) {
-        balanceFacts = await repository.loadBalanceFacts(
-          StatisticsQuery(range: _range, filter: _filter),
-        );
-      }
+      final bundle = await _factCache.load(
+        flowKey: _factsKey,
+        balanceKey: _rangeKey,
+        query: query,
+        needs: StatisticsFactNeeds(
+          tagFacts: _needsTagFacts,
+          amountFacts: _needsAmountFacts,
+          balanceFacts: _needsBalanceFacts,
+        ),
+      );
       if (request != _requestSequence) {
         return;
       }
-      _flowFacts = flowFacts;
+      _flowFacts = bundle.flowFacts;
       _flowKey = _factsKey;
-      _tagFacts = tagFacts;
+      _tagFacts = bundle.tagFacts;
       _tagKey = _needsTagFacts ? _factsKey : null;
-      _amountFacts = amountFacts;
+      _amountFacts = bundle.amountFacts;
       _amountKey = _needsAmountFacts ? _factsKey : null;
-      _balanceFacts = balanceFacts;
+      _balanceFacts = bundle.balanceFacts;
       _balanceKey = _needsBalanceFacts ? _rangeKey : null;
       _recompute();
     } on Object catch (error) {
@@ -401,11 +405,9 @@ class StatisticsViewModel extends ChangeNotifier {
       }
       // The previously shown figures and selections stay, so a failed refresh
       // never blanks a view the user was reading.
-      _error = error;
+      _part = _part.withFailure(error);
     } finally {
       if (request == _requestSequence) {
-        _loading = false;
-        _hasLoaded = true;
         _notify();
       }
     }
@@ -427,7 +429,7 @@ class StatisticsViewModel extends ChangeNotifier {
       _notify();
       return;
     }
-    await load();
+    await _load(force: false);
   }
 
   /// Whether the tag dimension is on screen and needs its facts.
@@ -466,7 +468,7 @@ class StatisticsViewModel extends ChangeNotifier {
 
   void _recompute() {
     final facts = _flowFacts ?? const <StatisticsFlowFact>[];
-    _overview = StatisticsRules.overview(range: _range, facts: facts);
+    final overview = StatisticsRules.overview(range: _range, facts: facts);
     _categories = _metric.hasBreakdown
         ? StatisticsRules.categories(
             metric: _metric,
@@ -502,7 +504,7 @@ class StatisticsViewModel extends ChangeNotifier {
     final previous = StatisticsRules.previousRange(_range);
     _comparisonData = _comparison && previous != null
         ? StatisticsRules.comparison(
-            current: _overview!,
+            current: overview,
             previous: StatisticsRules.overview(range: previous, facts: facts),
           )
         : null;
@@ -519,6 +521,9 @@ class StatisticsViewModel extends ChangeNotifier {
     _assetTrend = balances == null
         ? null
         : AssetTrendRules.trend(range: _range, facts: balances);
+    _part = _part.hasError
+        ? AsyncPart<StatisticsOverview>.failed(_part.error!, value: overview)
+        : _part.withValue(overview);
   }
 
   // ---------------------------------------------------------------------------

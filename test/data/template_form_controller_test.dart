@@ -77,7 +77,10 @@ void main() {
 
   Future<TemplateFormController> newController({int? templateId}) async {
     final controller = TemplateFormController(
-      store: ledger.store,
+      accountRepository: ledger.store.accounts,
+      categories: ledger.store.categories,
+      tags: ledger.store.tags,
+      templates: ledger.store.templates,
       templateId: templateId,
     );
     addTearDown(controller.dispose);
@@ -142,9 +145,9 @@ void main() {
     controller
       ..setKind(TransactionKind.transfer)
       ..setDestination(usdAccount)
-      ..setCategory(await ledger.store.categories.findCategory(
-        transferCategory,
-      ));
+      ..setCategory(
+        await ledger.store.categories.findCategory(transferCategory),
+      );
     controller.amountController.text = '70';
     expect(await controller.save(), isFalse);
     expect(controller.fieldErrors['destinationAmount'], isNotNull);
@@ -234,38 +237,40 @@ void main() {
     expect(view.tags.single.id, tagId);
   });
 
-  test('a type switch clears the destination side but keeps tags and note',
-      () async {
-    final id = await ledger.store.templates.createTemplate(
-      TransactionTemplateDraft(
-        name: '跨境',
-        kind: TransactionKind.transfer,
-        sourceAccountId: cnyAccount,
-        sourceCurrency: CurrencyReview.of(cny),
-        amountMinor: 7000,
-        destinationAccountId: usdAccount,
-        destinationCurrency: CurrencyReview.of(usd),
-        destinationAmountMinor: 1000,
-        categoryId: transferCategory,
-        note: '备注保留',
-        tagIds: <int>{tagId},
-      ),
-    );
-    final controller = await newController(templateId: id);
-    await controller.setKind(TransactionKind.expense);
-    expect(controller.destinationId, isNull);
-    expect(controller.category, isNull);
-    expect(controller.tagIds, <int>{tagId});
-    controller.setCategory(
-      await ledger.store.categories.findCategory(expenseCategory),
-    );
-    expect(await controller.save(), isTrue);
-    final view = await ledger.store.templates.findTemplate(id);
-    expect(view!.template.kind, TransactionKind.expense);
-    expect(view.template.destinationAccountId, isNull);
-    expect(view.template.destinationAmountMinor, isNull);
-    expect(view.template.note, '备注保留');
-  });
+  test(
+    'a type switch clears the destination side but keeps tags and note',
+    () async {
+      final id = await ledger.store.templates.createTemplate(
+        TransactionTemplateDraft(
+          name: '跨境',
+          kind: TransactionKind.transfer,
+          sourceAccountId: cnyAccount,
+          sourceCurrency: CurrencyReview.of(cny),
+          amountMinor: 7000,
+          destinationAccountId: usdAccount,
+          destinationCurrency: CurrencyReview.of(usd),
+          destinationAmountMinor: 1000,
+          categoryId: transferCategory,
+          note: '备注保留',
+          tagIds: <int>{tagId},
+        ),
+      );
+      final controller = await newController(templateId: id);
+      await controller.setKind(TransactionKind.expense);
+      expect(controller.destinationId, isNull);
+      expect(controller.category, isNull);
+      expect(controller.tagIds, <int>{tagId});
+      controller.setCategory(
+        await ledger.store.categories.findCategory(expenseCategory),
+      );
+      expect(await controller.save(), isTrue);
+      final view = await ledger.store.templates.findTemplate(id);
+      expect(view!.template.kind, TransactionKind.expense);
+      expect(view.template.destinationAccountId, isNull);
+      expect(view.template.destinationAmountMinor, isNull);
+      expect(view.template.note, '备注保留');
+    },
+  );
 
   test('saving a template never writes a transaction', () async {
     final controller = await newController();

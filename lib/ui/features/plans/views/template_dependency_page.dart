@@ -1,9 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../app/ledger_store.dart';
+import '../plans_deps.dart';
 import '../../../../domain/models/template_dependency.dart';
 import '../../../core/widgets.dart';
-import 'scheduled_plan_detail_page.dart';
 import 'template_application_entry.dart';
 import 'template_detail_page.dart';
 import '../../../core/motion.dart';
@@ -15,7 +14,7 @@ import '../../../core/motion.dart';
 /// reloads its own dependencies after this returns.
 Future<void> openTemplateDependency(
   BuildContext context, {
-  required LedgerStore store,
+  required PlansDeps deps,
   required TemplateDependency dependency,
 }) async {
   if (dependency.items.isEmpty) {
@@ -24,15 +23,15 @@ Future<void> openTemplateDependency(
   if (dependency.items.length == 1) {
     final item = dependency.items.single;
     if (item.planId != null) {
-      await _openPlan(context, store, item.planId!);
+      await _openPlan(context, deps, item.planId!);
       return;
     }
     await Navigator.of(context).push<void>(
       ledgerPageRoute<void>(
         builder: (BuildContext context) => TemplateDetailPage(
-          store: store,
+          deps: deps,
           templateId: item.templateId,
-          onApply: () => _apply(context, store, item.templateId),
+          onApply: () => _apply(context, deps, item.templateId),
         ),
       ),
     );
@@ -41,7 +40,7 @@ Future<void> openTemplateDependency(
   await Navigator.of(context).push<void>(
     ledgerPageRoute<void>(
       builder: (BuildContext context) =>
-          TemplateDependencyPage(store: store, dependency: dependency),
+          TemplateDependencyPage(deps: deps, dependency: dependency),
     ),
   );
 }
@@ -50,27 +49,18 @@ Future<void> openTemplateDependency(
 ///
 /// Cancelling the plan detail keeps the reference exactly as it was; the caller
 /// reloads its own dependency list after this returns either way.
-Future<void> _openPlan(
-  BuildContext context,
-  LedgerStore store,
-  int planId,
-) async {
-  await Navigator.of(context).push<bool>(
-    ledgerPageRoute<bool>(
-      builder: (BuildContext context) =>
-          ScheduledPlanDetailPage(store: store, planId: planId),
-    ),
-  );
+Future<void> _openPlan(BuildContext context, PlansDeps deps, int planId) async {
+  await deps.navigation.openScheduledPlanDetail(context, planId);
 }
 
 Future<void> _apply(
   BuildContext context,
-  LedgerStore store,
+  PlansDeps deps,
   int templateId,
 ) async {
   final saved = await pushTemplateApplication(
     context,
-    store: store,
+    navigation: deps.navigation,
     templateId: templateId,
   );
   if (saved == true && context.mounted) {
@@ -82,11 +72,11 @@ Future<void> _apply(
 class TemplateDependencyPage extends StatelessWidget {
   const TemplateDependencyPage({
     super.key,
-    required this.store,
+    required this.deps,
     required this.dependency,
   });
 
-  final LedgerStore store;
+  final PlansDeps deps;
   final TemplateDependency dependency;
 
   @override
@@ -130,15 +120,15 @@ class TemplateDependencyPage extends StatelessWidget {
             trailing: const Icon(Icons.chevron_right),
             onTap: () async {
               if (item.planId != null) {
-                await _openPlan(context, store, item.planId!);
+                await _openPlan(context, deps, item.planId!);
                 return;
               }
               await Navigator.of(context).push<void>(
                 ledgerPageRoute<void>(
                   builder: (BuildContext context) => TemplateDetailPage(
-                    store: store,
+                    deps: deps,
                     templateId: item.templateId,
-                    onApply: () => _apply(context, store, item.templateId),
+                    onApply: () => _apply(context, deps, item.templateId),
                   ),
                 ),
               );

@@ -7,9 +7,9 @@ import 'package:where_my_money/domain/models/transaction_filter.dart';
 import 'package:where_my_money/domain/models/transaction_record.dart';
 import 'package:where_my_money/domain/repositories/tag_repository.dart';
 import 'package:where_my_money/domain/repositories/transaction_repository.dart';
-import 'package:where_my_money/ui/features/ledger/view_models/transaction_form_controller.dart';
 
 import '../support/test_ledger.dart';
+import '../support/controller_wiring.dart';
 
 void main() {
   test('editing only the note of an adjustment keeps its difference', () async {
@@ -47,8 +47,8 @@ void main() {
     );
     expect(saved.needsConfirmation, isFalse);
 
-    final controller = TransactionFormController(
-      store: ledger.store,
+    final controller = newTransactionFormController(
+      ledger.store,
       transactionId: saved.transactionId,
     );
     addTearDown(controller.dispose);
@@ -90,7 +90,7 @@ void main() {
         builtinIconKey: null,
       ),
     );
-    final controller = TransactionFormController(store: ledger.store);
+    final controller = newTransactionFormController(ledger.store);
     addTearDown(controller.dispose);
     await controller.load();
     controller
@@ -153,8 +153,8 @@ void main() {
         ),
       );
 
-      final controller = TransactionFormController(
-        store: ledger.store,
+      final controller = newTransactionFormController(
+        ledger.store,
         transactionId: id,
       );
       addTearDown(controller.dispose);
@@ -180,7 +180,7 @@ void main() {
     final tag = await ledger.store.tags.createTag(
       TagDraft(groupId: groupId, name: '出差'),
     );
-    final controller = TransactionFormController(store: ledger.store);
+    final controller = newTransactionFormController(ledger.store);
     addTearDown(controller.dispose);
     await controller.load();
     expect(controller.isDirty, isFalse);
@@ -225,7 +225,7 @@ void main() {
     ];
     final category = await ledger.store.categories.findCategory(categoryId);
 
-    final controller = TransactionFormController(store: ledger.store);
+    final controller = newTransactionFormController(ledger.store);
     addTearDown(controller.dispose);
     await controller.load();
     controller
@@ -240,7 +240,7 @@ void main() {
     );
     expect(page.items.single.tags, hasLength(10));
 
-    final failing = TransactionFormController(store: ledger.store);
+    final failing = newTransactionFormController(ledger.store);
     addTearDown(failing.dispose);
     await failing.load();
     failing
@@ -302,8 +302,8 @@ void main() {
         TagDraft(groupId: groupId, name: '出差'),
       );
 
-      final controller = TransactionFormController(
-        store: ledger.store,
+      final controller = newTransactionFormController(
+        ledger.store,
         transactionId: saved.transactionId,
       );
       addTearDown(controller.dispose);

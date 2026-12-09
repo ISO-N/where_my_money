@@ -5,10 +5,10 @@ import 'package:where_my_money/domain/models/transaction_kind.dart';
 import 'package:where_my_money/domain/repositories/account_repository.dart';
 import 'package:where_my_money/domain/repositories/category_repository.dart';
 import 'package:where_my_money/domain/repositories/tag_repository.dart';
-import 'package:where_my_money/ui/features/ledger/view_models/transaction_form_controller.dart';
 
 import '../support/batch_fixtures.dart';
 import '../support/test_ledger.dart';
+import '../support/controller_wiring.dart';
 
 void main() {
   late TestLedger ledger;
@@ -35,9 +35,7 @@ void main() {
   }
 
   Future<int> createTag(String name) {
-    return ledger.store.tags.createTag(
-      TagDraft(groupId: tagGroup, name: name),
-    );
+    return ledger.store.tags.createTag(TagDraft(groupId: tagGroup, name: name));
   }
 
   Future<BatchPendingItem> existingItem({
@@ -102,8 +100,8 @@ void main() {
       expenseCategory,
     );
     final tag = await createTag('出差');
-    final controller = TransactionFormController(
-      store: ledger.store,
+    final controller = newTransactionFormController(
+      ledger.store,
       collectOnly: true,
     );
     addTearDown(controller.dispose);
@@ -137,8 +135,8 @@ void main() {
   test('editing a pending item keeps its identity and raw input', () async {
     final tag = await createTag('标签');
     final original = await existingItem(tagIds: <int>{tag});
-    final controller = TransactionFormController(
-      store: ledger.store,
+    final controller = newTransactionFormController(
+      ledger.store,
       collectOnly: true,
       pendingItem: original,
     );
@@ -166,85 +164,93 @@ void main() {
     expect(original.amountMinor, 1234);
   });
 
-  test('a changed account currency is reviewed instead of reinterpreted',
-      () async {
-    final original = await existingItem();
-    await forceAccountCurrency(ledger.database, cny, 'USD');
-    final controller = TransactionFormController(
-      store: ledger.store,
-      collectOnly: true,
-      pendingItem: original,
-    );
-    addTearDown(controller.dispose);
-    await controller.load();
+  test(
+    'a changed account currency is reviewed instead of reinterpreted',
+    () async {
+      final original = await existingItem();
+      await forceAccountCurrency(ledger.database, cny, 'USD');
+      final controller = newTransactionFormController(
+        ledger.store,
+        collectOnly: true,
+        pendingItem: original,
+      );
+      addTearDown(controller.dispose);
+      await controller.load();
 
-    expect(controller.currencyReviewMessage, contains('USD'));
-    expect(controller.amountController.text, '12.34');
-    final result = await controller.collect(
-      itemKey: original.itemKey,
-      joinSequence: original.joinSequence,
-    );
-    expect(result.succeeded, isFalse);
-    expect(controller.fieldErrors['sourceAccountId'], contains('USD'));
-    expect(controller.amountController.text, '12.34');
-  });
+      expect(controller.currencyReviewMessage, contains('USD'));
+      expect(controller.amountController.text, '12.34');
+      final result = await controller.collect(
+        itemKey: original.itemKey,
+        joinSequence: original.joinSequence,
+      );
+      expect(result.succeeded, isFalse);
+      expect(controller.fieldErrors['sourceAccountId'], contains('USD'));
+      expect(controller.amountController.text, '12.34');
+    },
+  );
 
-  test('switching kind keeps the tags and clears an incompatible category',
-      () async {
-    final tag = await createTag('保留标签');
-    final controller = TransactionFormController(
-      store: ledger.store,
-      collectOnly: true,
-    );
-    addTearDown(controller.dispose);
-    await controller.load();
-    controller
-      ..setSource(cny)
-      ..setCategory(await ledger.store.categories.findCategory(expenseCategory))
-      ..amountController.text = '30.00'
-      ..setTags(<int>{tag});
+  test(
+    'switching kind keeps the tags and clears an incompatible category',
+    () async {
+      final tag = await createTag('保留标签');
+      final controller = newTransactionFormController(
+        ledger.store,
+        collectOnly: true,
+      );
+      addTearDown(controller.dispose);
+      await controller.load();
+      controller
+        ..setSource(cny)
+        ..setCategory(
+          await ledger.store.categories.findCategory(expenseCategory),
+        )
+        ..amountController.text = '30.00'
+        ..setTags(<int>{tag});
 
-    await controller.setKind(TransactionKind.income);
+      await controller.setKind(TransactionKind.income);
 
-    expect(controller.tagIds, <int>{tag});
-    expect(controller.category, isNull);
-    final result = await controller.collect(itemKey: 'k', joinSequence: 1);
-    expect(result.succeeded, isFalse);
-    expect(controller.fieldErrors['categoryId'], isNotNull);
+      expect(controller.tagIds, <int>{tag});
+      expect(controller.category, isNull);
+      final result = await controller.collect(itemKey: 'k', joinSequence: 1);
+      expect(result.succeeded, isFalse);
+      expect(controller.fieldErrors['categoryId'], isNotNull);
 
-    controller.setCategory(
-      await ledger.store.categories.findCategory(incomeCategory),
-    );
-    final fixed = await controller.collect(itemKey: 'k', joinSequence: 1);
-    expect(fixed.succeeded, isTrue);
-    expect(fixed.pendingItem!.tagIds, <int>{tag});
-    expect(fixed.pendingItem!.kind, TransactionKind.income);
-  });
+      controller.setCategory(
+        await ledger.store.categories.findCategory(incomeCategory),
+      );
+      final fixed = await controller.collect(itemKey: 'k', joinSequence: 1);
+      expect(fixed.succeeded, isTrue);
+      expect(fixed.pendingItem!.tagIds, <int>{tag});
+      expect(fixed.pendingItem!.kind, TransactionKind.income);
+    },
+  );
 
-  test('an adjustment collects its target balance instead of a difference',
-      () async {
-    final controller = TransactionFormController(
-      store: ledger.store,
-      collectOnly: true,
-      initialKind: TransactionKind.adjustment,
-    );
-    addTearDown(controller.dispose);
-    await controller.load();
-    controller
-      ..setSource(cny)
-      ..targetController.text = '-15.50';
-    final result = await controller.collect(itemKey: 'adj', joinSequence: 1);
-    expect(result.succeeded, isTrue);
-    final item = result.pendingItem!;
-    expect(item.targetBalance, BigInt.from(-1550));
-    expect(item.categoryId, isNull);
-    expect(item.amountMinor, 0);
-    expect(item.isOpeningBalance, isFalse);
-  });
+  test(
+    'an adjustment collects its target balance instead of a difference',
+    () async {
+      final controller = newTransactionFormController(
+        ledger.store,
+        collectOnly: true,
+        initialKind: TransactionKind.adjustment,
+      );
+      addTearDown(controller.dispose);
+      await controller.load();
+      controller
+        ..setSource(cny)
+        ..targetController.text = '-15.50';
+      final result = await controller.collect(itemKey: 'adj', joinSequence: 1);
+      expect(result.succeeded, isTrue);
+      final item = result.pendingItem!;
+      expect(item.targetBalance, BigInt.from(-1550));
+      expect(item.categoryId, isNull);
+      expect(item.amountMinor, 0);
+      expect(item.isOpeningBalance, isFalse);
+    },
+  );
 
   test('a missing transfer destination is reported in collect mode', () async {
-    final controller = TransactionFormController(
-      store: ledger.store,
+    final controller = newTransactionFormController(
+      ledger.store,
       collectOnly: true,
       initialKind: TransactionKind.transfer,
     );
@@ -259,17 +265,21 @@ void main() {
     expect(controller.amountController.text, '10.00');
   });
 
-  test('commit mode still writes through the single transaction path',
-      () async {
-    final controller = TransactionFormController(store: ledger.store);
-    addTearDown(controller.dispose);
-    await controller.load();
-    controller
-      ..setSource(cny)
-      ..setCategory(await ledger.store.categories.findCategory(expenseCategory))
-      ..amountController.text = '9.99';
-    final result = await controller.save();
-    expect(result.succeeded, isTrue);
-    expect(await committedRows(ledger.database), hasLength(1));
-  });
+  test(
+    'commit mode still writes through the single transaction path',
+    () async {
+      final controller = newTransactionFormController(ledger.store);
+      addTearDown(controller.dispose);
+      await controller.load();
+      controller
+        ..setSource(cny)
+        ..setCategory(
+          await ledger.store.categories.findCategory(expenseCategory),
+        )
+        ..amountController.text = '9.99';
+      final result = await controller.save();
+      expect(result.succeeded, isTrue);
+      expect(await committedRows(ledger.database), hasLength(1));
+    },
+  );
 }

@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../app/ledger_store.dart';
+import '../ledger_deps.dart';
 import '../../../../data/platform/media_picker.dart';
 import '../../../../domain/models/transaction_attachment.dart';
 import '../../../core/layout.dart';
@@ -71,7 +71,7 @@ class AttachmentPreviewItem {
 class AttachmentPreviewPage extends StatefulWidget {
   const AttachmentPreviewPage({
     super.key,
-    required this.store,
+    required this.deps,
     required this.relativePath,
     required this.mimeType,
   }) : gallery = null,
@@ -81,7 +81,7 @@ class AttachmentPreviewPage extends StatefulWidget {
 
   const AttachmentPreviewPage.gallery({
     super.key,
-    required this.store,
+    required this.deps,
     required this.gallery,
     this.initialIndex = 0,
     this.onReplace,
@@ -89,7 +89,7 @@ class AttachmentPreviewPage extends StatefulWidget {
   }) : relativePath = '',
        mimeType = '';
 
-  final LedgerStore store;
+  final LedgerDeps deps;
   final String relativePath;
   final String mimeType;
 
@@ -232,7 +232,7 @@ class _AttachmentPreviewPageState extends State<AttachmentPreviewPage> {
 
   Widget _image(BuildContext context, AttachmentPreviewItem item) {
     final image = StoredMediaImage(
-      store: widget.store.mediaFiles,
+      store: widget.deps.mediaFiles,
       relativePath: item.relativePath,
       mimeType: item.mimeType,
       fit: BoxFit.contain,
@@ -254,7 +254,7 @@ class _AttachmentPreviewPageState extends State<AttachmentPreviewPage> {
 /// the whole window, and the hero flight is the only positional transition.
 Route<void> attachmentPreviewRoute({
   required BuildContext context,
-  required LedgerStore store,
+  required LedgerDeps deps,
   required List<AttachmentPreviewItem> items,
   int initialIndex = 0,
   Future<AttachmentPreviewItem?> Function(int index)? onReplace,
@@ -271,7 +271,7 @@ Route<void> attachmentPreviewRoute({
           Animation<double> secondaryAnimation,
         ) {
           return AttachmentPreviewPage.gallery(
-            store: store,
+            deps: deps,
             gallery: items,
             initialIndex: initialIndex,
             onReplace: onReplace,
@@ -300,11 +300,11 @@ Route<void> attachmentPreviewRoute({
 class AttachmentManagerPage extends StatelessWidget {
   const AttachmentManagerPage({
     super.key,
-    required this.store,
+    required this.deps,
     required this.controller,
   });
 
-  final LedgerStore store;
+  final LedgerDeps deps;
   final TransactionFormController controller;
 
   /// Columns and gaps of the image grid per width class.
@@ -329,7 +329,7 @@ class AttachmentManagerPage extends StatelessWidget {
     await Navigator.of(context).push<void>(
       attachmentPreviewRoute(
         context: context,
-        store: store,
+        deps: deps,
         items: <AttachmentPreviewItem>[
           for (final attachment in attachments)
             AttachmentPreviewItem(
@@ -543,7 +543,7 @@ class AttachmentManagerPage extends StatelessWidget {
     bool hero = true,
   }) {
     final image = StoredMediaImage(
-      store: store.mediaFiles,
+      store: deps.mediaFiles,
       relativePath: attachment.relativePath,
       mimeType: attachment.mimeType,
       thumbnailWidth: _thumbnailDecodeWidth,
@@ -565,7 +565,7 @@ class AttachmentManagerPage extends StatelessWidget {
       child: ClipRRect(
         borderRadius: BorderRadius.circular(kRadiusMedia),
         child: StoredMediaImage(
-          store: store.mediaFiles,
+          store: deps.mediaFiles,
           relativePath: attachment.relativePath,
           mimeType: attachment.mimeType,
           thumbnailWidth: _thumbnailDecodeWidth,

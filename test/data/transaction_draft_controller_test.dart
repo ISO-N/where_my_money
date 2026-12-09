@@ -12,6 +12,7 @@ import 'package:where_my_money/ui/features/ledger/view_models/transaction_form_c
 
 import '../support/batch_fixtures.dart';
 import '../support/test_ledger.dart';
+import '../support/controller_wiring.dart';
 
 void main() {
   late TestLedger ledger;
@@ -59,8 +60,8 @@ void main() {
     int? transactionId,
     bool collectOnly = false,
   }) async {
-    final controller = TransactionFormController(
-      store: ledger.store,
+    final controller = newTransactionFormController(
+      ledger.store,
       transactionId: transactionId,
       initialAccountId: accountId,
       collectOnly: collectOnly,
@@ -77,66 +78,67 @@ void main() {
     return row.read<int>('c');
   }
 
-  test('an edited form snapshots its input without writing a transaction',
-      () async {
-    await openLedger();
-    final controller = await openForm();
-    expect(controller.draftSlot, DraftSlot.newTransaction);
-    expect(controller.recoverableDraft, isNull);
+  test(
+    'an edited form snapshots its input without writing a transaction',
+    () async {
+      await openLedger();
+      final controller = await openForm();
+      expect(controller.draftSlot, DraftSlot.newTransaction);
+      expect(controller.recoverableDraft, isNull);
 
-    controller.amountController.text = '12.50';
-    controller.noteController.text = '午饭';
-    controller
-      ..setSource(accountId)
-      ..setCategory((await ledger.store.categories.findCategory(categoryId))!)
-      ..setTags(<int>{tagId});
-    await controller.flushDraft();
+      controller.amountController.text = '12.50';
+      controller.noteController.text = '午饭';
+      controller
+        ..setSource(accountId)
+        ..setCategory((await ledger.store.categories.findCategory(categoryId))!)
+        ..setTags(<int>{tagId});
+      await controller.flushDraft();
 
-    expect(controller.draftSaved, isTrue);
-    final draft = await ledger.store.drafts.find(DraftSlot.newTransaction);
-    expect(draft, isNotNull);
-    final form = draft!.payload.form!;
-    expect(form.amountText, '12.50');
-    expect(form.note, '午饭');
-    expect(form.sourceAccountId, accountId);
-    expect(form.categoryId, categoryId);
-    expect(form.tagIds, <int>{tagId});
-    expect(form.dateText, isNotEmpty);
-    expect(form.timeText, isNotEmpty);
-    expect(form.timezoneId, 'Asia/Shanghai');
+      expect(controller.draftSaved, isTrue);
+      final draft = await ledger.store.drafts.find(DraftSlot.newTransaction);
+      expect(draft, isNotNull);
+      final form = draft!.payload.form!;
+      expect(form.amountText, '12.50');
+      expect(form.note, '午饭');
+      expect(form.sourceAccountId, accountId);
+      expect(form.categoryId, categoryId);
+      expect(form.tagIds, <int>{tagId});
+      expect(form.dateText, isNotEmpty);
+      expect(form.timeText, isNotEmpty);
+      expect(form.timezoneId, 'Asia/Shanghai');
 
-    // A snapshot is input only: no transaction, no balance change.
-    expect(await rowCount('transactions'), 0);
-    expect(
-      await ledger.store.transactions.accountBalance(accountId),
-      BigInt.zero,
-    );
-  });
+      // A snapshot is input only: no transaction, no balance change.
+      expect(await rowCount('transactions'), 0);
+      expect(
+        await ledger.store.transactions.accountBalance(accountId),
+        BigInt.zero,
+      );
+    },
+  );
 
-  test('automatic saving is debounced and reported only after it lands',
-      () async {
-    await openLedger();
-    final controller = await openForm();
-    controller.amountController.text = '1';
-    controller.amountController.text = '12';
-    controller.amountController.text = '123';
+  test(
+    'automatic saving is debounced and reported only after it lands',
+    () async {
+      await openLedger();
+      final controller = await openForm();
+      controller.amountController.text = '1';
+      controller.amountController.text = '12';
+      controller.amountController.text = '123';
 
-    // Nothing is written inside the quiet window.
-    expect(
-      await ledger.store.drafts.find(DraftSlot.newTransaction),
-      isNull,
-    );
-    expect(controller.draftSaved, isFalse);
+      // Nothing is written inside the quiet window.
+      expect(await ledger.store.drafts.find(DraftSlot.newTransaction), isNull);
+      expect(controller.draftSaved, isFalse);
 
-    await Future<void>.delayed(
-      kDraftAutoSaveDelay + const Duration(milliseconds: 300),
-    );
-    final draft = await ledger.store.drafts.find(DraftSlot.newTransaction);
-    expect(draft, isNotNull);
-    expect(draft!.payload.form!.amountText, '123');
-    expect(controller.draftSaved, isTrue);
-    expect(await rowCount('transaction_drafts'), 1);
-  });
+      await Future<void>.delayed(
+        kDraftAutoSaveDelay + const Duration(milliseconds: 300),
+      );
+      final draft = await ledger.store.drafts.find(DraftSlot.newTransaction);
+      expect(draft, isNotNull);
+      expect(draft!.payload.form!.amountText, '123');
+      expect(controller.draftSaved, isTrue);
+      expect(await rowCount('transaction_drafts'), 1);
+    },
+  );
 
   test('turning automatic saving off stops new snapshots', () async {
     await openLedger(autoSave: false);
@@ -153,17 +155,12 @@ void main() {
     await openLedger();
     await ledger.store.drafts.save(
       DraftSlot.newTransaction,
-      const TransactionDraftPayload.single(
-        DraftFormPayload(amountText: '42'),
-      ),
+      const TransactionDraftPayload.single(DraftFormPayload(amountText: '42')),
     );
 
     final controller = await openForm();
     expect(controller.recoverableDraft, isNotNull);
-    expect(
-      controller.recoverableDraft!.payload.form!.amountText,
-      '42',
-    );
+    expect(controller.recoverableDraft!.payload.form!.amountText, '42');
 
     await controller.discardDraft();
     expect(await ledger.store.drafts.find(DraftSlot.newTransaction), isNull);
@@ -230,7 +227,7 @@ void main() {
 
     test('pending items round trip with their stable identities', () async {
       await openLedger();
-      final viewModel = BatchEntryViewModel(store: ledger.store);
+      final viewModel = newBatchEntryViewModel(ledger.store);
       addTearDown(viewModel.dispose);
       await viewModel.initialize();
       viewModel
@@ -247,7 +244,7 @@ void main() {
       ]);
       expect(draft.payload.items.map((i) => i.joinSequence), <int>[1, 2]);
 
-      final restored = BatchEntryViewModel(store: ledger.store);
+      final restored = newBatchEntryViewModel(ledger.store);
       addTearDown(restored.dispose);
       await restored.initialize();
       final found = await restored.findDraft();
@@ -272,7 +269,7 @@ void main() {
 
     test('a restored adjustment keeps its target balance', () async {
       await openLedger();
-      final viewModel = BatchEntryViewModel(store: ledger.store);
+      final viewModel = newBatchEntryViewModel(ledger.store);
       addTearDown(viewModel.dispose);
       await viewModel.initialize();
       viewModel.upsert(
@@ -289,7 +286,7 @@ void main() {
       );
       await viewModel.flushDraft();
 
-      final restored = BatchEntryViewModel(store: ledger.store);
+      final restored = newBatchEntryViewModel(ledger.store);
       addTearDown(restored.dispose);
       await restored.initialize();
       await restored.restoreDraft((await restored.findDraft())!);
@@ -303,14 +300,14 @@ void main() {
 
     test('a removed identity is never handed to a later item', () async {
       await openLedger();
-      final viewModel = BatchEntryViewModel(store: ledger.store);
+      final viewModel = newBatchEntryViewModel(ledger.store);
       addTearDown(viewModel.dispose);
       await viewModel.initialize();
       final first = viewModel.nextIdentity();
       viewModel.upsert(await item(first.itemKey, first.joinSequence, 100));
       await viewModel.flushDraft();
 
-      final restored = BatchEntryViewModel(store: ledger.store);
+      final restored = newBatchEntryViewModel(ledger.store);
       addTearDown(restored.dispose);
       await restored.initialize();
       await restored.restoreDraft((await restored.findDraft())!);
@@ -327,7 +324,7 @@ void main() {
 
     test('an empty list writes no batch snapshot', () async {
       await openLedger();
-      final viewModel = BatchEntryViewModel(store: ledger.store);
+      final viewModel = newBatchEntryViewModel(ledger.store);
       addTearDown(viewModel.dispose);
       await viewModel.initialize();
       await viewModel.flushDraft();

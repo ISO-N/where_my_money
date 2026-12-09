@@ -1,11 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:where_my_money/domain/models/account_type.dart';
+import 'package:where_my_money/domain/models/category.dart';
 import 'package:where_my_money/domain/models/transaction_kind.dart';
 import 'package:where_my_money/domain/services/account_rules.dart';
 import 'package:where_my_money/domain/services/adjustment_rules.dart';
 import 'package:where_my_money/domain/services/balance_rules.dart';
 import 'package:where_my_money/domain/services/category_name.dart';
-import 'package:where_my_money/domain/services/transaction_rules.dart';
+import 'package:where_my_money/domain/services/transaction_field_rules.dart';
 
 import '../support/fixtures.dart';
 
@@ -218,8 +219,8 @@ void main() {
     });
   });
 
-  group('TransactionRules', () {
-    TransactionValidationContext context({
+  group('TransactionFieldRules', () {
+    Map<String, String> validate({
       required TransactionKind kind,
       int? destinationAccountId,
       int amountMinor = 100,
@@ -228,8 +229,7 @@ void main() {
       required bool hiddenSource,
       bool hiddenDestination = false,
       bool hiddenCategory = false,
-      int? existingCategoryId,
-      int? existingDestinationAccountId,
+      Category? category,
     }) {
       final source = testAccount(id: 1, hidden: hiddenSource);
       final destination = destinationAccountId == null
@@ -239,118 +239,100 @@ void main() {
               hidden: hiddenDestination,
               currency: destinationAccountId == 2 ? cny : usd,
             );
-      final category = categoryId == null
-          ? null
-          : testCategory(id: categoryId, hidden: hiddenCategory);
-      final existing =
-          existingCategoryId == null && existingDestinationAccountId == null
-          ? null
-          : null;
-      return TransactionValidationContext(
-        input: testInput(
-          kind: kind,
-          destinationAccountId: destinationAccountId,
-          amountMinor: amountMinor,
-          destinationAmountMinor: destinationAmountMinor,
-          categoryId: categoryId,
-        ),
+      final selected =
+          category ??
+          (categoryId == null
+              ? null
+              : testCategory(id: categoryId, hidden: hiddenCategory));
+      return TransactionFieldRules.validate(
+        kind: kind,
+        amountMinor: amountMinor,
+        destinationAmountMinor: destinationAmountMinor,
+        requestedDestinationAccountId: destinationAccountId,
+        isOpeningBalance: false,
         source: source,
         destination: destination,
-        category: category,
+        category: selected,
         categoryParent: null,
-        existing: existing,
+        saved: ReferenceRetention.none,
       );
     }
 
     test('accepts a valid expense', () {
-      final errors = TransactionRules.validate(
-        context(kind: TransactionKind.expense, hiddenSource: false),
+      final errors = validate(
+        kind: TransactionKind.expense,
+        hiddenSource: false,
       );
       expect(errors, isEmpty);
     });
 
     test('requires a different destination account for transfers', () {
-      final same = TransactionRules.validate(
-        context(
-          kind: TransactionKind.transfer,
-          destinationAccountId: 1,
-          hiddenSource: false,
-        ),
+      final same = validate(
+        kind: TransactionKind.transfer,
+        destinationAccountId: 1,
+        hiddenSource: false,
       );
       expect(same['destinationAccountId'], isNotNull);
-      final missing = TransactionRules.validate(
-        context(kind: TransactionKind.transfer, hiddenSource: false),
+      final missing = validate(
+        kind: TransactionKind.transfer,
+        hiddenSource: false,
       );
       expect(missing['destinationAccountId'], isNotNull);
     });
 
     test('rejects unequal same currency transfer amounts', () {
-      final errors = TransactionRules.validate(
-        context(
-          kind: TransactionKind.transfer,
-          destinationAccountId: 2,
-          amountMinor: 10000,
-          destinationAmountMinor: 9999,
-          hiddenSource: false,
-        ),
+      final errors = validate(
+        kind: TransactionKind.transfer,
+        destinationAccountId: 2,
+        amountMinor: 10000,
+        destinationAmountMinor: 9999,
+        hiddenSource: false,
       );
       expect(errors['destinationAmount'], isNotNull);
     });
 
     test('requires the received amount for cross currency transfers', () {
-      final errors = TransactionRules.validate(
-        context(
-          kind: TransactionKind.transfer,
-          destinationAccountId: 3,
-          hiddenSource: false,
-        ),
+      final errors = validate(
+        kind: TransactionKind.transfer,
+        destinationAccountId: 3,
+        hiddenSource: false,
       );
       expect(errors['destinationAmount'], isNotNull);
     });
 
     test('rejects hidden references for new selections', () {
-      final errors = TransactionRules.validate(
-        context(
-          kind: TransactionKind.expense,
-          hiddenSource: true,
-          hiddenCategory: true,
-        ),
+      final errors = validate(
+        kind: TransactionKind.expense,
+        hiddenSource: true,
+        hiddenCategory: true,
       );
       expect(errors['sourceAccountId'], isNotNull);
       expect(errors['categoryId'], isNotNull);
     });
 
     test('accepts an adjustment without a category', () {
-      final errors = TransactionRules.validate(
-        context(
-          kind: TransactionKind.adjustment,
-          categoryId: null,
-          amountMinor: -500,
-          hiddenSource: false,
-        ),
+      final errors = validate(
+        kind: TransactionKind.adjustment,
+        categoryId: null,
+        amountMinor: -500,
+        hiddenSource: false,
       );
       expect(errors, isEmpty);
     });
 
     test('rejects a category on an adjustment', () {
-      final errors = TransactionRules.validate(
-        context(kind: TransactionKind.adjustment, hiddenSource: false),
+      final errors = validate(
+        kind: TransactionKind.adjustment,
+        hiddenSource: false,
       );
       expect(errors['categoryId'], isNotNull);
     });
 
     test('rejects a category of another kind', () {
-      final source = testAccount(id: 1);
-      final category = testCategory(kind: TransactionKind.income);
-      final errors = TransactionRules.validate(
-        TransactionValidationContext(
-          input: testInput(kind: TransactionKind.expense),
-          source: source,
-          destination: null,
-          category: category,
-          categoryParent: null,
-          existing: null,
-        ),
+      final errors = validate(
+        kind: TransactionKind.expense,
+        hiddenSource: false,
+        category: testCategory(kind: TransactionKind.income),
       );
       expect(errors['categoryId'], isNotNull);
     });

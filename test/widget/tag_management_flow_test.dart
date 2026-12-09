@@ -541,7 +541,7 @@ class _PickerHostState extends State<_PickerHost> {
               onPressed: () async {
                 final selected = await showTagPicker(
                   context,
-                  store: widget.store,
+                  tags: widget.store.tags,
                   selectedIds: widget.selectedIds,
                   originalHiddenIds: widget.originalHiddenIds,
                   maxSelection: widget.maxSelection,

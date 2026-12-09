@@ -5,6 +5,10 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:image_picker/image_picker.dart';
 
+import '../../domain/models/media_file.dart';
+
+export '../../domain/models/media_file.dart' show PickedMediaFile;
+
 /// Where a user selected a file from.
 enum MediaPickSource {
   /// The Android photo picker.
@@ -12,25 +16,6 @@ enum MediaPickSource {
 
   /// The system file picker (SAF), also used for imported icon files.
   files,
-}
-
-/// One file the user selected.
-///
-/// The path is a readable copy owned by the picking plugin (usually in the
-/// application cache). The media store copies it into the private media root
-/// before the source can change or disappear, so this path is never stored.
-class PickedMediaFile {
-  const PickedMediaFile({
-    required this.path,
-    required this.name,
-    required this.byteSize,
-  });
-
-  final String path;
-  final String name;
-
-  /// Size reported by the picker, or 0 when it did not report one.
-  final int byteSize;
 }
 
 /// Result of a picker request, including the cancelled and recovered states.
@@ -72,8 +57,9 @@ const int kMaxPickedImages = 10;
 ///
 /// Kept as a callback so tests can supply a fake without a running platform
 /// channel.
-typedef PlatformFilePickCallback =
-    Future<List<PlatformFile>> Function(List<String> extensions);
+typedef PlatformFilePickCallback = Future<List<PlatformFile>> Function(
+  List<String> extensions,
+);
 
 /// [MediaPicker] backed by `image_picker` and `file_picker`.
 class PlatformMediaPicker implements MediaPicker {
@@ -159,7 +145,9 @@ class PlatformMediaPicker implements MediaPicker {
       if (files == null || files.isEmpty) {
         return const <PickedMediaFile>[];
       }
-      return <PickedMediaFile>[for (final file in files) await _fromXFile(file)];
+      return <PickedMediaFile>[
+        for (final file in files) await _fromXFile(file),
+      ];
     } on Object {
       // A lost result that cannot be read is simply not recovered; the user
       // keeps the saved form and can pick the image again.

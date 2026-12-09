@@ -1,5 +1,4 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:where_my_money/data/platform/media_picker.dart';
 import 'package:where_my_money/domain/models/account_type.dart';
 import 'package:where_my_money/domain/models/media_file.dart';
 import 'package:where_my_money/domain/models/transaction_attachment.dart';
@@ -14,6 +13,7 @@ import 'package:where_my_money/ui/features/ledger/view_models/transaction_form_c
 
 import '../support/media_fixtures.dart';
 import '../support/test_ledger.dart';
+import '../support/controller_wiring.dart';
 
 void main() {
   late TestLedger ledger;
@@ -55,8 +55,8 @@ void main() {
   }
 
   Future<TransactionFormController> openForm({int? transactionId}) async {
-    final controller = TransactionFormController(
-      store: ledger.store,
+    final controller = newTransactionFormController(
+      ledger.store,
       transactionId: transactionId,
       initialAccountId: accountId,
     );
@@ -85,31 +85,35 @@ void main() {
     );
   }
 
-  test('restoring repairs a deleted account and keeps every other input',
-      () async {
-    await openLedger();
-    await ledger.store.drafts.save(
-      DraftSlot.newTransaction,
-      TransactionDraftPayload.single(
-        formWith(sourceAccountId: 999, categoryIdValue: categoryId),
-      ),
-    );
-    final controller = await openForm();
-    final report = await controller.restoreDraft(controller.recoverableDraft!);
+  test(
+    'restoring repairs a deleted account and keeps every other input',
+    () async {
+      await openLedger();
+      await ledger.store.drafts.save(
+        DraftSlot.newTransaction,
+        TransactionDraftPayload.single(
+          formWith(sourceAccountId: 999, categoryIdValue: categoryId),
+        ),
+      );
+      final controller = await openForm();
+      final report = await controller.restoreDraft(
+        controller.recoverableDraft!,
+      );
 
-    expect(report.hasProblems, isTrue);
-    expect(report.problems.join(), contains('账户'));
-    expect(controller.sourceId, isNull);
-    expect(controller.fieldErrors['sourceAccountId'], isNotNull);
-    // The rest is preserved for correction.
-    expect(controller.amountController.text, '30');
-    expect(controller.noteController.text, '保留我');
-    expect(controller.category!.id, categoryId);
-    expect(controller.date, DateTime(2026, 6, 10));
-    expect(controller.time.hour, 9);
-    expect(controller.time.minute, 30);
-    expect(controller.timezoneId, 'Asia/Shanghai');
-  });
+      expect(report.hasProblems, isTrue);
+      expect(report.problems.join(), contains('账户'));
+      expect(controller.sourceId, isNull);
+      expect(controller.fieldErrors['sourceAccountId'], isNotNull);
+      // The rest is preserved for correction.
+      expect(controller.amountController.text, '30');
+      expect(controller.noteController.text, '保留我');
+      expect(controller.category!.id, categoryId);
+      expect(controller.date, DateTime(2026, 6, 10));
+      expect(controller.time.hour, 9);
+      expect(controller.time.minute, 30);
+      expect(controller.timezoneId, 'Asia/Shanghai');
+    },
+  );
 
   test('a deleted category is cleared and located', () async {
     await openLedger();
@@ -185,43 +189,47 @@ void main() {
     expect(controller.amountController.text, '30');
   });
 
-  test('an edit slot for a deleted transaction is dropped, not replaced',
-      () async {
-    await openLedger();
-    await ledger.store.drafts.save(
-      DraftSlot.edit(4242),
-      TransactionDraftPayload.single(
-        formWith(sourceAccountId: accountId, categoryIdValue: categoryId),
-      ),
-    );
+  test(
+    'an edit slot for a deleted transaction is dropped, not replaced',
+    () async {
+      await openLedger();
+      await ledger.store.drafts.save(
+        DraftSlot.edit(4242),
+        TransactionDraftPayload.single(
+          formWith(sourceAccountId: accountId, categoryIdValue: categoryId),
+        ),
+      );
 
-    final controller = await openForm(transactionId: 4242);
-    expect(controller.recoverableDraft, isNull);
-    expect(await ledger.store.drafts.find(DraftSlot.edit(4242)), isNull);
-    // Nothing was created as a replacement.
-    final rows = await ledger.database
-        .customSelect('SELECT COUNT(*) AS c FROM transactions')
-        .getSingle();
-    expect(rows.read<int>('c'), 0);
-  });
+      final controller = await openForm(transactionId: 4242);
+      expect(controller.recoverableDraft, isNull);
+      expect(await ledger.store.drafts.find(DraftSlot.edit(4242)), isNull);
+      // Nothing was created as a replacement.
+      final rows = await ledger.database
+          .customSelect('SELECT COUNT(*) AS c FROM transactions')
+          .getSingle();
+      expect(rows.read<int>('c'), 0);
+    },
+  );
 
-  test('recovered picker results join the form and the next snapshot',
-      () async {
-    await openLedger();
-    ledger.picker.recovered = <PickedMediaFile>[
-      pickedMedia(ledger.platform, 'lost-a.png', pngBytes(padding: 20)),
-      pickedMedia(ledger.platform, 'lost-b.png', pngBytes(padding: 40)),
-    ];
-    final controller = await openForm();
-    final accepted = await controller.recoverLostImages();
+  test(
+    'recovered picker results join the form and the next snapshot',
+    () async {
+      await openLedger();
+      ledger.picker.recovered = <PickedMediaFile>[
+        pickedMedia(ledger.platform, 'lost-a.png', pngBytes(padding: 20)),
+        pickedMedia(ledger.platform, 'lost-b.png', pngBytes(padding: 40)),
+      ];
+      final controller = await openForm();
+      final accepted = await controller.recoverLostImages();
 
-    expect(accepted, 2);
-    expect(controller.attachments, hasLength(2));
-    await controller.flushDraft();
-    final draft = await ledger.store.drafts.find(DraftSlot.newTransaction);
-    expect(draft!.imagesFor('').length, 2);
-    expect(controller.recoverableDraft, isNull);
-  });
+      expect(accepted, 2);
+      expect(controller.attachments, hasLength(2));
+      await controller.flushDraft();
+      final draft = await ledger.store.drafts.find(DraftSlot.newTransaction);
+      expect(draft!.imagesFor('').length, 2);
+      expect(controller.recoverableDraft, isNull);
+    },
+  );
 
   test('restoring an edit draft prefills the saved values', () async {
     await openLedger();

@@ -12,7 +12,8 @@ import 'package:where_my_money/domain/models/account_type.dart';
 import 'package:where_my_money/domain/models/transaction_kind.dart';
 import 'package:where_my_money/domain/repositories/account_repository.dart';
 import 'package:where_my_money/domain/repositories/category_repository.dart';
-import 'package:where_my_money/ui/features/ledger/view_models/transaction_form_controller.dart';
+
+import '../test/support/controller_wiring.dart';
 
 /// Real private root under the device temporary directory.
 class _DevicePlatform implements LedgerPlatform {
@@ -47,7 +48,14 @@ class _FilePicker implements MediaPicker {
 }
 
 Uint8List _png({int padding = 32}) => Uint8List.fromList(<int>[
-  0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+  0x89,
+  0x50,
+  0x4E,
+  0x47,
+  0x0D,
+  0x0A,
+  0x1A,
+  0x0A,
   ...List<int>.filled(padding, 0x00),
 ]);
 
@@ -109,8 +117,8 @@ void main() {
     // ---- an image survives removing the original file ----------------------
     final picked = await _writePicked(root, 'receipt.png', _png());
     picker.next = <PickedMediaFile>[picked];
-    final controller = TransactionFormController(
-      store: store,
+    final controller = newTransactionFormController(
+      store,
       initialAccountId: accountId,
     );
     addTearDown(controller.dispose);
@@ -143,8 +151,8 @@ void main() {
         byteSize: 0,
       ),
     ];
-    final edit = TransactionFormController(
-      store: store,
+    final edit = newTransactionFormController(
+      store,
       transactionId: transactionId,
     );
     addTearDown(edit.dispose);
@@ -155,7 +163,7 @@ void main() {
     expect(await store.mediaFiles.exists(relativePath), isTrue);
 
     // ---- a draft survives closing and reopening the ledger -----------------
-    final draftController = TransactionFormController(store: store);
+    final draftController = newTransactionFormController(store);
     addTearDown(draftController.dispose);
     await draftController.load();
     draftController.amountController.text = '88.50';
@@ -213,17 +221,16 @@ void main() {
     );
     // The same library item is referenced three times and cannot be deleted.
     expect(await store.icons.usages(icon.id), hasLength(3));
-    await expectLater(
-      store.icons.deleteIcon(icon.id),
-      throwsA(isA<Object>()),
-    );
+    await expectLater(store.icons.deleteIcon(icon.id), throwsA(isA<Object>()));
 
     // ---- an SVG icon also survives a reopen -------------------------------
     final svgIcon = await store.icons.importIcon(
       name: '集成 SVG',
-      file: await _writePicked(root, 'star.svg', Uint8List.fromList(
-        _svg.codeUnits,
-      )),
+      file: await _writePicked(
+        root,
+        'star.svg',
+        Uint8List.fromList(_svg.codeUnits),
+      ),
     );
     expect(svgIcon.mimeType, 'image/svg+xml');
     await store.close();
@@ -257,9 +264,5 @@ Future<PickedMediaFile> _writePicked(
   await directory.create(recursive: true);
   final file = File(p.join(directory.path, name));
   await file.writeAsBytes(bytes, flush: true);
-  return PickedMediaFile(
-    path: file.path,
-    name: name,
-    byteSize: bytes.length,
-  );
+  return PickedMediaFile(path: file.path, name: name, byteSize: bytes.length);
 }

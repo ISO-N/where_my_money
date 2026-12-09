@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../app/ledger_preferences.dart';
+import '../../../core/async_part.dart';
+import '../../../core/ledger_preferences.dart';
 import '../../../../domain/models/account.dart';
 import '../../../../domain/models/asset_trends.dart';
 import '../../../../domain/models/currency.dart';
@@ -16,6 +17,7 @@ import '../../../../domain/repositories/transaction_repository.dart';
 import '../../../../domain/services/asset_trends_rules.dart';
 import '../../../../domain/services/overview_layout_rules.dart';
 import '../../../../domain/services/statistics_rules.dart';
+import '../../../../domain/time/local_months.dart';
 
 /// State of the overview component area of the accounts page.
 ///
@@ -24,6 +26,15 @@ import '../../../../domain/services/statistics_rules.dart';
 /// and this view model performs each read at most once per load. Edit mode keeps
 /// a draft layout, so adding, copying, moving or resizing a component never
 /// writes until the user saves, and never touches an account.
+/// Facts the overview layout last read.
+typedef OverviewSnapshot = ({
+  AccountsOverview? accountOverview,
+  List<StatisticsFlowFact>? flowFacts,
+  List<StatisticsTagFact>? tagFacts,
+  StatisticsBalanceFacts? balanceFacts,
+  List<TransactionListItem> recent,
+});
+
 class OverviewViewModel extends ChangeNotifier {
   OverviewViewModel({
     required this.accounts,
@@ -46,17 +57,11 @@ class OverviewViewModel extends ChangeNotifier {
   OverviewLayout _layout = OverviewLayout.defaultLayout;
   OverviewLayout? _draft;
   bool? _collapsedOverride;
-  bool _loading = true;
-  bool _loaded = false;
   bool _disposed = false;
-  Object? _error;
   int _requestSequence = 0;
 
-  AccountsOverview? _accountOverview;
-  List<StatisticsFlowFact>? _flowFacts;
-  List<StatisticsTagFact>? _tagFacts;
-  StatisticsBalanceFacts? _balanceFacts;
-  List<TransactionListItem> _recent = const <TransactionListItem>[];
+  AsyncPart<OverviewSnapshot> _part =
+      const AsyncPart<OverviewSnapshot>.loading();
 
   /// Data the last load read, for the empty edit state and for tests.
   OverviewDataPlan _plan = OverviewDataPlan.none;
@@ -83,11 +88,14 @@ class OverviewViewModel extends ChangeNotifier {
   /// Whether the layout was ever saved by the user.
   bool get isCustomised => preferences.overviewLayout != null;
 
-  bool get isLoading => _loading;
+  bool get isLoading => _part.isLoading;
 
-  bool get isInitialLoad => _loading && !_loaded;
+  bool get isInitialLoad => _part.isInitialLoad;
 
-  Object? get error => _error;
+  Object? get error => _part.error;
+
+  /// Loading, failure and last facts of the dashboard.
+  AsyncPart<OverviewSnapshot> get part => _part;
 
   Currency? currencyFor(String code) => currencies.find(code);
 
@@ -203,20 +211,21 @@ class OverviewViewModel extends ChangeNotifier {
   /// Data plan of the saved layout, visible for the empty-state explanation.
   OverviewDataPlan get plan => _plan;
 
-  AccountsOverview? get accountOverview => _accountOverview;
+  AccountsOverview? get accountOverview => _part.value?.accountOverview;
 
   List<StatisticsFlowFact> get flowFacts =>
-      _flowFacts ?? const <StatisticsFlowFact>[];
+      _part.value?.flowFacts ?? const <StatisticsFlowFact>[];
 
   List<StatisticsTagFact> get tagFacts =>
-      _tagFacts ?? const <StatisticsTagFact>[];
+      _part.value?.tagFacts ?? const <StatisticsTagFact>[];
 
-  StatisticsBalanceFacts? get balanceFacts => _balanceFacts;
+  StatisticsBalanceFacts? get balanceFacts => _part.value?.balanceFacts;
 
-  List<TransactionListItem> get recentTransactions => _recent;
+  List<TransactionListItem> get recentTransactions =>
+      _part.value?.recent ?? const <TransactionListItem>[];
 
   AssetTrend? get assetTrend {
-    final facts = _balanceFacts;
+    final facts = _part.value?.balanceFacts;
     if (facts == null) {
       return null;
     }
@@ -227,7 +236,11 @@ class OverviewViewModel extends ChangeNotifier {
   StatisticsRange get _trendRange {
     final months = _plan.flowTrendMonths == 0 ? 1 : _plan.flowTrendMonths;
     final start = DateTime.utc(today.year, today.month - (months - 1), 1);
-    final end = DateTime.utc(today.year, today.month, _daysInMonth());
+    final end = DateTime.utc(
+      today.year,
+      today.month,
+      daysInMonth(today.year, today.month),
+    );
     return StatisticsRange(
       period: StatisticsPeriod.custom,
       startLocalDate: formatLocalDate(start),
@@ -257,11 +270,13 @@ class OverviewViewModel extends ChangeNotifier {
     period: StatisticsPeriod.month,
     startLocalDate: formatLocalDate(DateTime.utc(today.year, today.month, 1)),
     endLocalDate: formatLocalDate(
-      DateTime.utc(today.year, today.month, _daysInMonth()),
+      DateTime.utc(
+        today.year,
+        today.month,
+        daysInMonth(today.year, today.month),
+      ),
     ),
   );
-
-  int _daysInMonth() => DateTime.utc(today.year, today.month + 1, 0).day;
 
   /// Overview of [range], folded from the facts of the last load.
   StatisticsOverview overviewOf(StatisticsRange range) =>
@@ -321,18 +336,17 @@ class OverviewViewModel extends ChangeNotifier {
   Future<void> load() async {
     final request = ++_requestSequence;
     _plan = OverviewLayoutRules.plan(layout: _layout, today: today);
-    _loading = true;
-    _error = null;
+    _part = _part.withLoading();
     _notify();
     if (!_plan.needsRead) {
       // Nothing on screen means nothing to read; the rest of the page stays.
-      _accountOverview = null;
-      _flowFacts = null;
-      _tagFacts = null;
-      _balanceFacts = null;
-      _recent = const <TransactionListItem>[];
-      _loading = false;
-      _loaded = true;
+      _part = const AsyncPart<OverviewSnapshot>.ready((
+        accountOverview: null,
+        flowFacts: null,
+        tagFacts: null,
+        balanceFacts: null,
+        recent: <TransactionListItem>[],
+      ));
       _notify();
       return;
     }
@@ -371,20 +385,20 @@ class OverviewViewModel extends ChangeNotifier {
       if (request != _requestSequence) {
         return;
       }
-      _accountOverview = accountOverview;
-      _flowFacts = flowFacts;
-      _tagFacts = tagFacts;
-      _balanceFacts = balanceFacts;
-      _recent = recent;
+      _part = AsyncPart<OverviewSnapshot>.ready((
+        accountOverview: accountOverview,
+        flowFacts: flowFacts,
+        tagFacts: tagFacts,
+        balanceFacts: balanceFacts,
+        recent: recent,
+      ));
     } on Object catch (error) {
       if (request != _requestSequence) {
         return;
       }
-      _error = error;
+      _part = _part.withFailure(error);
     } finally {
       if (request == _requestSequence) {
-        _loading = false;
-        _loaded = true;
         _notify();
       }
     }

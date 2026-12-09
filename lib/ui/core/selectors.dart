@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../app/ledger_store.dart';
+import '../../data/media/media_file_store.dart';
+import '../../domain/repositories/custom_icon_repository.dart';
 import '../../domain/models/account.dart';
 import '../../domain/models/category.dart';
 import '../../domain/models/tag.dart';
@@ -187,7 +188,10 @@ class TagField extends StatelessWidget {
           helperText: helper,
         ),
         child: tags.isEmpty
-            ? Text(placeholder, style: TextStyle(color: scheme.onSurfaceVariant))
+            ? Text(
+                placeholder,
+                style: TextStyle(color: scheme.onSurfaceVariant),
+              )
             : Wrap(
                 spacing: 6,
                 runSpacing: 4,
@@ -216,7 +220,8 @@ class TagField extends StatelessWidget {
 class CategoryTreeView extends StatefulWidget {
   const CategoryTreeView({
     super.key,
-    required this.store,
+    required this.icons,
+    required this.mediaFiles,
     required this.trees,
     this.onSelect,
     this.selectedId,
@@ -231,7 +236,8 @@ class CategoryTreeView extends StatefulWidget {
     this.dense = false,
   });
 
-  final LedgerStore store;
+  final CustomIconRepository icons;
+  final MediaFileStore mediaFiles;
   final List<CategoryTree> trees;
 
   /// Called when a child row is chosen, or when the parent row is chosen while
@@ -264,7 +270,9 @@ class _CategoryTreeViewState extends State<CategoryTreeView> {
     else
       for (final tree in widget.trees)
         if (widget.selectedId != null &&
-            tree.children.any((Category child) => child.id == widget.selectedId))
+            tree.children.any(
+              (Category child) => child.id == widget.selectedId,
+            ))
           tree.root.id,
   };
 
@@ -323,10 +331,7 @@ class _CategoryTreeViewState extends State<CategoryTreeView> {
         _defaultTrailing(scheme, row);
     return ListTile(
       dense: widget.dense,
-      contentPadding: EdgeInsets.only(
-        left: 16 + (row.depth * 24),
-        right: 16,
-      ),
+      contentPadding: EdgeInsets.only(left: 16 + (row.depth * 24), right: 16),
       leading: _avatar(category, row.isRoot, scheme),
       title: Text(
         row.label,
@@ -362,8 +367,7 @@ class _CategoryTreeViewState extends State<CategoryTreeView> {
     return selected ? const Icon(Icons.check) : null;
   }
 
-  static String _defaultParentLabel(Category root) =>
-      '选择一级分类「${root.name}」';
+  static String _defaultParentLabel(Category root) => '选择一级分类「${root.name}」';
 
   Widget _avatar(Category category, bool isRoot, ColorScheme scheme) {
     final color = Color(0xFF000000 | category.colorRgb);
@@ -372,7 +376,8 @@ class _CategoryTreeViewState extends State<CategoryTreeView> {
       backgroundColor: color.withValues(alpha: 0.15),
       foregroundColor: color,
       child: IconSelectionView(
-        store: widget.store,
+        icons: widget.icons,
+        mediaFiles: widget.mediaFiles,
         builtinIconKey: category.builtinIconKey,
         customIconId: category.customIconId,
         size: isRoot ? 18 : 16,

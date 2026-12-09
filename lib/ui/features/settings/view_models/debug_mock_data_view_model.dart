@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../app/ledger_store.dart';
+import '../../../../domain/time/ledger_time_service.dart';
+import '../../../../domain/use_cases/generate_mock_data_use_case.dart';
 import '../../../../domain/models/ledger_failure.dart';
 import '../../../../domain/models/ledger_time.dart';
 import '../../../../domain/models/mock_data_config.dart';
@@ -12,14 +13,15 @@ import '../../../../domain/models/transaction_kind.dart';
 /// built from them is the same immutable model the use case validates, so the
 /// page cannot submit anything the generator would reject.
 class DebugMockDataViewModel extends ChangeNotifier {
-  DebugMockDataViewModel({required this.store}) {
+  DebugMockDataViewModel({required this.mockData, required this.timeService}) {
     final today = _today();
     final preset = MockDataConfig.initial().resolveDateRange(today);
     _startText = MockDataConfig.formatDate(preset.start);
     _endText = MockDataConfig.formatDate(preset.end);
   }
 
-  final LedgerStore store;
+  final GenerateMockDataUseCase mockData;
+  final LedgerTimeService timeService;
 
   static const int _defaultCount = MockDataLimits.defaultCount;
 
@@ -158,7 +160,7 @@ class DebugMockDataViewModel extends ChangeNotifier {
     _submitting = true;
     notifyListeners();
     try {
-      final result = await store.mockData.generate(config);
+      final result = await mockData.generate(config);
       _submitting = false;
       _message = '已生成 ${result.writtenCount} 笔流水';
       notifyListeners();
@@ -213,7 +215,7 @@ class DebugMockDataViewModel extends ChangeNotifier {
     );
   }
 
-  DateTime _today() => parseLocalDate(store.timeService.deviceNow().localDate);
+  DateTime _today() => parseLocalDate(timeService.deviceNow().localDate);
 
   /// Drops one field error; returns whether it actually removed one.
   bool _clearFieldError(String field) {

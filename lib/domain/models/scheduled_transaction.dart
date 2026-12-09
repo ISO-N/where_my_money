@@ -1,3 +1,4 @@
+import '../time/local_months.dart';
 import 'ledger_time.dart';
 import 'transaction_kind.dart';
 import 'transaction_template.dart';
@@ -605,11 +606,6 @@ class ScheduledCalendarEntry {
   bool get isPredicted => status == null;
 
   String get nominalDateKey => formatLocalDate(nominalDate);
-}
-
-/// Days in [month] of [year], counting February in leap years.
-int daysInMonth(int year, int month) {
-  return DateTime.utc(year, month + 1, 0).day;
 }
 
 /// Readable origin of one automatically posted transaction.

@@ -1,12 +1,13 @@
 import 'package:material_ui/material_ui.dart' show ChangeNotifier;
 
-import '../../../../app/ledger_store.dart';
 import '../../../../domain/models/account_reconciliation.dart';
 import '../../../../domain/models/currency.dart';
 import '../../../../domain/models/ledger_failure.dart';
 import '../../../../domain/models/ledger_time.dart';
 import '../../../../domain/money/money.dart';
+import '../../../../domain/time/ledger_time_service.dart';
 import '../../../../domain/use_cases/reconcile_account_use_case.dart';
+import '../../../core/async_part.dart';
 
 /// Page state of one account reconciliation.
 ///
@@ -21,27 +22,28 @@ import '../../../../domain/use_cases/reconcile_account_use_case.dart';
 /// trigger a read, never a replay.
 class AccountReconciliationController extends ChangeNotifier {
   AccountReconciliationController({
-    required this.store,
+    required this.timeService,
     required this.accountId,
-    ReconcileAccountUseCase? reconcile,
-  }) : _reconcile = reconcile ?? store.reconcile {
-    final today = store.timeService.deviceNow();
+    required this.reconcile,
+  }) {
+    final today = timeService.deviceNow();
     final date = parseLocalDate(today.localDate);
     _startDateText = formatLocalDate(DateTime.utc(date.year, date.month, 1));
     _endDateText = formatLocalDate(date);
     _timezoneId = today.timezoneId;
   }
 
-  final LedgerStore store;
+  final LedgerTimeService timeService;
   final int accountId;
-  final ReconcileAccountUseCase _reconcile;
+  final ReconcileAccountUseCase reconcile;
 
   late String _startDateText;
   late String _endDateText;
   late String _timezoneId;
 
   ReconciliationPreview? _preview;
-  AccountReconciliationSummary? _summary;
+  AsyncPart<AccountReconciliationSummary> _part =
+      const AsyncPart<AccountReconciliationSummary>.loading();
   bool _loading = true;
   bool _submitting = false;
   String? _message;
@@ -58,8 +60,11 @@ class AccountReconciliationController extends ChangeNotifier {
   String get timezoneId => _timezoneId;
 
   ReconciliationPreview? get preview => _preview;
-  AccountReconciliationSummary? get summary => _summary;
+  AccountReconciliationSummary? get summary => _part.value;
   bool get loading => _loading;
+
+  /// Loading, failure and last summary of the page.
+  AsyncPart<AccountReconciliationSummary> get part => _part;
   bool get submitting => _submitting;
 
   /// Informational feedback of the last action.
@@ -77,29 +82,26 @@ class AccountReconciliationController extends ChangeNotifier {
   bool get unknownResult => _unknownResult;
 
   bool get canConfirm =>
-      !_submitting &&
-      !_loading &&
-      _preview != null &&
-      _preview!.canConfirm;
+      !_submitting && !_loading && _preview != null && _preview!.canConfirm;
 
-  bool get needsReview => _summary?.state?.needsReview ?? false;
+  bool get needsReview => summary?.state?.needsReview ?? false;
 
   /// Earliest instant still needing a review, null when clean.
-  int? get reviewFromMs => _summary?.state?.reviewFromMs;
+  int? get reviewFromMs => summary?.state?.reviewFromMs;
 
   /// Original cutoff a review must cover, null when clean.
-  int? get reviewCutoffAtMs => _summary?.state?.cutoffAtMs;
+  int? get reviewCutoffAtMs => summary?.state?.cutoffAtMs;
 
   /// Last confirmed day text, null when never reconciled.
-  String? get confirmedLocalDate => _summary?.state?.confirmedLocalDate;
+  String? get confirmedLocalDate => summary?.state?.confirmedLocalDate;
 
-  String? get confirmedTimezoneId => _summary?.state?.timezoneId;
+  String? get confirmedTimezoneId => summary?.state?.timezoneId;
 
   String get currencyCode =>
-      _preview?.currencyCode ?? _summary?.currencyCode ?? '';
+      _preview?.currencyCode ?? summary?.currencyCode ?? '';
 
   int get currencyMinorDigits =>
-      _preview?.currencyMinorDigits ?? _summary?.currencyMinorDigits ?? 2;
+      _preview?.currencyMinorDigits ?? summary?.currencyMinorDigits ?? 2;
 
   /// Formats [minor] with the account currency, matching the ledger formatting.
   String formatAmount(BigInt minor) {
@@ -115,10 +117,8 @@ class AccountReconciliationController extends ChangeNotifier {
   }
 
   /// Renders [instantMs] in the selected reconciliation zone.
-  LedgerTime wallClockAt(int instantMs) => store.timeService.wallClockAt(
-    instantMs: instantMs,
-    timezoneId: _timezoneId,
-  );
+  LedgerTime wallClockAt(int instantMs) =>
+      timeService.wallClockAt(instantMs: instantMs, timezoneId: _timezoneId);
 
   Future<void> initialize() async {
     await load();
@@ -136,16 +136,15 @@ class AccountReconciliationController extends ChangeNotifier {
     _fieldErrors = const <String, String>{};
     _notify();
     try {
-      final summary = await _reconcile.loadSummary(accountId);
+      final summary = await reconcile.loadSummary(accountId);
       if (_disposed || generation != _generation) {
         return;
       }
-      _summary = summary;
       if (!_initialized) {
         _initialized = true;
         _applyInitialConditions(summary);
       }
-      final preview = await _reconcile.preview(
+      final preview = await reconcile.preview(
         accountId: accountId,
         startDate: _startDateText,
         endDate: _endDateText,
@@ -155,6 +154,7 @@ class AccountReconciliationController extends ChangeNotifier {
         return;
       }
       _preview = preview;
+      _part = AsyncPart<AccountReconciliationSummary>.ready(summary);
       _loading = false;
       _notify();
     } on LedgerFailure catch (failure) {
@@ -163,15 +163,17 @@ class AccountReconciliationController extends ChangeNotifier {
       }
       _loading = false;
       _preview = null;
+      _part = _part.withFailure(failure);
       _errorMessage = failure.message;
       _fieldErrors = failure.fieldErrors;
       _notify();
-    } on Object {
+    } on Object catch (error) {
       if (_disposed || generation != _generation) {
         return;
       }
       _loading = false;
       _preview = null;
+      _part = _part.withFailure(error);
       _errorMessage = '无法读取对账数据，请重试';
       _notify();
     }
@@ -232,7 +234,7 @@ class AccountReconciliationController extends ChangeNotifier {
     _unknownResult = false;
     _notify();
     try {
-      final result = await _reconcile.confirm(current.token);
+      final result = await reconcile.confirm(current.token);
       if (_disposed) {
         return;
       }
@@ -246,10 +248,7 @@ class AccountReconciliationController extends ChangeNotifier {
           _preview = preview;
           _message = message;
           _notify();
-        case ReconciliationCoverageInsufficient(
-          :final preview,
-          :final message,
-        ):
+        case ReconciliationCoverageInsufficient(:final preview, :final message):
           _preview = preview;
           _errorMessage = message;
           _notify();
@@ -297,12 +296,12 @@ class AccountReconciliationController extends ChangeNotifier {
 
   Future<void> _refreshAfterSave() async {
     try {
-      final summary = await _reconcile.loadSummary(accountId);
+      final summary = await reconcile.loadSummary(accountId);
       if (_disposed) {
         return;
       }
-      _summary = summary;
-      final preview = await _reconcile.preview(
+      _part = AsyncPart<AccountReconciliationSummary>.ready(summary);
+      final preview = await reconcile.preview(
         accountId: accountId,
         startDate: _startDateText,
         endDate: _endDateText,
@@ -327,11 +326,11 @@ class AccountReconciliationController extends ChangeNotifier {
 
   Future<void> _readStateOnly() async {
     try {
-      final summary = await _reconcile.loadSummary(accountId);
+      final summary = await reconcile.loadSummary(accountId);
       if (_disposed) {
         return;
       }
-      _summary = summary;
+      _part = AsyncPart<AccountReconciliationSummary>.ready(summary);
       _notify();
     } on Object {
       // The ledger still cannot be read; keep the unknown result message.

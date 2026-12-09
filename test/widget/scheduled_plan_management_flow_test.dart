@@ -14,6 +14,7 @@ import 'package:where_my_money/ui/features/plans/views/template_dependency_page.
 import '../support/scheduled_fixtures.dart';
 import '../support/test_ledger.dart';
 import '../support/viewport.dart';
+import '../support/page_wiring.dart';
 
 Future<void> _pumpApp(WidgetTester tester, TestLedger ledger) async {
   await tester.pumpWidget(
@@ -347,7 +348,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: TemplateDependencyPage(
-            store: ledger.store,
+            deps: plansDepsFor(ledger.store),
             dependency: dependency,
           ),
         ),
@@ -451,7 +452,7 @@ void main() {
                 onPressed: () => Navigator.of(context).push<void>(
                   MaterialPageRoute<void>(
                     builder: (BuildContext context) => ScheduledOccurrencePage(
-                      store: ledger.store,
+                      deps: plansDepsFor(ledger.store),
                       occurrenceId: occurrence.id,
                     ),
                   ),

@@ -2,7 +2,6 @@ import '../../domain/models/account_migration.dart';
 import '../../domain/models/currency.dart';
 import '../../domain/models/ledger_failure.dart';
 import '../../domain/models/transaction_change.dart';
-import '../../domain/models/transaction_record.dart';
 import '../../domain/repositories/account_reconciliation_repository.dart';
 import '../../domain/time/ledger_time_service.dart';
 import '../database/app_database.dart';
@@ -27,10 +26,7 @@ class DriftAccountTransactionMigrationRepository
     required this.timeSource,
     required CurrencyLookup currencies,
     int queryChunkSize = kTransactionQueryChunkSize,
-  }) : reads = AccountLedgerReads(
-         database: database,
-         pageSize: queryChunkSize,
-       ),
+  }) : reads = AccountLedgerReads(database: database, pageSize: queryChunkSize),
        writeStore = TransactionWriteStore(
          database: database,
          currencies: currencies,
@@ -68,9 +64,7 @@ class DriftAccountTransactionMigrationRepository
   ) {
     return writeQueue.run(() {
       return database.transaction(() async {
-        final source = await reads.snapshotOrNull(
-          confirmation.sourceAccountId,
-        );
+        final source = await reads.snapshotOrNull(confirmation.sourceAccountId);
         if (source == null) {
           return AccountMigrationResult(
             status: AccountMigrationStatus.rejected,
@@ -79,9 +73,7 @@ class DriftAccountTransactionMigrationRepository
             message: '来源账户已不存在，本次迁移没有执行',
           );
         }
-        final target = await reads.snapshotOrNull(
-          confirmation.targetAccountId,
-        );
+        final target = await reads.snapshotOrNull(confirmation.targetAccountId);
         if (target == null) {
           return AccountMigrationResult(
             status: AccountMigrationStatus.rejected,
@@ -110,7 +102,8 @@ class DriftAccountTransactionMigrationRepository
             source.currencyMinorDigits !=
                 confirmation.sourceCurrencyMinorDigits ||
             target.currencyCode != confirmation.targetCurrencyCode ||
-            target.currencyMinorDigits != confirmation.targetCurrencyMinorDigits) {
+            target.currencyMinorDigits !=
+                confirmation.targetCurrencyMinorDigits) {
           return AccountMigrationResult(
             status: AccountMigrationStatus.stale,
             preview: preview,
@@ -154,7 +147,6 @@ class DriftAccountTransactionMigrationRepository
 
         final now = timeSource.nowUtc().millisecondsSinceEpoch;
         final before = await writeStore.recordsByIds(preview.transactionIds);
-        final after = <int, TransactionRecord>{};
         final relatedAccounts = <int>{source.accountId, target.accountId};
         for (final id in preview.transactionIds) {
           final record = before[id];
@@ -163,16 +155,6 @@ class DriftAccountTransactionMigrationRepository
             // transaction rolls back, so nothing is half migrated.
             throw LedgerFailure.notFound('流水不存在');
           }
-          after[id] = record.copyWith(
-            sourceAccountId: record.sourceAccountId == source.accountId
-                ? target.accountId
-                : record.sourceAccountId,
-            destinationAccountId:
-                record.destinationAccountId == source.accountId
-                ? target.accountId
-                : record.destinationAccountId,
-            updatedAtMs: now,
-          );
           relatedAccounts
             ..add(record.sourceAccountId)
             ..add(record.destinationAccountId ?? record.sourceAccountId);
@@ -180,7 +162,11 @@ class DriftAccountTransactionMigrationRepository
 
         // One in place statement per chunk: identity and every other column
         // stay untouched.
-        for (var start = 0; start < preview.transactionIds.length; start += _queryChunkSize) {
+        for (
+          var start = 0;
+          start < preview.transactionIds.length;
+          start += _queryChunkSize
+        ) {
           final end = start + _queryChunkSize;
           final chunk = preview.transactionIds.sublist(
             start,
@@ -188,7 +174,10 @@ class DriftAccountTransactionMigrationRepository
                 ? preview.transactionIds.length
                 : end,
           );
-          final placeholders = List<String>.filled(chunk.length, '?').join(', ');
+          final placeholders = List<String>.filled(
+            chunk.length,
+            '?',
+          ).join(', ');
           await database.customStatement(
             'UPDATE transactions SET '
             'source_account_id = CASE WHEN source_account_id = ? '
@@ -207,12 +196,14 @@ class DriftAccountTransactionMigrationRepository
           );
         }
 
+        // Effects must see the stored rows, not a prediction of the update.
+        final after = await writeStore.recordsByIds(preview.transactionIds);
         await writeStore.applyWriteEffects(
           changes: <TransactionWriteChange>[
             for (final id in preview.transactionIds)
               TransactionWriteChange(
                 before: before[id],
-                after: after[id],
+                after: after[id] ?? (throw LedgerFailure.notFound('流水不存在')),
                 tagIdsBefore: const <int>{},
                 tagIdsAfter: const <int>{},
               ),
@@ -272,8 +263,7 @@ class DriftAccountTransactionMigrationRepository
             transactionKind: row.kind,
             sourceAccountId: row.sourceAccountId,
             destinationAccountId: row.destinationAccountId,
-            message:
-                '${row.sourceName} → ${row.destinationName} 迁移后会变成同账户转账',
+            message: '${row.sourceName} → ${row.destinationName} 迁移后会变成同账户转账',
           ),
         );
       }

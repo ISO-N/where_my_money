@@ -1,8 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../domain/models/overview_dashboard.dart';
-import '../domain/models/statistics_preferences.dart';
-import '../domain/repositories/settings_repository.dart';
+import '../../domain/models/overview_dashboard.dart';
+import '../../domain/models/statistics_preferences.dart';
+import '../../domain/repositories/settings_repository.dart';
 
 /// Presentation preferences shared by every partition of one ledger.
 ///

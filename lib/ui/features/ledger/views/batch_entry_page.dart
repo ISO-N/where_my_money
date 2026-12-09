@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../app/ledger_store.dart';
+import '../ledger_deps.dart';
 import '../../../../domain/models/batch_item_issue.dart';
 import '../../../../domain/models/batch_transaction.dart';
 import '../../../../domain/models/transaction_kind.dart';
@@ -33,11 +33,11 @@ const double kBatchGridGap = 14;
 class BatchEntryPage extends StatefulWidget {
   const BatchEntryPage({
     super.key,
-    required this.store,
+    required this.deps,
     this.initialItems = const <BatchPendingItem>[],
   });
 
-  final LedgerStore store;
+  final LedgerDeps deps;
 
   /// Items restored into the session, e.g. a draft handed in by the caller.
   final List<BatchPendingItem> initialItems;
@@ -53,7 +53,17 @@ class _BatchEntryPageState extends State<BatchEntryPage> {
   @override
   void initState() {
     super.initState();
-    _viewModel = BatchEntryViewModel(store: widget.store);
+    _viewModel = BatchEntryViewModel(
+      media: widget.deps.media,
+      drafts: widget.deps.drafts,
+      timeService: widget.deps.timeService,
+      batch: widget.deps.batch,
+      timeSource: widget.deps.timeSource,
+      settings: widget.deps.settings,
+      mediaFiles: widget.deps.mediaFiles,
+      currencies: widget.deps.currencies,
+      accounts: widget.deps.accounts,
+    );
     _load();
   }
 
@@ -113,7 +123,7 @@ class _BatchEntryPageState extends State<BatchEntryPage> {
     final item = await Navigator.of(context).push<BatchPendingItem>(
       ledgerPageRoute<BatchPendingItem>(
         builder: (BuildContext context) => TransactionFormPage(
-          store: widget.store,
+          deps: widget.deps,
           collectItemKey: identity.itemKey,
           collectJoinSequence: identity.joinSequence,
         ),
@@ -128,7 +138,7 @@ class _BatchEntryPageState extends State<BatchEntryPage> {
     final edited = await Navigator.of(context).push<BatchPendingItem>(
       ledgerPageRoute<BatchPendingItem>(
         builder: (BuildContext context) => TransactionFormPage(
-          store: widget.store,
+          deps: widget.deps,
           collectItemKey: item.itemKey,
           collectJoinSequence: item.joinSequence,
           pendingItem: item,

@@ -247,14 +247,55 @@ ORDER BY group_sort_order, a.sort_order, a.id
   // Statements
   // ---------------------------------------------------------------------------
 
-  /// Statement of the exact flow facts, filling [StatisticsStatement.variables].
+  /// Flow label of one non-transfer row.
+  static const String _flowCase =
+      "CASE t.kind "
+      "WHEN 'income' THEN 'income' "
+      "WHEN 'expense' THEN 'expense' "
+      "ELSE 'adjustment' END";
+
+  /// Builds the three legs every facts statement shares.
   ///
-  /// Public so the query plan test inspects the statement that really runs.
-  static StatisticsStatement buildFlowFactsSql({
+  /// Leg order, the source and transfer filters, the transfer-in guard and the
+  /// statement order live here once; each statement supplies only the
+  /// projection it needs and the joins that projection requires.
+  static String _flowLegsSql({
+    required String sourceProjection,
+    required String transferOutProjection,
+    required String transferInProjection,
+    required String sourceFrom,
+    required String transferOutFrom,
+    required String transferInFrom,
+    required TransactionPredicate out,
+    required TransactionPredicate transferOut,
+    required TransactionPredicate transferIn,
+  }) =>
+      '''
+  SELECT $sourceProjection
+  $sourceFrom
+  WHERE t.kind <> 'transfer'${_and(out)}
+  UNION ALL
+  SELECT $transferOutProjection
+  $transferOutFrom
+  WHERE t.kind = 'transfer'${_and(transferOut)}
+  UNION ALL
+  SELECT $transferInProjection
+  $transferInFrom
+  WHERE t.kind = 'transfer'
+    AND t.destination_account_id IS NOT NULL${_and(transferIn)}
+''';
+
+  /// Builds the three predicates in statement order and fills [variables].
+  static ({
+    TransactionPredicate out,
+    TransactionPredicate transferOut,
+    TransactionPredicate transferIn,
+  })
+  _flowPredicates({
     required StatisticsQuery query,
     required ExpandedTransactionFilter expanded,
+    required List<Variable<Object>> variables,
   }) {
-    final variables = <Variable<Object>>[];
     final out = _predicate(
       query: query,
       expanded: expanded,
@@ -273,6 +314,22 @@ ORDER BY group_sort_order, a.sort_order, a.id
     variables.addAll(out.variables);
     variables.addAll(transferOut.variables);
     variables.addAll(transferIn.variables);
+    return (out: out, transferOut: transferOut, transferIn: transferIn);
+  }
+
+  /// Statement of the exact flow facts, filling [StatisticsStatement.variables].
+  ///
+  /// Public so the query plan test inspects the statement that really runs.
+  static StatisticsStatement buildFlowFactsSql({
+    required StatisticsQuery query,
+    required ExpandedTransactionFilter expanded,
+  }) {
+    final variables = <Variable<Object>>[];
+    final predicates = _flowPredicates(
+      query: query,
+      expanded: expanded,
+      variables: variables,
+    );
     final sql =
         '''
 SELECT local_date,
@@ -295,12 +352,8 @@ SELECT local_date,
        SUM(minor - (minor / $splitBase) * $splitBase) AS lo,
        COUNT(*) AS row_count
 FROM (
-  SELECT t.local_date AS local_date,
-         CASE t.kind
-           WHEN 'income' THEN 'income'
-           WHEN 'expense' THEN 'expense'
-           ELSE 'adjustment'
-         END AS flow,
+${_flowLegsSql(sourceProjection: '''t.local_date AS local_date,
+         $_flowCase AS flow,
          t.currency_code AS currency_code,
          sa.id AS account_id,
          sa.name AS account_name,
@@ -315,15 +368,7 @@ FROM (
          COALESCE(p.name, c.name) AS root_category_name,
          COALESCE(p.color_rgb, c.color_rgb) AS root_color_rgb,
          COALESCE(p.sort_order, c.sort_order) AS root_sort_order,
-         t.amount_minor AS minor
-  FROM transactions t
-  JOIN accounts sa ON sa.id = t.source_account_id
-  LEFT JOIN account_groups g ON g.id = sa.group_id
-  LEFT JOIN categories c ON c.id = t.category_id
-  LEFT JOIN categories p ON p.id = c.parent_id
-  WHERE t.kind <> 'transfer'${_and(out)}
-  UNION ALL
-  SELECT t.local_date,
+         t.amount_minor AS minor''', transferOutProjection: '''t.local_date,
          'transfer_out',
          t.currency_code,
          sa.id,
@@ -339,13 +384,7 @@ FROM (
          NULL,
          NULL,
          0,
-         t.amount_minor
-  FROM transactions t
-  JOIN accounts sa ON sa.id = t.source_account_id
-  LEFT JOIN account_groups g ON g.id = sa.group_id
-  WHERE t.kind = 'transfer'${_and(transferOut)}
-  UNION ALL
-  SELECT t.local_date,
+         t.amount_minor''', transferInProjection: '''t.local_date,
          'transfer_in',
          t.destination_currency_code,
          da.id,
@@ -361,12 +400,15 @@ FROM (
          NULL,
          NULL,
          0,
-         t.destination_amount_minor
-  FROM transactions t
+         t.destination_amount_minor''', sourceFrom: '''FROM transactions t
+  JOIN accounts sa ON sa.id = t.source_account_id
+  LEFT JOIN account_groups g ON g.id = sa.group_id
+  LEFT JOIN categories c ON c.id = t.category_id
+  LEFT JOIN categories p ON p.id = c.parent_id''', transferOutFrom: '''FROM transactions t
+  JOIN accounts sa ON sa.id = t.source_account_id
+  LEFT JOIN account_groups g ON g.id = sa.group_id''', transferInFrom: '''FROM transactions t
   JOIN accounts da ON da.id = t.destination_account_id
-  LEFT JOIN account_groups g ON g.id = da.group_id
-  WHERE t.kind = 'transfer'
-    AND t.destination_account_id IS NOT NULL${_and(transferIn)}
+  LEFT JOIN account_groups g ON g.id = da.group_id''', out: predicates.out, transferOut: predicates.transferOut, transferIn: predicates.transferIn)}
 )
 GROUP BY local_date,
          flow,
@@ -397,24 +439,11 @@ GROUP BY local_date,
     required ExpandedTransactionFilter expanded,
   }) {
     final variables = <Variable<Object>>[];
-    final out = _predicate(
+    final predicates = _flowPredicates(
       query: query,
       expanded: expanded,
-      leg: TransactionPredicateLeg.source,
+      variables: variables,
     );
-    final transferOut = _predicate(
-      query: query,
-      expanded: expanded,
-      leg: TransactionPredicateLeg.source,
-    );
-    final transferIn = _predicate(
-      query: query,
-      expanded: expanded,
-      leg: TransactionPredicateLeg.destination,
-    );
-    variables.addAll(out.variables);
-    variables.addAll(transferOut.variables);
-    variables.addAll(transferIn.variables);
     final sql =
         '''
 SELECT local_date,
@@ -430,12 +459,8 @@ SELECT local_date,
        SUM(minor - (minor / $splitBase) * $splitBase) AS lo,
        COUNT(*) AS row_count
 FROM (
-  SELECT t.local_date AS local_date,
-         CASE t.kind
-           WHEN 'income' THEN 'income'
-           WHEN 'expense' THEN 'expense'
-           ELSE 'adjustment'
-         END AS flow,
+${_flowLegsSql(sourceProjection: '''t.local_date AS local_date,
+         $_flowCase AS flow,
          t.currency_code AS currency_code,
          tag.id AS tag_id,
          tag.name AS tag_name,
@@ -443,14 +468,7 @@ FROM (
          tg.id AS tag_group_id,
          tg.name AS tag_group_name,
          tg.sort_order AS tag_group_sort_order,
-         t.amount_minor AS minor
-  FROM transactions t
-  LEFT JOIN transaction_tags tt ON tt.transaction_id = t.id
-  LEFT JOIN tags tag ON tag.id = tt.tag_id
-  LEFT JOIN tag_groups tg ON tg.id = tag.group_id
-  WHERE t.kind <> 'transfer'${_and(out)}
-  UNION ALL
-  SELECT t.local_date,
+         t.amount_minor AS minor''', transferOutProjection: '''t.local_date,
          'transfer_out',
          t.currency_code,
          tag.id,
@@ -459,14 +477,7 @@ FROM (
          tg.id,
          tg.name,
          tg.sort_order,
-         t.amount_minor
-  FROM transactions t
-  LEFT JOIN transaction_tags tt ON tt.transaction_id = t.id
-  LEFT JOIN tags tag ON tag.id = tt.tag_id
-  LEFT JOIN tag_groups tg ON tg.id = tag.group_id
-  WHERE t.kind = 'transfer'${_and(transferOut)}
-  UNION ALL
-  SELECT t.local_date,
+         t.amount_minor''', transferInProjection: '''t.local_date,
          'transfer_in',
          t.destination_currency_code,
          tag.id,
@@ -475,13 +486,16 @@ FROM (
          tg.id,
          tg.name,
          tg.sort_order,
-         t.destination_amount_minor
-  FROM transactions t
+         t.destination_amount_minor''', sourceFrom: '''FROM transactions t
   LEFT JOIN transaction_tags tt ON tt.transaction_id = t.id
   LEFT JOIN tags tag ON tag.id = tt.tag_id
-  LEFT JOIN tag_groups tg ON tg.id = tag.group_id
-  WHERE t.kind = 'transfer'
-    AND t.destination_account_id IS NOT NULL${_and(transferIn)}
+  LEFT JOIN tag_groups tg ON tg.id = tag.group_id''', transferOutFrom: '''FROM transactions t
+  LEFT JOIN transaction_tags tt ON tt.transaction_id = t.id
+  LEFT JOIN tags tag ON tag.id = tt.tag_id
+  LEFT JOIN tag_groups tg ON tg.id = tag.group_id''', transferInFrom: '''FROM transactions t
+  LEFT JOIN transaction_tags tt ON tt.transaction_id = t.id
+  LEFT JOIN tags tag ON tag.id = tt.tag_id
+  LEFT JOIN tag_groups tg ON tg.id = tag.group_id''', out: predicates.out, transferOut: predicates.transferOut, transferIn: predicates.transferIn)}
 )
 GROUP BY local_date,
          flow,
@@ -502,53 +516,27 @@ GROUP BY local_date,
     required ExpandedTransactionFilter expanded,
   }) {
     final variables = <Variable<Object>>[];
-    final out = _predicate(
+    final predicates = _flowPredicates(
       query: query,
       expanded: expanded,
-      leg: TransactionPredicateLeg.source,
+      variables: variables,
     );
-    final transferOut = _predicate(
-      query: query,
-      expanded: expanded,
-      leg: TransactionPredicateLeg.source,
-    );
-    final transferIn = _predicate(
-      query: query,
-      expanded: expanded,
-      leg: TransactionPredicateLeg.destination,
-    );
-    variables.addAll(out.variables);
-    variables.addAll(transferOut.variables);
-    variables.addAll(transferIn.variables);
     final sql =
         '''
 SELECT flow, currency_code, local_date, amount_minor
 FROM (
-  SELECT CASE t.kind
-           WHEN 'income' THEN 'income'
-           WHEN 'expense' THEN 'expense'
-           ELSE 'adjustment'
-         END AS flow,
+${_flowLegsSql(sourceProjection: '''$_flowCase AS flow,
          t.currency_code AS currency_code,
          t.local_date AS local_date,
-         t.amount_minor AS amount_minor
-  FROM transactions t
-  WHERE t.kind <> 'transfer'${_and(out)}
-  UNION ALL
-  SELECT 'transfer_out',
+         t.amount_minor AS amount_minor''', transferOutProjection: '''
+         'transfer_out',
          t.currency_code,
          t.local_date,
-         t.amount_minor
-  FROM transactions t
-  WHERE t.kind = 'transfer'${_and(transferOut)}
-  UNION ALL
-  SELECT 'transfer_in',
+         t.amount_minor''', transferInProjection: '''
+         'transfer_in',
          t.destination_currency_code,
          t.local_date,
-         t.destination_amount_minor
-  FROM transactions t
-  WHERE t.kind = 'transfer'
-    AND t.destination_account_id IS NOT NULL${_and(transferIn)}
+         t.destination_amount_minor''', sourceFrom: 'FROM transactions t', transferOutFrom: 'FROM transactions t', transferInFrom: 'FROM transactions t', out: predicates.out, transferOut: predicates.transferOut, transferIn: predicates.transferIn)}
 )
 ''';
     return StatisticsStatement(sql: sql, variables: variables);

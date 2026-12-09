@@ -238,7 +238,7 @@ class DriftAccountRepository implements AccountRepository {
             fieldErrors: <String, String>{'openingDate': '请选择起始日期'},
           );
         }
-        await _requireCurrency(draft.currencyCode);
+        final currency = await _requireCurrency(draft.currencyCode);
         if (draft.groupId != null && await _groupRow(draft.groupId!) == null) {
           throw LedgerFailure.notFound('账户组不存在');
         }
@@ -271,18 +271,16 @@ class DriftAccountRepository implements AccountRepository {
           final openingId = await database
               .into(database.transactions)
               .insert(
-                TransactionsCompanion.insert(
-                  kind: TransactionKind.adjustment.code,
+                _writeStore.rowCompanion(
+                  kind: TransactionKind.adjustment,
                   sourceAccountId: id,
-                  currencyCode: draft.currencyCode,
+                  sourceCurrency: currency,
                   amountMinor: draft.initialBalanceMinor,
-                  occurredAtMs: opening.occurredAtMs,
-                  localDate: opening.localDate,
-                  timezoneId: opening.timezoneId,
-                  utcOffsetMinutes: opening.utcOffsetMinutes,
-                  isOpeningBalance: const Value<bool>(true),
-                  createdAtMs: now,
-                  updatedAtMs: now,
+                  occurredAt: opening,
+                  note: '',
+                  isOpeningBalance: true,
+                  createdAt: now,
+                  now: now,
                 ),
               );
           // The account is new, so it has no reconciliation row yet: the shared

@@ -21,7 +21,21 @@ void main() {
   Future<void> pumpSettings(WidgetTester tester, {bool? debugTools}) async {
     await tester.pumpWidget(
       MaterialApp(
-        home: SettingsPage(store: ledger.store, debugTools: debugTools),
+        home: SettingsPage(
+          settingsRepository: ledger.store.settings,
+          updates: ledger.store.updates,
+          scheduler: ledger.store.scheduler,
+          mockData: ledger.store.mockData,
+          timeService: ledger.store.timeService,
+          schemaVersion: ledger.store.database.schemaVersion,
+          tags: ledger.store.tags,
+          categories: ledger.store.categories,
+          icons: ledger.store.icons,
+          mediaFiles: ledger.store.mediaFiles,
+          picker: ledger.store.picker,
+          navigation: ledger.store.navigation,
+          debugTools: debugTools,
+        ),
       ),
     );
     await tester.pumpAndSettle();

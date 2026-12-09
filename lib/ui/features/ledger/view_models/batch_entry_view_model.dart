@@ -1,16 +1,22 @@
 import 'package:material_ui/material_ui.dart' show ChangeNotifier;
 
-import '../../../../app/ledger_store.dart';
+import '../../../../data/media/media_coordinator.dart';
+import '../../../../data/media/media_file_store.dart';
+import '../../../../domain/repositories/account_repository.dart';
+import '../../../../domain/repositories/settings_repository.dart';
+import '../../../../domain/repositories/transaction_draft_repository.dart';
+import '../../../../domain/time/ledger_time_service.dart';
+import '../../../../domain/use_cases/batch_transaction_use_case.dart';
 import '../../../../domain/models/batch_item_issue.dart';
 import '../../../../domain/models/batch_transaction.dart';
 import '../../../../domain/models/transaction_attachment.dart';
 import '../../../../domain/models/transaction_draft.dart';
+import 'draft_session.dart';
 import '../../../../domain/models/transaction_kind.dart';
 import '../../../../domain/models/ledger_failure.dart';
 import '../../../../domain/models/ledger_time.dart';
 import '../../../../domain/models/currency.dart';
 import '../../../../domain/money/money.dart';
-import '../../../../domain/services/debouncer.dart';
 
 /// Outcome of one save attempt from the batch list.
 enum BatchSaveStatus {
@@ -72,9 +78,27 @@ class BatchAdjustmentLine {
 /// editing or removing an item only bumps the input version, which also
 /// invalidates any adjustment confirmation the user already gave.
 class BatchEntryViewModel extends ChangeNotifier {
-  BatchEntryViewModel({required this.store});
+  BatchEntryViewModel({
+    required this.media,
+    required this.drafts,
+    required this.timeService,
+    required this.batch,
+    required this.timeSource,
+    required this.settings,
+    required this.mediaFiles,
+    required this.currencies,
+    required this.accounts,
+  });
 
-  final LedgerStore store;
+  final MediaCoordinator media;
+  final TransactionDraftRepository drafts;
+  final LedgerTimeService timeService;
+  final BatchTransactionUseCase batch;
+  final TimeSource timeSource;
+  final SettingsRepository settings;
+  final MediaFileStore mediaFiles;
+  final CurrencyLookup currencies;
+  final AccountRepository accounts;
 
   final List<BatchPendingItem> _items = <BatchPendingItem>[];
   final BatchItemKeyGenerator _keys = BatchItemKeyGenerator();
@@ -96,12 +120,7 @@ class BatchEntryViewModel extends ChangeNotifier {
   Map<String, BatchItemIssue> _issues = const <String, BatchItemIssue>{};
   BatchInsertPreview? _preview;
   bool _disposed = false;
-  final Debouncer _draftDebouncer = Debouncer(window: kDraftAutoSaveDelay);
-  bool _autoSaveDraft = true;
-  bool _draftReady = false;
-  bool _draftSaved = false;
-  bool _committed = false;
-  String? _draftError;
+  final DraftSession _draft = DraftSession();
 
   List<BatchPendingItem> get items =>
       List<BatchPendingItem>.unmodifiable(_items);
@@ -127,13 +146,13 @@ class BatchEntryViewModel extends ChangeNotifier {
   BatchInsertPreview? get preview => _preview;
 
   /// Whether the settings currently allow automatic snapshots.
-  bool get autoSaveDraft => _autoSaveDraft;
+  bool get autoSaveDraft => _draft.autoSave;
 
   /// Whether the last snapshot attempt succeeded.
-  bool get draftSaved => _draftSaved;
+  bool get draftSaved => _draft.saved;
 
   /// Why the last snapshot attempt failed, if it did.
-  String? get draftError => _draftError;
+  String? get draftError => _draft.error;
 
   /// Whether the current snapshot contains an adjustment.
   bool get hasAdjustments => _items.any((item) => item.isAdjustment);
@@ -154,30 +173,27 @@ class BatchEntryViewModel extends ChangeNotifier {
       return;
     }
     _initialized = true;
-    _autoSaveDraft = await store.settings.loadAutoSaveDraft();
+    _draft.autoSave = await settings.loadAutoSaveDraft();
     _accountNames = <int, String>{
-      for (final account in await store.accounts.loadAccounts())
+      for (final account in await accounts.loadAccounts())
         account.id: account.name,
     };
-    _draftReady = true;
+    _draft.ready = true;
     _notify();
   }
 
   /// Stores the current pending list as the batch draft.
-  Future<void> flushDraft() async {
-    await _draftDebouncer.flush();
-  }
+  Future<void> flushDraft() => _draft.flush();
 
   /// Deletes the batch draft; its exclusive images become collectable.
   Future<void> discardDraft() async {
-    _draftDebouncer.cancel();
-    await store.drafts.delete(DraftSlot.batch);
-    _draftSaved = false;
-    _draftError = null;
+    _draft.cancel();
+    await drafts.delete(DraftSlot.batch);
+    _draft.reset();
   }
 
   /// The stored batch draft, or null.
-  Future<TransactionDraft?> findDraft() => store.drafts.find(DraftSlot.batch);
+  Future<TransactionDraft?> findDraft() => drafts.find(DraftSlot.batch);
 
   /// Rebuilds the pending list from [draft].
   ///
@@ -190,7 +206,7 @@ class BatchEntryViewModel extends ChangeNotifier {
       final form = item.form;
       final images = <AttachmentSelection>[];
       for (final image in draft.imagesFor(item.itemKey)) {
-        if (await store.mediaFiles.exists(image.relativePath)) {
+        if (await mediaFiles.exists(image.relativePath)) {
           images.add(
             AttachmentSelection.existing(
               image.mediaId,
@@ -232,8 +248,8 @@ class BatchEntryViewModel extends ChangeNotifier {
           : null;
       final timeText = form.timeText.split(':');
       final date = form.dateText.isEmpty
-          ? store.timeService.deviceNow()
-          : store.timeService.resolveLocal(
+          ? timeService.deviceNow()
+          : timeService.resolveLocal(
               wall: parseLocalDate(form.dateText).add(
                 Duration(
                   hours:
@@ -244,8 +260,7 @@ class BatchEntryViewModel extends ChangeNotifier {
                       : 0,
                 ),
               ),
-              timezoneId:
-                  form.timezoneId ?? store.timeSource.deviceTimeZoneId(),
+              timezoneId: form.timezoneId ?? timeSource.deviceTimeZoneId(),
             );
       restored.add(
         BatchPendingItem(
@@ -287,18 +302,18 @@ class BatchEntryViewModel extends ChangeNotifier {
     _items.sort((a, b) => a.joinSequence.compareTo(b.joinSequence));
     // A restored list keeps its identities; the key generator of this new
     // session only hands out fresh keys, so no removed identity is reused.
-    _draftSaved = true;
+    _draft.markSaved();
     _touch();
     return problems;
   }
 
   /// Writes the latest snapshot of the pending list.
   Future<void> _persistDraft() async {
-    if (_committed || !_autoSaveDraft || _items.isEmpty) {
+    if (_draft.committed || !_draft.autoSave || _items.isEmpty) {
       return;
     }
     try {
-      await store.drafts.save(
+      await drafts.save(
         DraftSlot.batch,
         TransactionDraftPayload.batch(<DraftBatchItemPayload>[
           for (final item in _items)
@@ -313,14 +328,13 @@ class BatchEntryViewModel extends ChangeNotifier {
             DraftImages(itemKey: item.itemKey, selections: item.attachments),
         ],
       );
-      _draftSaved = true;
-      _draftError = null;
+      _draft.markSaved();
+      _draft.error = null;
       // Draft rows protect the files from now on; the pending list does not
       // need to keep holding them.
       _releaseAllImages();
     } on Object {
-      _draftSaved = false;
-      _draftError = '草稿未能保存，离开后可能无法恢复';
+      _draft.markFailed('草稿未能保存，离开后可能无法恢复');
     }
   }
 
@@ -349,10 +363,10 @@ class BatchEntryViewModel extends ChangeNotifier {
   }
 
   void _scheduleDraftSave() {
-    if (!_draftReady || _committed || _disposed || !_autoSaveDraft) {
+    if (_disposed) {
       return;
     }
-    _draftDebouncer.schedule(_persistDraft);
+    _draft.schedule(_persistDraft);
   }
 
   /// Reserves the stable identity and join sequence of a new item.
@@ -411,10 +425,10 @@ class BatchEntryViewModel extends ChangeNotifier {
     };
     final held = _leasesByItem[key] ?? const <String>{};
     for (final path in wanted.difference(held)) {
-      store.media.leases.hold(path);
+      media.leases.hold(path);
     }
     for (final path in held.difference(wanted)) {
-      store.media.leases.release(path);
+      media.leases.release(path);
     }
     _leasesByItem[key] = wanted;
   }
@@ -426,7 +440,7 @@ class BatchEntryViewModel extends ChangeNotifier {
       return;
     }
     for (final path in held) {
-      store.media.leases.release(path);
+      media.leases.release(path);
     }
   }
 
@@ -456,7 +470,7 @@ class BatchEntryViewModel extends ChangeNotifier {
     _formError = null;
     _notify();
     try {
-      final preview = await store.batch.previewInsert(_request());
+      final preview = await batch.previewInsert(_request());
       _preview = preview;
       if (preview.hasIssues) {
         _setIssues(preview.issues);
@@ -511,7 +525,7 @@ class BatchEntryViewModel extends ChangeNotifier {
     try {
       // Land the last snapshot first: a committed batch clears the slot.
       await flushDraft();
-      final result = await store.batch.commitInsert(
+      final result = await batch.commitInsert(
         _request(),
         confirmation: confirmation,
         clearDraft: DraftSlot.batch,
@@ -519,9 +533,7 @@ class BatchEntryViewModel extends ChangeNotifier {
       _preview = result.preview;
       if (result.committed) {
         _saved = true;
-        _committed = true;
-        _draftDebouncer.cancel();
-        _draftSaved = false;
+        _draft.markCommitted();
         _items.clear();
         // Every committed item now owns its images through SQLite, so the
         // session leases are no longer needed.
@@ -572,7 +584,7 @@ class BatchEntryViewModel extends ChangeNotifier {
   }
 
   BatchAdjustmentLine _lineFor(BatchAdjustmentPlan plan) {
-    final currency = store.currencies.find(plan.currencyCode);
+    final currency = currencies.find(plan.currencyCode);
     String format(BigInt minor) => currency == null
         ? '${minor.toString()} ${plan.currencyCode}'
         : Money.formatWithSymbol(minor, currency);
@@ -614,7 +626,7 @@ class BatchEntryViewModel extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    _draftDebouncer.cancel();
+    _draft.dispose();
     // Leaving the list abandons the pending items: their uncommitted images
     // stop being protected and the next cleanup pass may collect them. The
     // page deletes the draft itself when the user confirms discarding.

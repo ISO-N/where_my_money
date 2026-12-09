@@ -2,7 +2,6 @@ import 'package:drift/drift.dart' show Variable;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:where_my_money/data/media/media_coordinator.dart';
 import 'package:where_my_money/data/media/media_file_store.dart';
-import 'package:where_my_money/data/platform/media_picker.dart';
 import 'package:where_my_money/domain/models/account_reconciliation.dart';
 import 'package:where_my_money/domain/models/account_type.dart';
 import 'package:where_my_money/domain/models/ledger_time.dart';
@@ -21,6 +20,7 @@ import 'package:where_my_money/ui/features/ledger/view_models/transaction_form_c
 
 import '../support/media_fixtures.dart';
 import '../support/test_ledger.dart';
+import '../support/controller_wiring.dart';
 
 void main() {
   late TestLedger ledger;
@@ -86,7 +86,11 @@ void main() {
   /// Stages and publishes one receipt image for this ledger.
   Future<PublishedMediaFile> publishReceipt({int padding = 16}) async {
     final prepared = await ledger.store.mediaFiles.stage(
-      pickedMedia(ledger.platform, 'r-$padding.png', pngBytes(padding: padding)),
+      pickedMedia(
+        ledger.platform,
+        'r-$padding.png',
+        pngBytes(padding: padding),
+      ),
       kind: MediaKind.receipt,
     );
     final batch = await ledger.store.media.publish(<PreparedMediaFile>[
@@ -190,49 +194,56 @@ void main() {
     expect(await ledger.store.mediaFiles.exists(second.relativePath), isTrue);
   });
 
-  test('a failed image link rolls the row, tags, balance and revision back',
-      () async {
-    await openLedger();
-    final before = <String, int>{
-      'transactions': await count('transactions'),
-      'transaction_tags': await count('transaction_tags'),
-      'transaction_attachments': await count('transaction_attachments'),
-      'media_files': await count('media_files'),
-      'account_reconciliations': await count('account_reconciliations'),
-    };
-    final revisionBefore = await ledgerRevision(accountId);
+  test(
+    'a failed image link rolls the row, tags, balance and revision back',
+    () async {
+      await openLedger();
+      final before = <String, int>{
+        'transactions': await count('transactions'),
+        'transaction_tags': await count('transaction_tags'),
+        'transaction_attachments': await count('transaction_attachments'),
+        'media_files': await count('media_files'),
+        'account_reconciliations': await count('account_reconciliations'),
+      };
+      final revisionBefore = await ledgerRevision(accountId);
 
-    await expectLater(
-      ledger.store.transactions.createTransaction(
-        inputWith(const <AttachmentSelection>[
-          AttachmentSelection.existing(9999),
-        ], tagIds: <int>{tagId}),
-      ),
-      throwsA(isA<LedgerFailure>()),
-    );
+      await expectLater(
+        ledger.store.transactions.createTransaction(
+          inputWith(
+            const <AttachmentSelection>[AttachmentSelection.existing(9999)],
+            tagIds: <int>{tagId},
+          ),
+        ),
+        throwsA(isA<LedgerFailure>()),
+      );
 
-    expect(await count('transactions'), before['transactions']);
-    expect(await count('transaction_tags'), before['transaction_tags']);
-    expect(await count('transaction_attachments'), before['transaction_attachments']);
-    expect(await count('media_files'), before['media_files']);
-    expect(
-      await count('account_reconciliations'),
-      before['account_reconciliations'],
-    );
-    expect(await ledgerRevision(accountId), revisionBefore);
-    expect(
-      await ledger.store.transactions.accountBalance(accountId),
-      BigInt.zero,
-    );
-  });
+      expect(await count('transactions'), before['transactions']);
+      expect(await count('transaction_tags'), before['transaction_tags']);
+      expect(
+        await count('transaction_attachments'),
+        before['transaction_attachments'],
+      );
+      expect(await count('media_files'), before['media_files']);
+      expect(
+        await count('account_reconciliations'),
+        before['account_reconciliations'],
+      );
+      expect(await ledgerRevision(accountId), revisionBefore);
+      expect(
+        await ledger.store.transactions.accountBalance(accountId),
+        BigInt.zero,
+      );
+    },
+  );
 
   test('a failed replace keeps the old images, links and amount', () async {
     await openLedger();
     final saved = await publishReceipt();
     final id = await ledger.store.transactions.createTransaction(
-      inputWith(<AttachmentSelection>[
-        AttachmentSelection.published(saved),
-      ], tagIds: <int>{tagId}),
+      inputWith(
+        <AttachmentSelection>[AttachmentSelection.published(saved)],
+        tagIds: <int>{tagId},
+      ),
     );
     final before = await ledger.store.transactions.findTransaction(id);
     final mediaId = before!.attachments.single.mediaId;
@@ -243,10 +254,14 @@ void main() {
     await expectLater(
       ledger.store.transactions.updateTransaction(
         id,
-        inputWith(<AttachmentSelection>[
-          AttachmentSelection.existing(mediaId),
-          AttachmentSelection.existing(9999),
-        ], amountMinor: 2000, tagIds: <int>{tagId}),
+        inputWith(
+          <AttachmentSelection>[
+            AttachmentSelection.existing(mediaId),
+            AttachmentSelection.existing(9999),
+          ],
+          amountMinor: 2000,
+          tagIds: <int>{tagId},
+        ),
       ),
       throwsA(isA<LedgerFailure>()),
     );
@@ -319,109 +334,119 @@ void main() {
     );
   });
 
-  test('linking an image to an existing adjustment rolls back completely',
-      () async {
-    await openLedger();
-    final saved = await ledger.store.transactions.saveAdjustment(
-      AdjustmentDraft(
-        transactionId: null,
-        accountId: accountId,
-        occurredAt: ledger.store.timeService.deviceNow(),
-        targetBalance: BigInt.from(5000),
-        fixedDifferenceMinor: null,
-        confirmedDifferenceMinor: 5000,
-        note: '起始调整',
-        tagIds: <int>{tagId},
-      ),
-    );
-    final id = saved.transactionId!;
-    final mediaId = (await ledger.store.transactions.findTransaction(id))!
-        .attachments
-        .length;
-    expect(mediaId, 0);
-
-    await expectLater(
-      ledger.store.transactions.saveAdjustment(
+  test(
+    'linking an image to an existing adjustment rolls back completely',
+    () async {
+      await openLedger();
+      final saved = await ledger.store.transactions.saveAdjustment(
         AdjustmentDraft(
-          transactionId: id,
+          transactionId: null,
           accountId: accountId,
           occurredAt: ledger.store.timeService.deviceNow(),
-          targetBalance: BigInt.from(7000),
+          targetBalance: BigInt.from(5000),
           fixedDifferenceMinor: null,
-          confirmedDifferenceMinor: 7000,
-          note: '改了备注',
+          confirmedDifferenceMinor: 5000,
+          note: '起始调整',
           tagIds: <int>{tagId},
-          attachments: const <AttachmentSelection>[
-            AttachmentSelection.existing(9999),
-          ],
         ),
-      ),
-      throwsA(isA<LedgerFailure>()),
-    );
+      );
+      final id = saved.transactionId!;
+      final mediaId = (await ledger.store.transactions.findTransaction(id))!
+          .attachments
+          .length;
+      expect(mediaId, 0);
 
-    final item = await ledger.store.transactions.findTransaction(id);
-    expect(item!.record.note, '起始调整');
-    expect(item.record.amountMinor, 5000);
-    expect(item.attachments, isEmpty);
-    expect(
-      await ledger.store.transactions.accountBalance(accountId),
-      BigInt.from(5000),
-    );
-  });
+      await expectLater(
+        ledger.store.transactions.saveAdjustment(
+          AdjustmentDraft(
+            transactionId: id,
+            accountId: accountId,
+            occurredAt: ledger.store.timeService.deviceNow(),
+            targetBalance: BigInt.from(7000),
+            fixedDifferenceMinor: null,
+            confirmedDifferenceMinor: 7000,
+            note: '改了备注',
+            tagIds: <int>{tagId},
+            attachments: const <AttachmentSelection>[
+              AttachmentSelection.existing(9999),
+            ],
+          ),
+        ),
+        throwsA(isA<LedgerFailure>()),
+      );
 
-  test('deleting a transaction keeps images other rows still reference',
-      () async {
-    await openLedger();
-    final shared = await publishReceipt(padding: 16);
-    final onlyHere = await publishReceipt(padding: 32);
-    final firstId = await ledger.store.transactions.createTransaction(
-      inputWith(<AttachmentSelection>[
-        AttachmentSelection.published(shared),
-        AttachmentSelection.published(onlyHere),
-      ]),
-    );
-    final first = await ledger.store.transactions.findTransaction(firstId);
-    final sharedMediaId = first!.attachments.first.mediaId;
+      final item = await ledger.store.transactions.findTransaction(id);
+      expect(item!.record.note, '起始调整');
+      expect(item.record.amountMinor, 5000);
+      expect(item.attachments, isEmpty);
+      expect(
+        await ledger.store.transactions.accountBalance(accountId),
+        BigInt.from(5000),
+      );
+    },
+  );
 
-    final secondId = await ledger.store.transactions.createTransaction(
-      inputWith(<AttachmentSelection>[
-        AttachmentSelection.existing(sharedMediaId),
-      ], amountMinor: 500),
-    );
+  test(
+    'deleting a transaction keeps images other rows still reference',
+    () async {
+      await openLedger();
+      final shared = await publishReceipt(padding: 16);
+      final onlyHere = await publishReceipt(padding: 32);
+      final firstId = await ledger.store.transactions.createTransaction(
+        inputWith(<AttachmentSelection>[
+          AttachmentSelection.published(shared),
+          AttachmentSelection.published(onlyHere),
+        ]),
+      );
+      final first = await ledger.store.transactions.findTransaction(firstId);
+      final sharedMediaId = first!.attachments.first.mediaId;
 
-    await ledger.store.transactions.deleteTransaction(firstId);
-    expect(await count('transaction_attachments'), 1);
-    // Release the edit session leases: only SQLite references count now.
-    for (final batch in batches) {
-      batch.release();
-    }
-    batches.clear();
-    final report = await ledger.store.media.cleanup();
-    // Only the image that lost its last reference is collected; the shared
-    // file and its registry row survive because another row still links them.
-    expect(report.mediaRowsRemoved, 1);
-    expect(report.orphanFilesRemoved, 1);
-    expect(await ledger.store.mediaFiles.exists(shared.relativePath), isTrue);
-    expect(await ledger.store.mediaFiles.exists(onlyHere.relativePath), isFalse);
-    final sharedRow = await ledger.database
-        .customSelect(
-          'SELECT COUNT(*) AS c FROM media_files WHERE id = ?',
-          variables: <Variable<Object>>[Variable<int>(sharedMediaId)],
-        )
-        .getSingle();
-    expect(sharedRow.read<int>('c'), 1);
-    final stillLinked = await ledger.store.transactions.findTransaction(
-      secondId,
-    );
-    expect(stillLinked!.attachments.single.mediaId, sharedMediaId);
+      final secondId = await ledger.store.transactions.createTransaction(
+        inputWith(<AttachmentSelection>[
+          AttachmentSelection.existing(sharedMediaId),
+        ], amountMinor: 500),
+      );
 
-    // Deleting the last owner lets the next pass remove row and file.
-    await ledger.store.transactions.deleteTransaction(secondId);
-    final last = await ledger.store.media.cleanup();
-    expect(last.mediaRowsRemoved, 1);
-    expect(last.orphanFilesRemoved, 1);
-    expect(await ledger.store.mediaFiles.exists(shared.relativePath), isFalse);
-  });
+      await ledger.store.transactions.deleteTransaction(firstId);
+      expect(await count('transaction_attachments'), 1);
+      // Release the edit session leases: only SQLite references count now.
+      for (final batch in batches) {
+        batch.release();
+      }
+      batches.clear();
+      final report = await ledger.store.media.cleanup();
+      // Only the image that lost its last reference is collected; the shared
+      // file and its registry row survive because another row still links them.
+      expect(report.mediaRowsRemoved, 1);
+      expect(report.orphanFilesRemoved, 1);
+      expect(await ledger.store.mediaFiles.exists(shared.relativePath), isTrue);
+      expect(
+        await ledger.store.mediaFiles.exists(onlyHere.relativePath),
+        isFalse,
+      );
+      final sharedRow = await ledger.database
+          .customSelect(
+            'SELECT COUNT(*) AS c FROM media_files WHERE id = ?',
+            variables: <Variable<Object>>[Variable<int>(sharedMediaId)],
+          )
+          .getSingle();
+      expect(sharedRow.read<int>('c'), 1);
+      final stillLinked = await ledger.store.transactions.findTransaction(
+        secondId,
+      );
+      expect(stillLinked!.attachments.single.mediaId, sharedMediaId);
+
+      // Deleting the last owner lets the next pass remove row and file.
+      await ledger.store.transactions.deleteTransaction(secondId);
+      final last = await ledger.store.media.cleanup();
+      expect(last.mediaRowsRemoved, 1);
+      expect(last.orphanFilesRemoved, 1);
+      expect(
+        await ledger.store.mediaFiles.exists(shared.relativePath),
+        isFalse,
+      );
+    },
+  );
 
   test('an opening balance transaction starts with no images', () async {
     await openLedger();
@@ -453,9 +478,11 @@ void main() {
 
   group('form controller', () {
     /// A controller with the mandatory fields filled in.
-    Future<TransactionFormController> loadedController({int? transactionId}) async {
-      final controller = TransactionFormController(
-        store: ledger.store,
+    Future<TransactionFormController> loadedController({
+      int? transactionId,
+    }) async {
+      final controller = newTransactionFormController(
+        ledger.store,
         transactionId: transactionId,
         initialAccountId: accountId,
       );
@@ -470,34 +497,35 @@ void main() {
       return controller;
     }
 
-    test('a failed publish reports the file and keeps the form input', () async {
-      await openLedger();
-      final controller = await loadedController();
-      failPublish = true;
-      ledger.picker.selection = <PickedMediaFile>[
-        pickedMedia(ledger.platform, 'broken.png', pngBytes()),
-      ];
-      await controller.addImages();
+    test(
+      'a failed publish reports the file and keeps the form input',
+      () async {
+        await openLedger();
+        final controller = await loadedController();
+        failPublish = true;
+        ledger.picker.selection = <PickedMediaFile>[
+          pickedMedia(ledger.platform, 'broken.png', pngBytes()),
+        ];
+        await controller.addImages();
 
-      expect(controller.attachments, isEmpty);
-      expect(controller.attachmentError, contains('broken.png'));
-      expect(controller.attachmentError, contains('无法完成图片保存'));
-      expect(controller.amountController.text, '12');
-      expect(await count('media_files'), 0);
-      expect(await count('transaction_attachments'), 0);
-      expect(
-      await ledger.store.transactions.accountBalance(accountId),
-      BigInt.zero,
+        expect(controller.attachments, isEmpty);
+        expect(controller.attachmentError, contains('broken.png'));
+        expect(controller.attachmentError, contains('无法完成图片保存'));
+        expect(controller.amountController.text, '12');
+        expect(await count('media_files'), 0);
+        expect(await count('transaction_attachments'), 0);
+        expect(
+          await ledger.store.transactions.accountBalance(accountId),
+          BigInt.zero,
+        );
+      },
     );
-    });
 
     test('a failed replace keeps the old image and can still save', () async {
       await openLedger();
       final saved = await publishReceipt();
       final id = await ledger.store.transactions.createTransaction(
-        inputWith(<AttachmentSelection>[
-          AttachmentSelection.published(saved),
-        ]),
+        inputWith(<AttachmentSelection>[AttachmentSelection.published(saved)]),
       );
       final controller = await loadedController(transactionId: id);
       expect(controller.attachments, hasLength(1));

@@ -1,7 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../app/ledger_store.dart';
+import '../../../../domain/repositories/account_repository.dart';
+import '../../../../domain/repositories/category_repository.dart';
+import '../../../../domain/repositories/scheduled_transaction_repository.dart';
+import '../../../../domain/repositories/tag_repository.dart';
+import '../../../../domain/repositories/transaction_template_repository.dart';
+import '../../../../domain/time/ledger_time_service.dart';
+import '../../../../domain/use_cases/scheduled_transaction_scheduler.dart';
 import '../../../../domain/models/ledger_failure.dart';
+import '../../../core/async_part.dart';
 import '../../../../domain/models/ledger_time.dart';
 import '../../../../domain/models/scheduled_transaction.dart';
 import '../../../../domain/models/transaction_template.dart';
@@ -15,9 +22,24 @@ import 'template_form_controller.dart';
 /// ordinary template save. This controller adds the recurrence fields, parses
 /// their text, and saves the plan and its template in one write.
 class ScheduledPlanFormController extends ChangeNotifier {
-  ScheduledPlanFormController({required this.store, this.planId});
+  ScheduledPlanFormController({
+    required this.scheduledPlans,
+    required this.scheduler,
+    required this.timeService,
+    required this.accounts,
+    required this.categories,
+    required this.tags,
+    required this.templates,
+    this.planId,
+  });
 
-  final LedgerStore store;
+  final ScheduledPlanRepository scheduledPlans;
+  final ScheduledTransactionScheduler scheduler;
+  final LedgerTimeService timeService;
+  final AccountRepository accounts;
+  final CategoryRepository categories;
+  final TagRepository tags;
+  final TransactionTemplateRepository templates;
   final int? planId;
 
   final TextEditingController startDateController = TextEditingController();
@@ -36,16 +58,19 @@ class ScheduledPlanFormController extends ChangeNotifier {
   YearlyDate? _yearlyDate = const YearlyDate(1, 1);
   String _timezoneId = 'UTC';
 
-  bool _loading = true;
+  AsyncPart<bool> _part = const AsyncPart<bool>.loading();
   bool _submitting = false;
-  String? _loadError;
   String? _formError;
   Map<String, String> _fieldErrors = const <String, String>{};
   String _initialSnapshot = '';
 
-  bool get isLoading => _loading;
+  bool get isLoading => _part.isLoading;
   bool get isSubmitting => _submitting;
-  String? get loadError => _loadError;
+  String? get loadError =>
+      _part.hasError ? ledgerFailureMessage(_part.error, '无法读取计划') : null;
+
+  /// Loading gate of the form's reference data.
+  AsyncPart<bool> get part => _part;
   String? get formError => _formError;
   Map<String, String> get fieldErrors => _fieldErrors;
   bool get isEditing => planId != null;
@@ -61,7 +86,7 @@ class ScheduledPlanFormController extends ChangeNotifier {
   YearlyDate? get yearlyDate => _yearlyDate;
   String get timezoneId => _timezoneId;
 
-  List<String> get timezoneIds => store.timeService.availableTimeZoneIds;
+  List<String> get timezoneIds => timeService.availableTimeZoneIds;
 
   /// Rule values the current frequency does not use stay stored so switching
   /// back and forth never loses the user's selection.
@@ -73,15 +98,15 @@ class ScheduledPlanFormController extends ChangeNotifier {
   bool get isDirty => _snapshot() != _initialSnapshot;
 
   Future<void> load() async {
-    _loading = true;
+    _part = _part.withLoading(keepValue: false);
     _notify();
     try {
-      final now = store.timeService.deviceNow();
+      final now = timeService.deviceNow();
       startDateController.text = now.localDate;
       timeController.text = '09:00';
-      _timezoneId = store.timeService.normalizeZoneId(now.timezoneId);
+      _timezoneId = timeService.normalizeZoneId(now.timezoneId);
       if (planId != null) {
-        final plan = await store.scheduledPlans.findPlan(planId!);
+        final plan = await scheduledPlans.findPlan(planId!);
         if (plan == null) {
           throw LedgerFailure.notFound('计划不存在');
         }
@@ -104,19 +129,21 @@ class ScheduledPlanFormController extends ChangeNotifier {
         }
       }
       final fields = TemplateFormController(
-        store: store,
+        accountRepository: accounts,
+        categories: categories,
+        tags: tags,
+        templates: templates,
         templateId: _existingPlan?.template.template.id,
       );
       _fields = fields;
       fields.addListener(_onFieldsChanged);
       await fields.load();
-      _loadError ??= fields.loadError;
-    } on LedgerFailure catch (failure) {
-      _loadError = failure.message;
-    } on Object {
-      _loadError = '无法读取计划';
+      _part = fields.part.hasError
+          ? _part.withFailure(fields.part.error!, keepValue: false)
+          : const AsyncPart<bool>.ready(true);
+    } on Object catch (error) {
+      _part = _part.withFailure(error, keepValue: false);
     } finally {
-      _loading = false;
       _initialSnapshot = _snapshot();
       _notify();
     }
@@ -186,13 +213,13 @@ class ScheduledPlanFormController extends ChangeNotifier {
         return false;
       }
       if (planId == null) {
-        await store.scheduledPlans.createPlan(input);
+        await scheduledPlans.createPlan(input);
       } else {
-        await store.scheduledPlans.updatePlan(planId!, input);
+        await scheduledPlans.updatePlan(planId!, input);
       }
       // Editing a plan never changes its pause switch, so only the next due
       // instant has to be recomputed.
-      await store.scheduler.refreshTimer();
+      await scheduler.refreshTimer();
       _initialSnapshot = _snapshot();
       return true;
     } on LedgerFailure catch (failure) {

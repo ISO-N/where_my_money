@@ -6,6 +6,7 @@ import 'package:where_my_money/ui/features/accounts/views/accounts_page.dart';
 
 import '../support/test_ledger.dart';
 import '../support/viewport.dart';
+import '../support/page_wiring.dart';
 
 void main() {
   useCompactFileViewport();
@@ -29,7 +30,7 @@ void main() {
       ),
     );
     await tester.pumpWidget(
-      MaterialApp(home: AccountsPage(store: ledger.store)),
+      MaterialApp(home: AccountsPage(deps: accountsDepsFor(ledger.store))),
     );
     await tester.pumpAndSettle();
 
@@ -54,7 +55,7 @@ void main() {
     final ledger = await openTestLedger();
     addTearDown(ledger.close);
     await tester.pumpWidget(
-      MaterialApp(home: AccountsPage(store: ledger.store)),
+      MaterialApp(home: AccountsPage(deps: accountsDepsFor(ledger.store))),
     );
     await tester.pumpAndSettle();
 
@@ -68,7 +69,7 @@ void main() {
     final ledger = await openTestLedger();
     addTearDown(ledger.close);
     await tester.pumpWidget(
-      MaterialApp(home: AccountsPage(store: ledger.store)),
+      MaterialApp(home: AccountsPage(deps: accountsDepsFor(ledger.store))),
     );
     await tester.pumpAndSettle();
 
@@ -99,7 +100,7 @@ void main() {
       ),
     );
     await tester.pumpWidget(
-      MaterialApp(home: AccountsPage(store: ledger.store)),
+      MaterialApp(home: AccountsPage(deps: accountsDepsFor(ledger.store))),
     );
     await tester.pumpAndSettle();
 

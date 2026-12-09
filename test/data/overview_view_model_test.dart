@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:where_my_money/app/ledger_preferences.dart';
+import 'package:where_my_money/ui/core/ledger_preferences.dart';
 import 'package:where_my_money/data/repositories/drift_settings_repository.dart';
 import 'package:where_my_money/data/resources/currency_lookup.dart';
 import 'package:where_my_money/domain/models/account.dart';

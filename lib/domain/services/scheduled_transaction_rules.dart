@@ -1,4 +1,5 @@
 import '../models/scheduled_transaction.dart';
+import '../time/local_months.dart';
 
 /// Side effect free validation of a plan's recurrence rule and date range.
 ///
@@ -191,10 +192,12 @@ abstract final class ScheduledTransactionRules {
     return switch (rule.frequency) {
       ScheduledFrequency.daily => '每日',
       ScheduledFrequency.everyNDays => '每 ${rule.intervalDays} 天',
-      ScheduledFrequency.weekly => '每周 '
-          '${(rule.weekdays.toList()..sort()).map(weekdayLabel).join('、')}',
-      ScheduledFrequency.monthly => '每月 '
-          '${(rule.monthDays.toList()..sort(_compareMonthDays)).map((option) => option.label).join('、')}',
+      ScheduledFrequency.weekly =>
+        '每周 '
+            '${(rule.weekdays.toList()..sort()).map(weekdayLabel).join('、')}',
+      ScheduledFrequency.monthly =>
+        '每月 '
+            '${(rule.monthDays.toList()..sort(_compareMonthDays)).map((option) => option.label).join('、')}',
       ScheduledFrequency.yearly => '每年 ${rule.yearlyDate?.label ?? ''}',
     };
   }

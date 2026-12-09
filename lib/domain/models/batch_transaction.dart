@@ -3,6 +3,7 @@ import 'ledger_time.dart';
 import 'transaction_attachment.dart';
 import 'transaction_kind.dart';
 import '../money/money.dart';
+import '../services/transaction_field_rules.dart';
 
 /// One item waiting to be committed as part of a batch.
 ///
@@ -112,28 +113,28 @@ class BatchPendingItem {
       if (targetBalance == null) {
         errors['targetBalance'] = '请填写目标余额';
       }
-    } else {
-      if (amountMinor <= 0) {
-        errors['amount'] = '金额必须大于零';
-      }
     }
     if (isTransfer) {
       if (destinationAccountId == null || destinationAccountId! <= 0) {
         errors['destinationAccountId'] = '请选择转入账户';
       }
-      if (destinationAccountId == sourceAccountId) {
-        errors['destinationAccountId'] = '转出与转入账户不能相同';
-      }
-    } else if (destinationAccountId != null) {
-      errors['destinationAccountId'] = '只有转账需要转入账户';
     }
     if (kind.requiresCategory) {
       if (categoryId == null || categoryId! <= 0) {
         errors['categoryId'] = '请选择分类';
       }
-    } else if (categoryId != null) {
-      errors['categoryId'] = '余额调整不选择分类';
     }
+    errors.addAll(
+      TransactionFieldRules.validateShape(
+        kind: kind,
+        amountMinor: amountMinor,
+        destinationAmountMinor: destinationAmountMinor,
+        requestedSourceAccountId: sourceAccountId,
+        requestedDestinationAccountId: destinationAccountId,
+        isOpeningBalance: false,
+        requestedCategoryId: categoryId,
+      ),
+    );
     return errors;
   }
 

@@ -12,6 +12,7 @@ import 'package:where_my_money/ui/features/ledger/views/batch_entry_page.dart';
 import '../support/batch_fixtures.dart';
 import '../support/test_ledger.dart';
 import '../support/viewport.dart';
+import '../support/page_wiring.dart';
 
 void main() {
   useCompactFileViewport();
@@ -28,7 +29,10 @@ void main() {
   }) async {
     await tester.pumpWidget(
       MaterialApp(
-        home: BatchEntryPage(store: ledger.store, initialItems: initialItems),
+        home: BatchEntryPage(
+          deps: ledgerDepsFor(ledger.store),
+          initialItems: initialItems,
+        ),
       ),
     );
     await tester.pumpAndSettle();

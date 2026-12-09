@@ -23,6 +23,7 @@ import '../data/repositories/drift_transaction_template_repository.dart';
 import '../data/updates/github_app_update_repository.dart';
 import '../data/resources/currencies.dart';
 import '../data/resources/currency_lookup.dart';
+import '../domain/repositories/account_reconciliation_repository.dart';
 import '../domain/repositories/account_repository.dart';
 import '../domain/repositories/app_update_repository.dart';
 import '../domain/repositories/category_repository.dart';
@@ -39,11 +40,12 @@ import '../domain/repositories/transaction_template_repository.dart';
 import '../domain/time/ledger_time_service.dart';
 import '../domain/use_cases/batch_transaction_use_case.dart';
 import '../domain/use_cases/generate_mock_data_use_case.dart';
-import '../domain/use_cases/migrate_account_transactions_use_case.dart';
 import '../domain/use_cases/reconcile_account_use_case.dart';
 import '../domain/use_cases/refresh_exchange_rates_use_case.dart';
 import '../domain/use_cases/scheduled_transaction_scheduler.dart';
-import 'ledger_preferences.dart';
+import '../ui/core/ledger_navigation.dart';
+import '../ui/core/ledger_preferences.dart';
+import 'ledger_navigation.dart';
 
 /// The system clock plus the platform time zone, cached for synchronous use.
 ///
@@ -72,6 +74,12 @@ class PlatformTimeSource implements TimeSource {
 
 /// Everything the UI needs for one opened ledger.
 class LedgerStore {
+  /// Cross-feature page openings over this ledger.
+  ///
+  /// The shell and the still-platform-facing pages use it while the feature
+  /// partitions migrate to explicit dependencies.
+  late final LedgerNavigation navigation = AppLedgerNavigation(this);
+
   LedgerStore({
     required this.database,
     required this.writeQueue,
@@ -139,7 +147,7 @@ class LedgerStore {
   final ReconcileAccountUseCase reconcile;
 
   /// Moving every transaction of one account into another.
-  final MigrateAccountTransactionsUseCase migration;
+  final AccountTransactionMigrationRepository migration;
 
   /// Private receipt and icon copies of this ledger.
   final MediaFileStore mediaFiles;
@@ -328,7 +336,7 @@ class LedgerStore {
         repository: reconciliation,
         timeService: timeService,
       ),
-      migration: MigrateAccountTransactionsUseCase(repository: migration),
+      migration: migration,
       mediaFiles: resolvedMediaFiles,
       media: media,
       picker: picker ?? const DisabledMediaPicker(),

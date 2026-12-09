@@ -11,7 +11,6 @@ import '../database/app_database.dart';
 import '../database/ledger_write_queue.dart';
 import '../media/media_coordinator.dart';
 import '../media/media_file_store.dart';
-import '../platform/media_picker.dart';
 import 'media_reference_store.dart';
 
 /// SQLite and private media backed icon library.

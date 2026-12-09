@@ -1,10 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../app/ledger_store.dart';
 import '../../../../domain/models/account.dart';
 import '../../../../domain/models/currency.dart';
+import '../../../../domain/repositories/account_repository.dart';
+import '../../../../domain/repositories/exchange_rate_repository.dart';
 import '../../../../domain/models/exchange_rate.dart';
 import '../../../../domain/services/exchange_rate_rules.dart';
+import '../../../core/async_part.dart';
 
 /// One currency with the current balance of its accounts.
 class NetWorthCurrencyTotal {
@@ -31,23 +33,38 @@ class NetWorthCurrencyTotal {
 /// changes. A currency without a rate is reported separately and never counted
 /// as if its rate were one.
 class NetWorthViewModel extends ChangeNotifier {
-  NetWorthViewModel({required this.store});
+  NetWorthViewModel({
+    required this.accounts,
+    required this.exchangeRates,
+    required this.currencies,
+  });
 
-  final LedgerStore store;
+  final AccountRepository accounts;
+  final ExchangeRateRepository exchangeRates;
+  final CurrencyLookup currencies;
 
-  List<Account> _accounts = const <Account>[];
+  AsyncPart<List<Account>> _state = const AsyncPart.loading();
   ExchangeRatesSnapshot? _snapshot;
   String _baseCurrencyCode = kBaseCurrencyCode;
-  bool _loading = true;
   bool _disposed = false;
 
-  bool get isLoading => _loading;
+  /// The loaded accounts with one shared load and failure policy.
+  AsyncPart<List<Account>> get state => _state;
+
+  List<Account> get _accounts => _state.value ?? const <Account>[];
+
+  bool get isLoading => _state.isLoading;
+
+  bool get hasError => _state.hasError;
+
+  String failureText([String fallback = '净资产加载失败']) =>
+      _state.failureText(fallback);
 
   String get baseCurrencyCode => _baseCurrencyCode;
 
   Currency get baseCurrency =>
-      store.currencies.find(_baseCurrencyCode) ??
-      store.currencies.require(kBaseCurrencyCode);
+      currencies.find(_baseCurrencyCode) ??
+      currencies.require(kBaseCurrencyCode);
 
   /// Accounts with a non zero balance or any movement, for the count line.
   int get accountCount => _accounts.length;
@@ -103,12 +120,12 @@ class NetWorthViewModel extends ChangeNotifier {
   List<Currency> get selectableBaseCurrencies {
     final snapshot = _snapshot;
     if (snapshot == null) {
-      return <Currency>[store.currencies.require(kBaseCurrencyCode)];
+      return <Currency>[currencies.require(kBaseCurrencyCode)];
     }
     return <Currency>[
       for (final entry in snapshot.entries)
         if (entry.isSet)
-          store.currencies.find(entry.currency) ??
+          currencies.find(entry.currency) ??
               Currency(
                 code: entry.currency,
                 minorDigits: 2,
@@ -119,12 +136,18 @@ class NetWorthViewModel extends ChangeNotifier {
   }
 
   Future<void> load() async {
-    _loading = true;
+    _state = _state.withLoading();
     _notify();
-    _accounts = await store.accounts.loadAccounts();
-    _snapshot = await store.exchangeRates.loadSnapshot();
-    _loading = false;
-    _notify();
+    try {
+      final loadedAccounts = await accounts.loadAccounts();
+      final snapshot = await exchangeRates.loadSnapshot();
+      _snapshot = snapshot;
+      _state = AsyncPart<List<Account>>.ready(loadedAccounts);
+    } on Object catch (error) {
+      _state = _state.withFailure(error);
+    } finally {
+      _notify();
+    }
   }
 
   void setBaseCurrency(String code) {

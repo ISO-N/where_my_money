@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../app/ledger_store.dart';
 import '../../../../domain/models/ledger_failure.dart';
+import '../../../../domain/models/tag.dart';
 import '../../../../domain/repositories/tag_repository.dart';
+import '../../../core/async_part.dart';
+import '../../../core/widgets.dart';
 
 /// Creates or renames one tag group in a dialog.
 ///
@@ -10,32 +12,35 @@ import '../../../../domain/repositories/tag_repository.dart';
 /// written so the caller can reload its list.
 Future<bool> showTagGroupDialog(
   BuildContext context, {
-  required LedgerStore store,
+  required TagRepository tags,
   int? groupId,
 }) async {
   final result = await showDialog<bool>(
     context: context,
     builder: (BuildContext context) =>
-        _TagGroupDialog(store: store, groupId: groupId),
+        _TagGroupDialog(tags: tags, groupId: groupId),
   );
   return result ?? false;
 }
 
 class _TagGroupDialog extends StatefulWidget {
-  const _TagGroupDialog({required this.store, this.groupId});
+  const _TagGroupDialog({required this.tags, this.groupId});
 
-  final LedgerStore store;
+  final TagRepository tags;
   final int? groupId;
 
   @override
   State<_TagGroupDialog> createState() => _TagGroupDialogState();
 }
 
+/// Group read once when the dialog opens.
+typedef _TagGroupSeed = ({TagGroup? group});
+
 class _TagGroupDialogState extends State<_TagGroupDialog> {
   final TextEditingController _nameController = TextEditingController();
+  AsyncPart<_TagGroupSeed> _part = const AsyncPart<_TagGroupSeed>.loading();
   String? _formError;
   Map<String, String> _fieldErrors = const <String, String>{};
-  bool _loading = true;
   bool _submitting = false;
 
   bool get _isEditing => widget.groupId != null;
@@ -53,15 +58,25 @@ class _TagGroupDialogState extends State<_TagGroupDialog> {
   }
 
   Future<void> _load() async {
-    final groupId = widget.groupId;
-    if (groupId != null) {
-      final group = await widget.store.tags.findGroup(groupId);
-      if (group != null) {
-        _nameController.text = group.name;
+    setState(() => _part = _part.withLoading(keepValue: false));
+    try {
+      TagGroup? group;
+      final groupId = widget.groupId;
+      if (groupId != null) {
+        group = await widget.tags.findGroup(groupId);
+        if (group != null) {
+          _nameController.text = group.name;
+        }
       }
-    }
-    if (mounted) {
-      setState(() => _loading = false);
+      if (!mounted) {
+        return;
+      }
+      setState(() => _part = AsyncPart<_TagGroupSeed>.ready((group: group)));
+    } on Object catch (error) {
+      if (!mounted) {
+        return;
+      }
+      setState(() => _part = _part.withFailure(error, keepValue: false));
     }
   }
 
@@ -76,12 +91,9 @@ class _TagGroupDialogState extends State<_TagGroupDialog> {
     });
     try {
       if (_isEditing) {
-        await widget.store.tags.updateGroup(
-          widget.groupId!,
-          _nameController.text,
-        );
+        await widget.tags.updateGroup(widget.groupId!, _nameController.text);
       } else {
-        await widget.store.tags.createGroup(
+        await widget.tags.createGroup(
           TagGroupDraft(name: _nameController.text),
         );
       }
@@ -106,37 +118,37 @@ class _TagGroupDialogState extends State<_TagGroupDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       title: Text(_isEditing ? '编辑标签组' : '新建标签组'),
-      content: _loading
-          ? const SizedBox(
-              height: 72,
-              child: Center(child: CircularProgressIndicator()),
-            )
-          : Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                TextField(
-                  key: const Key('tagGroupFormName'),
-                  controller: _nameController,
-                  enabled: !_submitting,
-                  autofocus: true,
-                  decoration: InputDecoration(
-                    labelText: '标签组名称',
-                    errorText: _fieldErrors['name'],
-                  ),
-                ),
-                if (_formError != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Text(
-                      _formError!,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
-                      ),
-                    ),
-                  ),
-              ],
+      content: AsyncSection<_TagGroupSeed>(
+        part: _part,
+        layout: StateLayout.compact,
+        isEmpty: false,
+        onRetry: _load,
+        fallbackMessage: '标签组加载失败',
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            TextField(
+              key: const Key('tagGroupFormName'),
+              controller: _nameController,
+              enabled: !_submitting,
+              autofocus: true,
+              decoration: InputDecoration(
+                labelText: '标签组名称',
+                errorText: _fieldErrors['name'],
+              ),
             ),
+            if (_formError != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  _formError!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ),
+          ],
+        ),
+      ),
       actions: <Widget>[
         TextButton(
           onPressed: _submitting ? null : () => Navigator.of(context).pop(),
@@ -144,7 +156,7 @@ class _TagGroupDialogState extends State<_TagGroupDialog> {
         ),
         FilledButton(
           key: const Key('tagGroupFormSave'),
-          onPressed: _submitting || _loading ? null : _save,
+          onPressed: _submitting || !_part.hasValue ? null : _save,
           child: _submitting
               ? const SizedBox(
                   width: 18,

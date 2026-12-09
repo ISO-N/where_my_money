@@ -1,7 +1,7 @@
 import '../models/ledger_time.dart';
 import '../models/overview_dashboard.dart';
-import '../models/scheduled_transaction.dart' show daysInMonth;
 import '../models/statistics.dart';
+import '../time/local_months.dart';
 import 'statistics_rules.dart';
 
 /// Read plan one overview layout needs.
@@ -83,12 +83,9 @@ abstract final class OverviewLayoutRules {
     }
     // A ranking or calendar only ever looks at the current month, so the plan
     // still starts at the current month unless a trend asked for more.
-    final end = DateTime.utc(
-      today.year,
-      today.month,
-      daysInMonth(today.year, today.month),
-    );
-    final start = DateTime.utc(today.year, today.month - (months - 1), 1);
+    final bounds = trailingMonthBounds(today: today, months: months);
+    final start = bounds.first;
+    final end = bounds.last;
     return OverviewDataPlan(
       kinds: kinds,
       startLocalDate: formatLocalDate(start),
@@ -231,12 +228,9 @@ abstract final class OverviewLayoutRules {
     required DateTime today,
     required int months,
   }) {
-    final start = DateTime.utc(today.year, today.month - (months - 1), 1);
-    final end = DateTime.utc(
-      today.year,
-      today.month,
-      daysInMonth(today.year, today.month),
-    );
+    final bounds = trailingMonthBounds(today: today, months: months);
+    final start = bounds.first;
+    final end = bounds.last;
     final range = StatisticsRange(
       period: StatisticsPeriod.custom,
       startLocalDate: formatLocalDate(start),

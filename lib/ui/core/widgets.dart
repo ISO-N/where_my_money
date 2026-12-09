@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/models/template_dependency.dart';
+import 'async_part.dart';
 import 'layout.dart';
 import 'modals.dart';
 import 'motion.dart';
@@ -159,44 +160,100 @@ class ErrorView extends StatelessWidget {
   }
 }
 
-/// Reports one of loading, error, empty or content for a partition section.
-class AsyncSection extends StatelessWidget {
+/// Reports loading, failure, empty or content for a section from one [AsyncPart].
+///
+/// The policy is fixed here: a first load shows the spinner, a failure without
+/// a value shows the error page, a failure with a value keeps the value and
+/// adds one retry banner, and an empty successful value shows [empty].
+class AsyncSection<T> extends StatelessWidget {
   const AsyncSection({
     super.key,
-    required this.loading,
-    required this.error,
+    required this.part,
     required this.isEmpty,
-    required this.empty,
     required this.child,
+    this.empty,
     this.onRetry,
+    this.fallbackMessage = '加载失败',
+    this.layout = StateLayout.fill,
+    this.expandContent = true,
   });
 
-  final bool loading;
+  final AsyncPart<T> part;
 
-  /// Error message reported by the view model, null when there is none.
-  final String? error;
+  /// Whether the last good value has no content to show.
   final bool isEmpty;
 
-  /// Shown when [isEmpty] is true.
-  final Widget empty;
+  /// Shown when the value loaded successfully and is empty.
+  final Widget? empty;
 
-  /// Shown when the section has content.
+  /// Shown when the value loaded successfully and is not empty.
   final Widget child;
+
   final VoidCallback? onRetry;
+
+  /// Message used when the failure is not a [LedgerFailure].
+  final String fallbackMessage;
+
+  /// How the spinner and the error page fill their area.
+  ///
+  /// A picker inside a modal uses [StateLayout.compact] so the state stays
+  /// inline instead of claiming the whole window.
+  final StateLayout layout;
+
+  /// Whether the stale failure banner and the content share a bounded height.
+  ///
+  /// A section already inside a scroll view sets this to false so the banner
+  /// stacks above the content instead of asking for unbounded space.
+  final bool expandContent;
 
   @override
   Widget build(BuildContext context) {
-    if (loading) {
+    if (part.isInitialLoad) {
+      if (layout == StateLayout.compact) {
+        return const Padding(
+          padding: EdgeInsets.all(24),
+          child: Center(child: CircularProgressIndicator()),
+        );
+      }
       return const Center(child: CircularProgressIndicator());
     }
-    final error = this.error;
-    if (error != null) {
-      return ErrorView(message: error, onRetry: onRetry);
+    final error = part.error;
+    if (error != null && !part.hasValue) {
+      return ErrorView(
+        message: part.failureText(fallbackMessage),
+        onRetry: onRetry,
+        layout: layout,
+      );
     }
-    if (isEmpty) {
-      return empty;
+    if (!part.hasValue) {
+      return empty ?? const SizedBox.shrink();
     }
-    return child;
+    final content = isEmpty ? (empty ?? const SizedBox.shrink()) : child;
+    if (error == null) {
+      return content;
+    }
+    final banner = Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      child: InlineBannerCard(
+        message: part.failureText(fallbackMessage),
+        tone: BannerTone.error,
+        actionLabel: onRetry == null ? null : '重试',
+        onAction: onRetry,
+      ),
+    );
+    if (!expandContent) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[banner, content],
+      );
+    }
+    return Column(
+      children: <Widget>[
+        banner,
+        Expanded(child: content),
+      ],
+    );
   }
 }
 

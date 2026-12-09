@@ -1,10 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../app/ledger_store.dart';
+import '../../../../domain/repositories/account_repository.dart';
+import '../../../../domain/repositories/category_repository.dart';
+import '../../../../domain/repositories/tag_repository.dart';
+import '../../../../domain/repositories/transaction_template_repository.dart';
 import '../../../../domain/models/account.dart';
 import '../../../../domain/models/category.dart';
 import '../../../../domain/models/currency_review.dart';
 import '../../../../domain/models/ledger_failure.dart';
+import '../../../core/async_part.dart';
 import '../../../../domain/models/tag.dart';
 import '../../../../domain/models/transaction_kind.dart';
 import '../../../../domain/models/transaction_template.dart';
@@ -24,9 +28,18 @@ bool templateRequiresDestination(TransactionKind kind) =>
 /// or an attachment. Saving only writes the template; no transaction, balance,
 /// revision or reconciliation state changes.
 class TemplateFormController extends ChangeNotifier {
-  TemplateFormController({required this.store, this.templateId});
+  TemplateFormController({
+    required this.accountRepository,
+    required this.categories,
+    required this.tags,
+    required this.templates,
+    this.templateId,
+  });
 
-  final LedgerStore store;
+  final AccountRepository accountRepository;
+  final CategoryRepository categories;
+  final TagRepository tags;
+  final TransactionTemplateRepository templates;
 
   /// The template being edited, null when creating.
   final int? templateId;
@@ -52,9 +65,8 @@ class TemplateFormController extends ChangeNotifier {
   Category? _category;
   Set<int> _tagIds = <int>{};
 
-  bool _loading = true;
+  AsyncPart<bool> _part = const AsyncPart<bool>.loading();
   bool _submitting = false;
-  String? _loadError;
   String? _formError;
   Map<String, String> _fieldErrors = const <String, String>{};
   bool _saved = false;
@@ -64,9 +76,13 @@ class TemplateFormController extends ChangeNotifier {
   // Read access
   // ---------------------------------------------------------------------------
 
-  bool get isLoading => _loading;
+  bool get isLoading => _part.isLoading;
   bool get isSubmitting => _submitting;
-  String? get loadError => _loadError;
+  String? get loadError =>
+      _part.hasError ? ledgerFailureMessage(_part.error, '无法读取模板') : null;
+
+  /// Loading gate of the form's reference data.
+  AsyncPart<bool> get part => _part;
   String? get formError => _formError;
   Map<String, String> get fieldErrors => _fieldErrors;
   bool get saved => _saved;
@@ -89,9 +105,8 @@ class TemplateFormController extends ChangeNotifier {
   Account? get source =>
       _accounts.where((account) => account.id == _sourceId).firstOrNull;
 
-  Account? get destination => _accounts
-      .where((account) => account.id == _destinationId)
-      .firstOrNull;
+  Account? get destination =>
+      _accounts.where((account) => account.id == _destinationId).firstOrNull;
 
   bool get requiresDestination => templateRequiresDestination(_kind);
 
@@ -114,13 +129,13 @@ class TemplateFormController extends ChangeNotifier {
   // ---------------------------------------------------------------------------
 
   Future<void> load() async {
-    _loading = true;
+    _part = _part.withLoading(keepValue: false);
     _notify();
     try {
-      _accounts = await store.accounts.loadAccounts();
-      _tags = await store.tags.loadTags();
+      _accounts = await accountRepository.loadAccounts();
+      _tags = await tags.loadTags();
       if (templateId != null) {
-        final existing = await store.templates.findTemplate(templateId!);
+        final existing = await templates.findTemplate(templateId!);
         if (existing == null) {
           throw LedgerFailure.notFound('模板不存在');
         }
@@ -147,7 +162,7 @@ class TemplateFormController extends ChangeNotifier {
         }
         _category = template.categoryId == null
             ? null
-            : await store.categories.findCategory(template.categoryId!);
+            : await categories.findCategory(template.categoryId!);
         _tagIds = <int>{for (final tag in existing.tags) tag.id};
         final Account? savedSource = source;
         if (savedSource != null) {
@@ -165,30 +180,31 @@ class TemplateFormController extends ChangeNotifier {
           );
         }
       } else {
-        _sourceId = _accounts.where((a) => !a.effectivelyHidden).firstOrNull?.id;
+        _sourceId = _accounts
+            .where((a) => !a.effectivelyHidden)
+            .firstOrNull
+            ?.id;
         _bindSourceReview();
       }
       await _loadCategoryTrees();
-    } on LedgerFailure catch (failure) {
-      _loadError = failure.message;
-    } on Object {
-      _loadError = '无法读取模板';
+      _part = const AsyncPart<bool>.ready(true);
+    } on Object catch (error) {
+      _part = _part.withFailure(error, keepValue: false);
     } finally {
-      _loading = false;
       _initialSnapshot = _snapshot();
       _notify();
     }
   }
 
   Future<void> _loadCategoryTrees() async {
-    _categoryTrees = await store.categories.loadTrees(_kind);
+    _categoryTrees = await categories.loadTrees(_kind);
     // Keep an already saved hidden category visible while editing other fields.
     final current = _category;
-    _tags = await store.tags.loadTags();
+    _tags = await tags.loadTags();
     if (current != null &&
         !_treeContains(_categoryTrees, current.id) &&
         current.kind == _kind) {
-      final loaded = await store.categories.findCategory(current.id);
+      final loaded = await categories.findCategory(current.id);
       if (loaded != null) {
         _category = loaded;
       }
@@ -197,8 +213,7 @@ class TemplateFormController extends ChangeNotifier {
 
   bool _treeContains(List<CategoryTree> trees, int id) => trees.any(
     (tree) =>
-        tree.root.id == id ||
-        tree.children.any((child) => child.id == id),
+        tree.root.id == id || tree.children.any((child) => child.id == id),
   );
 
   // ---------------------------------------------------------------------------
@@ -230,7 +245,9 @@ class TemplateFormController extends ChangeNotifier {
 
   void _bindSourceReview() {
     final account = source;
-    _sourceReview = account == null ? null : CurrencyReview.of(account.currency);
+    _sourceReview = account == null
+        ? null
+        : CurrencyReview.of(account.currency);
   }
 
   void setDestination(int? id) {
@@ -276,11 +293,11 @@ class TemplateFormController extends ChangeNotifier {
         return false;
       }
       if (templateId == null) {
-        await store.templates.createTemplate(draft);
+        await templates.createTemplate(draft);
       } else {
         // Hidden state stays whatever it was: editing a template never changes
         // its visibility and never touches a reference.
-        await store.templates.updateTemplate(templateId!, draft);
+        await templates.updateTemplate(templateId!, draft);
       }
       _saved = true;
       _initialSnapshot = _snapshot();

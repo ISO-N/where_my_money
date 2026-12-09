@@ -1,4 +1,4 @@
-import '../../data/platform/media_picker.dart';
+import '../models/media_file.dart';
 
 /// One imported icon shared by account groups, accounts and categories.
 ///

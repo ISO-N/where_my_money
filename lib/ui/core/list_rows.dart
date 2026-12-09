@@ -133,6 +133,56 @@ class MoneyText extends StatelessWidget {
   }
 }
 
+/// A percentage figure stored as tenths of a percent.
+///
+/// Shares, comparison rates and distribution labels all format through this
+/// widget, so the decimal count and the sign convention cannot drift between
+/// views.
+class PercentText extends StatelessWidget {
+  const PercentText(
+    this.tenthsPercent, {
+    super.key,
+    this.prefix = '',
+    this.style,
+    this.fallback = '—',
+    this.maxLines = 1,
+    this.textAlign = TextAlign.start,
+  });
+
+  /// Tenths of a percent, e.g. 125 is `12.5%`; null shows [fallback].
+  final int? tenthsPercent;
+
+  /// Explicit sign or text placed before the number, e.g. `+`.
+  final String prefix;
+  final TextStyle? style;
+  final String fallback;
+  final int maxLines;
+  final TextAlign textAlign;
+
+  /// Formats [tenthsPercent] with one decimal place; null yields [fallback].
+  static String format(
+    int? tenthsPercent, {
+    String prefix = '',
+    String fallback = '—',
+  }) {
+    if (tenthsPercent == null) {
+      return fallback;
+    }
+    return '$prefix${(tenthsPercent / 10).toStringAsFixed(1)}%';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      format(tenthsPercent, prefix: prefix, fallback: fallback),
+      maxLines: maxLines,
+      overflow: TextOverflow.ellipsis,
+      textAlign: textAlign,
+      style: style,
+    );
+  }
+}
+
 /// Capsule showing a currency code in front of a hero amount.
 class CurrencyPill extends StatelessWidget {
   const CurrencyPill({super.key, required this.code, this.large = false});

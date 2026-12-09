@@ -1,4 +1,5 @@
 import '../models/scheduled_transaction.dart';
+import '../time/local_months.dart';
 
 /// Turns a plan rule into the nominal calendar dates it matches.
 ///
@@ -122,7 +123,9 @@ abstract final class ScheduledDateCalculator {
     // daylight saving change never shifts which dates match.
     final offset = _daysBetween(definition.startDate, first);
     final remainder = offset % interval;
-    final firstMatch = remainder == 0 ? first : _addDays(first, interval - remainder);
+    final firstMatch = remainder == 0
+        ? first
+        : _addDays(first, interval - remainder);
     if (firstMatch.isAfter(last)) {
       return const <DateTime>[];
     }

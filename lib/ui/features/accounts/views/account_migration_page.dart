@@ -1,14 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../app/ledger_store.dart';
+import '../accounts_deps.dart';
 import '../../../../domain/models/account.dart';
 import '../../../../domain/models/account_migration.dart';
 import '../../../core/layout.dart';
 import '../../../core/tokens.dart';
 import '../../../core/widgets.dart';
-import '../../ledger/views/transaction_detail_page.dart';
 import '../view_models/account_migration_controller.dart';
-import '../../../core/motion.dart';
 
 /// Width of the configuration card of the expanded arrangement.
 const double _kConfigPanelWidth = 360;
@@ -23,11 +21,11 @@ const double _kConfigPanelWidth = 360;
 class AccountMigrationPage extends StatefulWidget {
   const AccountMigrationPage({
     super.key,
-    required this.store,
+    required this.deps,
     required this.sourceAccountId,
   });
 
-  final LedgerStore store;
+  final AccountsDeps deps;
   final int sourceAccountId;
 
   @override
@@ -41,7 +39,8 @@ class _AccountMigrationPageState extends State<AccountMigrationPage> {
   void initState() {
     super.initState();
     _controller = AccountMigrationController(
-      store: widget.store,
+      accounts: widget.deps.accounts,
+      migration: widget.deps.migration,
       sourceAccountId: widget.sourceAccountId,
     );
     _controller.initialize();
@@ -54,13 +53,9 @@ class _AccountMigrationPageState extends State<AccountMigrationPage> {
   }
 
   Future<void> _openConflict(MigrationConflict conflict) async {
-    await Navigator.of(context).push<bool>(
-      ledgerPageRoute<bool>(
-        builder: (BuildContext context) => TransactionDetailPage(
-          store: widget.store,
-          transactionId: conflict.transactionId,
-        ),
-      ),
+    await widget.deps.navigation.openTransactionDetail(
+      context,
+      conflict.transactionId,
     );
     // Handle the conflict, then read the same source and target again.
     await _controller.reloadPreview();
@@ -141,19 +136,21 @@ class _AccountMigrationPageState extends State<AccountMigrationPage> {
         body: ListenableBuilder(
           listenable: _controller,
           builder: (BuildContext context, Widget? child) {
-            if (_controller.source == null && _controller.loading) {
-              return const Center(child: CircularProgressIndicator());
-            }
             final source = _controller.source;
-            if (source == null) {
-              return const ErrorView(message: '来源账户不存在');
-            }
             final conflicts =
                 _controller.preview?.conflicts ?? const <MigrationConflict>[];
-            if (Breakpoints.isExpanded(context)) {
-              return _buildExpanded(context, source, conflicts);
-            }
-            return _buildCompact(context, source, conflicts);
+            return AsyncSection(
+              part: _controller.part,
+              isEmpty: false,
+              onRetry: _controller.initialize,
+              fallbackMessage: '无法读取账户，请稍后重试',
+              child: Builder(
+                builder: (BuildContext context) =>
+                    Breakpoints.isExpanded(context)
+                    ? _buildExpanded(context, source!, conflicts)
+                    : _buildCompact(context, source!, conflicts),
+              ),
+            );
           },
         ),
         bottomNavigationBar: ListenableBuilder(

@@ -1,3 +1,4 @@
+import '../time/local_months.dart';
 import 'account_type.dart';
 import 'currency.dart';
 
@@ -64,8 +65,8 @@ class Account {
     if (configured == null) {
       return null;
     }
-    final daysInMonth = DateTime.utc(month.year, month.month + 1, 0).day;
-    return configured < daysInMonth ? configured : daysInMonth;
+    final length = daysInMonth(month.year, month.month);
+    return configured < length ? configured : length;
   }
 }
 

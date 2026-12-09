@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../app/ledger_store.dart';
+import '../../../../domain/time/ledger_time_service.dart';
+import '../../../../domain/use_cases/generate_mock_data_use_case.dart';
 import '../../../../domain/models/mock_data_config.dart';
 import '../../../../domain/models/transaction_kind.dart';
 import '../../../core/layout.dart';
@@ -15,9 +16,14 @@ import '../view_models/debug_mock_data_view_model.dart';
 /// whole batch in one transaction. It is reachable only from the debug entry of
 /// the settings page.
 class DebugMockDataPage extends StatefulWidget {
-  const DebugMockDataPage({super.key, required this.store});
+  const DebugMockDataPage({
+    super.key,
+    required this.mockData,
+    required this.timeService,
+  });
 
-  final LedgerStore store;
+  final GenerateMockDataUseCase mockData;
+  final LedgerTimeService timeService;
 
   @override
   State<DebugMockDataPage> createState() => _DebugMockDataPageState();
@@ -32,7 +38,10 @@ class _DebugMockDataPageState extends State<DebugMockDataPage> {
   @override
   void initState() {
     super.initState();
-    _viewModel = DebugMockDataViewModel(store: widget.store);
+    _viewModel = DebugMockDataViewModel(
+      mockData: widget.mockData,
+      timeService: widget.timeService,
+    );
     _countController = TextEditingController(text: _viewModel.countText)
       ..addListener(() => _viewModel.setCountText(_countController.text));
     _startController = TextEditingController(text: _viewModel.startText)

@@ -3,6 +3,7 @@ import '../models/category.dart';
 import '../models/currency.dart';
 import '../models/currency_review.dart';
 import '../models/transaction_kind.dart';
+import '../models/transaction_record.dart';
 import '../money/money.dart';
 
 /// The already saved references a write may keep unchanged.
@@ -21,6 +22,21 @@ class ReferenceRetention {
 
   /// Nothing was saved yet: every reference is new.
   static const ReferenceRetention none = ReferenceRetention();
+
+  /// Retention of an edited record, or [none] when creating.
+  ///
+  /// Kept here so the write paths map a saved row to the role based retention
+  /// without a second adapter.
+  factory ReferenceRetention.fromRecord(TransactionRecord? record) {
+    if (record == null) {
+      return none;
+    }
+    return ReferenceRetention(
+      sourceAccountId: record.sourceAccountId,
+      destinationAccountId: record.destinationAccountId,
+      categoryId: record.categoryId,
+    );
+  }
 
   final int? sourceAccountId;
   final int? destinationAccountId;
@@ -58,24 +74,16 @@ abstract final class TransactionFieldRules {
         : '账户币种已变化，请重新核对金额';
   }
 
-  static Map<String, String> validate({
-    required TransactionKind kind,
+  /// Storage limits of one write, separate from the input shape.
+  ///
+  /// The batch list checks structure before a row exists; the storage bound is
+  /// reported by the write preflight so a value that is merely too large still
+  /// comes back as a located issue instead of a list level rejection.
+  static Map<String, String> validateStorageBounds({
     required int amountMinor,
     required int? destinationAmountMinor,
-    required int? requestedDestinationAccountId,
-    required bool isOpeningBalance,
-    required Account source,
-    required Account? destination,
-    required Category? category,
-    required Category? categoryParent,
-    required ReferenceRetention saved,
   }) {
     final errors = <String, String>{};
-
-    if (!saved.keepsSourceAccount(source.id) && source.effectivelyHidden) {
-      errors['sourceAccountId'] = '该账户已隐藏，不能用于新记账';
-    }
-
     if (amountMinor.abs() > kMaxMinorAmount) {
       errors['amount'] = '金额超出可保存范围';
     }
@@ -83,6 +91,23 @@ abstract final class TransactionFieldRules {
         destinationAmountMinor.abs() > kMaxMinorAmount) {
       errors['destinationAmount'] = '金额超出可保存范围';
     }
+    return errors;
+  }
+
+  /// Rules that only need the pending input, not the loaded rows.
+  ///
+  /// The batch list renders these before references are resolved, and the
+  /// single write reuses them, so both paths report exactly the same messages.
+  static Map<String, String> validateShape({
+    required TransactionKind kind,
+    required int amountMinor,
+    required int? destinationAmountMinor,
+    required int? requestedSourceAccountId,
+    required int? requestedDestinationAccountId,
+    required bool isOpeningBalance,
+    int? requestedCategoryId,
+  }) {
+    final errors = <String, String>{};
 
     if (isOpeningBalance && kind != TransactionKind.adjustment) {
       errors['isOpeningBalance'] = '只有余额调整可以标记为起始余额';
@@ -106,9 +131,53 @@ abstract final class TransactionFieldRules {
         if (requestedDestinationAccountId != null) {
           errors['destinationAccountId'] = '只有转账需要转入账户';
         }
-        if (category != null) {
+        if (requestedCategoryId != null) {
           errors['categoryId'] = '余额调整不选择分类';
         }
+    }
+
+    if (kind == TransactionKind.transfer) {
+      if (requestedSourceAccountId != null &&
+          requestedDestinationAccountId == requestedSourceAccountId) {
+        errors['destinationAccountId'] = '转出与转入账户不能相同';
+      }
+    } else if (destinationAmountMinor != null) {
+      errors['destinationAmount'] = '只有转账需要实收金额';
+    }
+
+    return errors;
+  }
+
+  static Map<String, String> validate({
+    required TransactionKind kind,
+    required int amountMinor,
+    required int? destinationAmountMinor,
+    required int? requestedDestinationAccountId,
+    required bool isOpeningBalance,
+    required Account source,
+    required Account? destination,
+    required Category? category,
+    required Category? categoryParent,
+    required ReferenceRetention saved,
+  }) {
+    final errors =
+        validateShape(
+          kind: kind,
+          amountMinor: amountMinor,
+          destinationAmountMinor: destinationAmountMinor,
+          requestedSourceAccountId: source.id,
+          requestedDestinationAccountId: requestedDestinationAccountId,
+          isOpeningBalance: isOpeningBalance,
+          requestedCategoryId: category?.id,
+        )..addAll(
+          validateStorageBounds(
+            amountMinor: amountMinor,
+            destinationAmountMinor: destinationAmountMinor,
+          ),
+        );
+
+    if (!saved.keepsSourceAccount(source.id) && source.effectivelyHidden) {
+      errors['sourceAccountId'] = '该账户已隐藏，不能用于新记账';
     }
 
     if (kind.requiresCategory) {
@@ -134,9 +203,6 @@ abstract final class TransactionFieldRules {
       if (destination == null) {
         errors['destinationAccountId'] = '请选择转入账户';
       } else {
-        if (destination.id == source.id) {
-          errors['destinationAccountId'] = '转出与转入账户不能相同';
-        }
         if (!saved.keepsDestinationAccount(destination.id) &&
             destination.effectivelyHidden) {
           errors['destinationAccountId'] = '该账户已隐藏，不能用于新记账';
@@ -151,8 +217,6 @@ abstract final class TransactionFieldRules {
           errors['destinationAmount'] = '请填写实收金额';
         }
       }
-    } else if (destinationAmountMinor != null) {
-      errors['destinationAmount'] = '只有转账需要实收金额';
     }
 
     return errors;

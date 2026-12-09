@@ -9,9 +9,9 @@ import '../../domain/models/transaction_change.dart';
 import '../../domain/models/transaction_kind.dart';
 import '../../domain/models/transaction_record.dart';
 import '../../domain/services/adjustment_rules.dart';
+import '../../domain/services/balance_rules.dart';
 import '../../domain/services/reconciliation_rules.dart';
 import '../../domain/services/transaction_field_rules.dart';
-import '../../domain/services/transaction_rules.dart';
 import '../database/app_database.dart';
 import 'account_reconciliation_store.dart';
 import 'account_balance_reader.dart';
@@ -362,15 +362,17 @@ class TransactionWriteStore {
     required Category? categoryParent,
     required TransactionRecord? existing,
   }) {
-    return TransactionRules.validate(
-      TransactionValidationContext(
-        input: input,
-        source: source,
-        destination: destination,
-        category: category,
-        categoryParent: categoryParent,
-        existing: existing,
-      ),
+    return TransactionFieldRules.validate(
+      kind: input.kind,
+      amountMinor: input.amountMinor,
+      destinationAmountMinor: input.destinationAmountMinor,
+      requestedDestinationAccountId: input.destinationAccountId,
+      isOpeningBalance: input.isOpeningBalance,
+      source: source,
+      destination: destination,
+      category: category,
+      categoryParent: categoryParent,
+      saved: ReferenceRetention.fromRecord(existing),
     );
   }
 
@@ -416,38 +418,76 @@ class TransactionWriteStore {
     return input;
   }
 
+  /// Builds the stored row of one transaction from already validated values.
+  ///
+  /// Every writer — the single form, adjustments, the opening balance, batch
+  /// inserts and scheduled posting — goes through this factory, so the column
+  /// set, the embedded local date and the origin columns stay in one place.
+  TransactionsCompanion rowCompanion({
+    required TransactionKind kind,
+    required int sourceAccountId,
+    required Currency sourceCurrency,
+    required int amountMinor,
+    int? destinationAccountId,
+    Currency? destinationCurrency,
+    int? destinationAmountMinor,
+    int? categoryId,
+    required LedgerTime occurredAt,
+    required String note,
+    required bool isOpeningBalance,
+    int? scheduleOccurrenceId,
+    required int createdAt,
+    required int now,
+  }) {
+    return TransactionsCompanion.insert(
+      kind: kind.code,
+      sourceAccountId: sourceAccountId,
+      currencyCode: sourceCurrency.code,
+      amountMinor: amountMinor,
+      destinationAccountId: Value<int?>(destinationAccountId),
+      destinationCurrencyCode: Value<String?>(
+        destinationAccountId == null ? null : destinationCurrency?.code,
+      ),
+      destinationAmountMinor: Value<int?>(destinationAmountMinor),
+      categoryId: Value<int?>(
+        kind == TransactionKind.adjustment ? null : categoryId,
+      ),
+      occurredAtMs: occurredAt.occurredAtMs,
+      localDate: occurredAt.localDate,
+      timezoneId: occurredAt.timezoneId,
+      utcOffsetMinutes: occurredAt.utcOffsetMinutes,
+      note: Value<String>(note),
+      isOpeningBalance: Value<bool>(isOpeningBalance),
+      scheduleOccurrenceId: Value<int?>(scheduleOccurrenceId),
+      createdAtMs: createdAt,
+      updatedAtMs: now,
+    );
+  }
+
   TransactionsCompanion companionFor(
     TransactionInput input, {
     required Account source,
     required Account? destination,
     required int now,
     required int createdAt,
+    int? scheduleOccurrenceId,
   }) {
     final isTransfer = input.kind == TransactionKind.transfer;
-    final destinationAccountId = isTransfer ? destination?.id : null;
-    final destinationAmount = isTransfer ? input.destinationAmountMinor : null;
-    final categoryId = input.kind == TransactionKind.adjustment
-        ? null
-        : input.categoryId;
-    return TransactionsCompanion.insert(
-      kind: input.kind.code,
+    return rowCompanion(
+      kind: input.kind,
       sourceAccountId: source.id,
-      currencyCode: source.currency.code,
+      sourceCurrency: source.currency,
       amountMinor: input.amountMinor,
-      destinationAccountId: Value<int?>(destinationAccountId),
-      destinationCurrencyCode: Value<String?>(
-        destinationAccountId == null ? null : destination?.currency.code,
-      ),
-      destinationAmountMinor: Value<int?>(destinationAmount),
-      categoryId: Value<int?>(categoryId),
-      occurredAtMs: input.occurredAt.occurredAtMs,
-      localDate: input.occurredAt.localDate,
-      timezoneId: input.occurredAt.timezoneId,
-      utcOffsetMinutes: input.occurredAt.utcOffsetMinutes,
-      note: Value<String>(input.note),
-      isOpeningBalance: Value<bool>(input.isOpeningBalance),
-      createdAtMs: createdAt,
-      updatedAtMs: now,
+      destinationAccountId: isTransfer ? destination?.id : null,
+      destinationCurrency: isTransfer ? destination?.currency : null,
+      destinationAmountMinor: isTransfer ? input.destinationAmountMinor : null,
+      categoryId: input.categoryId,
+      occurredAt: input.occurredAt,
+      note: input.note,
+      isOpeningBalance: input.isOpeningBalance,
+      scheduleOccurrenceId: scheduleOccurrenceId,
+      createdAt: createdAt,
+      now: now,
     );
   }
 
@@ -459,6 +499,7 @@ class TransactionWriteStore {
   Future<TransactionWritePreparation> prepareCreate(
     TransactionInput input, {
     required int now,
+    int? scheduleOccurrenceId,
   }) async {
     if (input.kind == TransactionKind.adjustment) {
       throw LedgerFailure.validation('余额调整请使用专门的调整入口');
@@ -476,12 +517,24 @@ class TransactionWriteStore {
       categoryParent: references.categoryParent,
       existing: null,
     );
-    _addCurrencyReviewErrors(
-      input,
+    final currencyMismatches = currencyReviewMismatches(
+      input: input,
       source: references.source,
       destination: references.destination,
-      errors: errors,
     );
+    if (currencyMismatches.source) {
+      errors['amount'] = TransactionFieldRules.currencyReviewError(
+        reviewed: input.sourceCurrencyReview,
+        current: references.source.currency,
+      )!;
+    }
+    if (currencyMismatches.destination) {
+      errors['destinationAmount'] = TransactionFieldRules.currencyReviewError(
+        reviewed: input.destinationCurrencyReview,
+        current: references.destination!.currency,
+        field: 'destinationAmount',
+      )!;
+    }
     if (errors.isNotEmpty) {
       throw LedgerFailure.validation('请检查表单', fieldErrors: errors);
     }
@@ -499,6 +552,7 @@ class TransactionWriteStore {
         destination: references.destination,
         now: now,
         createdAt: now,
+        scheduleOccurrenceId: scheduleOccurrenceId,
       ),
       existing: null,
       tagIds: input.tagIds,
@@ -510,34 +564,27 @@ class TransactionWriteStore {
     );
   }
 
-  /// Compares reviewed currency snapshots with the latest account rows.
+  /// Whether the reviewed currency snapshots still match the accounts read now.
   ///
   /// A form prepared from a template or restored from a draft keeps the currency
   /// it reviewed; if the account gained or lost its lock since then, the stored
-  /// minor amount must not be reinterpreted under the new currency.
-  void _addCurrencyReviewErrors(
-    TransactionInput input, {
+  /// minor amount must not be reinterpreted under the new currency. The single
+  /// write and the batch preflight share this decision and only format it
+  /// differently.
+  ({bool source, bool destination}) currencyReviewMismatches({
+    required TransactionInput input,
     required Account source,
     required Account? destination,
-    required Map<String, String> errors,
   }) {
-    final sourceError = TransactionFieldRules.currencyReviewError(
-      reviewed: input.sourceCurrencyReview,
-      current: source.currency,
+    final sourceReview = input.sourceCurrencyReview;
+    final destinationReview = input.destinationCurrencyReview;
+    return (
+      source: sourceReview != null && !sourceReview.matches(source.currency),
+      destination:
+          destination != null &&
+          destinationReview != null &&
+          !destinationReview.matches(destination.currency),
     );
-    if (sourceError != null) {
-      errors['amount'] = sourceError;
-    }
-    if (destination != null) {
-      final destinationError = TransactionFieldRules.currencyReviewError(
-        reviewed: input.destinationCurrencyReview,
-        current: destination.currency,
-        field: 'destinationAmount',
-      );
-      if (destinationError != null) {
-        errors['destinationAmount'] = destinationError;
-      }
-    }
   }
 
   /// Validates and normalises an edit of an existing transaction.
@@ -581,6 +628,9 @@ class TransactionWriteStore {
         destination: references.destination,
         now: now,
         createdAt: existing.createdAtMs,
+        // Editing a transaction never detaches it from the plan occurrence
+        // that posted it; only that occurrence may change the link.
+        scheduleOccurrenceId: existing.scheduleOccurrenceId,
       ),
       existing: existing,
       tagIds: input.tagIds,
@@ -615,25 +665,21 @@ class TransactionWriteStore {
           ],
         )
         .get();
-    var total = BigInt.zero;
-    for (final row in rows) {
-      final id = row.read<int>('id');
-      if (id == editingTransactionId) {
-        continue;
-      }
-      final before = AdjustmentRules.occursBefore(
-        occurredAtMs: row.read<int>('occurred_at_ms'),
-        id: id,
-        candidateOccurredAtMs: occurredAt.occurredAtMs,
-        candidateId: editingTransactionId,
-        excludedId: editingTransactionId,
-      );
-      if (!before) {
-        continue;
-      }
-      total += transactionDeltaForRow(row, accountId);
-    }
-    return total;
+    // The ordering decision lives in AdjustmentRules; this read only supplies
+    // the rows and their signed deltas.
+    return AdjustmentRules.balanceBefore(
+      rows: <AdjustmentOrderedRow>[
+        for (final row in rows)
+          AdjustmentOrderedRow(
+            id: row.read<int>('id'),
+            occurredAtMs: row.read<int>('occurred_at_ms'),
+            delta: transactionDeltaForRow(row, accountId),
+          ),
+      ],
+      candidateOccurredAtMs: occurredAt.occurredAtMs,
+      candidateId: editingTransactionId,
+      excludedId: editingTransactionId,
+    );
   }
 
   // ---------------------------------------------------------------------------
@@ -732,17 +778,13 @@ class TransactionWriteStore {
     var delta = BigInt.zero;
     final kind = TransactionKind.fromCode(row.read<String>('kind'));
     final sourceId = row.read<int>('source_account_id');
-    final amount = row.read<int>('amount_minor');
     if (kind != null && sourceId == accountId) {
-      delta += switch (kind) {
-        TransactionKind.income ||
-        TransactionKind.adjustment => BigInt.from(amount),
-        TransactionKind.expense ||
-        TransactionKind.transfer => -BigInt.from(amount),
-      };
+      delta += BalanceRules.sourceDelta(kind, row.read<int>('amount_minor'));
     }
     if (row.readNullable<int>('destination_account_id') == accountId) {
-      delta += BigInt.from(row.read<int>('destination_amount_minor'));
+      delta += BalanceRules.destinationDelta(
+        row.readNullable<int>('destination_amount_minor') ?? 0,
+      );
     }
     return delta;
   }

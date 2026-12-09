@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../app/ledger_store.dart';
+import '../accounts_deps.dart';
+import '../../../../domain/models/ledger_failure.dart';
 import '../../../../domain/models/account.dart';
 import '../../../../domain/models/account_reconciliation.dart';
 import '../../../../domain/models/transaction_filter.dart';
@@ -8,16 +9,13 @@ import '../../../../domain/models/transaction_kind.dart';
 import '../../../../domain/models/transaction_record.dart';
 import '../../../../domain/money/money.dart';
 import '../../../../domain/services/account_rules.dart';
+import '../../../core/async_part.dart';
 import '../../../core/builtin_icons.dart';
 import '../../../core/custom_icons.dart';
 import '../../../core/layout.dart';
 import '../../../core/list_rows.dart';
 import '../../../core/tokens.dart';
 import '../../../core/widgets.dart';
-import '../../plans/views/template_dependency_page.dart';
-import '../../ledger/views/ledger_page.dart';
-import '../../ledger/views/transaction_detail_page.dart';
-import '../../ledger/views/transaction_form_page.dart';
 import 'account_form_page.dart';
 import 'account_migration_page.dart';
 import 'account_reconciliation_page.dart';
@@ -33,24 +31,40 @@ const double _kMasterWidth = 380;
 class AccountDetailPage extends StatefulWidget {
   const AccountDetailPage({
     super.key,
-    required this.store,
+    required this.deps,
     required this.accountId,
   });
 
-  final LedgerStore store;
+  final AccountsDeps deps;
   final int accountId;
 
   @override
   State<AccountDetailPage> createState() => _AccountDetailPageState();
 }
 
+/// Loaded summary and preview rows of one account.
+typedef _AccountDetailData = ({
+  Account account,
+  AccountReconciliationSummary? reconciliation,
+  List<TransactionListItem> recent,
+  CreditCardDisplay display,
+});
+
 class _AccountDetailPageState extends State<AccountDetailPage> {
-  Account? _account;
-  AccountReconciliationSummary? _reconciliation;
-  List<TransactionListItem> _recent = const <TransactionListItem>[];
-  CreditCardDisplay _display = CreditCardDisplay.debt;
-  bool _loading = true;
+  AsyncPart<_AccountDetailData> _part =
+      const AsyncPart<_AccountDetailData>.loading();
   bool _changed = false;
+
+  Account? get _account => _part.value?.account;
+
+  AccountReconciliationSummary? get _reconciliation =>
+      _part.value?.reconciliation;
+
+  List<TransactionListItem> get _recent =>
+      _part.value?.recent ?? const <TransactionListItem>[];
+
+  CreditCardDisplay get _display =>
+      _part.value?.display ?? CreditCardDisplay.debt;
 
   @override
   void initState() {
@@ -59,28 +73,47 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
   }
 
   Future<void> _load() async {
-    final account = await widget.store.accounts.findAccount(widget.accountId);
-    AccountReconciliationSummary? reconciliation;
-    List<TransactionListItem> recent = const <TransactionListItem>[];
-    if (account != null) {
+    setState(() => _part = _part.withLoading(keepValue: false));
+    try {
+      final account = await widget.deps.accounts.findAccount(widget.accountId);
+      if (account == null) {
+        if (!mounted) {
+          return;
+        }
+        setState(
+          () => _part = _part.withFailure(
+            LedgerFailure.notFound('账户不存在'),
+            keepValue: false,
+          ),
+        );
+        return;
+      }
       // The summary is read from one snapshot so the balance, the last
       // confirmation and the unreconciled count always describe the same ledger.
-      reconciliation = await widget.store.reconcile.loadSummary(account.id);
-      final page = await widget.store.transactions.loadPage(
+      final reconciliation = await widget.deps.reconcile.loadSummary(
+        account.id,
+      );
+      final page = await widget.deps.transactions.loadPage(
         filter: TransactionFilter(accountIds: <int>{account.id}),
         limit: _kRecentPreviewCount,
       );
-      recent = page.items;
-    }
-    final display = await widget.store.settings.loadCreditCardDisplay();
-    if (mounted) {
-      setState(() {
-        _account = account;
-        _reconciliation = reconciliation;
-        _recent = recent;
-        _display = display;
-        _loading = false;
-      });
+      final display = await widget.deps.settings.loadCreditCardDisplay();
+      if (!mounted) {
+        return;
+      }
+      setState(
+        () => _part = AsyncPart<_AccountDetailData>.ready((
+          account: account,
+          reconciliation: reconciliation,
+          recent: page.items,
+          display: display,
+        )),
+      );
+    } on Object catch (error) {
+      if (!mounted) {
+        return;
+      }
+      setState(() => _part = _part.withFailure(error, keepValue: false));
     }
   }
 
@@ -88,7 +121,7 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
     final changed = await Navigator.of(context).push<bool>(
       ledgerPageRoute<bool>(
         builder: (BuildContext context) => AccountReconciliationPage(
-          store: widget.store,
+          deps: widget.deps,
           accountId: widget.accountId,
         ),
       ),
@@ -103,7 +136,7 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
     final migrated = await Navigator.of(context).push<bool>(
       ledgerPageRoute<bool>(
         builder: (BuildContext context) => AccountMigrationPage(
-          store: widget.store,
+          deps: widget.deps,
           sourceAccountId: widget.accountId,
         ),
       ),
@@ -117,8 +150,16 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
   Future<void> _edit() async {
     final changed = await Navigator.of(context).push<bool>(
       ledgerPageRoute<bool>(
-        builder: (BuildContext context) =>
-            AccountFormPage(store: widget.store, accountId: widget.accountId),
+        builder: (BuildContext context) => AccountFormPage(
+          accounts: widget.deps.accounts,
+          currencies: widget.deps.currencies,
+          icons: widget.deps.icons,
+          mediaFiles: widget.deps.mediaFiles,
+          picker: widget.deps.picker,
+          timeService: widget.deps.timeService,
+          timeSource: widget.deps.timeSource,
+          accountId: widget.accountId,
+        ),
       ),
     );
     if (changed == true) {
@@ -128,42 +169,28 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
   }
 
   Future<void> _openLedger({String? title}) async {
-    await Navigator.of(context).push<void>(
-      ledgerPageRoute<void>(
-        builder: (BuildContext context) => LedgerPage(
-          store: widget.store,
-          title: title ?? _account?.name ?? '流水',
-          initialFilter: TransactionFilter(accountIds: <int>{widget.accountId}),
-        ),
-      ),
+    await widget.deps.navigation.openLedger(
+      context,
+      title: title ?? _account?.name ?? '流水',
+      initialFilter: TransactionFilter(accountIds: <int>{widget.accountId}),
     );
     _changed = true;
     await _load();
   }
 
   Future<void> _openTransaction(int transactionId) async {
-    await Navigator.of(context).push<bool>(
-      ledgerPageRoute<bool>(
-        builder: (BuildContext context) => TransactionDetailPage(
-          store: widget.store,
-          transactionId: transactionId,
-        ),
-      ),
-    );
+    await widget.deps.navigation.openTransactionDetail(context, transactionId);
     _changed = true;
     await _load();
   }
 
   Future<void> _adjustBalance() async {
-    final saved = await Navigator.of(context).push<bool>(
-      ledgerPageRoute<bool>(
-        builder: (BuildContext context) => TransactionFormPage(
-          store: widget.store,
-          initialKind: TransactionKind.adjustment,
-          initialAccountId: widget.accountId,
-        ),
-      ),
+    await widget.deps.navigation.openTransactionForm(
+      context,
+      initialKind: TransactionKind.adjustment,
+      initialAccountId: widget.accountId,
     );
+    final saved = true;
     if (saved == true) {
       _changed = true;
       await _load();
@@ -197,7 +224,7 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
         return;
       }
     }
-    await widget.store.accounts.setAccountHidden(account.id, !account.hidden);
+    await widget.deps.accounts.setAccountHidden(account.id, !account.hidden);
     _changed = true;
     await _load();
   }
@@ -207,10 +234,10 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
     if (account == null) {
       return;
     }
-    final blockers = await widget.store.accounts.accountDeleteBlockers(
+    final blockers = await widget.deps.accounts.accountDeleteBlockers(
       account.id,
     );
-    final templates = await widget.store.accounts.accountTemplateDependencies(
+    final templates = await widget.deps.accounts.accountTemplateDependencies(
       account.id,
     );
     if (!mounted) {
@@ -238,10 +265,9 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
         case BlockerAction.openTemplates:
           // Editing or deleting one template here returns to this account with
           // every dependency read again.
-          await openTemplateDependency(
+          await widget.deps.navigation.openTemplateDependency(
             context,
-            store: widget.store,
-            dependency: templates,
+            templates,
           );
         case BlockerAction.closed:
           return;
@@ -260,7 +286,7 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
     if (!confirmed) {
       return;
     }
-    await widget.store.accounts.deleteAccount(account.id);
+    await widget.deps.accounts.deleteAccount(account.id);
     if (mounted) {
       Navigator.of(context).pop(true);
     }
@@ -373,7 +399,8 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
                 CircleAvatar(
                   radius: 24,
                   child: IconSelectionView(
-                    store: widget.store,
+                    icons: widget.deps.icons,
+                    mediaFiles: widget.deps.mediaFiles,
                     builtinIconKey: account.builtinIconKey,
                     customIconId: account.customIconId,
                     size: 24,
@@ -547,7 +574,7 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
                 ),
                 child: Text(
                   '需要复核：最早 '
-                  '${widget.store.timeService.wallClockAt(instantMs: state!.reviewFromMs!, timezoneId: state.timezoneId).localDateTimeLabel}',
+                  '${widget.deps.timeService.wallClockAt(instantMs: state!.reviewFromMs!, timezoneId: state.timezoneId).localDateTimeLabel}',
                   style: TextStyle(color: scheme.onErrorContainer),
                 ),
               ),
@@ -662,7 +689,7 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
                       itemBuilder: (BuildContext context, int index) {
                         final item = _recent[index];
                         return _RecentTransactionRow(
-                          store: widget.store,
+                          deps: widget.deps,
                           item: item,
                           onTap: () => _openTransaction(item.record.id),
                         );
@@ -676,13 +703,17 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
   }
 
   Widget _buildBody(BuildContext context) {
-    if (_loading) {
-      return const Center(child: CircularProgressIndicator());
-    }
-    final account = _account;
-    if (account == null) {
-      return const ErrorView(message: '账户不存在');
-    }
+    return AsyncSection<_AccountDetailData>(
+      part: _part,
+      isEmpty: false,
+      onRetry: _load,
+      fallbackMessage: '账户加载失败',
+      child: Builder(builder: _buildLoadedBody),
+    );
+  }
+
+  Widget _buildLoadedBody(BuildContext context) {
+    final account = _account!;
     // The expanded class puts the summary beside an inline preview of the newest
     // rows, so the page is no longer a narrow column on a wide window.
     final expanded = Breakpoints.isExpanded(context);
@@ -736,12 +767,12 @@ class _QuickActionLabel extends StatelessWidget {
 /// One row of the inline recent transaction preview.
 class _RecentTransactionRow extends StatelessWidget {
   const _RecentTransactionRow({
-    required this.store,
+    required this.deps,
     required this.item,
     required this.onTap,
   });
 
-  final LedgerStore store;
+  final AccountsDeps deps;
   final TransactionListItem item;
   final VoidCallback onTap;
 
@@ -750,7 +781,7 @@ class _RecentTransactionRow extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final record = item.record;
-    final currency = store.currencies.find(record.currencyCode);
+    final currency = deps.currencies.find(record.currencyCode);
     final title =
         item.categoryName ??
         (record.kind == TransactionKind.transfer ? '转账' : record.kind.label);

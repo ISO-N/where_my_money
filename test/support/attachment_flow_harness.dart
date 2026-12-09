@@ -1,7 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:where_my_money/data/media/media_coordinator.dart';
-import 'package:where_my_money/data/platform/media_picker.dart';
 import 'package:where_my_money/domain/models/account_type.dart';
 import 'package:where_my_money/domain/models/media_file.dart';
 import 'package:where_my_money/domain/services/media_rules.dart';
@@ -12,6 +11,7 @@ import 'package:where_my_money/ui/features/ledger/views/transaction_form_page.da
 
 import 'media_fixtures.dart';
 import 'test_ledger.dart';
+import 'page_wiring.dart';
 
 /// One ledger plus the UI helpers the receipt image tests share.
 ///
@@ -73,7 +73,11 @@ class AttachmentFlowHarness {
   /// Must be called through [withMediaIo]: staging and publishing use `dart:io`.
   Future<PublishedMediaFile> publishReceipt({int padding = 16}) async {
     final prepared = await ledger.store.mediaFiles.stage(
-      pickedMedia(ledger.platform, 'r-$padding.png', pngBytes(padding: padding)),
+      pickedMedia(
+        ledger.platform,
+        'r-$padding.png',
+        pngBytes(padding: padding),
+      ),
       kind: MediaKind.receipt,
     );
     final batch = await ledger.store.media.publish(<PreparedMediaFile>[
@@ -116,7 +120,7 @@ class AttachmentFlowHarness {
     await tester.pumpWidget(
       MaterialApp(
         home: TransactionFormPage(
-          store: ledger.store,
+          deps: ledgerDepsFor(ledger.store),
           transactionId: transactionId,
           initialKind: kind,
           initialAccountId: accountId,

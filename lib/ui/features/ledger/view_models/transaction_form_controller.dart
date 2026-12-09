@@ -3,31 +3,40 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart'
     show ChangeNotifier, TextEditingController, TimeOfDay;
 
-import '../../../../app/ledger_store.dart';
 import '../../../../data/media/media_coordinator.dart';
+import '../../../../data/media/media_file_store.dart';
 import '../../../../data/platform/media_picker.dart';
+import '../../../../domain/models/currency.dart';
+import '../../../../domain/repositories/account_repository.dart';
+import '../../../../domain/repositories/category_repository.dart';
+import '../../../../domain/repositories/exchange_rate_repository.dart';
+import '../../../../domain/repositories/settings_repository.dart';
+import '../../../../domain/repositories/tag_repository.dart';
+import '../../../../domain/repositories/transaction_draft_repository.dart';
+import '../../../../domain/repositories/transaction_repository.dart';
+import '../../../../domain/time/ledger_time_service.dart';
 import '../../../../domain/models/account.dart';
 import '../../../../domain/models/batch_transaction.dart';
 import '../../../../domain/models/currency_review.dart';
 import '../../../../domain/models/transaction_template.dart';
 import '../../../../domain/models/category.dart';
-import '../../../../domain/models/currency.dart';
 import '../../../../domain/models/ledger_failure.dart';
+import '../../../core/async_part.dart';
 import '../../../../domain/models/ledger_time.dart';
-import '../../../../domain/models/media_file.dart';
 import '../../../../domain/models/tag.dart';
 import '../../../../domain/models/transaction_attachment.dart';
 import '../../../../domain/models/transaction_draft.dart';
+import 'attachment_staging.dart';
+import 'draft_session.dart';
+
+export 'attachment_staging.dart' show FormAttachment;
 import '../../../../domain/models/transaction_kind.dart';
 import '../../../../domain/models/transaction_record.dart';
 import '../../../../domain/models/exchange_rate.dart';
 import '../../../../domain/money/money.dart';
 import '../../../../domain/services/exchange_rate_rules.dart';
 import '../../../../domain/services/exchange_rate_sources.dart';
-import '../../../../domain/repositories/transaction_repository.dart';
 import '../../../../domain/services/adjustment_rules.dart';
-import '../../../../domain/services/debouncer.dart';
-import '../../../../domain/services/media_rules.dart';
 import '../../../../domain/services/transaction_field_rules.dart';
 
 /// Outcome of attempting to save the form.
@@ -74,51 +83,21 @@ class DraftRestoreReport {
   bool get hasProblems => problems.isNotEmpty;
 }
 
-/// One image of the form.
-///
-/// A saved image keeps its registry id; a new one keeps the published file the
-/// edit session leased so the write path can register and link it.
-class FormAttachment {
-  FormAttachment.saved(TransactionAttachment attachment)
-    : mediaId = attachment.mediaId,
-      published = null,
-      relativePath = attachment.relativePath,
-      mimeType = attachment.mimeType;
-
-  FormAttachment.published(PublishedMediaFile file)
-    : mediaId = null,
-      published = file,
-      relativePath = file.relativePath,
-      mimeType = file.mimeType;
-
-  FormAttachment.fromSelection(AttachmentSelection selection)
-    : mediaId = selection.mediaId,
-      published = selection.published,
-      relativePath = selection.relativePath,
-      mimeType = selection.mimeType;
-
-  final int? mediaId;
-  final PublishedMediaFile? published;
-  final String relativePath;
-  final String mimeType;
-
-  bool get isNew => published != null;
-
-  bool get isSvg => mimeType == MediaFormat.svg.mimeType;
-
-  AttachmentSelection toSelection() => mediaId != null
-      ? AttachmentSelection.existing(
-          mediaId!,
-          relativePath: relativePath,
-          mimeType: mimeType,
-        )
-      : AttachmentSelection.published(published!);
-}
-
 /// State and behaviour behind the transaction form.
 class TransactionFormController extends ChangeNotifier {
   TransactionFormController({
-    required this.store,
+    required this.transactions,
+    required this.accountRepository,
+    required this.categories,
+    required this.tags,
+    required this.drafts,
+    required this.timeService,
+    required this.mediaFiles,
+    required this.currencies,
+    required this.settings,
+    required this.picker,
+    required this.media,
+    required this.exchangeRates,
     this.transactionId,
     TransactionKind? initialKind,
     this.initialAccountId,
@@ -138,7 +117,18 @@ class TransactionFormController extends ChangeNotifier {
     destinationAmountController.addListener(_onAmountTextChanged);
   }
 
-  final LedgerStore store;
+  final TransactionRepository transactions;
+  final AccountRepository accountRepository;
+  final CategoryRepository categories;
+  final TagRepository tags;
+  final TransactionDraftRepository drafts;
+  final LedgerTimeService timeService;
+  final MediaFileStore mediaFiles;
+  final CurrencyLookup currencies;
+  final SettingsRepository settings;
+  final MediaPicker picker;
+  final MediaCoordinator media;
+  final ExchangeRateRepository exchangeRates;
   final int? transactionId;
   final int? initialAccountId;
 
@@ -182,7 +172,7 @@ class TransactionFormController extends ChangeNotifier {
   bool _keepDifference = false;
   String? _initialTargetText;
   bool _disposed = false;
-  bool _loading = true;
+  AsyncPart<bool> _part = const AsyncPart<bool>.loading();
   String _initialSnapshot = '';
   bool _submitting = false;
   int _previewToken = 0;
@@ -194,20 +184,21 @@ class TransactionFormController extends ChangeNotifier {
   bool _fillingFields = false;
   bool _prefilled = false;
   String? _templateIssueMessage;
-  final List<FormAttachment> _attachments = <FormAttachment>[];
-  final List<MediaPublishBatch> _mediaBatches = <MediaPublishBatch>[];
-  String? _attachmentError;
-  bool _pickingMedia = false;
-  final Debouncer _draftDebouncer = Debouncer(window: kDraftAutoSaveDelay);
-  bool _autoSaveDraft = true;
-  bool _draftReady = false;
+  late final AttachmentStaging _staging = AttachmentStaging(
+    mediaFiles: mediaFiles,
+    media: media,
+    picker: picker,
+    beforePick: flushDraft,
+    onChanged: _onAttachmentsChanged,
+    onNotify: _notify,
+    isBlocked: () => _submitting,
+    canRecoverLostImages: () => !collectOnly,
+  );
+  final DraftSession _draft = DraftSession();
   ExchangeRatesSnapshot? _rates;
   int? _lastSuggestedDestinationMinor;
   String? _lastSuggestedCurrency;
-  bool _draftSaved = false;
-  bool _committed = false;
   TransactionDraft? _recoverableDraft;
-  String? _draftError;
 
   TransactionKind get kind => _kind;
 
@@ -242,22 +233,24 @@ class TransactionFormController extends ChangeNotifier {
   /// Unavailable references copied from the template, shown until repaired.
   String? get templateIssueMessage => _templateIssueMessage;
 
-  bool get isLoading => _loading;
+  bool get isLoading => _part.isLoading;
+
+  /// Loading gate of the form's reference data.
+  AsyncPart<bool> get part => _part;
 
   bool get isSubmitting => _submitting;
 
   /// Images of this form in display order.
-  List<FormAttachment> get attachments =>
-      List<FormAttachment>.unmodifiable(_attachments);
+  List<FormAttachment> get attachments => _staging.attachments;
 
-  int get attachmentCount => _attachments.length;
+  int get attachmentCount => _staging.count;
 
-  bool get canAddAttachment => _attachments.length < kMaxTransactionAttachments;
+  bool get canAddAttachment => _staging.canAdd;
 
   /// File level reason the last image action failed, if any.
-  String? get attachmentError => _attachmentError;
+  String? get attachmentError => _staging.error;
 
-  bool get isPickingMedia => _pickingMedia;
+  bool get isPickingMedia => _staging.isPicking;
 
   /// Draft slot of this form, or null when the batch list owns the input.
   DraftSlot? get draftSlot {
@@ -269,16 +262,16 @@ class TransactionFormController extends ChangeNotifier {
   }
 
   /// Whether the settings currently allow automatic snapshots.
-  bool get autoSaveDraft => _autoSaveDraft;
+  bool get autoSaveDraft => _draft.autoSave;
 
   /// Snapshot offered for continue/discard after [load].
   TransactionDraft? get recoverableDraft => _recoverableDraft;
 
   /// Whether the last snapshot attempt succeeded.
-  bool get draftSaved => _draftSaved;
+  bool get draftSaved => _draft.saved;
 
   /// Why the last snapshot attempt failed, if it did.
-  String? get draftError => _draftError;
+  String? get draftError => _draft.error;
 
   int? get sourceId => _sourceId;
 
@@ -324,7 +317,7 @@ class TransactionFormController extends ChangeNotifier {
   bool get hasSelectableCategories =>
       _categoryTrees.any((CategoryTree tree) => tree.isSelectable);
 
-  LedgerTime get occurredTime => store.timeService.resolveLocal(
+  LedgerTime get occurredTime => timeService.resolveLocal(
     wall: DateTime(
       _date.year,
       _date.month,
@@ -336,16 +329,37 @@ class TransactionFormController extends ChangeNotifier {
   );
 
   Future<void> load() async {
-    _autoSaveDraft = await store.settings.loadAutoSaveDraft();
-    final allAccounts = await store.accounts.loadAccounts();
-    _rates = await store.exchangeRates.loadSnapshot();
+    _part = _part.withLoading(keepValue: false);
+    _notify();
+    var loaded = false;
+    try {
+      await _loadFields();
+      _part = const AsyncPart<bool>.ready(true);
+      loaded = true;
+    } on Object catch (error) {
+      _part = _part.withFailure(error, keepValue: false);
+    }
+    if (!_disposed) {
+      notifyListeners();
+    }
+    if (loaded) {
+      // Enable snapshots only after this rebuild, so opening a form never
+      // schedules a write of its still empty fields.
+      _draft.ready = true;
+    }
+  }
+
+  Future<void> _loadFields() async {
+    _draft.autoSave = await settings.loadAutoSaveDraft();
+    final allAccounts = await accountRepository.loadAccounts();
+    _rates = await exchangeRates.loadSnapshot();
     final item = transactionId == null
         ? null
-        : await store.transactions.findTransaction(transactionId!);
+        : await transactions.findTransaction(transactionId!);
     final existing = item?.record;
     _existingItem = item;
     final pending = pendingItem;
-    final now = store.timeService.deviceNow();
+    final now = timeService.deviceNow();
 
     if (pending != null) {
       _timezoneId = pending.occurredAt.timezoneId;
@@ -357,15 +371,15 @@ class TransactionFormController extends ChangeNotifier {
       _sourceId = pending.sourceAccountId;
       _destinationId = pending.destinationAccountId;
       _tagIds = <int>{...pending.tagIds};
-      _attachments
-        ..clear()
-        ..addAll(pending.attachments.map(FormAttachment.fromSelection));
+      _staging.replaceAll(
+        pending.attachments.map(FormAttachment.fromSelection),
+      );
       noteController.text = pending.note;
       amountController.text = pending.amountText;
       destinationAmountController.text = pending.destinationAmountText;
       targetController.text = pending.targetText;
       if (pending.categoryId != null) {
-        _category = await store.categories.findCategory(pending.categoryId!);
+        _category = await categories.findCategory(pending.categoryId!);
       }
       _accounts = allAccounts
           .where(
@@ -375,14 +389,12 @@ class TransactionFormController extends ChangeNotifier {
                 account.id == pending.destinationAccountId,
           )
           .toList();
-      _allTags = await store.tags.loadTags();
+      _allTags = await tags.loadTags();
       _currencyReviewMessage = _reviewCurrencySnapshot(pending, allAccounts);
       await _loadCategories();
-      _loading = false;
       _initialSnapshot = _snapshot();
       _notify();
       await refreshAdjustmentPreview();
-      _draftReady = true;
       return;
     }
 
@@ -412,17 +424,11 @@ class TransactionFormController extends ChangeNotifier {
           account.id == existing?.destinationAccountId;
     }).toList();
 
-    _allTags = await store.tags.loadTags();
+    _allTags = await tags.loadTags();
     if (existing != null) {
       _tagIds = <int>{for (final tag in item!.tags) tag.id};
     }
-    _attachments
-      ..clear()
-      ..addAll(
-        (item?.attachments ?? const <TransactionAttachment>[]).map(
-          FormAttachment.saved,
-        ),
-      );
+    _staging.setSaved(item?.attachments ?? const <TransactionAttachment>[]);
     if (existing != null) {
       final currency = _currencyFor(existing.currencyCode);
       amountController.text = _plainAmount(
@@ -441,19 +447,17 @@ class TransactionFormController extends ChangeNotifier {
       }
       noteController.text = existing.note;
       if (existing.categoryId != null) {
-        _category = await store.categories.findCategory(existing.categoryId!);
+        _category = await categories.findCategory(existing.categoryId!);
       }
     }
     await _loadCategories();
     if (existing != null && existing.kind == TransactionKind.adjustment) {
       await _prepareAdjustmentEdit(existing);
     }
-    _loading = false;
     _initialSnapshot = _snapshot();
     _notify();
     await refreshAdjustmentPreview();
     await _readRecoverableDraft();
-    _draftReady = true;
   }
 
   /// Reads the stored snapshot of this form's slot, if it can still be used.
@@ -466,13 +470,13 @@ class TransactionFormController extends ChangeNotifier {
       _recoverableDraft = null;
       return;
     }
-    final draft = await store.drafts.find(slot);
+    final draft = await drafts.find(slot);
     if (draft == null) {
       _recoverableDraft = null;
       return;
     }
     if (slot.kind == DraftSlotKind.edit && _existingItem == null) {
-      await store.drafts.delete(slot);
+      await drafts.delete(slot);
       _recoverableDraft = null;
       return;
     }
@@ -481,17 +485,17 @@ class TransactionFormController extends ChangeNotifier {
 
   /// Schedules one snapshot after the configured quiet period.
   void _scheduleDraftSave() {
-    if (!_draftReady || _committed || _disposed || !_autoSaveDraft) {
+    if (_disposed) {
       return;
     }
     if (draftSlot == null) {
       return;
     }
-    _draftDebouncer.schedule(_persistDraft);
+    _draft.schedule(_persistDraft);
   }
 
   void _onTextChanged() {
-    if (_disposed || !_draftReady) {
+    if (_disposed || !_draft.ready) {
       return;
     }
     _scheduleDraftSave();
@@ -525,23 +529,21 @@ class TransactionFormController extends ChangeNotifier {
   /// Writes the latest snapshot of this slot.
   Future<void> _persistDraft() async {
     final slot = draftSlot;
-    if (slot == null || _committed || !_autoSaveDraft) {
+    if (slot == null || _draft.committed || !_draft.autoSave) {
       return;
     }
     try {
-      await store.drafts.save(
+      await drafts.save(
         slot,
         _draftPayload(),
         images: <DraftImages>[DraftImages(selections: attachmentSelections)],
       );
-      _draftSaved = true;
-      _draftError = null;
+      _draft.markSaved();
       // The draft rows reference the published files from now on, so this edit
       // session does not have to keep protecting them.
       releaseMediaLeases();
     } on Object {
-      _draftSaved = false;
-      _draftError = '草稿未能保存，离开后可能无法恢复';
+      _draft.markFailed('草稿未能保存，离开后可能无法恢复');
     }
   }
 
@@ -585,7 +587,7 @@ class TransactionFormController extends ChangeNotifier {
     if (account == null || account.currency.code == kBaseCurrencyCode) {
       return null;
     }
-    final base = store.currencies.find(kBaseCurrencyCode);
+    final base = currencies.find(kBaseCurrencyCode);
     final rate = _rates?.rateFor(account.currency.code);
     if (base == null || rate == null) {
       return null;
@@ -631,7 +633,7 @@ class TransactionFormController extends ChangeNotifier {
   /// that departs from the rate never blocks saving. An unset rate on either
   /// side changes nothing.
   void _applyRateSuggestion() {
-    if (_disposed || _loading || _fillingFields || _committed) {
+    if (_disposed || _part.isLoading || _fillingFields || _draft.committed) {
       return;
     }
     if (_kind != TransactionKind.transfer) {
@@ -706,9 +708,7 @@ class TransactionFormController extends ChangeNotifier {
   }
 
   /// Runs a waiting snapshot now, e.g. before committing or leaving.
-  Future<void> flushDraft() async {
-    await _draftDebouncer.flush();
-  }
+  Future<void> flushDraft() => _draft.flush();
 
   /// Deletes this slot's snapshot; its exclusive images become collectable.
   Future<void> discardDraft() async {
@@ -716,10 +716,9 @@ class TransactionFormController extends ChangeNotifier {
     if (slot == null) {
       return;
     }
-    _draftDebouncer.cancel();
-    await store.drafts.delete(slot);
-    _draftSaved = false;
-    _draftError = null;
+    _draft.cancel();
+    await drafts.delete(slot);
+    _draft.reset();
     _recoverableDraft = null;
   }
 
@@ -743,11 +742,11 @@ class TransactionFormController extends ChangeNotifier {
       _destinationReview = seed.destinationCurrency;
       // Hidden saved references must stay displayable; the write still refuses
       // a new transaction that keeps them without repair.
-      _accounts = await store.accounts.loadAccounts();
-      _allTags = await store.tags.loadTags();
+      _accounts = await accountRepository.loadAccounts();
+      _allTags = await tags.loadTags();
       _category = seed.categoryId == null
           ? null
-          : await store.categories.findCategory(seed.categoryId!);
+          : await categories.findCategory(seed.categoryId!);
       _tagIds = <int>{...seed.tagIds};
       noteController.text = seed.note;
       final sourceAccount = source;
@@ -847,13 +846,13 @@ class TransactionFormController extends ChangeNotifier {
 
     _category = form.categoryId == null
         ? null
-        : await store.categories.findCategory(form.categoryId!);
+        : await categories.findCategory(form.categoryId!);
     if (form.categoryId != null && _category == null) {
       problems.add('原分类已不存在，请重新选择');
       errors['categoryId'] = '原分类已不存在';
     }
 
-    _allTags = await store.tags.loadTags();
+    _allTags = await tags.loadTags();
     final availableTagIds = <int>{for (final tag in _allTags) tag.id};
     final missingTags = form.tagIds.difference(availableTagIds);
     _tagIds = form.tagIds.intersection(availableTagIds);
@@ -864,7 +863,7 @@ class TransactionFormController extends ChangeNotifier {
 
     final images = <FormAttachment>[];
     for (final image in draft.imagesFor('')) {
-      if (await store.mediaFiles.exists(image.relativePath)) {
+      if (await mediaFiles.exists(image.relativePath)) {
         images.add(
           FormAttachment.fromSelection(
             AttachmentSelection.existing(
@@ -879,11 +878,9 @@ class TransactionFormController extends ChangeNotifier {
       }
     }
     if (images.length != draft.imagesFor('').length) {
-      _attachmentError = '有一张图片已不可用，请重新选择';
+      _staging.reportError('有一张图片已不可用，请重新选择');
     }
-    _attachments
-      ..clear()
-      ..addAll(images);
+    _staging.replaceAll(images);
 
     // The payload carries the currency the stored amount was reviewed with.
     // Older payloads without the fields keep the previous restore behaviour.
@@ -904,7 +901,7 @@ class TransactionFormController extends ChangeNotifier {
     _fieldErrors = errors;
     _formError = problems.isEmpty ? null : '草稿中的部分内容需要修正';
     _recoverableDraft = null;
-    _draftSaved = true;
+    _draft.saved = true;
     _initialSnapshot = _snapshot();
     _notify();
     if (_kind == TransactionKind.adjustment) {
@@ -967,13 +964,13 @@ class TransactionFormController extends ChangeNotifier {
       _time.minute,
       _timezoneId,
       (finalTagIds..sort()).join(','),
-      for (final attachment in _attachments)
+      for (final attachment in attachments)
         '${attachment.mediaId ?? attachment.relativePath}',
     ].join('|');
   }
 
   Future<void> _prepareAdjustmentEdit(TransactionRecord existing) async {
-    final preview = await store.transactions.previewAdjustment(
+    final preview = await transactions.previewAdjustment(
       accountId: existing.sourceAccountId,
       occurredAt: existing.occurredAt,
       targetBalance: BigInt.zero,
@@ -990,10 +987,7 @@ class TransactionFormController extends ChangeNotifier {
   }
 
   Future<void> _loadCategories() async {
-    _categoryTrees = await store.categories.loadTrees(
-      _kind,
-      selectableOnly: true,
-    );
+    _categoryTrees = await categories.loadTrees(_kind, selectableOnly: true);
   }
 
   Future<void> setKind(TransactionKind kind) async {
@@ -1066,7 +1060,7 @@ class TransactionFormController extends ChangeNotifier {
 
   /// Reloads tag metadata after the picker may have created or changed tags.
   Future<void> reloadTags() async {
-    _allTags = await store.tags.loadTags();
+    _allTags = await tags.loadTags();
     _notify();
   }
 
@@ -1116,7 +1110,7 @@ class TransactionFormController extends ChangeNotifier {
     }
     final token = ++_previewToken;
     try {
-      final preview = await store.transactions.previewAdjustment(
+      final preview = await transactions.previewAdjustment(
         accountId: sourceAccount.id,
         occurredAt: occurredTime,
         targetBalance: BigInt.from(target.minorAmount!),
@@ -1142,7 +1136,7 @@ class TransactionFormController extends ChangeNotifier {
 
   /// Imports the bundled presets for the current kind.
   Future<void> importPresets() async {
-    await store.categories.importPresets(_kind);
+    await categories.importPresets(_kind);
     await _loadCategories();
     if (_category == null) {
       final first = _categoryTrees.firstOrNull;
@@ -1278,206 +1272,30 @@ class TransactionFormController extends ChangeNotifier {
     );
   }
 
-  /// Picks images through the platform picker and publishes each valid file.
-  ///
-  /// Every selected file is validated and published on its own, so one invalid
-  /// file never discards the others. A failed file is reported with its name
-  /// and nothing is linked.
-  Future<void> addImages({
-    MediaPickSource source = MediaPickSource.gallery,
-  }) async {
-    if (_pickingMedia || _submitting) {
-      return;
-    }
-    final remaining = kMaxTransactionAttachments - _attachments.length;
-    if (remaining <= 0) {
-      _attachmentError = '每笔流水最多 $kMaxTransactionAttachments 张图片';
-      _notify();
-      return;
-    }
-    _pickingMedia = true;
-    _attachmentError = null;
-    _notify();
+  Future<void> addImages({MediaPickSource source = MediaPickSource.gallery}) =>
+      _staging.addImages(source: source);
 
-    // Persist the form before the platform picker may terminate the process, so
-    // a recovered selection can be matched to a complete snapshot.
-    await flushDraft();
-    final result = await _pick(source, remaining: remaining);
-    final failures = <String>[];
-    if (result.error != null) {
-      failures.add(result.error!);
-    }
-    var accepted = 0;
-    for (final file in result.files) {
-      if (_attachments.length >= kMaxTransactionAttachments) {
-        failures.add('已达到 $kMaxTransactionAttachments 张上限，仅保留前面的图片');
-        break;
-      }
-      try {
-        final prepared = await store.mediaFiles.stage(
-          file,
-          kind: MediaKind.receipt,
-        );
-        final batch = await store.media.publish(<PreparedMediaFile>[prepared]);
-        _mediaBatches.add(batch);
-        _attachments.add(FormAttachment.published(batch.files.single));
-        accepted++;
-      } on MediaFailure catch (failure) {
-        failures.add(
-          failure.fileName == null
-              ? failure.message
-              : '${failure.fileName}：${failure.message}',
-        );
-      } on Object {
-        failures.add('${file.name}：无法保存图片');
-      }
-    }
-    _attachmentError = failures.isEmpty ? null : failures.join('；');
-    _pickingMedia = false;
-    _notify();
-    if (accepted > 0) {
-      await _refreshUnsavedState();
-    }
-  }
+  Future<int> recoverLostImages() => _staging.recoverLostImages();
 
-  /// Adopts files the Android picker recovered after an interrupted session.
-  ///
-  /// Only non-collect forms own a draft, so only they can promise the user that
-  /// the recovered images end up in a durable, resumable snapshot.
-  Future<int> recoverLostImages() async {
-    if (collectOnly) {
-      return 0;
-    }
-    final List<PickedMediaFile> recovered;
-    try {
-      recovered = await store.picker.recoverLostImages();
-    } on Object {
-      return 0;
-    }
-    if (recovered.isEmpty) {
-      return 0;
-    }
-    final failures = <String>[];
-    var accepted = 0;
-    for (final file in recovered) {
-      if (_attachments.length >= kMaxTransactionAttachments) {
-        failures.add('已达到 $kMaxTransactionAttachments 张上限，仅保留前面的图片');
-        break;
-      }
-      try {
-        final prepared = await store.mediaFiles.stage(
-          file,
-          kind: MediaKind.receipt,
-        );
-        final batch = await store.media.publish(<PreparedMediaFile>[prepared]);
-        _mediaBatches.add(batch);
-        _attachments.add(FormAttachment.published(batch.files.single));
-        accepted++;
-      } on MediaFailure catch (failure) {
-        failures.add(
-          failure.fileName == null
-              ? failure.message
-              : '${failure.fileName}：${failure.message}',
-        );
-      } on Object {
-        failures.add('${file.name}：无法保存图片');
-      }
-    }
-    if (accepted > 0) {
-      _attachmentError = failures.isEmpty ? null : failures.join('；');
-      await _refreshUnsavedState();
-      _scheduleDraftSave();
-    }
-    return accepted;
-  }
-
-  /// Replaces one image with a newly picked file.
   Future<void> replaceAttachment(
     int index, {
     MediaPickSource source = MediaPickSource.gallery,
-  }) async {
-    if (index < 0 || index >= _attachments.length || _pickingMedia) {
-      return;
-    }
-    _pickingMedia = true;
-    _attachmentError = null;
-    _notify();
-    await flushDraft();
-    final result = await _pick(source, remaining: 1);
-    _pickingMedia = false;
-    if (result.error != null) {
-      _attachmentError = result.error;
-      _notify();
-      return;
-    }
-    final file = result.files.firstOrNull;
-    if (file == null) {
-      _notify();
-      return;
-    }
-    try {
-      final prepared = await store.mediaFiles.stage(
-        file,
-        kind: MediaKind.receipt,
-      );
-      final batch = await store.media.publish(<PreparedMediaFile>[prepared]);
-      _mediaBatches.add(batch);
-      // The old image is dropped from the final set; its file stays until the
-      // commit succeeds and cleanup proves nothing else needs it.
-      _attachments[index] = FormAttachment.published(batch.files.single);
-    } on MediaFailure catch (failure) {
-      _attachmentError = failure.fileName == null
-          ? failure.message
-          : '${failure.fileName}：${failure.message}';
-    } on Object {
-      _attachmentError = '${file.name}：无法保存图片';
-    }
-    _notify();
-    await _refreshUnsavedState();
-  }
+  }) => _staging.replaceAttachment(index, source: source);
 
-  /// Removes one image from the final set.
-  void removeAttachment(int index) {
-    if (index < 0 || index >= _attachments.length) {
-      return;
-    }
-    _attachments.removeAt(index);
-    _attachmentError = null;
-    _notify();
-    _refreshUnsavedState();
-  }
+  void removeAttachment(int index) => _staging.removeAttachment(index);
 
-  /// Moves one image by [delta] positions, clamped to the list.
-  void moveAttachment(int index, int delta) {
-    final target = index + delta;
-    if (index < 0 ||
-        index >= _attachments.length ||
-        target < 0 ||
-        target >= _attachments.length) {
-      return;
-    }
-    final attachment = _attachments.removeAt(index);
-    _attachments.insert(target, attachment);
-    _notify();
-    _refreshUnsavedState();
-  }
-
-  Future<MediaPickResult> _pick(
-    MediaPickSource source, {
-    required int remaining,
-  }) {
-    if (source == MediaPickSource.gallery) {
-      return store.picker.pickImages(limit: remaining);
-    }
-    return store.picker.pickFile(
-      extensions: kReceiptImageExtensions,
-      source: MediaPickSource.files,
-    );
-  }
+  void moveAttachment(int index, int delta) =>
+      _staging.moveAttachment(index, delta);
 
   Future<void> _refreshUnsavedState() async {
     _refreshPreviewQuietly();
     await Future<void>.value();
+  }
+
+  /// Refreshes the preview and schedules a snapshot after a media change.
+  Future<void> _onAttachmentsChanged() async {
+    await _refreshUnsavedState();
+    _scheduleDraftSave();
   }
 
   /// Releases every lease this form holds.
@@ -1485,16 +1303,9 @@ class TransactionFormController extends ChangeNotifier {
   /// Called after a successful commit (the files are then referenced) and on
   /// dispose; files of a collected batch item keep their lease because the
   /// batch list takes it over.
-  void releaseMediaLeases() {
-    for (final batch in _mediaBatches) {
-      batch.release();
-    }
-    _mediaBatches.clear();
-  }
+  void releaseMediaLeases() => _staging.releaseLeases();
 
-  List<AttachmentSelection> get attachmentSelections => <AttachmentSelection>[
-    for (final attachment in _attachments) attachment.toSelection(),
-  ];
+  List<AttachmentSelection> get attachmentSelections => _staging.selections;
 
   /// Builds the pending snapshot for the batch list.
   ///
@@ -1568,7 +1379,7 @@ class TransactionFormController extends ChangeNotifier {
                   allowNegative: true,
                   allowZero: true,
                 );
-          final result = await store.transactions.saveAdjustment(
+          final result = await transactions.saveAdjustment(
             AdjustmentDraft(
               transactionId: transactionId,
               accountId: sourceAccount.id,
@@ -1590,9 +1401,7 @@ class TransactionFormController extends ChangeNotifier {
           if (result.needsConfirmation) {
             return TransactionSaveResult.confirmDifference(result.preview);
           }
-          _committed = true;
-          _draftDebouncer.cancel();
-          _draftSaved = false;
+          _draft.markCommitted();
           releaseMediaLeases();
           return const TransactionSaveResult.success();
         } on LedgerFailure catch (failure) {
@@ -1635,20 +1444,15 @@ class TransactionFormController extends ChangeNotifier {
     try {
       await flushDraft();
       if (transactionId == null) {
-        await store.transactions.createTransaction(
-          input,
-          clearDraft: draftSlot,
-        );
+        await transactions.createTransaction(input, clearDraft: draftSlot);
       } else {
-        await store.transactions.updateTransaction(
+        await transactions.updateTransaction(
           transactionId!,
           input,
           clearDraft: draftSlot,
         );
       }
-      _committed = true;
-      _draftDebouncer.cancel();
-      _draftSaved = false;
+      _draft.markCommitted();
       releaseMediaLeases();
       setSubmitting(false);
       return const TransactionSaveResult.success();
@@ -1694,7 +1498,7 @@ class TransactionFormController extends ChangeNotifier {
     return buffer.toString();
   }
 
-  Currency _currencyFor(String code) => store.currencies.require(code);
+  Currency _currencyFor(String code) => currencies.require(code);
 
   void _notify() {
     if (_disposed) {
@@ -1707,12 +1511,12 @@ class TransactionFormController extends ChangeNotifier {
   @override
   void dispose() {
     final hasPendingSnapshot =
-        _draftDebouncer.isPending &&
-        _autoSaveDraft &&
-        !_committed &&
+        _draft.isPending &&
+        _draft.autoSave &&
+        !_draft.committed &&
         draftSlot != null;
     _disposed = true;
-    _draftDebouncer.cancel();
+    _draft.dispose();
     if (hasPendingSnapshot) {
       // The last edits never reached the debounce window; write them once and
       // let that write release the leases after the draft references the files.

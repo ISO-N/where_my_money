@@ -1,15 +1,23 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../app/ledger_store.dart';
+import '../../../../domain/repositories/app_update_repository.dart';
+import '../../../../domain/repositories/settings_repository.dart';
+import '../../../../domain/use_cases/scheduled_transaction_scheduler.dart';
 import '../../../../domain/models/app_update.dart';
 import '../../../../domain/models/exchange_rate_settings.dart';
 import '../../../../domain/services/account_rules.dart';
 
 /// State for the settings screen.
 class SettingsViewModel extends ChangeNotifier {
-  SettingsViewModel({required this.store});
+  SettingsViewModel({
+    required this.settingsRepository,
+    required this.updates,
+    required this.scheduler,
+  });
 
-  final LedgerStore store;
+  final SettingsRepository settingsRepository;
+  final AppUpdateRepository updates;
+  final ScheduledTransactionScheduler scheduler;
 
   CreditCardDisplay _display = CreditCardDisplay.debt;
   bool _autoSaveDraft = true;
@@ -40,11 +48,11 @@ class SettingsViewModel extends ChangeNotifier {
   Future<void> load() async {
     _loading = true;
     notifyListeners();
-    _display = await store.settings.loadCreditCardDisplay();
-    _autoSaveDraft = await store.settings.loadAutoSaveDraft();
-    _autoPostScheduled = await store.settings
+    _display = await settingsRepository.loadCreditCardDisplay();
+    _autoSaveDraft = await settingsRepository.loadAutoSaveDraft();
+    _autoPostScheduled = await settingsRepository
         .loadAutoPostScheduledTransactions();
-    _rateSettings = await store.settings.loadExchangeRateSettings();
+    _rateSettings = await settingsRepository.loadExchangeRateSettings();
     _appVersion = await _loadAppVersion();
     _loading = false;
     notifyListeners();
@@ -56,7 +64,7 @@ class SettingsViewModel extends ChangeNotifier {
   /// answer) keeps the entry usable and just omits the version.
   Future<String?> _loadAppVersion() async {
     try {
-      final info = await store.updates.installInfo();
+      final info = await updates.installInfo();
       final name = info.versionName.trim();
       return name.isEmpty ? null : name;
     } on AppUpdateFailure {
@@ -68,7 +76,7 @@ class SettingsViewModel extends ChangeNotifier {
     if (_autoSaveDraft == enabled) {
       return;
     }
-    await store.settings.saveAutoSaveDraft(enabled);
+    await settingsRepository.saveAutoSaveDraft(enabled);
     _autoSaveDraft = enabled;
     // Previously saved drafts stay available: only future automatic snapshots
     // stop, so the user can still continue or discard them explicitly.
@@ -80,11 +88,11 @@ class SettingsViewModel extends ChangeNotifier {
     if (_autoPostScheduled == enabled) {
       return;
     }
-    await store.settings.saveAutoPostScheduledTransactions(enabled);
+    await settingsRepository.saveAutoPostScheduledTransactions(enabled);
     _autoPostScheduled = enabled;
     // The switch changes what the next trigger does; the due timer is recomputed
     // so enabling it takes effect without waiting for a restart.
-    await store.scheduler.refreshTimer();
+    await scheduler.refreshTimer();
     _message = enabled ? '已开启计划自动入账' : '已关闭计划自动入账，期间到期期次会记为已跳过';
     notifyListeners();
   }
@@ -94,7 +102,7 @@ class SettingsViewModel extends ChangeNotifier {
     if (_rateSettings == settings) {
       return;
     }
-    await store.settings.saveExchangeRateSettings(settings);
+    await settingsRepository.saveExchangeRateSettings(settings);
     _rateSettings = settings;
     _message = '已更新汇率设置';
     notifyListeners();
@@ -104,7 +112,7 @@ class SettingsViewModel extends ChangeNotifier {
     if (_display == display) {
       return;
     }
-    await store.settings.saveCreditCardDisplay(display);
+    await settingsRepository.saveCreditCardDisplay(display);
     _display = display;
     _message = '已更新信用卡列表显示方式';
     notifyListeners();

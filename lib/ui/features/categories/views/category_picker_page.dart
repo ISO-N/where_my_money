@@ -1,9 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../app/ledger_store.dart';
+import '../../../../data/media/media_file_store.dart';
+import '../../../../data/platform/media_picker.dart';
+import '../../../../domain/repositories/category_repository.dart';
+import '../../../../domain/repositories/custom_icon_repository.dart';
 import '../../../../domain/models/category.dart';
 import '../../../../domain/models/transaction_kind.dart';
 import '../../../core/custom_icons.dart';
+import '../../../core/async_part.dart';
 import '../../../core/modals.dart';
 import '../../../core/motion.dart';
 import '../../../core/selectors.dart';
@@ -17,7 +21,10 @@ import 'category_form_page.dart';
 /// kind; the batch action reports incompatible rows itself.
 Future<Category?> showCategoryPicker(
   BuildContext context, {
-  required LedgerStore store,
+  required CategoryRepository categories,
+  required CustomIconRepository icons,
+  required MediaFileStore mediaFiles,
+  required MediaPicker picker,
   required TransactionKind kind,
   int? selectedId,
   bool batchMode = false,
@@ -33,7 +40,10 @@ Future<Category?> showCategoryPicker(
           ScrollController? scrollController,
         ) {
           return CategoryPickerContent(
-            store: store,
+            categories: categories,
+            icons: icons,
+            mediaFiles: mediaFiles,
+            picker: picker,
             kind: kind,
             selectedId: selectedId,
             batchMode: batchMode,
@@ -47,14 +57,20 @@ Future<Category?> showCategoryPicker(
 class CategoryPickerContent extends StatefulWidget {
   const CategoryPickerContent({
     super.key,
-    required this.store,
+    required this.categories,
+    required this.icons,
+    required this.mediaFiles,
+    required this.picker,
     required this.kind,
     this.selectedId,
     this.batchMode = false,
     this.scrollController,
   });
 
-  final LedgerStore store;
+  final CategoryRepository categories;
+  final CustomIconRepository icons;
+  final MediaFileStore mediaFiles;
+  final MediaPicker picker;
   final TransactionKind kind;
   final int? selectedId;
   final bool batchMode;
@@ -64,12 +80,16 @@ class CategoryPickerContent extends StatefulWidget {
   State<CategoryPickerContent> createState() => _CategoryPickerContentState();
 }
 
+/// Categories of the current kind plus the hidden one the flow keeps.
+typedef _CategoryPickerData = ({
+  List<CategoryTree> trees,
+  Category? currentHidden,
+});
+
 class _CategoryPickerContentState extends State<CategoryPickerContent> {
   late TransactionKind _kind = widget.kind;
-  List<CategoryTree> _trees = const <CategoryTree>[];
-  Category? _currentHidden;
-  bool _loading = true;
-  Object? _error;
+  AsyncPart<_CategoryPickerData> _part =
+      const AsyncPart<_CategoryPickerData>.loading();
 
   @override
   void initState() {
@@ -78,12 +98,9 @@ class _CategoryPickerContentState extends State<CategoryPickerContent> {
   }
 
   Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+    setState(() => _part = _part.withLoading(keepValue: false));
     try {
-      final trees = await widget.store.categories.loadTrees(
+      final trees = await widget.categories.loadTrees(
         _kind,
         selectableOnly: true,
       );
@@ -96,24 +113,23 @@ class _CategoryPickerContentState extends State<CategoryPickerContent> {
               tree.children.any((Category child) => child.id == selectedId),
         );
         if (!isVisible) {
-          current = await widget.store.categories.findCategory(selectedId);
+          current = await widget.categories.findCategory(selectedId);
         }
       }
       if (!mounted) {
         return;
       }
-      setState(() {
-        _trees = trees;
-        _currentHidden = current;
-        _loading = false;
-      });
+      setState(
+        () => _part = AsyncPart<_CategoryPickerData>.ready((
+          trees: trees,
+          currentHidden: current,
+        )),
+      );
     } on Object catch (error) {
-      if (mounted) {
-        setState(() {
-          _error = error;
-          _loading = false;
-        });
+      if (!mounted) {
+        return;
       }
+      setState(() => _part = _part.withFailure(error, keepValue: false));
     }
   }
 
@@ -126,15 +142,20 @@ class _CategoryPickerContentState extends State<CategoryPickerContent> {
   }
 
   Future<void> _importPresets() async {
-    await widget.store.categories.importPresets(_kind);
+    await widget.categories.importPresets(_kind);
     await _load();
   }
 
   Future<void> _createCategory() async {
     final created = await Navigator.of(context).push<bool>(
       ledgerPageRoute<bool>(
-        builder: (BuildContext context) =>
-            CategoryFormPage(store: widget.store, kind: _kind),
+        builder: (BuildContext context) => CategoryFormPage(
+          categories: widget.categories,
+          icons: widget.icons,
+          mediaFiles: widget.mediaFiles,
+          picker: widget.picker,
+          kind: _kind,
+        ),
       ),
     );
     if (created == true) {
@@ -144,81 +165,16 @@ class _CategoryPickerContentState extends State<CategoryPickerContent> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    if (_loading) {
-      return const Padding(
-        padding: EdgeInsets.all(24),
-        child: Center(child: CircularProgressIndicator()),
-      );
-    }
-    return Column(
-      key: const Key('categoryPickerContent'),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        if (widget.batchMode)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-            child: SegmentedButton<TransactionKind>(
-              showSelectedIcon: false,
-              segments: const <ButtonSegment<TransactionKind>>[
-                ButtonSegment<TransactionKind>(
-                  value: TransactionKind.expense,
-                  label: Text('支出'),
-                ),
-                ButtonSegment<TransactionKind>(
-                  value: TransactionKind.income,
-                  label: Text('收入'),
-                ),
-                ButtonSegment<TransactionKind>(
-                  value: TransactionKind.transfer,
-                  label: Text('转账'),
-                ),
-              ],
-              selected: <TransactionKind>{_kind},
-              onSelectionChanged: (Set<TransactionKind> selection) =>
-                  _selectKind(selection.first),
-            ),
-          ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(8, 0, 8, 0),
-          child: Row(
-            children: <Widget>[
-              TextButton.icon(
-                key: const Key('categoryPickerPresets'),
-                onPressed: _importPresets,
-                icon: const Icon(Icons.library_add_outlined),
-                label: const Text('添加预设'),
-              ),
-              const Spacer(),
-              TextButton.icon(
-                key: const Key('categoryPickerNew'),
-                onPressed: _createCategory,
-                icon: const Icon(Icons.add),
-                label: const Text('新建分类'),
-              ),
-            ],
-          ),
-        ),
-        Expanded(child: _buildBody(context, theme)),
-      ],
-    );
-  }
-
-  Widget _buildBody(BuildContext context, ThemeData theme) {
-    final error = _error;
-    if (error != null) {
-      return Padding(
-        padding: const EdgeInsets.all(16),
-        child: ErrorView(
-          layout: StateLayout.compact,
-          message: '分类加载失败',
-          onRetry: _load,
-        ),
-      );
-    }
-    final hidden = _currentHidden;
-    if (_trees.isEmpty && hidden == null) {
-      return EmptyState(
+    final data = _part.value;
+    final trees = data?.trees ?? const <CategoryTree>[];
+    final hidden = data?.currentHidden;
+    return AsyncSection<_CategoryPickerData>(
+      part: _part,
+      layout: StateLayout.compact,
+      fallbackMessage: '分类加载失败',
+      onRetry: _load,
+      isEmpty: trees.isEmpty && hidden == null,
+      empty: EmptyState(
         layout: StateLayout.compact,
         icon: Icons.category_outlined,
         title: '当前类型没有可用分类',
@@ -232,8 +188,66 @@ class _CategoryPickerContentState extends State<CategoryPickerContent> {
           onPressed: _createCategory,
           child: const Text('新建分类'),
         ),
-      );
-    }
+      ),
+      child: Column(
+        key: const Key('categoryPickerContent'),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          if (widget.batchMode)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+              child: SegmentedButton<TransactionKind>(
+                showSelectedIcon: false,
+                segments: const <ButtonSegment<TransactionKind>>[
+                  ButtonSegment<TransactionKind>(
+                    value: TransactionKind.expense,
+                    label: Text('支出'),
+                  ),
+                  ButtonSegment<TransactionKind>(
+                    value: TransactionKind.income,
+                    label: Text('收入'),
+                  ),
+                  ButtonSegment<TransactionKind>(
+                    value: TransactionKind.transfer,
+                    label: Text('转账'),
+                  ),
+                ],
+                selected: <TransactionKind>{_kind},
+                onSelectionChanged: (Set<TransactionKind> selection) =>
+                    _selectKind(selection.first),
+              ),
+            ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 0, 8, 0),
+            child: Row(
+              children: <Widget>[
+                TextButton.icon(
+                  key: const Key('categoryPickerPresets'),
+                  onPressed: _importPresets,
+                  icon: const Icon(Icons.library_add_outlined),
+                  label: const Text('添加预设'),
+                ),
+                const Spacer(),
+                TextButton.icon(
+                  key: const Key('categoryPickerNew'),
+                  onPressed: _createCategory,
+                  icon: const Icon(Icons.add),
+                  label: const Text('新建分类'),
+                ),
+              ],
+            ),
+          ),
+          Expanded(child: _buildList(context, trees, hidden)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildList(
+    BuildContext context,
+    List<CategoryTree> trees,
+    Category? hidden,
+  ) {
     return Column(
       children: <Widget>[
         if (hidden != null)
@@ -243,7 +257,8 @@ class _CategoryPickerContentState extends State<CategoryPickerContent> {
                   .withValues(alpha: 0.15),
               foregroundColor: Color(0xFF000000 | hidden.colorRgb),
               child: IconSelectionView(
-                store: widget.store,
+                icons: widget.icons,
+                mediaFiles: widget.mediaFiles,
                 builtinIconKey: hidden.builtinIconKey,
                 customIconId: hidden.customIconId,
                 size: 20,
@@ -259,8 +274,9 @@ class _CategoryPickerContentState extends State<CategoryPickerContent> {
           ),
         Expanded(
           child: CategoryTreeView(
-            store: widget.store,
-            trees: _trees,
+            icons: widget.icons,
+            mediaFiles: widget.mediaFiles,
+            trees: trees,
             selectedId: widget.selectedId,
             controller: widget.scrollController,
             allowParentSelection: true,

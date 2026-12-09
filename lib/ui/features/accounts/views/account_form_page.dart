@@ -1,33 +1,51 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../app/ledger_store.dart';
+import '../../../../data/media/media_file_store.dart';
+import '../../../../data/platform/media_picker.dart';
 import '../../../../domain/models/account.dart';
 import '../../../../domain/models/account_type.dart';
 import '../../../../domain/models/currency.dart';
 import '../../../../domain/models/ledger_failure.dart';
 import '../../../../domain/models/ledger_time.dart';
 import '../../../../domain/repositories/account_repository.dart';
+import '../../../../domain/repositories/custom_icon_repository.dart';
+import '../../../../domain/time/ledger_time_service.dart';
 import '../../../../domain/money/money.dart';
 import '../../../core/builtin_icons.dart';
+import '../../../core/async_part.dart';
 import '../../../core/layout.dart';
 import '../../../core/custom_icons.dart';
 import '../../../../domain/models/icon_keys.dart';
 import '../../../../domain/services/icon_selection.dart';
 import '../../../core/pickers.dart';
+import '../../../core/widgets.dart';
 import '../../../core/motion.dart';
 import '../../../core/modals.dart';
 import '../../../core/tokens.dart';
+import '../../../core/date_fields.dart';
 
 /// Creates or edits a funding account.
 class AccountFormPage extends StatefulWidget {
   const AccountFormPage({
     super.key,
-    required this.store,
+    required this.accounts,
+    required this.currencies,
+    required this.icons,
+    required this.mediaFiles,
+    required this.picker,
+    required this.timeService,
+    required this.timeSource,
     this.accountId,
     this.initialGroupId,
   });
 
-  final LedgerStore store;
+  final AccountRepository accounts;
+  final CurrencyLookup currencies;
+  final CustomIconRepository icons;
+  final MediaFileStore mediaFiles;
+  final MediaPicker picker;
+  final LedgerTimeService timeService;
+  final TimeSource timeSource;
   final int? accountId;
   final int? initialGroupId;
 
@@ -37,6 +55,14 @@ class AccountFormPage extends StatefulWidget {
   State<AccountFormPage> createState() => _AccountFormPageState();
 }
 
+/// Reference data read once when the account form opens.
+typedef _AccountFormSeed = ({
+  List<AccountType> typeOrder,
+  List<AccountGroup> groups,
+  List<Currency> currencies,
+  bool currencyLocked,
+});
+
 class _AccountFormPageState extends State<AccountFormPage> {
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _creditLimitController = TextEditingController();
@@ -44,20 +70,28 @@ class _AccountFormPageState extends State<AccountFormPage> {
   final TextEditingController _initialBalanceController =
       TextEditingController();
 
-  List<AccountType> _typeOrder = AccountType.values;
-  List<AccountGroup> _groups = const <AccountGroup>[];
-  List<Currency> _currencies = const <Currency>[];
+  AsyncPart<_AccountFormSeed> _part =
+      const AsyncPart<_AccountFormSeed>.loading();
   AccountType _type = AccountType.cash;
   String _currencyCode = 'CNY';
   int? _groupId;
   String? _iconKey;
   int? _customIconId;
   DateTime _openingDate = DateTime.now();
-  bool _loading = true;
   bool _submitting = false;
-  bool _currencyLocked = false;
   String? _formError;
   Map<String, String> _fieldErrors = const <String, String>{};
+
+  List<AccountType> get _typeOrder =>
+      _part.value?.typeOrder ?? AccountType.values;
+
+  List<AccountGroup> get _groups =>
+      _part.value?.groups ?? const <AccountGroup>[];
+
+  List<Currency> get _currencies =>
+      _part.value?.currencies ?? const <Currency>[];
+
+  bool get _currencyLocked => _part.value?.currencyLocked ?? false;
 
   Currency? get _currency {
     for (final currency in _currencies) {
@@ -84,48 +118,54 @@ class _AccountFormPageState extends State<AccountFormPage> {
   }
 
   Future<void> _load() async {
-    final typeOrder = await widget.store.accounts.loadTypeOrder();
-    final groups = await widget.store.accounts.loadGroups();
-    final currencies = widget.store.currencies.all;
-    Account? account;
-    var currencyLocked = false;
-    if (widget.accountId != null) {
-      account = await widget.store.accounts.findAccount(widget.accountId!);
-      if (account != null) {
-        currencyLocked = await widget.store.accounts.isCurrencyLocked(
-          account.id,
-        );
-        _nameController.text = account.name;
-        _type = account.type;
-        _currencyCode = account.currency.code;
-        _groupId = account.groupId;
-        _iconKey = account.builtinIconKey;
-        _customIconId = account.customIconId;
-        _creditLimitController.text = account.creditLimitMinor == null
-            ? ''
-            : Money.format(
-                BigInt.from(account.creditLimitMinor!),
-                account.currency,
-              );
-        _statementDayController.text = account.statementDay?.toString() ?? '';
+    setState(() => _part = _part.withLoading(keepValue: false));
+    try {
+      final typeOrder = await widget.accounts.loadTypeOrder();
+      final groups = await widget.accounts.loadGroups();
+      final currencies = widget.currencies.all;
+      var currencyLocked = false;
+      if (widget.accountId != null) {
+        final account = await widget.accounts.findAccount(widget.accountId!);
+        if (account != null) {
+          currencyLocked = await widget.accounts.isCurrencyLocked(account.id);
+          _nameController.text = account.name;
+          _type = account.type;
+          _currencyCode = account.currency.code;
+          _groupId = account.groupId;
+          _iconKey = account.builtinIconKey;
+          _customIconId = account.customIconId;
+          _creditLimitController.text = account.creditLimitMinor == null
+              ? ''
+              : Money.format(
+                  BigInt.from(account.creditLimitMinor!),
+                  account.currency,
+                );
+          _statementDayController.text = account.statementDay?.toString() ?? '';
+        }
+      } else {
+        _groupId = widget.initialGroupId;
+        if (currencies.isNotEmpty &&
+            !currencies.any((currency) => currency.code == _currencyCode)) {
+          _currencyCode = currencies.first.code;
+        }
       }
-    } else {
-      _groupId = widget.initialGroupId;
-      if (currencies.isNotEmpty &&
-          !currencies.any((currency) => currency.code == _currencyCode)) {
-        _currencyCode = currencies.first.code;
+      if (!mounted) {
+        return;
       }
+      setState(
+        () => _part = AsyncPart<_AccountFormSeed>.ready((
+          typeOrder: typeOrder.isEmpty ? AccountType.values : typeOrder,
+          groups: groups,
+          currencies: currencies,
+          currencyLocked: currencyLocked,
+        )),
+      );
+    } on Object catch (error) {
+      if (!mounted) {
+        return;
+      }
+      setState(() => _part = _part.withFailure(error, keepValue: false));
     }
-    if (!mounted) {
-      return;
-    }
-    setState(() {
-      _typeOrder = typeOrder.isEmpty ? AccountType.values : typeOrder;
-      _groups = groups;
-      _currencies = currencies;
-      _currencyLocked = currencyLocked;
-      _loading = false;
-    });
   }
 
   Future<void> _pickCurrency() async {
@@ -159,7 +199,9 @@ class _AccountFormPageState extends State<AccountFormPage> {
   Future<void> _pickIcon() async {
     final selection = await pickIconSelection(
       context,
-      store: widget.store,
+      icons: widget.icons,
+      mediaFiles: widget.mediaFiles,
+      picker: widget.picker,
       selected: _customIconId != null
           ? IconSelection.custom(_customIconId!)
           : (_iconKey == null ? null : IconSelection.builtin(_iconKey!)),
@@ -175,11 +217,9 @@ class _AccountFormPageState extends State<AccountFormPage> {
   }
 
   Future<void> _pickOpeningDate() async {
-    final picked = await showDatePicker(
-      context: context,
+    final picked = await showLedgerDatePicker(
+      context,
       initialDate: _openingDate,
-      firstDate: DateTime(1900),
-      lastDate: DateTime(2200),
     );
     if (picked != null) {
       setState(() => _openingDate = picked);
@@ -221,9 +261,9 @@ class _AccountFormPageState extends State<AccountFormPage> {
 
     LedgerTime? openingTime;
     if (initialBalance != 0) {
-      openingTime = widget.store.timeService.startOfDay(
+      openingTime = widget.timeService.startOfDay(
         date: _openingDate,
-        timezoneId: widget.store.timeSource.deviceTimeZoneId(),
+        timezoneId: widget.timeSource.deviceTimeZoneId(),
       );
     }
 
@@ -246,9 +286,9 @@ class _AccountFormPageState extends State<AccountFormPage> {
     );
     try {
       if (widget.isEditing) {
-        await widget.store.accounts.updateAccount(widget.accountId!, draft);
+        await widget.accounts.updateAccount(widget.accountId!, draft);
       } else {
-        await widget.store.accounts.createAccount(draft);
+        await widget.accounts.createAccount(draft);
       }
       if (mounted) {
         Navigator.of(context).pop(true);
@@ -307,202 +347,212 @@ class _AccountFormPageState extends State<AccountFormPage> {
       title: widget.isEditing ? '编辑账户' : '新建账户',
       submitKey: const Key('accountFormSave'),
       submitLabel: '保存账户',
-      onSubmit: _loading ? null : _save,
+      onSubmit: _part.hasValue ? _save : null,
       submitting: _submitting,
       formError: _formError,
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : ListView(
-              padding: const EdgeInsets.all(16),
-              children: <Widget>[
-                TextField(
-                  key: const Key('accountFormName'),
-                  controller: _nameController,
-                  decoration: InputDecoration(
-                    labelText: '账户名称',
-                    errorText: _fieldErrors['name'],
-                  ),
-                  textInputAction: TextInputAction.next,
-                ),
-                const SizedBox(height: 16),
-                DropdownButtonFormField<AccountType>(
-                  key: const Key('accountFormType'),
-                  initialValue: selectedType,
-                  decoration: InputDecoration(
-                    labelText: '账户类型',
-                    errorText: _fieldErrors['type'],
-                  ),
-                  items: <DropdownMenuItem<AccountType>>[
-                    for (final type in _typeOrder)
-                      DropdownMenuItem<AccountType>(
-                        value: type,
-                        child: Row(
-                          children: <Widget>[
-                            Icon(iconForKey(type.iconKey), size: 18),
-                            const SizedBox(width: 8),
-                            Text(type.label),
-                            if (type.isLiability) ...<Widget>[
-                              const SizedBox(width: 8),
-                              Text(
-                                '负债',
-                                style: Theme.of(context).textTheme.labelSmall,
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                  ],
-                  onChanged: _submitting
-                      ? null
-                      : (AccountType? value) {
-                          if (value != null) {
-                            setState(() {
-                              _type = value;
-                              if (!value.isCreditCard) {
-                                _creditLimitController.clear();
-                                _statementDayController.clear();
-                              }
-                            });
-                          }
-                        },
-                ),
-                const SizedBox(height: 16),
-                InkWell(
-                  key: const Key('accountFormCurrency'),
-                  onTap: _pickCurrency,
-                  borderRadius: BorderRadius.circular(8),
-                  child: InputDecorator(
-                    decoration: InputDecoration(
-                      labelText: '币种',
-                      errorText: _fieldErrors['currency'],
-                      helperText: _currencyLocked ? '账户已有流水，币种已锁定' : null,
-                      suffixIcon: Icon(
-                        _currencyLocked
-                            ? Icons.lock_outline
-                            : Icons.chevron_right,
-                      ),
-                    ),
-                    child: Text(
-                      currency == null
-                          ? '请选择币种'
-                          : '${currency.code} ${currency.name}',
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                DropdownButtonFormField<int?>(
-                  initialValue: _groupId,
-                  isExpanded: true,
-                  decoration: const InputDecoration(labelText: '所属账户组'),
-                  items: <DropdownMenuItem<int?>>[
-                    const DropdownMenuItem<int?>(
-                      value: null,
-                      child: Text('不分组'),
-                    ),
-                    for (final group in _groups)
-                      DropdownMenuItem<int?>(
-                        value: group.id,
-                        child: Text(
-                          group.hidden ? '${group.name}（已隐藏）' : group.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                  ],
-                  onChanged: _submitting
-                      ? null
-                      : (int? value) => setState(() => _groupId = value),
-                ),
-                const SizedBox(height: 16),
-                InkWell(
-                  key: const Key('accountFormIcon'),
-                  onTap: _submitting ? null : _pickIcon,
-                  borderRadius: BorderRadius.circular(8),
-                  child: InputDecorator(
-                    decoration: const InputDecoration(
-                      labelText: '图标',
-                      suffixIcon: Icon(Icons.chevron_right),
-                    ),
+      body: AsyncSection<_AccountFormSeed>(
+        part: _part,
+        isEmpty: false,
+        onRetry: _load,
+        fallbackMessage: '账户加载失败',
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: <Widget>[
+            TextField(
+              key: const Key('accountFormName'),
+              controller: _nameController,
+              decoration: InputDecoration(
+                labelText: '账户名称',
+                errorText: _fieldErrors['name'],
+              ),
+              textInputAction: TextInputAction.next,
+            ),
+            const SizedBox(height: 16),
+            DropdownButtonFormField<AccountType>(
+              key: const Key('accountFormType'),
+              initialValue: selectedType,
+              decoration: InputDecoration(
+                labelText: '账户类型',
+                errorText: _fieldErrors['type'],
+              ),
+              items: <DropdownMenuItem<AccountType>>[
+                for (final type in _typeOrder)
+                  DropdownMenuItem<AccountType>(
+                    value: type,
                     child: Row(
                       children: <Widget>[
-                        IconSelectionView(
-                          store: widget.store,
-                          builtinIconKey: _iconKey,
-                          customIconId: _customIconId,
-                          fallback: iconForKey(selectedType.iconKey),
-                        ),
+                        Icon(iconForKey(type.iconKey), size: 18),
                         const SizedBox(width: 8),
-                        Text(_iconLabel()),
+                        Text(type.label),
+                        if (type.isLiability) ...<Widget>[
+                          const SizedBox(width: 8),
+                          Text(
+                            '负债',
+                            style: Theme.of(context).textTheme.labelSmall,
+                          ),
+                        ],
                       ],
                     ),
                   ),
-                ),
-                if (!widget.isEditing) ...<Widget>[
-                  const SizedBox(height: 16),
-                  TextField(
-                    key: const Key('accountFormInitialBalance'),
-                    controller: _initialBalanceController,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                      signed: true,
-                    ),
-                    decoration: InputDecoration(
-                      labelText: '初始余额',
-                      hintText: '0',
-                      suffixText: currency?.code,
-                      errorText: _fieldErrors['initialBalance'],
-                      helperText: '非零时生成一笔起始调整流水',
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  InkWell(
-                    onTap: _submitting ? null : _pickOpeningDate,
-                    borderRadius: BorderRadius.circular(8),
-                    child: InputDecorator(
-                      decoration: const InputDecoration(
-                        labelText: '起始日期',
-                        suffixIcon: Icon(Icons.event),
-                      ),
-                      child: Text(formatLocalDate(_openingDate)),
-                    ),
-                  ),
-                ],
-                if (selectedType.isCreditCard) ...<Widget>[
-                  const SizedBox(height: 16),
-                  TextField(
-                    controller: _creditLimitController,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    decoration: InputDecoration(
-                      labelText: '信用额度',
-                      suffixText: currency?.code,
-                      errorText: _fieldErrors['creditLimit'],
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  TextField(
-                    controller: _statementDayController,
-                    keyboardType: TextInputType.number,
-                    decoration: InputDecoration(
-                      labelText: '账单日',
-                      hintText: '1 - 31',
-                      errorText: _fieldErrors['statementDay'],
-                      helperText: '超出当月天数时按月末展示',
-                    ),
-                  ),
-                ],
               ],
+              onChanged: _submitting
+                  ? null
+                  : (AccountType? value) {
+                      if (value != null) {
+                        setState(() {
+                          _type = value;
+                          if (!value.isCreditCard) {
+                            _creditLimitController.clear();
+                            _statementDayController.clear();
+                          }
+                        });
+                      }
+                    },
             ),
+            const SizedBox(height: 16),
+            InkWell(
+              key: const Key('accountFormCurrency'),
+              onTap: _pickCurrency,
+              borderRadius: BorderRadius.circular(8),
+              child: InputDecorator(
+                decoration: InputDecoration(
+                  labelText: '币种',
+                  errorText: _fieldErrors['currency'],
+                  helperText: _currencyLocked ? '账户已有流水，币种已锁定' : null,
+                  suffixIcon: Icon(
+                    _currencyLocked ? Icons.lock_outline : Icons.chevron_right,
+                  ),
+                ),
+                child: Text(
+                  currency == null
+                      ? '请选择币种'
+                      : '${currency.code} ${currency.name}',
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            DropdownButtonFormField<int?>(
+              initialValue: _groupId,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: '所属账户组'),
+              items: <DropdownMenuItem<int?>>[
+                const DropdownMenuItem<int?>(value: null, child: Text('不分组')),
+                for (final group in _groups)
+                  DropdownMenuItem<int?>(
+                    value: group.id,
+                    child: Text(
+                      group.hidden ? '${group.name}（已隐藏）' : group.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+              ],
+              onChanged: _submitting
+                  ? null
+                  : (int? value) => setState(() => _groupId = value),
+            ),
+            const SizedBox(height: 16),
+            InkWell(
+              key: const Key('accountFormIcon'),
+              onTap: _submitting ? null : _pickIcon,
+              borderRadius: BorderRadius.circular(8),
+              child: InputDecorator(
+                decoration: const InputDecoration(
+                  labelText: '图标',
+                  suffixIcon: Icon(Icons.chevron_right),
+                ),
+                child: Row(
+                  children: <Widget>[
+                    IconSelectionView(
+                      icons: widget.icons,
+                      mediaFiles: widget.mediaFiles,
+                      builtinIconKey: _iconKey,
+                      customIconId: _customIconId,
+                      fallback: iconForKey(selectedType.iconKey),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(_iconLabel()),
+                  ],
+                ),
+              ),
+            ),
+            if (!widget.isEditing) ...<Widget>[
+              const SizedBox(height: 16),
+              TextField(
+                key: const Key('accountFormInitialBalance'),
+                controller: _initialBalanceController,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                  signed: true,
+                ),
+                decoration: InputDecoration(
+                  labelText: '初始余额',
+                  hintText: '0',
+                  suffixText: currency?.code,
+                  errorText: _fieldErrors['initialBalance'],
+                  helperText: '非零时生成一笔起始调整流水',
+                ),
+              ),
+              const SizedBox(height: 16),
+              InkWell(
+                onTap: _submitting ? null : _pickOpeningDate,
+                borderRadius: BorderRadius.circular(8),
+                child: InputDecorator(
+                  decoration: const InputDecoration(
+                    labelText: '起始日期',
+                    suffixIcon: Icon(Icons.event),
+                  ),
+                  child: Text(formatLocalDate(_openingDate)),
+                ),
+              ),
+            ],
+            if (selectedType.isCreditCard) ...<Widget>[
+              const SizedBox(height: 16),
+              TextField(
+                controller: _creditLimitController,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: InputDecoration(
+                  labelText: '信用额度',
+                  suffixText: currency?.code,
+                  errorText: _fieldErrors['creditLimit'],
+                ),
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: _statementDayController,
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(
+                  labelText: '账单日',
+                  hintText: '1 - 31',
+                  errorText: _fieldErrors['statementDay'],
+                  helperText: '超出当月天数时按月末展示',
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
     );
   }
 }
 
 /// Creates or edits an account group.
 class AccountGroupFormPage extends StatefulWidget {
-  const AccountGroupFormPage({super.key, required this.store, this.groupId});
+  const AccountGroupFormPage({
+    super.key,
+    required this.accounts,
+    required this.icons,
+    required this.mediaFiles,
+    required this.picker,
+    this.groupId,
+  });
 
-  final LedgerStore store;
+  final AccountRepository accounts;
+  final CustomIconRepository icons;
+  final MediaFileStore mediaFiles;
+  final MediaPicker picker;
   final int? groupId;
 
   bool get isEditing => groupId != null;
@@ -511,12 +561,16 @@ class AccountGroupFormPage extends StatefulWidget {
   State<AccountGroupFormPage> createState() => _AccountGroupFormPageState();
 }
 
+/// Group read once when the group form opens.
+typedef _AccountGroupSeed = ({AccountGroup? group});
+
 class _AccountGroupFormPageState extends State<AccountGroupFormPage> {
   final TextEditingController _nameController = TextEditingController();
+  AsyncPart<_AccountGroupSeed> _part =
+      const AsyncPart<_AccountGroupSeed>.loading();
   String? _iconKey;
   int? _customIconId;
   String? _formError;
-  bool _loading = true;
   bool _submitting = false;
 
   @override
@@ -532,16 +586,28 @@ class _AccountGroupFormPageState extends State<AccountGroupFormPage> {
   }
 
   Future<void> _load() async {
-    if (widget.groupId != null) {
-      final group = await widget.store.accounts.findGroup(widget.groupId!);
-      if (group != null) {
-        _nameController.text = group.name;
-        _iconKey = group.builtinIconKey;
-        _customIconId = group.customIconId;
+    setState(() => _part = _part.withLoading(keepValue: false));
+    try {
+      AccountGroup? group;
+      if (widget.groupId != null) {
+        group = await widget.accounts.findGroup(widget.groupId!);
+        if (group != null) {
+          _nameController.text = group.name;
+          _iconKey = group.builtinIconKey;
+          _customIconId = group.customIconId;
+        }
       }
-    }
-    if (mounted) {
-      setState(() => _loading = false);
+      if (!mounted) {
+        return;
+      }
+      setState(
+        () => _part = AsyncPart<_AccountGroupSeed>.ready((group: group)),
+      );
+    } on Object catch (error) {
+      if (!mounted) {
+        return;
+      }
+      setState(() => _part = _part.withFailure(error, keepValue: false));
     }
   }
 
@@ -557,9 +623,9 @@ class _AccountGroupFormPageState extends State<AccountGroupFormPage> {
         customIconId: _customIconId,
       );
       if (widget.isEditing) {
-        await widget.store.accounts.updateGroup(widget.groupId!, draft);
+        await widget.accounts.updateGroup(widget.groupId!, draft);
       } else {
-        await widget.store.accounts.createGroup(draft);
+        await widget.accounts.createGroup(draft);
       }
       if (mounted) {
         Navigator.of(context).pop(true);
@@ -579,109 +645,113 @@ class _AccountGroupFormPageState extends State<AccountGroupFormPage> {
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) {
-      return const Padding(
-        padding: EdgeInsets.all(24),
-        child: Center(child: CircularProgressIndicator()),
-      );
-    }
     final theme = Theme.of(context);
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        Flexible(
-          child: ListView(
-            shrinkWrap: true,
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-            children: <Widget>[
-              TextField(
-                key: const Key('groupFormName'),
-                controller: _nameController,
-                autofocus: !widget.isEditing,
-                enabled: !_submitting,
-                decoration: const InputDecoration(labelText: '账户组名称'),
-              ),
-              const SizedBox(height: 16),
-              InkWell(
-                key: const Key('groupFormIcon'),
-                borderRadius: BorderRadius.circular(kRadiusControl),
-                onTap: () async {
-                  final selection = await pickIconSelection(
-                    context,
-                    store: widget.store,
-                    selected: _customIconId != null
-                        ? IconSelection.custom(_customIconId!)
-                        : (_iconKey == null
-                              ? null
-                              : IconSelection.builtin(_iconKey!)),
-                    fallbackBuiltinIconKey: kFallbackAccountGroupIconKey,
-                  );
-                  if (selection == null || !mounted) {
-                    return;
-                  }
-                  setState(() {
-                    _iconKey = selection.builtinIconKey;
-                    _customIconId = selection.customIconId;
-                  });
-                },
-                child: InputDecorator(
-                  decoration: const InputDecoration(
-                    labelText: '图标',
-                    suffixIcon: Icon(Icons.chevron_right),
-                  ),
-                  child: Row(
-                    children: <Widget>[
-                      IconSelectionView(
-                        store: widget.store,
-                        builtinIconKey: _iconKey,
-                        customIconId: _customIconId,
-                        fallback: Icons.folder,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          _customIconId != null
-                              ? '自定义图标'
-                              : (_iconKey ?? '选择图标'),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+    return AsyncSection<_AccountGroupSeed>(
+      part: _part,
+      layout: StateLayout.compact,
+      isEmpty: false,
+      onRetry: _load,
+      fallbackMessage: '账户组加载失败',
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Flexible(
+            child: ListView(
+              shrinkWrap: true,
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              children: <Widget>[
+                TextField(
+                  key: const Key('groupFormName'),
+                  controller: _nameController,
+                  autofocus: !widget.isEditing,
+                  enabled: !_submitting,
+                  decoration: const InputDecoration(labelText: '账户组名称'),
+                ),
+                const SizedBox(height: 16),
+                InkWell(
+                  key: const Key('groupFormIcon'),
+                  borderRadius: BorderRadius.circular(kRadiusControl),
+                  onTap: () async {
+                    final selection = await pickIconSelection(
+                      context,
+                      icons: widget.icons,
+                      mediaFiles: widget.mediaFiles,
+                      picker: widget.picker,
+                      selected: _customIconId != null
+                          ? IconSelection.custom(_customIconId!)
+                          : (_iconKey == null
+                                ? null
+                                : IconSelection.builtin(_iconKey!)),
+                      fallbackBuiltinIconKey: kFallbackAccountGroupIconKey,
+                    );
+                    if (selection == null || !mounted) {
+                      return;
+                    }
+                    setState(() {
+                      _iconKey = selection.builtinIconKey;
+                      _customIconId = selection.customIconId;
+                    });
+                  },
+                  child: InputDecorator(
+                    decoration: const InputDecoration(
+                      labelText: '图标',
+                      suffixIcon: Icon(Icons.chevron_right),
+                    ),
+                    child: Row(
+                      children: <Widget>[
+                        IconSelectionView(
+                          icons: widget.icons,
+                          mediaFiles: widget.mediaFiles,
+                          builtinIconKey: _iconKey,
+                          customIconId: _customIconId,
+                          fallback: Icons.folder,
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            _customIconId != null
+                                ? '自定义图标'
+                                : (_iconKey ?? '选择图标'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-              if (_formError != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: Text(
-                    _formError!,
-                    key: const Key('groupFormError'),
-                    style: TextStyle(color: theme.colorScheme.error),
+                if (_formError != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Text(
+                      _formError!,
+                      key: const Key('groupFormError'),
+                      style: TextStyle(color: theme.colorScheme.error),
+                    ),
                   ),
-                ),
-            ],
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-          child: SizedBox(
-            height: kMinTouchTarget,
-            child: FilledButton(
-              key: const Key('groupFormSave'),
-              onPressed: _submitting ? null : _save,
-              child: _submitting
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Text('保存账户组'),
+              ],
             ),
           ),
-        ),
-      ],
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+            child: SizedBox(
+              height: kMinTouchTarget,
+              child: FilledButton(
+                key: const Key('groupFormSave'),
+                onPressed: _submitting ? null : _save,
+                child: _submitting
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Text('保存账户组'),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -693,15 +763,23 @@ class _AccountGroupFormPageState extends State<AccountGroupFormPage> {
 /// group was written.
 Future<bool> showAccountGroupFormModal(
   BuildContext context, {
-  required LedgerStore store,
+  required AccountRepository accounts,
+  required CustomIconRepository icons,
+  required MediaFileStore mediaFiles,
+  required MediaPicker picker,
   int? groupId,
 }) async {
   final result = await showFormModal<bool>(
     context: context,
     title: groupId == null ? '新建账户组' : '编辑账户组',
     dialogKey: const Key('accountGroupFormDialog'),
-    builder: (BuildContext context, VoidCallback close) =>
-        AccountGroupFormPage(store: store, groupId: groupId),
+    builder: (BuildContext context, VoidCallback close) => AccountGroupFormPage(
+      accounts: accounts,
+      icons: icons,
+      mediaFiles: mediaFiles,
+      picker: picker,
+      groupId: groupId,
+    ),
   );
   return result ?? false;
 }

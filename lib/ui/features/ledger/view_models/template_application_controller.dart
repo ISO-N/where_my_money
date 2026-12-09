@@ -1,4 +1,6 @@
-import '../../../../app/ledger_store.dart';
+import '../../../../domain/repositories/transaction_draft_repository.dart';
+import '../../../../domain/repositories/transaction_template_repository.dart';
+import '../../../../domain/time/ledger_time_service.dart';
 import '../../../../domain/models/ledger_failure.dart';
 import '../../../../domain/models/ledger_time.dart';
 import '../../../../domain/models/transaction_draft.dart';
@@ -75,29 +77,37 @@ class TemplateApplicationResult {
 /// that slot — in the same queued transaction that re-reads the template. No
 /// step writes a transaction, a balance or a reconciliation marker.
 class TemplateApplicationController {
-  TemplateApplicationController({required this.store});
+  TemplateApplicationController({
+    required this.templates,
+    required this.templateApplication,
+    required this.drafts,
+    required this.timeService,
+  });
 
-  final LedgerStore store;
+  final TransactionTemplateRepository templates;
+  final TemplateApplicationRepository templateApplication;
+  final TransactionDraftRepository drafts;
+  final LedgerTimeService timeService;
 
   /// Visible templates for the picker, in stable order.
   ///
   /// Visible plan templates are included so the new entry picker offers them
   /// exactly like ordinary ones; hidden ones stay reachable from their plan.
   Future<List<TransactionTemplateView>> loadTemplates() {
-    return store.templates.loadTemplates(
+    return templates.loadTemplates(
       includeHidden: false,
       includePlanOwned: true,
     );
   }
 
   /// The instant applied to a new entry: the device current time and zone.
-  LedgerTime now() => store.timeService.deviceNow();
+  LedgerTime now() => timeService.deviceNow();
 
   /// Reads the template copy and the stored `new` draft without writing.
   Future<TemplateApplicationStart> start(int templateId) async {
     final templates = await loadTemplates();
-    final seed = await store.templateApplication.prepareApplication(templateId);
-    final draft = await store.drafts.find(DraftSlot.newTransaction);
+    final seed = await templateApplication.prepareApplication(templateId);
+    final draft = await drafts.find(DraftSlot.newTransaction);
     return TemplateApplicationStart(
       seed: seed,
       draft: draft,
@@ -130,7 +140,7 @@ class TemplateApplicationController {
           return TemplateApplicationResult.ready(start.seed, now());
         }
         try {
-          final seed = await store.templateApplication.discardDraftAndPrepare(
+          final seed = await templateApplication.discardDraftAndPrepare(
             templateId: start.seed.templateId,
             slot: DraftSlot.newTransaction,
             expectedDraftId: draft.id,

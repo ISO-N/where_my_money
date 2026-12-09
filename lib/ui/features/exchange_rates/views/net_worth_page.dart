@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../app/ledger_store.dart';
+import '../../../../domain/repositories/account_repository.dart';
+import '../../../../domain/repositories/exchange_rate_repository.dart';
+import '../../../../domain/models/account.dart';
 import '../../../../domain/models/currency.dart';
 import '../../../../domain/models/ledger_time.dart';
 import '../../../../domain/money/money.dart';
@@ -18,9 +20,16 @@ import '../view_models/net_worth_view_model.dart';
 /// figure. Currencies without a rate are listed separately and left out of the
 /// total, so no amount is ever treated as if its rate were one.
 class NetWorthPage extends StatefulWidget {
-  const NetWorthPage({super.key, required this.store});
+  const NetWorthPage({
+    super.key,
+    required this.accounts,
+    required this.exchangeRates,
+    required this.currencies,
+  });
 
-  final LedgerStore store;
+  final AccountRepository accounts;
+  final ExchangeRateRepository exchangeRates;
+  final CurrencyLookup currencies;
 
   @override
   State<NetWorthPage> createState() => _NetWorthPageState();
@@ -32,7 +41,11 @@ class _NetWorthPageState extends State<NetWorthPage> {
   @override
   void initState() {
     super.initState();
-    _viewModel = NetWorthViewModel(store: widget.store)..load();
+    _viewModel = NetWorthViewModel(
+      accounts: widget.accounts,
+      exchangeRates: widget.exchangeRates,
+      currencies: widget.currencies,
+    )..load();
   }
 
   @override
@@ -70,15 +83,18 @@ class _NetWorthPageState extends State<NetWorthPage> {
           appBar: AppBar(title: const Text('净资产折算')),
           body: ContentWidth(
             maxWidth: kPageContentMaxWidth,
-            child: _viewModel.isLoading
-                ? const Center(child: CircularProgressIndicator())
-                : _viewModel.accountCount == 0
-                ? const EmptyState(
-                    icon: Icons.account_balance_wallet_outlined,
-                    title: '还没有账户',
-                    message: '创建资金账户并记账后，这里会按当前汇率折算各币种余额。',
-                  )
-                : _buildBody(context),
+            child: AsyncSection<List<Account>>(
+              part: _viewModel.state,
+              isEmpty: _viewModel.accountCount == 0,
+              empty: const EmptyState(
+                icon: Icons.account_balance_wallet_outlined,
+                title: '还没有账户',
+                message: '创建资金账户并记账后，这里会按当前汇率折算各币种余额。',
+              ),
+              onRetry: _viewModel.load,
+              fallbackMessage: '净资产加载失败',
+              child: _buildBody(context),
+            ),
           ),
         );
       },

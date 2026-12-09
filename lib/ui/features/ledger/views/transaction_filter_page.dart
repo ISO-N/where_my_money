@@ -1,6 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../app/ledger_store.dart';
+import '../../../core/date_fields.dart';
+
+import '../../../../data/media/media_file_store.dart';
+import '../../../../domain/repositories/account_repository.dart';
+import '../../../../domain/repositories/category_repository.dart';
+import '../../../../domain/repositories/custom_icon_repository.dart';
+import '../../../../domain/repositories/tag_repository.dart';
 import '../../../../domain/models/account.dart';
 import '../../../../domain/models/category.dart';
 import '../../../../domain/models/ledger_time.dart';
@@ -8,7 +14,9 @@ import '../../../../domain/models/tag.dart';
 import '../../../../domain/models/transaction_filter.dart';
 import '../../../../domain/models/transaction_kind.dart';
 import '../../../../domain/services/category_tree_builder.dart';
+import '../../../core/async_part.dart';
 import '../../../core/layout.dart';
+import '../../../core/widgets.dart';
 import '../../../core/modals.dart';
 import '../../../core/selectors.dart';
 import '../../tags/views/tag_picker_page.dart';
@@ -20,7 +28,11 @@ import '../../tags/views/tag_picker_page.dart';
 /// sheet while the ledger list stays visible.
 Future<TransactionFilter?> showTransactionFilter(
   BuildContext context, {
-  required LedgerStore store,
+  required AccountRepository accounts,
+  required CategoryRepository categories,
+  required TagRepository tags,
+  required CustomIconRepository icons,
+  required MediaFileStore mediaFiles,
   required TransactionFilter initialFilter,
 }) {
   return showFilterModal<TransactionFilter>(
@@ -28,7 +40,11 @@ Future<TransactionFilter?> showTransactionFilter(
     title: '筛选流水',
     builder: (BuildContext context, VoidCallback close) =>
         TransactionFilterPage(
-          store: store,
+          accounts: accounts,
+          categories: categories,
+          tags: tags,
+          icons: icons,
+          mediaFiles: mediaFiles,
           initialFilter: initialFilter,
           embedded: true,
           onClose: close,
@@ -43,13 +59,21 @@ Future<TransactionFilter?> showTransactionFilter(
 class TransactionFilterPage extends StatefulWidget {
   const TransactionFilterPage({
     super.key,
-    required this.store,
+    required this.accounts,
+    required this.categories,
+    required this.tags,
+    required this.icons,
+    required this.mediaFiles,
     required this.initialFilter,
     this.embedded = false,
     this.onClose,
   });
 
-  final LedgerStore store;
+  final AccountRepository accounts;
+  final CategoryRepository categories;
+  final TagRepository tags;
+  final CustomIconRepository icons;
+  final MediaFileStore mediaFiles;
   final TransactionFilter initialFilter;
 
   /// Whether the page renders inside an adaptive modal instead of its own
@@ -62,6 +86,15 @@ class TransactionFilterPage extends StatefulWidget {
   @override
   State<TransactionFilterPage> createState() => _TransactionFilterPageState();
 }
+
+/// Reference data the filter form reads once.
+typedef _TransactionFilterData = ({
+  List<AccountGroupSummary> overviewGroups,
+  List<Account> standaloneAccounts,
+  Map<TransactionKind, List<CategoryTree>> categoryTrees,
+  List<Tag> tags,
+  List<String> currencies,
+});
 
 class _TransactionFilterPageState extends State<TransactionFilterPage> {
   final TextEditingController _noteController = TextEditingController();
@@ -76,16 +109,22 @@ class _TransactionFilterPageState extends State<TransactionFilterPage> {
   Set<int> _tagIds = <int>{};
   TagMatchMode _tagMatchMode = TagMatchMode.all;
   Set<String> _currencyCodes = <String>{};
-  List<Tag> _tags = const <Tag>[];
+  AsyncPart<_TransactionFilterData> _part =
+      const AsyncPart<_TransactionFilterData>.loading();
 
-  /// Currencies the ledger actually uses, ascending.
-  List<String> _currencies = const <String>[];
+  List<Tag> get _tags => _part.value?.tags ?? const <Tag>[];
 
-  List<AccountGroupSummary> _groups = const <AccountGroupSummary>[];
-  List<Account> _standaloneAccounts = const <Account>[];
-  Map<TransactionKind, List<CategoryTree>> _categoryTrees =
+  List<String> get _currencies => _part.value?.currencies ?? const <String>[];
+
+  List<AccountGroupSummary> get _groups =>
+      _part.value?.overviewGroups ?? const <AccountGroupSummary>[];
+
+  List<Account> get _standaloneAccounts =>
+      _part.value?.standaloneAccounts ?? const <Account>[];
+
+  Map<TransactionKind, List<CategoryTree>> get _categoryTrees =>
+      _part.value?.categoryTrees ??
       const <TransactionKind, List<CategoryTree>>{};
-  bool _loading = true;
 
   @override
   void initState() {
@@ -116,49 +155,54 @@ class _TransactionFilterPageState extends State<TransactionFilterPage> {
   }
 
   Future<void> _load() async {
-    final overview = await widget.store.accounts.loadOverview();
-    final categories = await widget.store.categories.loadCategories();
-    final tags = await widget.store.tags.loadTags();
-    final trees = <TransactionKind, List<CategoryTree>>{};
-    for (final kind in <TransactionKind>[
-      TransactionKind.expense,
-      TransactionKind.income,
-      TransactionKind.transfer,
-    ]) {
-      final kindCategories = categories
-          .where((Category category) => category.kind == kind)
-          .toList();
-      final built = buildCategoryTrees(kindCategories);
-      if (built.isNotEmpty) {
-        trees[kind] = built;
+    setState(() => _part = _part.withLoading(keepValue: false));
+    try {
+      final overview = await widget.accounts.loadOverview();
+      final categories = await widget.categories.loadCategories();
+      final tags = await widget.tags.loadTags();
+      final trees = <TransactionKind, List<CategoryTree>>{};
+      for (final kind in <TransactionKind>[
+        TransactionKind.expense,
+        TransactionKind.income,
+        TransactionKind.transfer,
+      ]) {
+        final kindCategories = categories
+            .where((Category category) => category.kind == kind)
+            .toList();
+        final built = buildCategoryTrees(kindCategories);
+        if (built.isNotEmpty) {
+          trees[kind] = built;
+        }
       }
-    }
-    final currencies = <String>{
-      for (final section in overview.sections)
-        for (final Account account in section.accounts) account.currency.code,
-      for (final Account account in overview.standaloneAccounts)
-        account.currency.code,
-    }.toList()..sort();
-    if (mounted) {
-      setState(() {
-        _groups = overview.sections;
-        _standaloneAccounts = overview.standaloneAccounts;
-        _categoryTrees = trees;
-        _tags = tags;
-        _currencies = currencies;
-        _loading = false;
-      });
+      final currencies = <String>{
+        for (final section in overview.sections)
+          for (final Account account in section.accounts) account.currency.code,
+        for (final Account account in overview.standaloneAccounts)
+          account.currency.code,
+      }.toList()..sort();
+      if (!mounted) {
+        return;
+      }
+      setState(
+        () => _part = AsyncPart<_TransactionFilterData>.ready((
+          overviewGroups: overview.sections,
+          standaloneAccounts: overview.standaloneAccounts,
+          categoryTrees: trees,
+          tags: tags,
+          currencies: currencies,
+        )),
+      );
+    } on Object catch (error) {
+      if (!mounted) {
+        return;
+      }
+      setState(() => _part = _part.withFailure(error, keepValue: false));
     }
   }
 
   Future<void> _pickDate({required bool isStart}) async {
     final initial = (isStart ? _startDate : _endDate) ?? DateTime.now();
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: initial,
-      firstDate: DateTime(1900),
-      lastDate: DateTime(2200),
-    );
+    final picked = await showLedgerDatePicker(context, initialDate: initial);
     if (picked != null) {
       setState(() {
         if (isStart) {
@@ -215,7 +259,7 @@ class _TransactionFilterPageState extends State<TransactionFilterPage> {
   Future<void> _pickTags() async {
     final selected = await showTagPicker(
       context,
-      store: widget.store,
+      tags: widget.tags,
       title: '选择标签条件',
       selectedIds: _tagIds,
       allowHiddenSelection: true,
@@ -223,11 +267,18 @@ class _TransactionFilterPageState extends State<TransactionFilterPage> {
     if (selected == null) {
       return;
     }
-    final tags = await widget.store.tags.loadTags();
-    if (mounted) {
+    final tags = await widget.tags.loadTags();
+    final current = _part.value;
+    if (mounted && current != null) {
       setState(() {
         _tagIds = selected;
-        _tags = tags;
+        _part = AsyncPart<_TransactionFilterData>.ready((
+          overviewGroups: current.overviewGroups,
+          standaloneAccounts: current.standaloneAccounts,
+          categoryTrees: current.categoryTrees,
+          tags: tags,
+          currencies: current.currencies,
+        ));
       });
     }
   }
@@ -238,125 +289,129 @@ class _TransactionFilterPageState extends State<TransactionFilterPage> {
 
   @override
   Widget build(BuildContext context) {
-    final content = _loading
-        ? const Center(child: CircularProgressIndicator())
-        : Column(
-            children: <Widget>[
-              Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
-                  children: <Widget>[
-                    _section(
-                      title: '日期范围',
-                      child: Row(
-                        children: <Widget>[
-                          Expanded(
-                            child: OutlinedButton(
-                              onPressed: () => _pickDate(isStart: true),
-                              child: Text(
-                                _startDate == null
-                                    ? '开始日期'
-                                    : formatLocalDate(_startDate!),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
+    final content = AsyncSection<_TransactionFilterData>(
+      part: _part,
+      isEmpty: false,
+      onRetry: _load,
+      fallbackMessage: '筛选条件加载失败',
+      child: Column(
+        children: <Widget>[
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
+              children: <Widget>[
+                _section(
+                  title: '日期范围',
+                  child: Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: () => _pickDate(isStart: true),
+                          child: Text(
+                            _startDate == null
+                                ? '开始日期'
+                                : formatLocalDate(_startDate!),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: OutlinedButton(
-                              onPressed: () => _pickDate(isStart: false),
-                              child: Text(
-                                _endDate == null
-                                    ? '结束日期'
-                                    : formatLocalDate(_endDate!),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    _section(
-                      title: '交易类型',
-                      child: Wrap(
-                        spacing: 8,
-                        children: <Widget>[
-                          for (final kind in TransactionKind.values)
-                            FilterChip(
-                              label: Text(kind.label),
-                              selected: _kinds.contains(kind),
-                              onSelected: (bool selected) {
-                                setState(() {
-                                  if (selected) {
-                                    _kinds = <TransactionKind>{..._kinds, kind};
-                                  } else {
-                                    _kinds = <TransactionKind>{..._kinds}
-                                      ..remove(kind);
-                                  }
-                                });
-                              },
-                            ),
-                        ],
-                      ),
-                    ),
-                    _section(
-                      title: '账户',
-                      summary: _accountSummary(),
-                      badgeCount: _groupIds.length + _accountIds.length,
-                      collapsible: true,
-                      child: _buildAccounts(),
-                    ),
-                    _section(
-                      title: '分类',
-                      summary: _categorySummary(),
-                      badgeCount: _categoryRootIds.length + _categoryIds.length,
-                      collapsible: true,
-                      child: _buildCategories(),
-                    ),
-                    _section(
-                      title: '标签',
-                      summary: _tagSummary(),
-                      badgeCount: _tagIds.length,
-                      collapsible: true,
-                      child: _buildTags(),
-                    ),
-                    _section(
-                      title: '币种',
-                      summary: _currencySummary(),
-                      badgeCount: _currencyCodes.length,
-                      collapsible: true,
-                      child: _buildCurrencies(),
-                    ),
-                    _section(
-                      title: '备注关键词',
-                      child: TextField(
-                        key: const Key('filterNote'),
-                        controller: _noteController,
-                        decoration: const InputDecoration(
-                          hintText: '按字面子串匹配',
-                          prefixIcon: Icon(Icons.search),
                         ),
                       ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: () => _pickDate(isStart: false),
+                          child: Text(
+                            _endDate == null
+                                ? '结束日期'
+                                : formatLocalDate(_endDate!),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                _section(
+                  title: '交易类型',
+                  child: Wrap(
+                    spacing: 8,
+                    children: <Widget>[
+                      for (final kind in TransactionKind.values)
+                        FilterChip(
+                          label: Text(kind.label),
+                          selected: _kinds.contains(kind),
+                          onSelected: (bool selected) {
+                            setState(() {
+                              if (selected) {
+                                _kinds = <TransactionKind>{..._kinds, kind};
+                              } else {
+                                _kinds = <TransactionKind>{..._kinds}
+                                  ..remove(kind);
+                              }
+                            });
+                          },
+                        ),
+                    ],
+                  ),
+                ),
+                _section(
+                  title: '账户',
+                  summary: _accountSummary(),
+                  badgeCount: _groupIds.length + _accountIds.length,
+                  collapsible: true,
+                  child: _buildAccounts(),
+                ),
+                _section(
+                  title: '分类',
+                  summary: _categorySummary(),
+                  badgeCount: _categoryRootIds.length + _categoryIds.length,
+                  collapsible: true,
+                  child: _buildCategories(),
+                ),
+                _section(
+                  title: '标签',
+                  summary: _tagSummary(),
+                  badgeCount: _tagIds.length,
+                  collapsible: true,
+                  child: _buildTags(),
+                ),
+                _section(
+                  title: '币种',
+                  summary: _currencySummary(),
+                  badgeCount: _currencyCodes.length,
+                  collapsible: true,
+                  child: _buildCurrencies(),
+                ),
+                _section(
+                  title: '备注关键词',
+                  child: TextField(
+                    key: const Key('filterNote'),
+                    controller: _noteController,
+                    decoration: const InputDecoration(
+                      hintText: '按字面子串匹配',
+                      prefixIcon: Icon(Icons.search),
                     ),
-                  ],
+                  ),
                 ),
-              ),
-              StickyActionBar(
-                primary: FilledButton(
-                  key: const Key('filterApply'),
-                  onPressed: _apply,
-                  child: const Text('应用筛选'),
-                ),
-                secondary: OutlinedButton(
-                  key: const Key('filterClear'),
-                  onPressed: _clearAll,
-                  child: const Text('清除筛选'),
-                ),
-              ),
-            ],
-          );
+              ],
+            ),
+          ),
+          StickyActionBar(
+            primary: FilledButton(
+              key: const Key('filterApply'),
+              onPressed: _apply,
+              child: const Text('应用筛选'),
+            ),
+            secondary: OutlinedButton(
+              key: const Key('filterClear'),
+              onPressed: _clearAll,
+              child: const Text('清除筛选'),
+            ),
+          ),
+        ],
+      ),
+    );
     if (!widget.embedded) {
       return Scaffold(
         appBar: AppBar(title: const Text('筛选流水')),
@@ -665,7 +720,8 @@ class _TransactionFilterPageState extends State<TransactionFilterPage> {
           SizedBox(
             height: 320,
             child: CategoryTreeView(
-              store: widget.store,
+              icons: widget.icons,
+              mediaFiles: widget.mediaFiles,
               trees: entry.value,
               showHiddenChildren: true,
               showChildCount: false,

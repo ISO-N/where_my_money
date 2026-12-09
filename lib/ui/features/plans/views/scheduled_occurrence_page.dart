@@ -1,12 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../app/ledger_store.dart';
+import '../plans_deps.dart';
 import '../../../../domain/models/ledger_failure.dart';
 import '../../../../domain/models/ledger_time.dart';
 import '../../../../domain/models/scheduled_transaction.dart';
 import '../../../../domain/models/transaction_kind.dart';
 import '../../../../domain/repositories/scheduled_transaction_repository.dart';
 import '../../../../domain/money/money.dart';
+import '../../../core/async_part.dart';
 import '../../../core/layout.dart';
 import '../../../core/widgets.dart';
 import '../../categories/views/category_picker_page.dart';
@@ -20,11 +21,11 @@ import '../../tags/views/tag_picker_page.dart';
 class ScheduledOccurrencePage extends StatefulWidget {
   const ScheduledOccurrencePage({
     super.key,
-    required this.store,
+    required this.deps,
     required this.occurrenceId,
   });
 
-  final LedgerStore store;
+  final PlansDeps deps;
   final int occurrenceId;
 
   @override
@@ -32,19 +33,32 @@ class ScheduledOccurrencePage extends StatefulWidget {
       _ScheduledOccurrencePageState();
 }
 
+/// Loaded occurrence plus the references its correction form offers.
+typedef _ScheduledOccurrenceData = ({
+  ScheduledOccurrence occurrence,
+  List<({int id, String label})> accounts,
+  Map<int, String> tagNames,
+});
+
 class _ScheduledOccurrencePageState extends State<ScheduledOccurrencePage> {
-  ScheduledOccurrence? _occurrence;
+  AsyncPart<_ScheduledOccurrenceData> _part =
+      const AsyncPart<_ScheduledOccurrenceData>.loading();
   int? _sourceAccountId;
   int? _destinationAccountId;
   int? _categoryId;
   Set<int> _tagIds = <int>{};
-  bool _loading = true;
   bool _submitting = false;
   String? _formError;
   Map<String, String> _fieldErrors = const <String, String>{};
-  List<({int id, String label})> _accounts = const <({int id, String label})>[];
   String _categoryName = '选择分类';
-  Map<int, String> _tagNames = const <int, String>{};
+
+  ScheduledOccurrence? get _occurrence => _part.value?.occurrence;
+
+  List<({int id, String label})> get _accounts =>
+      _part.value?.accounts ?? const <({int id, String label})>[];
+
+  Map<int, String> get _tagNames =>
+      _part.value?.tagNames ?? const <int, String>{};
 
   @override
   void initState() {
@@ -53,47 +67,67 @@ class _ScheduledOccurrencePageState extends State<ScheduledOccurrencePage> {
   }
 
   Future<void> _load() async {
-    final pending = await widget.store.scheduledOccurrences
-        .loadPendingOccurrences();
-    ScheduledOccurrence? found;
-    for (final occurrence in pending) {
-      if (occurrence.id == widget.occurrenceId) {
-        found = occurrence;
+    setState(() => _part = _part.withLoading(keepValue: false));
+    try {
+      final pending = await widget.deps.scheduledOccurrences
+          .loadPendingOccurrences();
+      ScheduledOccurrence? found;
+      for (final occurrence in pending) {
+        if (occurrence.id == widget.occurrenceId) {
+          found = occurrence;
+        }
       }
-    }
-    final accounts = await widget.store.accounts.loadAccounts();
-    final tags = await widget.store.tags.loadTags();
-    if (!mounted) {
-      return;
-    }
-    setState(() {
-      _occurrence = found;
-      _accounts = <({int id, String label})>[
-        for (final account in accounts)
-          (
-            id: account.id,
-            label:
-                '${account.name} (${account.currency.code})'
-                '${account.effectivelyHidden ? ' · 已隐藏' : ''}',
+      if (found == null) {
+        if (!mounted) {
+          return;
+        }
+        setState(
+          () => _part = _part.withFailure(
+            LedgerFailure.notFound('期次不存在或已处理'),
+            keepValue: false,
           ),
-      ];
-      _tagNames = <int, String>{for (final tag in tags) tag.id: tag.name};
-      if (found != null) {
-        _sourceAccountId = found.snapshot.sourceAccountId;
-        _destinationAccountId = found.snapshot.destinationAccountId;
-        _categoryId = found.snapshot.categoryId;
-        _tagIds = <int>{...found.snapshot.tagIds};
-        _categoryName = '分类 #${found.snapshot.categoryId}';
+        );
+        return;
       }
-      _loading = false;
-    });
-    if (found != null && found.snapshot.categoryId != null) {
-      final category = await widget.store.categories.findCategory(
-        found.snapshot.categoryId!,
-      );
-      if (mounted && category != null) {
-        setState(() => _categoryName = category.name);
+      final occurrence = found;
+      final accounts = await widget.deps.accounts.loadAccounts();
+      final tags = await widget.deps.tags.loadTags();
+      String categoryName = '分类 #${occurrence.snapshot.categoryId}';
+      final categoryId = occurrence.snapshot.categoryId;
+      if (categoryId != null) {
+        final category = await widget.deps.categories.findCategory(categoryId);
+        if (category != null) {
+          categoryName = category.name;
+        }
       }
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _part = AsyncPart<_ScheduledOccurrenceData>.ready((
+          occurrence: occurrence,
+          accounts: <({int id, String label})>[
+            for (final account in accounts)
+              (
+                id: account.id,
+                label:
+                    '${account.name} (${account.currency.code})'
+                    '${account.effectivelyHidden ? ' · 已隐藏' : ''}',
+              ),
+          ],
+          tagNames: <int, String>{for (final tag in tags) tag.id: tag.name},
+        ));
+        _sourceAccountId = occurrence.snapshot.sourceAccountId;
+        _destinationAccountId = occurrence.snapshot.destinationAccountId;
+        _categoryId = occurrence.snapshot.categoryId;
+        _tagIds = <int>{...occurrence.snapshot.tagIds};
+        _categoryName = categoryName;
+      });
+    } on Object catch (error) {
+      if (!mounted) {
+        return;
+      }
+      setState(() => _part = _part.withFailure(error, keepValue: false));
     }
   }
 
@@ -104,7 +138,10 @@ class _ScheduledOccurrencePageState extends State<ScheduledOccurrencePage> {
     }
     final category = await showCategoryPicker(
       context,
-      store: widget.store,
+      categories: widget.deps.categories,
+      icons: widget.deps.icons,
+      mediaFiles: widget.deps.mediaFiles,
+      picker: widget.deps.picker,
       kind: occurrence.snapshot.kind,
       selectedId: _categoryId,
     );
@@ -120,7 +157,7 @@ class _ScheduledOccurrencePageState extends State<ScheduledOccurrencePage> {
   Future<void> _pickTags() async {
     final selected = await showTagPicker(
       context,
-      store: widget.store,
+      tags: widget.deps.tags,
       selectedIds: _tagIds,
       originalHiddenIds: <int>{
         for (final id in _tagIds)
@@ -168,7 +205,7 @@ class _ScheduledOccurrencePageState extends State<ScheduledOccurrencePage> {
       return false;
     }
     try {
-      await widget.store.scheduledOccurrences.correctOccurrence(
+      await widget.deps.scheduledOccurrences.correctOccurrence(
         ScheduledOccurrenceCorrection(
           occurrenceId: occurrence.id,
           sourceAccountId:
@@ -183,7 +220,9 @@ class _ScheduledOccurrencePageState extends State<ScheduledOccurrencePage> {
     } on Object catch (error) {
       if (mounted) {
         setState(() {
-          _formError = error is Exception
+          _formError = error is LedgerFailure
+              ? error.message
+              : error is Exception
               ? error.toString().replaceFirst('Exception: ', '')
               : '保存修正失败，请重试';
           if (error is LedgerFailure) {
@@ -247,9 +286,9 @@ class _ScheduledOccurrencePageState extends State<ScheduledOccurrencePage> {
       return;
     }
     try {
-      final outcome = await widget.store.scheduledOccurrences.retryOccurrence(
+      final outcome = await widget.deps.scheduledOccurrences.retryOccurrence(
         occurrence.id,
-        nowMs: widget.store.timeSource.nowUtc().millisecondsSinceEpoch,
+        nowMs: widget.deps.timeSource.nowUtc().millisecondsSinceEpoch,
       );
       if (!mounted) {
         return;
@@ -279,14 +318,16 @@ class _ScheduledOccurrencePageState extends State<ScheduledOccurrencePage> {
       canPop: !_submitting,
       child: Scaffold(
         appBar: AppBar(title: const Text('待处理期次')),
-        body: _loading
-            ? const Center(child: CircularProgressIndicator())
-            : _occurrence == null
-            ? const ErrorView(message: '期次不存在或已处理')
-            : _body(context, _occurrence!),
-        bottomNavigationBar: _loading || _occurrence == null
-            ? null
-            : _buildActions(),
+        body: AsyncSection<_ScheduledOccurrenceData>(
+          part: _part,
+          isEmpty: false,
+          onRetry: _load,
+          fallbackMessage: '期次加载失败',
+          child: Builder(
+            builder: (BuildContext context) => _body(context, _occurrence!),
+          ),
+        ),
+        bottomNavigationBar: _part.hasValue ? _buildActions() : null,
       ),
     );
   }
@@ -295,8 +336,8 @@ class _ScheduledOccurrencePageState extends State<ScheduledOccurrencePage> {
     final scheme = Theme.of(context).colorScheme;
     final snapshot = occurrence.snapshot;
     final currency =
-        widget.store.currencies.find(snapshot.currencyCode) ??
-        widget.store.currencies.find('CNY')!;
+        widget.deps.currencies.find(snapshot.currencyCode) ??
+        widget.deps.currencies.find('CNY')!;
     final summary = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[

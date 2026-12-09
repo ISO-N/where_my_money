@@ -9,6 +9,7 @@ import 'package:where_my_money/ui/features/ledger/views/transaction_form_page.da
 
 import '../support/test_ledger.dart';
 import '../support/viewport.dart';
+import '../support/page_wiring.dart';
 
 void main() {
   useCompactFileViewport();
@@ -57,7 +58,7 @@ void main() {
                 onPressed: () => Navigator.of(context).push<void>(
                   MaterialPageRoute<void>(
                     builder: (BuildContext context) => TransactionFormPage(
-                      store: ledger.store,
+                      deps: ledgerDepsFor(ledger.store),
                       transactionId: transactionId,
                       initialKind: TransactionKind.expense,
                       initialAccountId: accountId,

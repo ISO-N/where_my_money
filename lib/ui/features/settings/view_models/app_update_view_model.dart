@@ -1,6 +1,5 @@
 import 'package:flutter/foundation.dart';
 
-import '../../../../app/ledger_store.dart';
 import '../../../../domain/models/app_update.dart';
 import '../../../../domain/repositories/app_update_repository.dart';
 
@@ -33,12 +32,12 @@ enum AppUpdateStage {
 ///
 /// The page checks once when it opens and only on an explicit retry or check
 /// afterwards: no polling, no background download, no startup check. All work
-/// goes through [LedgerStore.updates], so the widget tests replace the network
+/// goes through [AppUpdateRepository], so the widget tests replace the network
 /// and the installer with a double.
 class AppUpdateViewModel extends ChangeNotifier {
-  AppUpdateViewModel({required this.store});
+  AppUpdateViewModel({required this.updates});
 
-  final LedgerStore store;
+  final AppUpdateRepository updates;
 
   AppUpdateStage _stage = AppUpdateStage.checking;
   AppInstallInfo? _install;
@@ -135,7 +134,7 @@ class AppUpdateViewModel extends ChangeNotifier {
     _progress = null;
     notifyListeners();
 
-    final updates = store.updates;
+    final updates = this.updates;
     try {
       final install = _install ?? await updates.installInfo();
       _install = install;
@@ -188,7 +187,7 @@ class AppUpdateViewModel extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final saved = await store.updates.download(
+      final saved = await updates.download(
         release,
         asset,
         onProgress: (AppDownloadProgress progress) {
@@ -236,7 +235,7 @@ class AppUpdateViewModel extends ChangeNotifier {
     // The transfer is abandoned, so the page accepts a check or a new download
     // while the repository still cleans up the partial file.
     _busy = false;
-    store.updates.cancelDownload();
+    updates.cancelDownload();
     _progress = null;
     _stage = AppUpdateStage.updateAvailable;
     notifyListeners();
@@ -255,7 +254,7 @@ class AppUpdateViewModel extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final result = await store.updates.install(saved);
+      final result = await updates.install(saved);
       if (_disposed) {
         return;
       }
@@ -281,7 +280,7 @@ class AppUpdateViewModel extends ChangeNotifier {
 
   /// Opens the per app "install unknown apps" settings screen.
   Future<void> openInstallPermissionSettings() async {
-    final opened = await store.updates.openInstallPermissionSettings();
+    final opened = await updates.openInstallPermissionSettings();
     if (_disposed) {
       return;
     }
@@ -297,7 +296,7 @@ class AppUpdateViewModel extends ChangeNotifier {
     // Leaving the page cancels the transfer; a stored APK is unaffected.
     if (_stage == AppUpdateStage.downloading) {
       _downloadGeneration++;
-      store.updates.cancelDownload();
+      updates.cancelDownload();
     }
     super.dispose();
   }

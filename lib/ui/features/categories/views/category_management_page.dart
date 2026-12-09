@@ -1,6 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../app/ledger_store.dart';
+import '../../../../data/media/media_file_store.dart';
+import '../../../../data/platform/media_picker.dart';
+import '../../../../domain/repositories/category_repository.dart';
+import '../../../../domain/repositories/custom_icon_repository.dart';
+import '../../../core/ledger_navigation.dart';
 import '../../../../domain/models/category.dart';
 import '../../../../domain/models/transaction_filter.dart';
 import '../../../../domain/models/transaction_kind.dart';
@@ -9,17 +13,26 @@ import '../../../core/custom_icons.dart';
 import '../../../core/layout.dart';
 import '../../../core/sortable_list_page.dart';
 import '../../../core/widgets.dart';
-import '../../plans/views/template_dependency_page.dart';
-import '../../ledger/views/ledger_page.dart';
 import 'category_form_page.dart';
 import '../view_models/categories_view_model.dart';
 import '../../../core/motion.dart';
 
 /// Category list, preset import and management actions.
 class CategoryManagementPage extends StatefulWidget {
-  const CategoryManagementPage({super.key, required this.store});
+  const CategoryManagementPage({
+    super.key,
+    required this.categories,
+    required this.icons,
+    required this.mediaFiles,
+    required this.picker,
+    required this.navigation,
+  });
 
-  final LedgerStore store;
+  final CategoryRepository categories;
+  final CustomIconRepository icons;
+  final MediaFileStore mediaFiles;
+  final MediaPicker picker;
+  final LedgerNavigation navigation;
 
   @override
   State<CategoryManagementPage> createState() => _CategoryManagementPageState();
@@ -31,7 +44,7 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
   @override
   void initState() {
     super.initState();
-    _viewModel = CategoriesViewModel(store: widget.store);
+    _viewModel = CategoriesViewModel(categories: widget.categories);
     _viewModel.initialize();
   }
 
@@ -45,7 +58,10 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
     final created = await Navigator.of(context).push<bool>(
       ledgerPageRoute<bool>(
         builder: (BuildContext context) => CategoryFormPage(
-          store: widget.store,
+          categories: widget.categories,
+          icons: widget.icons,
+          mediaFiles: widget.mediaFiles,
+          picker: widget.picker,
           kind: _viewModel.kind,
           parentId: parentId,
         ),
@@ -60,7 +76,10 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
     final changed = await Navigator.of(context).push<bool>(
       ledgerPageRoute<bool>(
         builder: (BuildContext context) => CategoryFormPage(
-          store: widget.store,
+          categories: widget.categories,
+          icons: widget.icons,
+          mediaFiles: widget.mediaFiles,
+          picker: widget.picker,
           kind: category.kind,
           categoryId: category.id,
         ),
@@ -107,11 +126,12 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
   }
 
   Future<void> _delete(Category category) async {
-    final blockers = await widget.store.categories.categoryDeleteBlockers(
+    final blockers = await widget.categories.categoryDeleteBlockers(
       category.id,
     );
-    final templates = await widget.store.categories
-        .categoryTemplateDependencies(category.id);
+    final templates = await widget.categories.categoryTemplateDependencies(
+      category.id,
+    );
     if (!mounted) {
       return;
     }
@@ -124,27 +144,19 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
         templates: templates,
       );
       if (action == BlockerAction.openTemplates && mounted) {
-        await openTemplateDependency(
-          context,
-          store: widget.store,
-          dependency: templates,
-        );
+        await widget.navigation.openTemplateDependency(context, templates);
         if (mounted) {
           await _viewModel.load();
         }
         return;
       }
       if (action == BlockerAction.openTransactions && mounted) {
-        await Navigator.of(context).push<void>(
-          ledgerPageRoute<void>(
-            builder: (BuildContext context) => LedgerPage(
-              store: widget.store,
-              title: category.name,
-              initialFilter: category.isRoot
-                  ? TransactionFilter(categoryRootIds: <int>{category.id})
-                  : TransactionFilter(categoryIds: <int>{category.id}),
-            ),
-          ),
+        await widget.navigation.openLedger(
+          context,
+          title: category.name,
+          initialFilter: category.isRoot
+              ? TransactionFilter(categoryRootIds: <int>{category.id})
+              : TransactionFilter(categoryIds: <int>{category.id}),
         );
         await _viewModel.load();
       }
@@ -159,7 +171,7 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
       return;
     }
     try {
-      await widget.store.categories.deleteCategory(category.id);
+      await widget.categories.deleteCategory(category.id);
       await _viewModel.load();
     } on LedgerFailure catch (failure) {
       if (mounted) {
@@ -291,18 +303,10 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
   }
 
   Widget _buildBody(BuildContext context) {
-    if (_viewModel.isInitialLoad) {
-      return const Center(child: CircularProgressIndicator());
-    }
-    final error = _viewModel.error;
-    if (error != null && _viewModel.trees.isEmpty) {
-      return ErrorView(
-        message: error is LedgerFailure ? error.message : '分类加载失败',
-        onRetry: _viewModel.load,
-      );
-    }
-    if (_viewModel.isEmpty) {
-      return EmptyState(
+    return AsyncSection(
+      part: _viewModel.part,
+      isEmpty: _viewModel.isEmpty,
+      empty: EmptyState(
         icon: Icons.category_outlined,
         title: '还没有分类',
         message: '可以添加内置预设，或自行创建一级、二级分类。',
@@ -315,8 +319,14 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
           onPressed: () => _create(),
           child: const Text('新建分类'),
         ),
-      );
-    }
+      ),
+      onRetry: _viewModel.load,
+      fallbackMessage: '分类加载失败',
+      child: Builder(builder: _buildLoadedBody),
+    );
+  }
+
+  Widget _buildLoadedBody(BuildContext context) {
     final trees = _viewModel.trees;
     // Wide windows flow the parent category cards into two columns, keeping the
     // parent and child hierarchy inside each card.
@@ -363,7 +373,8 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
 
   Widget _rootTile(CategoryTree tree) {
     return _CategoryRootTile(
-      store: widget.store,
+      icons: widget.icons,
+      mediaFiles: widget.mediaFiles,
       tree: tree,
       onEdit: () => _edit(tree.root),
       onAddChild: () => _create(parentId: tree.root.id),
@@ -379,7 +390,8 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
 
 class _CategoryRootTile extends StatelessWidget {
   const _CategoryRootTile({
-    required this.store,
+    required this.icons,
+    required this.mediaFiles,
     required this.tree,
     required this.onEdit,
     required this.onAddChild,
@@ -391,7 +403,8 @@ class _CategoryRootTile extends StatelessWidget {
     required this.onDeleteChild,
   });
 
-  final LedgerStore store;
+  final CustomIconRepository icons;
+  final MediaFileStore mediaFiles;
   final CategoryTree tree;
   final VoidCallback onEdit;
   final VoidCallback onAddChild;
@@ -406,7 +419,11 @@ class _CategoryRootTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final root = tree.root;
     return ExpansionTile(
-      leading: _CategoryAvatar(category: root, store: store),
+      leading: _CategoryAvatar(
+        category: root,
+        icons: icons,
+        mediaFiles: mediaFiles,
+      ),
       title: Row(
         children: <Widget>[
           Flexible(
@@ -454,7 +471,11 @@ class _CategoryRootTile extends StatelessWidget {
       children: <Widget>[
         for (final child in tree.children)
           ListTile(
-            leading: _CategoryAvatar(category: child, store: store),
+            leading: _CategoryAvatar(
+              category: child,
+              icons: icons,
+              mediaFiles: mediaFiles,
+            ),
             title: Row(
               children: <Widget>[
                 Flexible(
@@ -500,10 +521,15 @@ class _CategoryRootTile extends StatelessWidget {
 }
 
 class _CategoryAvatar extends StatelessWidget {
-  const _CategoryAvatar({required this.category, required this.store});
+  const _CategoryAvatar({
+    required this.category,
+    required this.icons,
+    required this.mediaFiles,
+  });
 
   final Category category;
-  final LedgerStore store;
+  final CustomIconRepository icons;
+  final MediaFileStore mediaFiles;
 
   @override
   Widget build(BuildContext context) {
@@ -513,7 +539,8 @@ class _CategoryAvatar extends StatelessWidget {
       backgroundColor: color.withValues(alpha: 0.15),
       foregroundColor: color,
       child: IconSelectionView(
-        store: store,
+        icons: icons,
+        mediaFiles: mediaFiles,
         builtinIconKey: category.builtinIconKey,
         customIconId: category.customIconId,
         size: 18,

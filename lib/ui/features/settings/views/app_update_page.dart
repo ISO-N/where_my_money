@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../app/ledger_store.dart';
+import '../../../../domain/repositories/app_update_repository.dart';
 import '../../../core/layout.dart';
 import '../../../core/motion.dart';
 import '../../../core/tokens.dart';
@@ -16,9 +16,9 @@ import '../view_models/app_update_view_model.dart';
 /// stage other than "已是最新版本" is active, the manual re-check moves into the
 /// app bar and keeps its stable key.
 class AppUpdatePage extends StatefulWidget {
-  const AppUpdatePage({super.key, required this.store});
+  const AppUpdatePage({super.key, required this.updates});
 
-  final LedgerStore store;
+  final AppUpdateRepository updates;
 
   @override
   State<AppUpdatePage> createState() => _AppUpdatePageState();
@@ -36,7 +36,7 @@ class _AppUpdatePageState extends State<AppUpdatePage> {
   @override
   void initState() {
     super.initState();
-    _viewModel = AppUpdateViewModel(store: widget.store);
+    _viewModel = AppUpdateViewModel(updates: widget.updates);
     _viewModel.check();
   }
 

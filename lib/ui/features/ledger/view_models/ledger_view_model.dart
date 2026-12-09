@@ -1,44 +1,54 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../app/ledger_store.dart';
+import '../../../../domain/repositories/account_repository.dart';
+import '../../../../domain/repositories/tag_repository.dart';
+import '../../../../domain/repositories/transaction_repository.dart';
 import '../../../../domain/models/ledger_failure.dart';
 import '../../../../domain/models/tag.dart';
 import '../../../../domain/models/transaction_filter.dart';
 import '../../../../domain/models/transaction_record.dart';
+import '../../../core/async_part.dart';
 
 /// State for the ledger list.
 class LedgerViewModel extends ChangeNotifier {
   LedgerViewModel({
-    required this.store,
+    required this.accounts,
+    required this.tags,
+    required this.transactions,
     TransactionFilter initialFilter = TransactionFilter.empty,
   }) : _filter = initialFilter;
 
   static const int pageSize = 30;
 
-  final LedgerStore store;
+  final AccountRepository accounts;
+  final TagRepository tags;
+  final TransactionRepository transactions;
 
-  final List<TransactionListItem> _items = <TransactionListItem>[];
+  AsyncPart<List<TransactionListItem>> _part =
+      const AsyncPart<List<TransactionListItem>>.idle();
   TransactionFilter _filter;
   TransactionCursor? _cursor;
   bool _hasMore = false;
-  bool _loading = false;
   bool _loadingMore = false;
   bool _initialized = false;
   bool _hasAccounts = false;
   Map<int, String> _tagNames = const <int, String>{};
-  Object? _error;
   bool _selectionMode = false;
   final Set<int> _selectedIds = <int>{};
   Map<int, TransactionListItem> _selectedItems =
       const <int, TransactionListItem>{};
   int _generation = 0;
 
-  List<TransactionListItem> get items =>
-      List<TransactionListItem>.unmodifiable(_items);
+  List<TransactionListItem> get items => List<TransactionListItem>.unmodifiable(
+    _part.value ?? const <TransactionListItem>[],
+  );
+
+  /// Loading, failure and last page of the list.
+  AsyncPart<List<TransactionListItem>> get part => _part;
 
   TransactionFilter get filter => _filter;
 
-  bool get isLoading => _loading;
+  bool get isLoading => _part.isLoading;
 
   bool get isLoadingMore => _loadingMore;
 
@@ -46,9 +56,9 @@ class LedgerViewModel extends ChangeNotifier {
 
   bool get hasAccounts => _hasAccounts;
 
-  bool get isInitialLoad => _loading && !_initialized && _items.isEmpty;
+  bool get isInitialLoad => _part.isInitialLoad;
 
-  Object? get error => _error;
+  Object? get error => _part.error;
 
   bool get filterActive => _filter.hasConditions;
 
@@ -112,16 +122,15 @@ class LedgerViewModel extends ChangeNotifier {
 
   Future<void> refresh() async {
     final generation = ++_generation;
-    _loading = true;
-    _error = null;
+    _part = _part.withLoading();
     notifyListeners();
     try {
       // The empty state only needs existence. Reading every balance here would
       // cost one row per transaction on every refresh, including the refresh
       // after each write.
-      final hasAccounts = await store.accounts.hasAccounts();
-      final tags = await store.tags.loadTags();
-      final page = await store.transactions.loadPage(
+      final hasAccounts = await accounts.hasAccounts();
+      final allTags = await tags.loadTags();
+      final page = await transactions.loadPage(
         filter: _filter,
         limit: pageSize,
       );
@@ -131,20 +140,17 @@ class LedgerViewModel extends ChangeNotifier {
         return;
       }
       _hasAccounts = hasAccounts;
-      _tagNames = <int, String>{for (final tag in tags) tag.id: tag.name};
-      _items
-        ..clear()
-        ..addAll(page.items);
+      _tagNames = <int, String>{for (final tag in allTags) tag.id: tag.name};
+      _part = AsyncPart<List<TransactionListItem>>.ready(page.items);
       _cursor = page.nextCursor;
       _hasMore = page.hasMore;
       _rememberSelected(page.items);
     } on Object catch (error) {
       if (generation == _generation) {
-        _error = error;
+        _part = _part.withFailure(error);
       }
     } finally {
       if (generation == _generation) {
-        _loading = false;
         notifyListeners();
       }
     }
@@ -159,7 +165,7 @@ class LedgerViewModel extends ChangeNotifier {
     _loadingMore = true;
     notifyListeners();
     try {
-      final page = await store.transactions.loadPage(
+      final page = await transactions.loadPage(
         filter: _filter,
         cursor: cursor,
         limit: pageSize,
@@ -168,18 +174,22 @@ class LedgerViewModel extends ChangeNotifier {
         // The filter or a write already reloaded the first page.
         return;
       }
-      final known = <int>{for (final item in _items) item.record.id};
+      final items = <TransactionListItem>[
+        ..._part.value ?? const <TransactionListItem>[],
+      ];
+      final known = <int>{for (final item in items) item.record.id};
       for (final item in page.items) {
         if (known.add(item.record.id)) {
-          _items.add(item);
+          items.add(item);
         }
       }
+      _part = AsyncPart<List<TransactionListItem>>.ready(items);
       _cursor = page.nextCursor;
       _hasMore = page.hasMore;
       _rememberSelected(page.items);
     } on Object catch (error) {
       if (generation == _generation) {
-        _error = error;
+        _part = _part.withFailure(error);
       }
     } finally {
       if (generation == _generation) {
@@ -284,7 +294,7 @@ class LedgerViewModel extends ChangeNotifier {
       final cached = _selectedItems[id];
       final tags =
           cached?.tags ??
-          (await store.transactions.findTransaction(id))?.tags ??
+          (await transactions.findTransaction(id))?.tags ??
           const <TransactionTag>[];
       for (final tag in tags) {
         byId[tag.id] = tag;
@@ -304,7 +314,7 @@ class LedgerViewModel extends ChangeNotifier {
   /// Reloads after a write and reports why a refresh failed.
   Future<String?> refreshAfterWrite() async {
     await refresh();
-    final currentError = _error;
+    final currentError = _part.error;
     if (currentError is LedgerFailure) {
       return currentError.message;
     }

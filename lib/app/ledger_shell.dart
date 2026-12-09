@@ -4,13 +4,16 @@ import '../ui/core/balance_visibility.dart';
 import '../ui/core/layout.dart';
 import '../ui/core/motion.dart';
 import '../ui/core/tokens.dart';
-import '../ui/features/accounts/views/account_form_page.dart';
 import '../ui/features/accounts/views/accounts_page.dart';
 import '../ui/features/ledger/views/ledger_page.dart';
-import '../ui/features/ledger/views/transaction_form_page.dart';
 import '../ui/features/plans/views/plans_page.dart';
 import '../ui/features/settings/views/settings_page.dart';
+import '../ui/core/ledger_navigation.dart';
+import '../ui/features/accounts/accounts_deps.dart';
+import '../ui/features/ledger/ledger_deps.dart';
+import '../ui/features/plans/plans_deps.dart';
 import 'ledger_store.dart';
+import 'ledger_wiring.dart';
 
 /// Width at or above which the side navigation shows labels next to its icons
 /// and becomes the home of the "记一笔" action.
@@ -41,6 +44,16 @@ class _LedgerShellState extends State<LedgerShell> {
   final ValueNotifier<int> _plansRefresh = ValueNotifier<int>(0);
   final ValueNotifier<int> _ledgerSelectionReset = ValueNotifier<int>(0);
   AppLifecycleListener? _lifecycleListener;
+  late final LedgerNavigation _navigation = widget.store.navigation;
+  late final AccountsDeps _accountsDeps = buildAccountsDeps(
+    widget.store,
+    _navigation,
+  );
+  late final LedgerDeps _ledgerDeps = buildLedgerDeps(
+    widget.store,
+    _navigation,
+  );
+  late final PlansDeps _plansDeps = buildPlansDeps(widget.store, _navigation);
 
   @override
   void initState() {
@@ -95,13 +108,9 @@ class _LedgerShellState extends State<LedgerShell> {
     if (!mounted) {
       return;
     }
-    final saved = await Navigator.of(context).push<bool>(
-      ledgerFormRoute<bool>(
-        builder: (BuildContext context) => hasAccounts
-            ? TransactionFormPage(store: widget.store)
-            : AccountFormPage(store: widget.store),
-      ),
-    );
+    final saved = hasAccounts
+        ? await _navigation.openTransactionForm(context)
+        : await _navigation.openAccountForm(context);
     if (saved == true) {
       _ledgerSelectionReset.value++;
       _ledgerRefresh.value++;
@@ -120,13 +129,26 @@ class _LedgerShellState extends State<LedgerShell> {
         index: _index,
         children: <Widget>[
           LedgerPage(
-            store: widget.store,
+            deps: _ledgerDeps,
             refreshSignal: _ledgerRefresh,
             selectionResetSignal: _ledgerSelectionReset,
           ),
-          AccountsPage(store: widget.store, refreshSignal: _accountsRefresh),
-          PlansPage(store: widget.store, refreshSignal: _plansRefresh),
-          SettingsPage(store: widget.store),
+          AccountsPage(deps: _accountsDeps, refreshSignal: _accountsRefresh),
+          PlansPage(deps: _plansDeps, refreshSignal: _plansRefresh),
+          SettingsPage(
+            settingsRepository: widget.store.settings,
+            updates: widget.store.updates,
+            scheduler: widget.store.scheduler,
+            mockData: widget.store.mockData,
+            timeService: widget.store.timeService,
+            schemaVersion: widget.store.database.schemaVersion,
+            tags: widget.store.tags,
+            categories: widget.store.categories,
+            icons: widget.store.icons,
+            mediaFiles: widget.store.mediaFiles,
+            picker: widget.store.picker,
+            navigation: _navigation,
+          ),
         ],
       ),
     );

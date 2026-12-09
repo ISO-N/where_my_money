@@ -87,7 +87,20 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
-      MaterialApp(home: StatisticsPage(store: ledger.store)),
+      MaterialApp(
+        home: StatisticsPage(
+          statistics: ledger.store.statistics,
+          accounts: ledger.store.accounts,
+          categories: ledger.store.categories,
+          tags: ledger.store.tags,
+          currencies: ledger.store.currencies,
+          icons: ledger.store.icons,
+          mediaFiles: ledger.store.mediaFiles,
+          preferences: ledger.store.preferences,
+          timeService: ledger.store.timeService,
+          navigation: ledger.store.navigation,
+        ),
+      ),
     );
     await tester.pumpAndSettle();
   }
@@ -365,7 +378,20 @@ void main() {
 
     // Leave and open the page again on a fresh store read of the preferences.
     await tester.pumpWidget(
-      MaterialApp(home: StatisticsPage(store: ledger.store)),
+      MaterialApp(
+        home: StatisticsPage(
+          statistics: ledger.store.statistics,
+          accounts: ledger.store.accounts,
+          categories: ledger.store.categories,
+          tags: ledger.store.tags,
+          currencies: ledger.store.currencies,
+          icons: ledger.store.icons,
+          mediaFiles: ledger.store.mediaFiles,
+          preferences: ledger.store.preferences,
+          timeService: ledger.store.timeService,
+          navigation: ledger.store.navigation,
+        ),
+      ),
     );
     await tester.pumpAndSettle();
 

@@ -1,14 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../app/ledger_store.dart';
+import '../accounts_deps.dart';
 import '../../../../domain/models/account_reconciliation.dart';
 import '../../../../domain/models/ledger_time.dart';
 import '../../../../domain/models/transaction_kind.dart';
 import '../../../core/layout.dart';
 import '../../../core/pickers.dart';
 import '../../../core/tokens.dart';
+import '../../../core/date_fields.dart';
 import '../../../core/widgets.dart';
-import '../../ledger/views/transaction_form_page.dart';
 import '../view_models/account_reconciliation_controller.dart';
 import '../../../core/motion.dart';
 
@@ -30,11 +30,11 @@ const double _kControlPanelWidth = 340;
 class AccountReconciliationPage extends StatefulWidget {
   const AccountReconciliationPage({
     super.key,
-    required this.store,
+    required this.deps,
     required this.accountId,
   });
 
-  final LedgerStore store;
+  final AccountsDeps deps;
   final int accountId;
 
   @override
@@ -54,7 +54,8 @@ class _AccountReconciliationPageState extends State<AccountReconciliationPage> {
   void initState() {
     super.initState();
     _controller = AccountReconciliationController(
-      store: widget.store,
+      timeService: widget.deps.timeService,
+      reconcile: widget.deps.reconcile,
       accountId: widget.accountId,
     );
     _startField = TextEditingController(text: _controller.startDateText);
@@ -94,8 +95,8 @@ class _AccountReconciliationPageState extends State<AccountReconciliationPage> {
     } on Object {
       initial = DateTime.now();
     }
-    final picked = await showDatePicker(
-      context: context,
+    final picked = await showLedgerDatePicker(
+      context,
       initialDate: initial,
       firstDate: DateTime.utc(1970),
       lastDate: DateTime.utc(2100),
@@ -114,7 +115,7 @@ class _AccountReconciliationPageState extends State<AccountReconciliationPage> {
     final zone = await Navigator.of(context).push<String>(
       ledgerPageRoute<String>(
         builder: (BuildContext context) => TimeZonePickerPage(
-          timeService: widget.store.timeService,
+          timeService: widget.deps.timeService,
           selectedZoneId: _controller.timezoneId,
         ),
       ),
@@ -131,7 +132,7 @@ class _AccountReconciliationPageState extends State<AccountReconciliationPage> {
     }
     // The last minute the form can represent inside the cutoff day.
     final lastMinuteMs = preview.range.endExclusiveMs - 60000;
-    final wall = widget.store.timeService.wallClockAt(
+    final wall = widget.deps.timeService.wallClockAt(
       instantMs: lastMinuteMs,
       timezoneId: preview.range.timezoneId,
     );
@@ -144,7 +145,7 @@ class _AccountReconciliationPageState extends State<AccountReconciliationPage> {
   }
 
   Future<void> _adjust() async {
-    final account = await widget.store.accounts.findAccount(widget.accountId);
+    final account = await widget.deps.accounts.findAccount(widget.accountId);
     if (!mounted) {
       return;
     }
@@ -161,16 +162,13 @@ class _AccountReconciliationPageState extends State<AccountReconciliationPage> {
       showMessage(context, '所选截止日在该时区没有有效时刻，请另选调整日期');
       return;
     }
-    final saved = await Navigator.of(context).push<bool>(
-      ledgerPageRoute<bool>(
-        builder: (BuildContext context) => TransactionFormPage(
-          store: widget.store,
-          initialKind: TransactionKind.adjustment,
-          initialAccountId: widget.accountId,
-          initialOccurredAt: occurredAt,
-        ),
-      ),
+    await widget.deps.navigation.openTransactionForm(
+      context,
+      initialKind: TransactionKind.adjustment,
+      initialAccountId: widget.accountId,
+      initialOccurredAt: occurredAt,
     );
+    final saved = true;
     if (saved == true) {
       _changed = true;
       await _controller.load();
@@ -182,7 +180,7 @@ class _AccountReconciliationPageState extends State<AccountReconciliationPage> {
     if (preview == null) {
       return;
     }
-    final endWall = widget.store.timeService.wallClockAt(
+    final endWall = widget.deps.timeService.wallClockAt(
       instantMs: preview.range.endExclusiveMs - 1,
       timezoneId: preview.range.timezoneId,
     );
@@ -243,15 +241,23 @@ class _AccountReconciliationPageState extends State<AccountReconciliationPage> {
         body: ListenableBuilder(
           listenable: _controller,
           builder: (BuildContext context, Widget? child) {
-            if (_controller.summary == null && _controller.loading) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            final preview = _controller.preview;
-            final entries = preview?.entries ?? const <ReconciliationEntry>[];
-            if (Breakpoints.isExpanded(context)) {
-              return _buildExpanded(context, entries);
-            }
-            return _buildCompact(context, entries);
+            return AsyncSection<AccountReconciliationSummary>(
+              part: _controller.part,
+              isEmpty: false,
+              onRetry: _controller.load,
+              fallbackMessage: '无法读取对账数据，请重试',
+              child: Builder(
+                builder: (BuildContext context) {
+                  final preview = _controller.preview;
+                  final entries =
+                      preview?.entries ?? const <ReconciliationEntry>[];
+                  if (Breakpoints.isExpanded(context)) {
+                    return _buildExpanded(context, entries);
+                  }
+                  return _buildCompact(context, entries);
+                },
+              ),
+            );
           },
         ),
         // The comparison line and the actions share the bottom slot so a snack

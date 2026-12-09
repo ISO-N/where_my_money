@@ -7,7 +7,6 @@ import 'package:where_my_money/domain/models/transaction_record.dart';
 import 'package:where_my_money/domain/money/money.dart';
 import 'package:where_my_money/domain/services/template_rules.dart';
 import 'package:where_my_money/domain/services/transaction_field_rules.dart';
-import 'package:where_my_money/domain/services/transaction_rules.dart';
 
 import '../support/fixtures.dart';
 
@@ -307,44 +306,50 @@ void main() {
 
   group('transaction adapter', () {
     test('the transaction rules keep the same decisions as before', () {
-      final errors = TransactionRules.validate(
-        TransactionValidationContext(
-          input: testInput(amountMinor: 0),
-          source: testAccount(id: 1, hidden: true),
-          destination: null,
-          category: testCategory(id: 7),
-          categoryParent: null,
-          existing: null,
-        ),
+      final errors = TransactionFieldRules.validate(
+        kind: TransactionKind.expense,
+        amountMinor: 0,
+        destinationAmountMinor: null,
+        requestedDestinationAccountId: null,
+        isOpeningBalance: false,
+        source: testAccount(id: 1, hidden: true),
+        destination: null,
+        category: testCategory(id: 7),
+        categoryParent: null,
+        saved: ReferenceRetention.none,
       );
       expect(errors['sourceAccountId'], isNotNull);
       expect(errors['amount'], isNotNull);
     });
 
     test('an edited transaction keeps its saved hidden account', () {
-      final errors = TransactionRules.validate(
-        TransactionValidationContext(
-          input: testInput(),
-          source: testAccount(id: 1, hidden: true),
-          destination: null,
-          category: testCategory(id: 7),
-          categoryParent: null,
-          existing: savedRecord(),
-        ),
+      final errors = TransactionFieldRules.validate(
+        kind: TransactionKind.expense,
+        amountMinor: 1000,
+        destinationAmountMinor: null,
+        requestedDestinationAccountId: null,
+        isOpeningBalance: false,
+        source: testAccount(id: 1, hidden: true),
+        destination: null,
+        category: testCategory(id: 7),
+        categoryParent: null,
+        saved: ReferenceRetention.fromRecord(savedRecord()),
       );
       expect(errors, isEmpty);
     });
 
     test('an edit cannot introduce a new hidden category', () {
-      final errors = TransactionRules.validate(
-        TransactionValidationContext(
-          input: testInput(),
-          source: testAccount(id: 1),
-          destination: null,
-          category: testCategory(id: 9, hidden: true),
-          categoryParent: null,
-          existing: savedRecord(categoryId: 7),
-        ),
+      final errors = TransactionFieldRules.validate(
+        kind: TransactionKind.expense,
+        amountMinor: 1000,
+        destinationAmountMinor: null,
+        requestedDestinationAccountId: null,
+        isOpeningBalance: false,
+        source: testAccount(id: 1),
+        destination: null,
+        category: testCategory(id: 9, hidden: true),
+        categoryParent: null,
+        saved: ReferenceRetention.fromRecord(savedRecord(categoryId: 7)),
       );
       expect(errors['categoryId'], isNotNull);
     });

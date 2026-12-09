@@ -14,6 +14,7 @@ import 'package:where_my_money/ui/features/ledger/view_models/batch_entry_view_m
 import '../support/batch_fixtures.dart';
 import '../support/media_fixtures.dart';
 import '../support/test_ledger.dart';
+import '../support/controller_wiring.dart';
 
 void main() {
   late TestLedger ledger;
@@ -63,7 +64,11 @@ void main() {
     int padding = 16,
   }) async {
     final prepared = await ledger.store.mediaFiles.stage(
-      pickedMedia(ledger.platform, 'r-$padding.png', pngBytes(padding: padding)),
+      pickedMedia(
+        ledger.platform,
+        'r-$padding.png',
+        pngBytes(padding: padding),
+      ),
       kind: MediaKind.receipt,
     );
     final batch = await ledger.store.media.publish(<PreparedMediaFile>[
@@ -104,34 +109,38 @@ void main() {
     return row.read<int>('c');
   }
 
-  test('the pending list keeps a collected image alive after cleanup', () async {
-    await openLedger();
-    final (file, formBatch) = await publishReceipt();
-    final viewModel = BatchEntryViewModel(store: ledger.store);
-    addTearDown(viewModel.dispose);
-    await viewModel.initialize();
+  test(
+    'the pending list keeps a collected image alive after cleanup',
+    () async {
+      await openLedger();
+      final (file, formBatch) = await publishReceipt();
+      final viewModel = newBatchEntryViewModel(ledger.store);
+      addTearDown(viewModel.dispose);
+      await viewModel.initialize();
 
-    viewModel.upsert(
-      await itemWith(<AttachmentSelection>[
-        AttachmentSelection.published(file),
-      ]),
-    );
-    // The form is dismissed right after collecting; the list keeps the file.
-    formBatch.release();
-    batches.remove(formBatch);
-    expect(ledger.store.media.leases.isHeld(file.relativePath), isTrue);
+      viewModel.upsert(
+        await itemWith(<AttachmentSelection>[
+          AttachmentSelection.published(file),
+        ]),
+      );
+      // The form is dismissed right after collecting; the list keeps the file.
+      formBatch.release();
+      batches.remove(formBatch);
+      expect(ledger.store.media.leases.isHeld(file.relativePath), isTrue);
 
-    final report = await ledger.store.media.cleanup();
-    expect(report.orphanFilesRemoved, 0);
-    expect(mediaFilesIn(ledger.platform, 'receipt'), contains(
-      file.relativePath.split('/').last,
-    ));
-  });
+      final report = await ledger.store.media.cleanup();
+      expect(report.orphanFilesRemoved, 0);
+      expect(
+        mediaFilesIn(ledger.platform, 'receipt'),
+        contains(file.relativePath.split('/').last),
+      );
+    },
+  );
 
   test('removing the pending item lets cleanup delete its image', () async {
     await openLedger();
     final (file, formBatch) = await publishReceipt();
-    final viewModel = BatchEntryViewModel(store: ledger.store);
+    final viewModel = newBatchEntryViewModel(ledger.store);
     addTearDown(viewModel.dispose);
     await viewModel.initialize();
 
@@ -154,7 +163,7 @@ void main() {
     await openLedger();
     final (first, firstBatch) = await publishReceipt(padding: 16);
     final (second, secondBatch) = await publishReceipt(padding: 32);
-    final viewModel = BatchEntryViewModel(store: ledger.store);
+    final viewModel = newBatchEntryViewModel(ledger.store);
     addTearDown(viewModel.dispose);
     await viewModel.initialize();
 
@@ -196,7 +205,7 @@ void main() {
   test('a saved batch stops protecting its images but keeps them', () async {
     await openLedger();
     final (file, formBatch) = await publishReceipt();
-    final viewModel = BatchEntryViewModel(store: ledger.store);
+    final viewModel = newBatchEntryViewModel(ledger.store);
     addTearDown(viewModel.dispose);
     await viewModel.initialize();
 
@@ -228,7 +237,7 @@ void main() {
   test('abandoning the list releases every image it protected', () async {
     await openLedger();
     final (file, formBatch) = await publishReceipt();
-    final viewModel = BatchEntryViewModel(store: ledger.store);
+    final viewModel = newBatchEntryViewModel(ledger.store);
     await viewModel.initialize();
     viewModel.upsert(
       await itemWith(<AttachmentSelection>[
@@ -249,7 +258,7 @@ void main() {
   test('two pending items sharing one image both hold it', () async {
     await openLedger();
     final (file, formBatch) = await publishReceipt();
-    final viewModel = BatchEntryViewModel(store: ledger.store);
+    final viewModel = newBatchEntryViewModel(ledger.store);
     addTearDown(viewModel.dispose);
     await viewModel.initialize();
 

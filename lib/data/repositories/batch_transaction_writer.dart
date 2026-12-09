@@ -4,12 +4,15 @@ import '../../domain/models/account.dart';
 import '../../domain/models/batch_item_issue.dart';
 import '../../domain/models/batch_transaction.dart';
 import '../../domain/models/category.dart';
+import '../../domain/models/currency_review.dart';
+import '../../domain/models/ledger_failure.dart';
 import '../../domain/models/tag.dart';
 import '../../domain/models/transaction_attachment.dart';
 import '../../domain/models/transaction_change.dart';
 import '../../domain/models/transaction_kind.dart';
 import '../../domain/models/transaction_record.dart';
 import '../../domain/services/batch_balance_planner.dart';
+import '../../domain/services/transaction_field_rules.dart';
 import '../../domain/time/ledger_time_service.dart';
 import '../database/app_database.dart';
 import 'transaction_attachment_store.dart';
@@ -198,6 +201,37 @@ class BatchTransactionWriter {
 
     for (final item in request.items) {
       final itemIssues = <BatchItemIssue>[];
+      // Shape rules run before any reference read, so a later rule is still
+      // reported beside a missing reference instead of being skipped with the
+      // validator that needs the rows.
+      final shapeErrors = TransactionFieldRules.validateShape(
+        kind: item.kind,
+        amountMinor: item.isAdjustment ? 0 : item.amountMinor,
+        destinationAmountMinor: item.isTransfer
+            ? item.destinationAmountMinor
+            : null,
+        requestedSourceAccountId: item.sourceAccountId,
+        requestedDestinationAccountId: item.destinationAccountId,
+        isOpeningBalance: false,
+        requestedCategoryId: item.categoryId,
+      );
+      shapeErrors.addAll(
+        TransactionFieldRules.validateStorageBounds(
+          amountMinor: item.amountMinor,
+          destinationAmountMinor: item.isTransfer
+              ? item.destinationAmountMinor
+              : null,
+        ),
+      );
+      if (shapeErrors.isNotEmpty) {
+        itemIssues.add(
+          BatchItemIssue.validation(
+            message: '请检查该笔流水',
+            itemKey: item.itemKey,
+            fieldErrors: shapeErrors,
+          ),
+        );
+      }
       final source = accounts[item.sourceAccountId];
       if (source == null) {
         itemIssues.add(
@@ -205,16 +239,6 @@ class BatchTransactionWriter {
             message: '所选账户已不存在',
             itemKey: item.itemKey,
             fieldErrors: const <String, String>{'sourceAccountId': '所选账户已不存在'},
-          ),
-        );
-      } else if (source.currency.code != item.sourceCurrencyCode ||
-          source.currency.minorDigits != item.sourceCurrencyMinorDigits) {
-        final message = '账户币种已变为 ${source.currency.code}，请重新核对金额';
-        itemIssues.add(
-          BatchItemIssue.validation(
-            message: message,
-            itemKey: item.itemKey,
-            fieldErrors: <String, String>{'sourceAccountId': message},
           ),
         );
       }
@@ -226,7 +250,9 @@ class BatchTransactionWriter {
             BatchItemIssue.validation(
               message: '请选择转入账户',
               itemKey: item.itemKey,
-              fieldErrors: const <String, String>{'destinationAccountId': '请选择转入账户'},
+              fieldErrors: const <String, String>{
+                'destinationAccountId': '请选择转入账户',
+              },
             ),
           );
         } else {
@@ -241,29 +267,8 @@ class BatchTransactionWriter {
                 },
               ),
             );
-          } else if (item.destinationCurrencyCode != null &&
-              (destination.currency.code != item.destinationCurrencyCode ||
-                  destination.currency.minorDigits !=
-                      item.destinationCurrencyMinorDigits)) {
-            final message =
-                '转入账户币种已变为 ${destination.currency.code}，请重新核对金额';
-            itemIssues.add(
-              BatchItemIssue.validation(
-                message: message,
-                itemKey: item.itemKey,
-                fieldErrors: <String, String>{'destinationAccountId': message},
-              ),
-            );
           }
         }
-      } else if (item.destinationAccountId != null) {
-        itemIssues.add(
-          BatchItemIssue.validation(
-            message: '只有转账需要转入账户',
-            itemKey: item.itemKey,
-            fieldErrors: const <String, String>{'destinationAccountId': '只有转账需要转入账户'},
-          ),
-        );
       }
 
       Category? category;
@@ -288,18 +293,9 @@ class BatchTransactionWriter {
             );
           }
         }
-      } else if (item.categoryId != null) {
-        itemIssues.add(
-          BatchItemIssue.validation(
-            message: '余额调整不选择分类',
-            itemKey: item.itemKey,
-            fieldErrors: const <String, String>{'categoryId': '余额调整不选择分类'},
-          ),
-        );
       }
 
-      final categoryParent = category == null ||
-              category.parentId == null
+      final categoryParent = category == null || category.parentId == null
           ? null
           : parents[category.parentId!];
       final input = TransactionInput(
@@ -319,7 +315,45 @@ class BatchTransactionWriter {
         note: item.note,
         isOpeningBalance: false,
         tagIds: item.tagIds,
+        sourceCurrencyReview: CurrencyReview(
+          code: item.sourceCurrencyCode,
+          minorDigits: item.sourceCurrencyMinorDigits,
+        ),
+        destinationCurrencyReview: item.destinationCurrencyCode == null
+            ? null
+            : CurrencyReview(
+                code: item.destinationCurrencyCode!,
+                minorDigits: item.destinationCurrencyMinorDigits ?? -1,
+              ),
       );
+
+      if (source != null) {
+        final mismatches = writeStore.currencyReviewMismatches(
+          input: input,
+          source: source,
+          destination: destination,
+        );
+        if (mismatches.source) {
+          final message = '账户币种已变为 ${source.currency.code}，请重新核对金额';
+          itemIssues.add(
+            BatchItemIssue.validation(
+              message: message,
+              itemKey: item.itemKey,
+              fieldErrors: <String, String>{'sourceAccountId': message},
+            ),
+          );
+        }
+        if (mismatches.destination && destination != null) {
+          final message = '转入账户币种已变为 ${destination.currency.code}，请重新核对金额';
+          itemIssues.add(
+            BatchItemIssue.validation(
+              message: message,
+              itemKey: item.itemKey,
+              fieldErrors: <String, String>{'destinationAccountId': message},
+            ),
+          );
+        }
+      }
 
       if (itemIssues.isEmpty) {
         final fieldErrors = writeStore.validate(
@@ -389,8 +423,7 @@ class BatchTransactionWriter {
         for (final row in rows)
           BatchPlannerTransaction(
             id: row.id,
-            kind:
-                TransactionKind.fromCode(row.kind) ?? TransactionKind.expense,
+            kind: TransactionKind.fromCode(row.kind) ?? TransactionKind.expense,
             sourceAccountId: row.sourceAccountId,
             destinationAccountId: row.destinationAccountId,
             amountMinor: row.amountMinor,
@@ -550,9 +583,7 @@ class BatchTransactionWriter {
             issues.add(
               BatchItemIssue.notFound(
                 message: '所选标签已不存在，请重新选择',
-                fieldErrors: const <String, String>{
-                  'tagIds': '所选标签已不存在，请重新选择',
-                },
+                fieldErrors: const <String, String>{'tagIds': '所选标签已不存在，请重新选择'},
               ),
             );
           }
@@ -598,7 +629,7 @@ class BatchTransactionWriter {
 
     final now = timeSource.nowUtc().millisecondsSinceEpoch;
     final affectedAccounts = <int>{};
-    final actualChanges = <TransactionWriteChange>[];
+    final changed = <TransactionWriteChange>[];
     var changedCount = 0;
     for (final change in changes) {
       if (!change.changesStoredRow) {
@@ -607,7 +638,7 @@ class BatchTransactionWriter {
       }
       changedCount++;
       affectedAccounts.addAll(change.affectedAccountIds);
-      actualChanges.add(change);
+      changed.add(change);
       final after = change.after;
       if (after == null) {
         await writeStore.deleteRow(change.before!.id);
@@ -626,6 +657,24 @@ class BatchTransactionWriter {
         await writeStore.replaceLinks(change.before!.id, change.tagIdsAfter);
       }
     }
+    // Effects must see the row the database stored, not the prediction the
+    // action validator built while enumerating its columns.
+    final stored = await writeStore.recordsByIds(<int>[
+      for (final change in changed)
+        if (change.after != null) change.after!.id,
+    ]);
+    final actualChanges = <TransactionWriteChange>[
+      for (final change in changed)
+        TransactionWriteChange(
+          before: change.before,
+          after: change.after == null
+              ? null
+              : stored[change.after!.id] ??
+                    (throw LedgerFailure.notFound('流水不存在')),
+          tagIdsBefore: change.tagIdsBefore,
+          tagIdsAfter: change.tagIdsAfter,
+        ),
+    ];
     await writeStore.applyWriteEffects(
       changes: actualChanges,
       revisionAccountIds: affectedAccounts,
@@ -665,9 +714,7 @@ class BatchTransactionWriter {
             kind: BatchIssueKind.unsupportedKind,
             message: '该流水的类型与目标分类不一致',
             transactionId: record.id,
-            fieldErrors: const <String, String>{
-              'categoryId': '该流水的类型与目标分类不一致',
-            },
+            fieldErrors: const <String, String>{'categoryId': '该流水的类型与目标分类不一致'},
           );
         }
         changes.add(
@@ -684,7 +731,8 @@ class BatchTransactionWriter {
         if (record.currencyCode != account.currency.code) {
           return BatchItemIssue(
             kind: BatchIssueKind.currencyMismatch,
-            message: '目标账户币种为 ${account.currency.code}，与流水来源币种'
+            message:
+                '目标账户币种为 ${account.currency.code}，与流水来源币种'
                 ' ${record.currencyCode} 不一致',
             transactionId: record.id,
             fieldErrors: const <String, String>{
@@ -713,13 +761,15 @@ class BatchTransactionWriter {
       case BatchChangeTags(:final mode, :final tagIds):
         final nextTags = switch (mode) {
           BatchTagSelectionMode.add => <int>{...tagsBefore, ...tagIds},
-          BatchTagSelectionMode.remove => <int>{...tagsBefore}
-            ..removeAll(tagIds),
+          BatchTagSelectionMode.remove => <int>{
+            ...tagsBefore,
+          }..removeAll(tagIds),
           BatchTagSelectionMode.clear => <int>{},
         };
         if (nextTags.length > kMaxTransactionTags) {
           return BatchItemIssue.validation(
-            message: '该流水最终会有 ${nextTags.length} 个标签，超过'
+            message:
+                '该流水最终会有 ${nextTags.length} 个标签，超过'
                 ' $kMaxTransactionTags 个上限',
             transactionId: record.id,
             fieldErrors: const <String, String>{'tagIds': '最终标签数量超过上限'},
@@ -764,7 +814,10 @@ class BatchTransactionWriter {
 
   Future<Map<int, TagIdentity>> _loadTagIdentities(Set<int> tagIds) async {
     final result = <int, TagIdentity>{};
-    for (final chunk in chunkedTransactionIds(tagIds.toList(), size: writeStore.queryChunkSize)) {
+    for (final chunk in chunkedTransactionIds(
+      tagIds.toList(),
+      size: writeStore.queryChunkSize,
+    )) {
       final rows = await database
           .customSelect(
             'SELECT id, name, hidden FROM tags WHERE id IN '
@@ -790,4 +843,3 @@ class BatchTransactionWriter {
 
 /// Minimal tag identity needed while applying a history action.
 typedef TagIdentity = ({String name, bool hidden});
-

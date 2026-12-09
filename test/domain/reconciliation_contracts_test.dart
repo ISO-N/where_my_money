@@ -137,7 +137,10 @@ void main() {
       final preview = previewOf(range, entries: entries);
 
       expect(preview.entries, hasLength(1));
-      expect(() => preview.entries.add(preview.entries.first), throwsA(anything));
+      expect(
+        () => preview.entries.add(preview.entries.first),
+        throwsA(anything),
+      );
       // Mutating the caller's list after construction changes nothing.
       entries.clear();
       expect(preview.entries, hasLength(1));
@@ -166,10 +169,7 @@ void main() {
       expect(token.stateCutoffAtMs, range.endExclusiveMs);
       expect(token.stateReviewFromMs, isNull);
       expect(token.state!.stateRevision, 3);
-      expect(
-        token.conditionsLabel,
-        '2026-06-01 – 2026-06-30 · Asia/Shanghai',
-      );
+      expect(token.conditionsLabel, '2026-06-01 – 2026-06-30 · Asia/Shanghai');
 
       // A never reconciled account carries no state version.
       final fresh = previewOf(range);
@@ -186,13 +186,8 @@ void main() {
         state: state,
         unreconciledCount: 2,
       );
-      final stale = ReconciliationStale(
-        preview: preview,
-        message: '流水已变化',
-      );
-      final rejected = const ReconciliationAccountRejected(
-        message: '账户已不存在',
-      );
+      final stale = ReconciliationStale(preview: preview, message: '流水已变化');
+      final rejected = const ReconciliationAccountRejected(message: '账户已不存在');
       final insufficient = ReconciliationCoverageInsufficient(
         preview: preview,
         message: '区间不足',
@@ -279,10 +274,7 @@ void main() {
       expect(preview.transactionIds, <int>[1, 2, 3]);
       expect(preview.transactionIdSet, <int>{1, 2, 3});
       expect(preview.conflicts, hasLength(1));
-      expect(
-        () => preview.transactionIds.add(9),
-        throwsA(anything),
-      );
+      expect(() => preview.transactionIds.add(9), throwsA(anything));
       expect(
         () => preview.conflicts.add(preview.conflicts.first),
         throwsA(anything),
@@ -294,14 +286,11 @@ void main() {
       expect(migrationOf().canCommit, isTrue);
 
       expect(
-        migrationOf(source: accountOf(), target: accountOf())
-            .canCommit,
+        migrationOf(source: accountOf(), target: accountOf()).canCommit,
         isFalse,
       );
       expect(
-        migrationOf(
-          target: accountOf(id: 2, currency: 'USD'),
-        ).blockingReason,
+        migrationOf(target: accountOf(id: 2, currency: 'USD')).blockingReason,
         '目标账户币种与来源账户不同',
       );
       expect(migrationOf(ids: const <int>[]).canCommit, isFalse);
@@ -341,10 +330,7 @@ void main() {
       expect(confirmation.transactionIds, <int>[1, 2, 3]);
       expect(confirmation.transactionIdSet, <int>{1, 2, 3});
 
-      expect(
-        () => confirmation.transactionIds.add(4),
-        throwsA(anything),
-      );
+      expect(() => confirmation.transactionIds.add(4), throwsA(anything));
 
       final result = AccountMigrationResult(
         status: AccountMigrationStatus.stale,
@@ -372,7 +358,6 @@ void main() {
       'lib/domain/models/transaction_change.dart',
       'lib/domain/repositories/account_reconciliation_repository.dart',
       'lib/domain/use_cases/reconcile_account_use_case.dart',
-      'lib/domain/use_cases/migrate_account_transactions_use_case.dart',
     ]) {
       final source = File(path).readAsStringSync();
       expect(source.contains('package:drift'), isFalse, reason: path);

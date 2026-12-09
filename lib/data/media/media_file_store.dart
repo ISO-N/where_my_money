@@ -8,7 +8,6 @@ import 'package:path/path.dart' as p;
 
 import '../../domain/models/media_file.dart';
 import '../../domain/services/media_rules.dart';
-import '../platform/media_picker.dart';
 import '../platform/ledger_platform.dart';
 
 /// Steps of the copy and publish protocol, exposed so tests can interrupt any
@@ -74,17 +73,13 @@ class MediaFileStore {
     } on Object catch (error) {
       throw MediaFailure('无法访问应用存储目录', cause: error);
     }
-    final root = Directory(
-      p.join(privateRoot, _mediaDirectoryName),
-    );
+    final root = Directory(p.join(privateRoot, _mediaDirectoryName));
     try {
-      await Directory(
-        p.join(root.path, _temporaryDirectoryName),
-      ).create(recursive: true);
+      await Directory(p.join(root.path, _temporaryDirectoryName))
+          .create(recursive: true);
       for (final kind in MediaKind.values) {
-        await Directory(p.join(root.path, kind.directory)).create(
-          recursive: true,
-        );
+        await Directory(p.join(root.path, kind.directory))
+            .create(recursive: true);
       }
     } on Object catch (error) {
       throw MediaFailure('无法创建媒体存储目录', cause: error);
@@ -116,11 +111,7 @@ class MediaFileStore {
     final root = await mediaRoot();
     final id = _newId();
     final temporary = File(
-      p.join(
-        root.path,
-        _temporaryDirectoryName,
-        '$id$_temporarySuffix',
-      ),
+      p.join(root.path, _temporaryDirectoryName, '$id$_temporarySuffix'),
     );
     await _runHook(
       MediaIoStep.beforeCopy,
@@ -136,11 +127,7 @@ class MediaFileStore {
       rethrow;
     } on Object catch (error) {
       await _deleteQuietly(temporary);
-      throw MediaFailure(
-        '无法读取所选文件',
-        fileName: source.name,
-        cause: error,
-      );
+      throw MediaFailure('无法读取所选文件', fileName: source.name, cause: error);
     }
 
     await _runHook(MediaIoStep.copied, temporary.path, fileName: source.name);
@@ -156,15 +143,17 @@ class MediaFileStore {
         throw MediaFailure(invalid, fileName: source.name);
       }
       if (format == MediaFormat.svg) {
-        final invalidSvg = validateSelfContainedSvg(
-          await _readText(temporary),
-        );
+        final invalidSvg = validateSelfContainedSvg(await _readText(temporary));
         if (invalidSvg != null) {
           throw MediaFailure(invalidSvg, fileName: source.name);
         }
       }
       await _flushFile(temporary);
-      await _runHook(MediaIoStep.flushed, temporary.path, fileName: source.name);
+      await _runHook(
+        MediaIoStep.flushed,
+        temporary.path,
+        fileName: source.name,
+      );
       return PreparedMediaFile(
         kind: kind,
         sourceName: source.name,
@@ -179,11 +168,7 @@ class MediaFileStore {
       rethrow;
     } on Object catch (error) {
       await _deleteQuietly(temporary);
-      throw MediaFailure(
-        '无法完成图片校验',
-        fileName: source.name,
-        cause: error,
-      );
+      throw MediaFailure('无法完成图片校验', fileName: source.name, cause: error);
     }
   }
 
@@ -200,11 +185,7 @@ class MediaFileStore {
       await _flushDirectory(target.parent);
     } on Object catch (error) {
       await _deleteQuietly(temporary);
-      throw MediaFailure(
-        '保存图片失败',
-        fileName: prepared.sourceName,
-        cause: error,
-      );
+      throw MediaFailure('保存图片失败', fileName: prepared.sourceName, cause: error);
     }
     await _runHook(
       MediaIoStep.renamed,
@@ -303,10 +284,7 @@ class MediaFileStore {
       await for (final chunk in stream) {
         total += chunk.length;
         if (total > limit) {
-          throw MediaFailure(
-            '文件过大，请选择更小的文件',
-            fileName: source.name,
-          );
+          throw MediaFailure('文件过大，请选择更小的文件', fileName: source.name);
         }
         sink.add(chunk);
       }

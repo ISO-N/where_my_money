@@ -12,7 +12,6 @@ import 'package:where_my_money/domain/models/transaction_kind.dart';
 import 'package:where_my_money/domain/services/media_rules.dart';
 import 'package:where_my_money/domain/repositories/account_repository.dart';
 import 'package:where_my_money/domain/repositories/category_repository.dart';
-import 'package:where_my_money/data/platform/media_picker.dart';
 
 import '../support/media_fixtures.dart';
 import '../support/test_ledger.dart';
@@ -142,102 +141,103 @@ void main() {
     expect(rows.read<int>('c'), 0);
   });
 
-  test('an icon used by a group, account or category cannot be deleted',
-      () async {
-    await openLedger();
-    final icon = await ledger.store.icons.importIcon(
-      name: '共用',
-      file: pickedMedia(ledger.platform, 'shared.png', pngBytes(padding: 24)),
-    );
-    final groupId = await ledger.store.accounts.createGroup(
-      AccountGroupDraft(
-        name: '组',
-        builtinIconKey: null,
-        customIconId: icon.id,
-      ),
-    );
-    final accountId = await ledger.store.accounts.createAccount(
-      AccountDraft(
-        name: '账户',
-        type: AccountType.cash,
-        currencyCode: 'CNY',
-        groupId: groupId,
-        builtinIconKey: null,
-        customIconId: icon.id,
-        creditLimitMinor: null,
-        statementDay: null,
-        initialBalanceMinor: 0,
-        openingBalanceTime: null,
-      ),
-    );
-    final categoryId = await ledger.store.categories.createCategory(
-      CategoryDraft(
-        kind: TransactionKind.expense,
-        parentId: null,
-        name: '分类',
-        colorRgb: 0,
-        builtinIconKey: null,
-        customIconId: icon.id,
-      ),
-    );
-
-    final usages = await ledger.store.icons.usages(icon.id);
-    expect(usages, hasLength(3));
-    expect(usages.join(), contains('组'));
-    expect(usages.join(), contains('账户'));
-    expect(usages.join(), contains('分类'));
-
-    await expectLater(
-      ledger.store.icons.deleteIcon(icon.id),
-      throwsA(
-        isA<LedgerFailure>().having(
-          (LedgerFailure failure) => failure.message,
-          'message',
-          contains('无法删除'),
+  test(
+    'an icon used by a group, account or category cannot be deleted',
+    () async {
+      await openLedger();
+      final icon = await ledger.store.icons.importIcon(
+        name: '共用',
+        file: pickedMedia(ledger.platform, 'shared.png', pngBytes(padding: 24)),
+      );
+      final groupId = await ledger.store.accounts.createGroup(
+        AccountGroupDraft(
+          name: '组',
+          builtinIconKey: null,
+          customIconId: icon.id,
         ),
-      ),
-    );
-    expect(await ledger.store.icons.find(icon.id), isNotNull);
+      );
+      final accountId = await ledger.store.accounts.createAccount(
+        AccountDraft(
+          name: '账户',
+          type: AccountType.cash,
+          currencyCode: 'CNY',
+          groupId: groupId,
+          builtinIconKey: null,
+          customIconId: icon.id,
+          creditLimitMinor: null,
+          statementDay: null,
+          initialBalanceMinor: 0,
+          openingBalanceTime: null,
+        ),
+      );
+      final categoryId = await ledger.store.categories.createCategory(
+        CategoryDraft(
+          kind: TransactionKind.expense,
+          parentId: null,
+          name: '分类',
+          colorRgb: 0,
+          builtinIconKey: null,
+          customIconId: icon.id,
+        ),
+      );
 
-    // Removing every reference makes it deletable.
-    await ledger.store.categories.deleteCategory(categoryId);
-    await ledger.store.accounts.deleteAccount(accountId);
-    await ledger.store.accounts.deleteGroup(groupId);
-    expect(await ledger.store.icons.usages(icon.id), isEmpty);
-    await ledger.store.icons.deleteIcon(icon.id);
-    expect(await ledger.store.icons.find(icon.id), isNull);
-    // The purge of the private copy is best effort; cleanup finishes the job.
-    await ledger.store.media.cleanup();
-    expect(await ledger.store.mediaFiles.exists(icon.relativePath), isFalse);
+      final usages = await ledger.store.icons.usages(icon.id);
+      expect(usages, hasLength(3));
+      expect(usages.join(), contains('组'));
+      expect(usages.join(), contains('账户'));
+      expect(usages.join(), contains('分类'));
 
-    // Only this icon's file is gone: another icon and a receipt survive.
-    final other = await ledger.store.icons.importIcon(
-      name: '另一个',
-      file: pickedMedia(ledger.platform, 'other.png', pngBytes(padding: 32)),
-    );
-    final receipt = await ledger.store.mediaFiles.stage(
-      pickedMedia(ledger.platform, 'receipt.png', pngBytes(padding: 48)),
-      kind: MediaKind.receipt,
-    );
-    final batch = await ledger.store.media.publish(<PreparedMediaFile>[
-      receipt,
-    ]);
-    addTearDown(batch.release);
-    await ledger.store.icons.deleteIcon(
-      (await ledger.store.icons.importIcon(
-        name: '临时',
-        file: pickedMedia(ledger.platform, 'temp.png', pngBytes(padding: 56)),
-      )).id,
-    );
-    expect(await ledger.store.mediaFiles.exists(other.relativePath), isTrue);
-    expect(
-      await ledger.store.mediaFiles.exists(batch.files.single.relativePath),
-      isTrue,
-    );
-  });
+      await expectLater(
+        ledger.store.icons.deleteIcon(icon.id),
+        throwsA(
+          isA<LedgerFailure>().having(
+            (LedgerFailure failure) => failure.message,
+            'message',
+            contains('无法删除'),
+          ),
+        ),
+      );
+      expect(await ledger.store.icons.find(icon.id), isNotNull);
 
-  test('deleting an icon keeps a media row another object still shares',
-      () async {
+      // Removing every reference makes it deletable.
+      await ledger.store.categories.deleteCategory(categoryId);
+      await ledger.store.accounts.deleteAccount(accountId);
+      await ledger.store.accounts.deleteGroup(groupId);
+      expect(await ledger.store.icons.usages(icon.id), isEmpty);
+      await ledger.store.icons.deleteIcon(icon.id);
+      expect(await ledger.store.icons.find(icon.id), isNull);
+      // The purge of the private copy is best effort; cleanup finishes the job.
+      await ledger.store.media.cleanup();
+      expect(await ledger.store.mediaFiles.exists(icon.relativePath), isFalse);
+
+      // Only this icon's file is gone: another icon and a receipt survive.
+      final other = await ledger.store.icons.importIcon(
+        name: '另一个',
+        file: pickedMedia(ledger.platform, 'other.png', pngBytes(padding: 32)),
+      );
+      final receipt = await ledger.store.mediaFiles.stage(
+        pickedMedia(ledger.platform, 'receipt.png', pngBytes(padding: 48)),
+        kind: MediaKind.receipt,
+      );
+      final batch = await ledger.store.media.publish(<PreparedMediaFile>[
+        receipt,
+      ]);
+      addTearDown(batch.release);
+      await ledger.store.icons.deleteIcon(
+        (await ledger.store.icons.importIcon(
+          name: '临时',
+          file: pickedMedia(ledger.platform, 'temp.png', pngBytes(padding: 56)),
+        )).id,
+      );
+      expect(await ledger.store.mediaFiles.exists(other.relativePath), isTrue);
+      expect(
+        await ledger.store.mediaFiles.exists(batch.files.single.relativePath),
+        isTrue,
+      );
+    },
+  );
+
+  test('deleting an icon keeps a media row another object still shares', () async {
     await openLedger();
     final icon = await ledger.store.icons.importIcon(
       name: '共享文件',

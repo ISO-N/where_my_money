@@ -1,10 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../app/ledger_store.dart';
+import '../accounts_deps.dart';
 import '../../../../domain/models/account.dart';
 import '../../../../domain/models/statistics.dart';
 import '../../../../domain/models/transaction_filter.dart';
-import '../../../../domain/models/ledger_failure.dart';
 import '../../../../domain/models/account_type.dart';
 import '../../../../domain/money/money.dart';
 import '../../../../domain/services/account_rules.dart';
@@ -15,11 +14,6 @@ import '../../../core/list_rows.dart';
 import '../../../core/sortable_list_page.dart';
 import '../../../core/tokens.dart';
 import '../../../core/widgets.dart';
-import '../../ledger/views/ledger_page.dart';
-import '../../plans/views/template_dependency_page.dart';
-import '../../exchange_rates/views/exchange_rates_page.dart';
-import '../../exchange_rates/views/net_worth_page.dart';
-import '../../statistics/views/statistics_page.dart';
 import '../view_models/accounts_view_model.dart';
 import '../view_models/overview_view_model.dart';
 import 'account_detail_page.dart';
@@ -35,9 +29,9 @@ const double _kGridGap = 16;
 
 /// Account groups and funding accounts with balances.
 class AccountsPage extends StatefulWidget {
-  const AccountsPage({super.key, required this.store, this.refreshSignal});
+  const AccountsPage({super.key, required this.deps, this.refreshSignal});
 
-  final LedgerStore store;
+  final AccountsDeps deps;
 
   /// Bumped by the shell when this partition becomes visible again.
   ///
@@ -63,14 +57,17 @@ class _AccountsPageState extends State<AccountsPage> {
   @override
   void initState() {
     super.initState();
-    _viewModel = AccountsViewModel(store: widget.store);
+    _viewModel = AccountsViewModel(
+      accounts: widget.deps.accounts,
+      settings: widget.deps.settings,
+    );
     _overview = OverviewViewModel(
-      accounts: widget.store.accounts,
-      statistics: widget.store.statistics,
-      transactions: widget.store.transactions,
-      currencies: widget.store.currencies,
-      preferences: widget.store.preferences,
-      today: widget.store.timeService.deviceNow().localWall,
+      accounts: widget.deps.accounts,
+      statistics: widget.deps.statistics,
+      transactions: widget.deps.transactions,
+      currencies: widget.deps.currencies,
+      preferences: widget.deps.preferences,
+      today: widget.deps.timeService.deviceNow().localWall,
     );
     widget.refreshSignal?.addListener(_onRefreshSignal);
     _viewModel.initialize();
@@ -105,8 +102,16 @@ class _AccountsPageState extends State<AccountsPage> {
   Future<void> _createAccount({int? groupId}) async {
     final created = await Navigator.of(context).push<bool>(
       ledgerPageRoute<bool>(
-        builder: (BuildContext context) =>
-            AccountFormPage(store: widget.store, initialGroupId: groupId),
+        builder: (BuildContext context) => AccountFormPage(
+          accounts: widget.deps.accounts,
+          currencies: widget.deps.currencies,
+          icons: widget.deps.icons,
+          mediaFiles: widget.deps.mediaFiles,
+          picker: widget.deps.picker,
+          timeService: widget.deps.timeService,
+          timeSource: widget.deps.timeSource,
+          initialGroupId: groupId,
+        ),
       ),
     );
     if (created == true) {
@@ -117,7 +122,10 @@ class _AccountsPageState extends State<AccountsPage> {
   Future<void> _createGroup() async {
     final created = await showAccountGroupFormModal(
       context,
-      store: widget.store,
+      accounts: widget.deps.accounts,
+      icons: widget.deps.icons,
+      mediaFiles: widget.deps.mediaFiles,
+      picker: widget.deps.picker,
     );
     if (created) {
       await _viewModel.load();
@@ -127,7 +135,10 @@ class _AccountsPageState extends State<AccountsPage> {
   Future<void> _editGroup(AccountGroup group) async {
     final changed = await showAccountGroupFormModal(
       context,
-      store: widget.store,
+      accounts: widget.deps.accounts,
+      icons: widget.deps.icons,
+      mediaFiles: widget.deps.mediaFiles,
+      picker: widget.deps.picker,
       groupId: group.id,
     );
     if (changed) {
@@ -139,7 +150,7 @@ class _AccountsPageState extends State<AccountsPage> {
     final changed = await Navigator.of(context).push<bool>(
       ledgerPageRoute<bool>(
         builder: (BuildContext context) =>
-            AccountDetailPage(store: widget.store, accountId: account.id),
+            AccountDetailPage(deps: widget.deps, accountId: account.id),
       ),
     );
     if (changed == true) {
@@ -151,14 +162,10 @@ class _AccountsPageState extends State<AccountsPage> {
     StatisticsAnalysis? analysis,
     StatisticsRange? range,
   }) async {
-    await Navigator.of(context).push<void>(
-      ledgerPageRoute<void>(
-        builder: (BuildContext context) => StatisticsPage(
-          store: widget.store,
-          initialAnalysis: analysis,
-          initialRange: range,
-        ),
-      ),
+    await widget.deps.navigation.openStatistics(
+      context,
+      analysis: analysis,
+      range: range,
     );
     // The statistics view is read only, but the drill down can edit a
     // transaction; reloading keeps the visible balances and figures honest.
@@ -167,12 +174,7 @@ class _AccountsPageState extends State<AccountsPage> {
   }
 
   Future<void> _openExchangeRates() async {
-    await Navigator.of(context).push<void>(
-      ledgerPageRoute<void>(
-        builder: (BuildContext context) =>
-            ExchangeRatesPage(store: widget.store),
-      ),
-    );
+    await widget.deps.navigation.openExchangeRates(context);
     // Entering the rates page can never change a balance, but a refresh writes
     // the rate table; reloading keeps the visible figures consistent.
     await _viewModel.load();
@@ -180,19 +182,14 @@ class _AccountsPageState extends State<AccountsPage> {
   }
 
   Future<void> _openNetWorth() async {
-    await Navigator.of(context).push<void>(
-      ledgerPageRoute<void>(
-        builder: (BuildContext context) => NetWorthPage(store: widget.store),
-      ),
-    );
+    await widget.deps.navigation.openNetWorth(context);
   }
 
   Future<void> _openFilteredLedger(TransactionFilter filter) async {
-    await Navigator.of(context).push<void>(
-      ledgerPageRoute<void>(
-        builder: (BuildContext context) =>
-            LedgerPage(store: widget.store, initialFilter: filter, title: '流水'),
-      ),
+    await widget.deps.navigation.openLedger(
+      context,
+      initialFilter: filter,
+      title: '流水',
     );
     await _viewModel.load();
     await _overview.load();
@@ -228,8 +225,8 @@ class _AccountsPageState extends State<AccountsPage> {
   }
 
   Future<void> _deleteGroup(AccountGroup group) async {
-    final blockers = await widget.store.accounts.groupDeleteBlockers(group.id);
-    final templates = await widget.store.accounts.groupTemplateDependencies(
+    final blockers = await widget.deps.accounts.groupDeleteBlockers(group.id);
+    final templates = await widget.deps.accounts.groupTemplateDependencies(
       group.id,
     );
     if (!mounted) {
@@ -247,18 +244,14 @@ class _AccountsPageState extends State<AccountsPage> {
         return;
       }
       if (action == BlockerAction.openTemplates) {
-        await openTemplateDependency(
-          context,
-          store: widget.store,
-          dependency: templates,
-        );
+        await widget.deps.navigation.openTemplateDependency(context, templates);
         if (mounted) {
           await _viewModel.load();
         }
       }
       return;
     }
-    final children = (await widget.store.accounts.loadAccounts())
+    final children = (await widget.deps.accounts.loadAccounts())
         .where((Account account) => account.groupId == group.id)
         .toList();
     if (!mounted) {
@@ -275,7 +268,7 @@ class _AccountsPageState extends State<AccountsPage> {
     if (!confirmed) {
       return;
     }
-    await widget.store.accounts.deleteGroup(group.id);
+    await widget.deps.accounts.deleteGroup(group.id);
     if (mounted) {
       showMessage(context, '已删除账户组');
     }
@@ -352,7 +345,7 @@ class _AccountsPageState extends State<AccountsPage> {
       case 'edit':
         await _editGroup(group);
       case 'sort':
-        final accounts = await widget.store.accounts.loadAccounts();
+        final accounts = await widget.deps.accounts.loadAccounts();
         if (!mounted) {
           return;
         }
@@ -383,7 +376,7 @@ class _AccountsPageState extends State<AccountsPage> {
               ),
           ],
           persistOrder: (List<String> ids) =>
-              widget.store.accounts.reorderAccountTypes(ids),
+              widget.deps.accounts.reorderAccountTypes(ids),
         ),
       ),
     );
@@ -402,7 +395,7 @@ class _AccountsPageState extends State<AccountsPage> {
               SortEntry(id: group.id.toString(), title: group.name),
           ],
           persistOrder: (List<String> ids) =>
-              widget.store.accounts.reorderGroups(ids.map(int.parse).toList()),
+              widget.deps.accounts.reorderGroups(ids.map(int.parse).toList()),
         ),
       ),
     );
@@ -424,7 +417,7 @@ class _AccountsPageState extends State<AccountsPage> {
                 subtitle: account.currency.code,
               ),
           ],
-          persistOrder: (List<String> ids) => widget.store.accounts
+          persistOrder: (List<String> ids) => widget.deps.accounts
               .reorderAccounts(ids.map(int.parse).toList(), groupId: groupId),
         ),
       ),
@@ -456,11 +449,11 @@ class _AccountsPageState extends State<AccountsPage> {
                             await _createGroup();
                           case 'types':
                             await _sortTypes(
-                              await widget.store.accounts.loadTypeOrder(),
+                              await widget.deps.accounts.loadTypeOrder(),
                             );
                           case 'groups':
                             await _sortGroups(
-                              await widget.store.accounts.loadGroups(),
+                              await widget.deps.accounts.loadGroups(),
                             );
                           case 'standalone':
                             await _sortAccounts(
@@ -508,44 +501,45 @@ class _AccountsPageState extends State<AccountsPage> {
   }
 
   Widget _buildBody(BuildContext context) {
-    if (_viewModel.isInitialLoad) {
-      return const Center(child: CircularProgressIndicator());
-    }
-    final error = _viewModel.error;
-    if (error != null && _viewModel.overview == null) {
-      return ErrorView(
-        message: error is LedgerFailure ? error.message : '账户加载失败',
-        onRetry: _viewModel.load,
-      );
-    }
-    if (_viewModel.isEmpty) {
-      // The exchange rate entry stays reachable before the first account, so a
-      // rate can be prepared while the ledger is still empty.
-      return ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
-        children: <Widget>[
-          const SizedBox(height: 32),
-          EmptyState(
-            layout: StateLayout.compact,
-            icon: Icons.account_balance_wallet_outlined,
-            title: '还没有账户',
-            message: '创建独立资金账户，或先建账户组再添加子账户。',
-            action: FilledButton.icon(
-              onPressed: () => _createAccount(),
-              icon: const Icon(Icons.add),
-              label: const Text('新建账户'),
-            ),
-            secondaryAction: TextButton(
-              onPressed: _createGroup,
-              child: const Text('新建账户组'),
-            ),
-          ),
-          const SizedBox(height: kSectionGap),
-          _buildExchangeRatesEntry(context, _kGroupGap),
-        ],
-      );
-    }
+    return AsyncSection(
+      part: _viewModel.part,
+      isEmpty: _viewModel.isEmpty,
+      empty: _buildEmptyState(context),
+      onRetry: _viewModel.load,
+      fallbackMessage: '账户加载失败',
+      child: Builder(builder: _buildAccountsList),
+    );
+  }
 
+  // The exchange rate entry stays reachable before the first account, so a
+  // rate can be prepared while the ledger is still empty.
+  Widget _buildEmptyState(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+      children: <Widget>[
+        const SizedBox(height: 32),
+        EmptyState(
+          layout: StateLayout.compact,
+          icon: Icons.account_balance_wallet_outlined,
+          title: '还没有账户',
+          message: '创建独立资金账户，或先建账户组再添加子账户。',
+          action: FilledButton.icon(
+            onPressed: () => _createAccount(),
+            icon: const Icon(Icons.add),
+            label: const Text('新建账户'),
+          ),
+          secondaryAction: TextButton(
+            onPressed: _createGroup,
+            child: const Text('新建账户组'),
+          ),
+        ),
+        const SizedBox(height: kSectionGap),
+        _buildExchangeRatesEntry(context, _kGroupGap),
+      ],
+    );
+  }
+
+  Widget _buildAccountsList(BuildContext context) {
     final overview = _viewModel.overview!;
     // Only the expanded class pairs two group cards per row; the header then
     // also spends one more line on the second currency of a multi currency
@@ -556,7 +550,7 @@ class _AccountsPageState extends State<AccountsPage> {
       for (final section in overview.sections)
         _GroupCard(
           key: ValueKey<int>(section.group.id),
-          store: widget.store,
+          deps: widget.deps,
           summary: section,
           display: _viewModel.creditCardDisplay,
           collapsed: _collapsedGroups.contains(section.group.id),
@@ -666,7 +660,7 @@ class _AccountsPageState extends State<AccountsPage> {
           ),
           for (final account in overview.standaloneAccounts)
             _AccountTile(
-              store: widget.store,
+              deps: widget.deps,
               account: account,
               display: _viewModel.creditCardDisplay,
               onTap: () => _openAccount(account),
@@ -686,7 +680,7 @@ class _AccountsPageState extends State<AccountsPage> {
 class _GroupCard extends StatelessWidget {
   const _GroupCard({
     super.key,
-    required this.store,
+    required this.deps,
     required this.summary,
     required this.display,
     required this.collapsed,
@@ -698,7 +692,7 @@ class _GroupCard extends StatelessWidget {
     required this.onAddChild,
   });
 
-  final LedgerStore store;
+  final AccountsDeps deps;
   final AccountGroupSummary summary;
   final CreditCardDisplay display;
   final bool collapsed;
@@ -727,7 +721,8 @@ class _GroupCard extends StatelessWidget {
             hidden: group.hidden,
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
             leading: IconSelectionView(
-              store: store,
+              icons: deps.icons,
+              mediaFiles: deps.mediaFiles,
               builtinIconKey: group.builtinIconKey,
               customIconId: group.customIconId,
               fallback: Icons.folder,
@@ -743,7 +738,7 @@ class _GroupCard extends StatelessWidget {
             ),
             subtitle: '${summary.accounts.length} 个账户',
             trailing: _GroupTotals(
-              store: store,
+              deps: deps,
               summary: summary,
               maxCurrencies: currencyRows,
             ),
@@ -757,7 +752,7 @@ class _GroupCard extends StatelessWidget {
                     children: <Widget>[
                       for (final account in summary.accounts)
                         _AccountTile(
-                          store: store,
+                          deps: deps,
                           account: account,
                           display: display,
                           onTap: () => onOpenAccount(account),
@@ -788,12 +783,12 @@ class _GroupCard extends StatelessWidget {
 /// with the number of currencies; the remaining ones are counted in a badge.
 class _GroupTotals extends StatelessWidget {
   const _GroupTotals({
-    required this.store,
+    required this.deps,
     required this.summary,
     required this.maxCurrencies,
   });
 
-  final LedgerStore store;
+  final AccountsDeps deps;
   final AccountGroupSummary summary;
   final int maxCurrencies;
 
@@ -832,7 +827,7 @@ class _GroupTotals extends StatelessWidget {
   }
 
   Widget _balanceText(ThemeData theme, String code, BigInt minor) {
-    final currency = store.currencies.find(code);
+    final currency = deps.currencies.find(code);
     if (currency == null) {
       return Text(
         '$minor $code',
@@ -913,13 +908,13 @@ class _TwoColumnCards extends StatelessWidget {
 
 class _AccountTile extends StatelessWidget {
   const _AccountTile({
-    required this.store,
+    required this.deps,
     required this.account,
     required this.display,
     required this.onTap,
   });
 
-  final LedgerStore store;
+  final AccountsDeps deps;
   final Account account;
   final CreditCardDisplay display;
   final VoidCallback onTap;
@@ -945,7 +940,8 @@ class _AccountTile extends StatelessWidget {
       hidden: account.effectivelyHidden,
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
       leading: IconSelectionView(
-        store: store,
+        icons: deps.icons,
+        mediaFiles: deps.mediaFiles,
         builtinIconKey: account.builtinIconKey,
         customIconId: account.customIconId,
         fallback: iconForKey(account.type.iconKey),

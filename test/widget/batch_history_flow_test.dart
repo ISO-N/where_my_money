@@ -16,6 +16,7 @@ import '../support/batch_fixtures.dart';
 import '../support/scheduled_fixtures.dart';
 import '../support/test_ledger.dart';
 import '../support/viewport.dart';
+import '../support/page_wiring.dart';
 
 void main() {
   useCompactFileViewport();
@@ -171,7 +172,7 @@ void main() {
       MaterialApp(
         home: LedgerPage(
           key: ObjectKey(filter),
-          store: ledger.store,
+          deps: ledgerDepsFor(ledger.store),
           initialFilter: filter,
         ),
       ),

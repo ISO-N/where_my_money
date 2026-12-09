@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../app/ledger_store.dart';
+import '../ledger_deps.dart';
 import '../../../../domain/models/ledger_failure.dart';
 import '../../../../domain/models/ledger_time.dart';
 import '../../../../domain/models/batch_transaction.dart';
@@ -24,6 +24,7 @@ import 'attachment_manager_page.dart';
 import '../view_models/transaction_form_controller.dart';
 import '../../../core/motion.dart';
 import '../../../core/tokens.dart';
+import '../../../core/date_fields.dart';
 
 /// Create or edit one transaction of any kind.
 ///
@@ -33,7 +34,7 @@ import '../../../core/tokens.dart';
 class TransactionFormPage extends StatefulWidget {
   const TransactionFormPage({
     super.key,
-    required this.store,
+    required this.deps,
     this.transactionId,
     this.initialKind,
     this.initialAccountId,
@@ -44,7 +45,7 @@ class TransactionFormPage extends StatefulWidget {
     this.templateApplicationId,
   });
 
-  final LedgerStore store;
+  final LedgerDeps deps;
   final int? transactionId;
   final TransactionKind? initialKind;
   final int? initialAccountId;
@@ -92,7 +93,18 @@ class _TransactionFormPageState extends State<TransactionFormPage> {
   void initState() {
     super.initState();
     _controller = TransactionFormController(
-      store: widget.store,
+      transactions: widget.deps.transactions,
+      accountRepository: widget.deps.accounts,
+      categories: widget.deps.categories,
+      tags: widget.deps.tags,
+      drafts: widget.deps.drafts,
+      timeService: widget.deps.timeService,
+      mediaFiles: widget.deps.mediaFiles,
+      currencies: widget.deps.currencies,
+      settings: widget.deps.settings,
+      picker: widget.deps.picker,
+      media: widget.deps.media,
+      exchangeRates: widget.deps.exchangeRates,
       transactionId: widget.transactionId,
       initialKind: widget.initialKind,
       initialAccountId: widget.initialAccountId,
@@ -150,7 +162,10 @@ class _TransactionFormPageState extends State<TransactionFormPage> {
 
   /// Opens the template picker of an already open new entry form.
   Future<void> _pickTemplate() async {
-    final templateId = await showTemplatePicker(context, store: widget.store);
+    final templateId = await showTemplatePicker(
+      context,
+      templates: widget.deps.templates,
+    );
     if (!mounted || templateId == null) {
       return;
     }
@@ -165,7 +180,12 @@ class _TransactionFormPageState extends State<TransactionFormPage> {
     int templateId, {
     required bool fromTemplateEntry,
   }) async {
-    final application = TemplateApplicationController(store: widget.store);
+    final application = TemplateApplicationController(
+      templates: widget.deps.templates,
+      templateApplication: widget.deps.templateApplication,
+      drafts: widget.deps.drafts,
+      timeService: widget.deps.timeService,
+    );
     final TemplateApplicationStart start;
     try {
       start = await application.start(templateId);
@@ -336,11 +356,9 @@ class _TransactionFormPageState extends State<TransactionFormPage> {
   }
 
   Future<void> _pickDateTime() async {
-    final date = await showDatePicker(
-      context: context,
+    final date = await showLedgerDatePicker(
+      context,
       initialDate: _controller.date,
-      firstDate: DateTime(1900),
-      lastDate: DateTime(2200),
     );
     if (date == null || !mounted) {
       return;
@@ -359,7 +377,7 @@ class _TransactionFormPageState extends State<TransactionFormPage> {
     final zone = await Navigator.of(context).push<String>(
       ledgerPageRoute<String>(
         builder: (BuildContext context) => TimeZonePickerPage(
-          timeService: widget.store.timeService,
+          timeService: widget.deps.timeService,
           selectedZoneId: _controller.timezoneId,
         ),
       ),
@@ -372,7 +390,10 @@ class _TransactionFormPageState extends State<TransactionFormPage> {
   Future<void> _pickCategory() async {
     final category = await showCategoryPicker(
       context,
-      store: widget.store,
+      categories: widget.deps.categories,
+      icons: widget.deps.icons,
+      mediaFiles: widget.deps.mediaFiles,
+      picker: widget.deps.picker,
       kind: _controller.kind,
       selectedId: _controller.category?.id,
     );
@@ -390,7 +411,7 @@ class _TransactionFormPageState extends State<TransactionFormPage> {
     };
     final selected = await showTagPicker(
       context,
-      store: widget.store,
+      tags: widget.deps.tags,
       selectedIds: _controller.tagIds,
       originalHiddenIds: originalHiddenIds,
       maxSelection: kMaxTransactionTags,
@@ -563,9 +584,13 @@ class _TransactionFormPageState extends State<TransactionFormPage> {
                 tooltip: '使用模板',
               ),
           ],
-          body: _controller.isLoading
-              ? const Center(child: CircularProgressIndicator())
-              : _buildForm(context),
+          body: AsyncSection<bool>(
+            part: _controller.part,
+            isEmpty: false,
+            onRetry: _controller.load,
+            fallbackMessage: '流水表单加载失败',
+            child: Builder(builder: _buildForm),
+          ),
         );
       },
     );
@@ -801,19 +826,13 @@ class _TransactionFormPageState extends State<TransactionFormPage> {
             ),
           ),
           const SizedBox(height: 16),
-          InkWell(
-            onTap: _controller.isSubmitting ? null : _pickDateTime,
-            borderRadius: BorderRadius.circular(8),
-            child: InputDecorator(
-              decoration: const InputDecoration(
-                labelText: '发生时间',
-                suffixIcon: Icon(Icons.event),
-              ),
-              child: Text(
+          LedgerDateField(
+            label: '发生时间',
+            value:
                 '${occurred.localDate} ${occurred.localTimeLabel}'
                 '${normalizedNote ? '（按所选时区）' : ''}',
-              ),
-            ),
+            onTap: _pickDateTime,
+            enabled: !_controller.isSubmitting,
           ),
           const SizedBox(height: 16),
           FormSection(
@@ -895,7 +914,7 @@ class _TransactionFormPageState extends State<TransactionFormPage> {
                         itemBuilder: (BuildContext context, int index) {
                           return MediaThumbnailTile(
                             key: Key('formAttachment_$index'),
-                            store: widget.store.mediaFiles,
+                            store: widget.deps.mediaFiles,
                             relativePath: attachments[index].relativePath,
                             mimeType: attachments[index].mimeType,
                             size: 56,
@@ -903,7 +922,7 @@ class _TransactionFormPageState extends State<TransactionFormPage> {
                               ledgerPageRoute<void>(
                                 builder: (BuildContext context) =>
                                     AttachmentPreviewPage(
-                                      store: widget.store,
+                                      deps: widget.deps,
                                       relativePath:
                                           attachments[index].relativePath,
                                       mimeType: attachments[index].mimeType,
@@ -930,7 +949,7 @@ class _TransactionFormPageState extends State<TransactionFormPage> {
     await Navigator.of(context).push<void>(
       ledgerPageRoute<void>(
         builder: (BuildContext context) =>
-            AttachmentManagerPage(store: widget.store, controller: _controller),
+            AttachmentManagerPage(deps: widget.deps, controller: _controller),
       ),
     );
     if (mounted) {

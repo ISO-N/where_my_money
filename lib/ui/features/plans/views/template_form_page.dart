@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../app/ledger_store.dart';
+import '../plans_deps.dart';
 import '../../../../domain/models/transaction_kind.dart';
 import '../../../../domain/models/transaction_template.dart';
 import '../../../core/layout.dart';
@@ -15,9 +15,9 @@ import '../view_models/template_form_controller.dart';
 /// This form uses its own controller and save action: it never occupies a
 /// transaction draft slot, never adds images and never writes a transaction.
 class TemplateFormPage extends StatefulWidget {
-  const TemplateFormPage({super.key, required this.store, this.templateId});
+  const TemplateFormPage({super.key, required this.deps, this.templateId});
 
-  final LedgerStore store;
+  final PlansDeps deps;
   final int? templateId;
 
   @override
@@ -32,7 +32,10 @@ class _TemplateFormPageState extends State<TemplateFormPage> {
   void initState() {
     super.initState();
     _controller = TemplateFormController(
-      store: widget.store,
+      accountRepository: widget.deps.accounts,
+      categories: widget.deps.categories,
+      tags: widget.deps.tags,
+      templates: widget.deps.templates,
       templateId: widget.templateId,
     );
     _controller.addListener(_onChanged);
@@ -64,7 +67,10 @@ class _TemplateFormPageState extends State<TemplateFormPage> {
   Future<void> _pickCategory() async {
     final category = await showCategoryPicker(
       context,
-      store: widget.store,
+      categories: widget.deps.categories,
+      icons: widget.deps.icons,
+      mediaFiles: widget.deps.mediaFiles,
+      picker: widget.deps.picker,
       kind: _controller.kind,
       selectedId: _controller.category?.id,
     );
@@ -83,7 +89,7 @@ class _TemplateFormPageState extends State<TemplateFormPage> {
     };
     final selected = await showTagPicker(
       context,
-      store: widget.store,
+      tags: widget.deps.tags,
       selectedIds: _controller.tagIds,
       originalHiddenIds: hiddenOwned,
       maxSelection: 10,
@@ -143,15 +149,16 @@ class _TemplateFormPageState extends State<TemplateFormPage> {
   }
 
   Widget _body(BuildContext context) {
-    if (_controller.isLoading) {
-      return const Center(child: CircularProgressIndicator());
-    }
-    if (_controller.loadError != null) {
-      return ErrorView(
-        message: _controller.loadError!,
-        onRetry: _controller.load,
-      );
-    }
+    return AsyncSection<bool>(
+      part: _controller.part,
+      isEmpty: false,
+      onRetry: _controller.load,
+      fallbackMessage: '无法读取模板',
+      child: Builder(builder: _buildLoadedBody),
+    );
+  }
+
+  Widget _buildLoadedBody(BuildContext context) {
     final existing = _controller.existing;
     // The transaction content stays on the left; the references a template
     // records on top of it sit on the right once the window is wide enough.

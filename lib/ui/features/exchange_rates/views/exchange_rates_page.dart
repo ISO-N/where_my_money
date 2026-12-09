@@ -1,6 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../app/ledger_store.dart';
+import '../../../../domain/repositories/account_repository.dart';
+import '../../../../domain/repositories/exchange_rate_repository.dart';
+import '../../../../domain/repositories/settings_repository.dart';
+import '../../../../domain/use_cases/refresh_exchange_rates_use_case.dart';
 import '../../../../domain/models/currency.dart';
 import '../../../../domain/models/exchange_rate.dart';
 import '../../../../domain/models/exchange_rate_settings.dart';
@@ -21,9 +24,20 @@ import '../view_models/exchange_rates_view_model.dart';
 /// recomputes every row from the stored rates and never writes a rate. Only the
 /// rate itself, its manual override and the chosen sort order are persisted.
 class ExchangeRatesPage extends StatefulWidget {
-  const ExchangeRatesPage({super.key, required this.store});
+  const ExchangeRatesPage({
+    super.key,
+    required this.accounts,
+    required this.currencies,
+    required this.exchangeRates,
+    required this.refreshExchangeRates,
+    required this.settings,
+  });
 
-  final LedgerStore store;
+  final AccountRepository accounts;
+  final CurrencyLookup currencies;
+  final ExchangeRateRepository exchangeRates;
+  final RefreshExchangeRatesUseCase refreshExchangeRates;
+  final SettingsRepository settings;
 
   @override
   State<ExchangeRatesPage> createState() => _ExchangeRatesPageState();
@@ -37,7 +51,12 @@ class _ExchangeRatesPageState extends State<ExchangeRatesPage> {
   @override
   void initState() {
     super.initState();
-    _viewModel = ExchangeRatesViewModel(store: widget.store);
+    _viewModel = ExchangeRatesViewModel(
+      currencies: widget.currencies,
+      exchangeRates: widget.exchangeRates,
+      refreshExchangeRates: widget.refreshExchangeRates,
+      settingsRepository: widget.settings,
+    );
     _searchController = TextEditingController()
       ..addListener(() => _viewModel.setQuery(_searchController.text));
     _baseAmountController = TextEditingController(text: '100')
@@ -105,7 +124,11 @@ class _ExchangeRatesPageState extends State<ExchangeRatesPage> {
   Future<void> _openNetWorth() async {
     await Navigator.of(context).push<void>(
       ledgerPageRoute<void>(
-        builder: (BuildContext context) => NetWorthPage(store: widget.store),
+        builder: (BuildContext context) => NetWorthPage(
+          accounts: widget.accounts,
+          exchangeRates: widget.exchangeRates,
+          currencies: widget.currencies,
+        ),
       ),
     );
   }
@@ -186,9 +209,13 @@ class _ExchangeRatesPageState extends State<ExchangeRatesPage> {
           ),
           body: ContentWidth(
             maxWidth: kPageContentMaxWidth,
-            child: _viewModel.isLoading
-                ? const Center(child: CircularProgressIndicator())
-                : _buildList(context),
+            child: AsyncSection<ExchangeRatesData>(
+              part: _viewModel.part,
+              isEmpty: false,
+              onRetry: _viewModel.load,
+              fallbackMessage: '汇率加载失败',
+              child: _buildList(context),
+            ),
           ),
         );
       },

@@ -11,6 +11,7 @@ import 'package:where_my_money/ui/features/accounts/views/account_reconciliation
 
 import '../support/test_ledger.dart';
 import '../support/viewport.dart';
+import '../support/page_wiring.dart';
 
 const String kZone = 'Asia/Shanghai';
 
@@ -169,7 +170,7 @@ void main() {
 
       await pumpPage(
         tester,
-        AccountDetailPage(store: ledger.store, accountId: cnyA),
+        AccountDetailPage(deps: accountsDepsFor(ledger.store), accountId: cnyA),
       );
 
       expect(find.byKey(const Key('accountReconciliationSummary')), findsOne);
@@ -190,7 +191,7 @@ void main() {
 
       await pumpPage(
         tester,
-        AccountDetailPage(store: ledger.store, accountId: cnyA),
+        AccountDetailPage(deps: accountsDepsFor(ledger.store), accountId: cnyA),
       );
 
       expect(find.byKey(const Key('accountNeedsReview')), findsOne);
@@ -212,7 +213,7 @@ void main() {
 
       await pumpPage(
         tester,
-        AccountDetailPage(store: ledger.store, accountId: card),
+        AccountDetailPage(deps: accountsDepsFor(ledger.store), accountId: card),
       );
 
       expect(find.byKey(const Key('accountReconciliationSummary')), findsOne);
@@ -229,7 +230,10 @@ void main() {
 
         await pumpPage(
           tester,
-          AccountDetailPage(store: ledger.store, accountId: cnyA),
+          AccountDetailPage(
+            deps: accountsDepsFor(ledger.store),
+            accountId: cnyA,
+          ),
         );
 
         expect(find.byKey(const Key('accountReconcileEntry')), findsOne);
@@ -250,7 +254,10 @@ void main() {
       await openLedger();
       await pumpPage(
         tester,
-        AccountReconciliationPage(store: ledger.store, accountId: cnyA),
+        AccountReconciliationPage(
+          deps: accountsDepsFor(ledger.store),
+          accountId: cnyA,
+        ),
       );
 
       await enterDate(tester, const Key('reconcileStart'), '2026-02-30');
@@ -297,7 +304,10 @@ void main() {
 
       await pumpPage(
         tester,
-        AccountReconciliationPage(store: ledger.store, accountId: cnyA),
+        AccountReconciliationPage(
+          deps: accountsDepsFor(ledger.store),
+          accountId: cnyA,
+        ),
       );
       await enterDate(tester, const Key('reconcileStart'), '2026-06-01');
       await enterDate(tester, const Key('reconcileEnd'), '2026-06-30');
@@ -342,7 +352,10 @@ void main() {
 
       await pumpPage(
         tester,
-        AccountReconciliationPage(store: ledger.store, accountId: cnyA),
+        AccountReconciliationPage(
+          deps: accountsDepsFor(ledger.store),
+          accountId: cnyA,
+        ),
       );
       await enterDate(tester, const Key('reconcileStart'), '2026-06-01');
       await enterDate(tester, const Key('reconcileEnd'), '2026-06-30');
@@ -363,7 +376,10 @@ void main() {
       await addExpense(amount: 500, month: 6, day: 10);
       await pumpPage(
         tester,
-        AccountReconciliationPage(store: ledger.store, accountId: cnyA),
+        AccountReconciliationPage(
+          deps: accountsDepsFor(ledger.store),
+          accountId: cnyA,
+        ),
       );
       await enterDate(tester, const Key('reconcileStart'), '2026-06-01');
       await enterDate(tester, const Key('reconcileEnd'), '2026-06-30');
@@ -401,7 +417,10 @@ void main() {
       await addExpense(amount: 500, month: 6, day: 10);
       await pumpPage(
         tester,
-        AccountReconciliationPage(store: ledger.store, accountId: cnyA),
+        AccountReconciliationPage(
+          deps: accountsDepsFor(ledger.store),
+          accountId: cnyA,
+        ),
       );
       await enterDate(tester, const Key('reconcileStart'), '2026-06-01');
       await enterDate(tester, const Key('reconcileEnd'), '2026-06-30');
@@ -439,7 +458,10 @@ void main() {
       await openLedger();
       await pumpPage(
         tester,
-        AccountReconciliationPage(store: ledger.store, accountId: cnyA),
+        AccountReconciliationPage(
+          deps: accountsDepsFor(ledger.store),
+          accountId: cnyA,
+        ),
       );
       await tester.tap(find.byKey(const Key('reconcileTimezone')));
       await tester.pumpAndSettle();
@@ -465,7 +487,10 @@ void main() {
       await ledger.store.accounts.setAccountHidden(cnyA, true);
       await pumpPage(
         tester,
-        AccountReconciliationPage(store: ledger.store, accountId: cnyA),
+        AccountReconciliationPage(
+          deps: accountsDepsFor(ledger.store),
+          accountId: cnyA,
+        ),
       );
       await enterDate(tester, const Key('reconcileStart'), '2026-06-01');
       await enterDate(tester, const Key('reconcileEnd'), '2026-06-30');
@@ -493,7 +518,10 @@ void main() {
       await addExpense(amount: 500);
       await pumpPage(
         tester,
-        AccountMigrationPage(store: ledger.store, sourceAccountId: cnyA),
+        AccountMigrationPage(
+          deps: accountsDepsFor(ledger.store),
+          sourceAccountId: cnyA,
+        ),
       );
 
       await scrollTo(tester, find.byKey(const Key('migrationTarget')));
@@ -512,7 +540,10 @@ void main() {
       await ledger.store.accounts.deleteAccount(cnyB);
       await pumpPage(
         tester,
-        AccountMigrationPage(store: ledger.store, sourceAccountId: cnyA),
+        AccountMigrationPage(
+          deps: accountsDepsFor(ledger.store),
+          sourceAccountId: cnyA,
+        ),
       );
       expect(find.byKey(const Key('migrationNoTargets')), findsOne);
       expect(find.byKey(const Key('migrationCommit')), findsOne);
@@ -568,7 +599,10 @@ void main() {
       );
       await pumpPage(
         tester,
-        AccountMigrationPage(store: ledger.store, sourceAccountId: cnyA),
+        AccountMigrationPage(
+          deps: accountsDepsFor(ledger.store),
+          sourceAccountId: cnyA,
+        ),
       );
       await scrollTo(tester, find.byKey(const Key('migrationTarget')));
       await tester.tap(find.byKey(const Key('migrationTarget')));
@@ -591,7 +625,10 @@ void main() {
       await addExpense(amount: 500);
       await pumpPage(
         tester,
-        AccountMigrationPage(store: ledger.store, sourceAccountId: cnyA),
+        AccountMigrationPage(
+          deps: accountsDepsFor(ledger.store),
+          sourceAccountId: cnyA,
+        ),
       );
       await scrollTo(tester, find.byKey(const Key('migrationTarget')));
       await tester.tap(find.byKey(const Key('migrationTarget')));
@@ -629,7 +666,10 @@ void main() {
         await addExpense(amount: 500);
         await pumpHosted(
           tester,
-          AccountDetailPage(store: ledger.store, accountId: cnyA),
+          AccountDetailPage(
+            deps: accountsDepsFor(ledger.store),
+            accountId: cnyA,
+          ),
         );
 
         await tester.tap(find.byKey(const Key('accountOverflowMenu')));
@@ -677,7 +717,10 @@ void main() {
       await addExpense(amount: 500);
       await pumpHosted(
         tester,
-        AccountMigrationPage(store: ledger.store, sourceAccountId: cnyA),
+        AccountMigrationPage(
+          deps: accountsDepsFor(ledger.store),
+          sourceAccountId: cnyA,
+        ),
       );
       await scrollTo(tester, find.byKey(const Key('migrationTarget')));
       await tester.tap(find.byKey(const Key('migrationTarget')));

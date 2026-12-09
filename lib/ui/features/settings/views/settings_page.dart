@@ -1,7 +1,17 @@
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../app/ledger_store.dart';
+import '../../../../data/media/media_file_store.dart';
+import '../../../../data/platform/media_picker.dart';
+import '../../../../domain/repositories/app_update_repository.dart';
+import '../../../../domain/repositories/category_repository.dart';
+import '../../../../domain/repositories/custom_icon_repository.dart';
+import '../../../../domain/repositories/settings_repository.dart';
+import '../../../../domain/repositories/tag_repository.dart';
+import '../../../../domain/time/ledger_time_service.dart';
+import '../../../../domain/use_cases/generate_mock_data_use_case.dart';
+import '../../../../domain/use_cases/scheduled_transaction_scheduler.dart';
+import '../../../core/ledger_navigation.dart';
 import '../../../../domain/models/exchange_rate_settings.dart';
 import '../../../../domain/models/exchange_rate_source.dart';
 import '../../../../domain/services/account_rules.dart';
@@ -24,9 +34,35 @@ import 'debug_mock_data_page.dart';
 /// dictionary and the system card in the left column and the recording
 /// preferences in the right one, so neither column is a stretched single card.
 class SettingsPage extends StatefulWidget {
-  const SettingsPage({super.key, required this.store, this.debugTools});
+  const SettingsPage({
+    super.key,
+    required this.settingsRepository,
+    required this.updates,
+    required this.scheduler,
+    required this.mockData,
+    required this.timeService,
+    required this.schemaVersion,
+    required this.tags,
+    required this.categories,
+    required this.icons,
+    required this.mediaFiles,
+    required this.picker,
+    required this.navigation,
+    this.debugTools,
+  });
 
-  final LedgerStore store;
+  final SettingsRepository settingsRepository;
+  final AppUpdateRepository updates;
+  final ScheduledTransactionScheduler scheduler;
+  final GenerateMockDataUseCase mockData;
+  final LedgerTimeService timeService;
+  final int schemaVersion;
+  final TagRepository tags;
+  final CategoryRepository categories;
+  final CustomIconRepository icons;
+  final MediaFileStore mediaFiles;
+  final MediaPicker picker;
+  final LedgerNavigation navigation;
 
   /// Whether the debug only entries are shown.
   ///
@@ -47,7 +83,11 @@ class _SettingsPageState extends State<SettingsPage> {
   @override
   void initState() {
     super.initState();
-    _viewModel = SettingsViewModel(store: widget.store)..load();
+    _viewModel = SettingsViewModel(
+      settingsRepository: widget.settingsRepository,
+      updates: widget.updates,
+      scheduler: widget.scheduler,
+    )..load();
   }
 
   @override
@@ -60,7 +100,7 @@ class _SettingsPageState extends State<SettingsPage> {
     await Navigator.of(context).push<void>(
       ledgerPageRoute<void>(
         builder: (BuildContext context) =>
-            TagManagementPage(store: widget.store),
+            TagManagementPage(tags: widget.tags, navigation: widget.navigation),
       ),
     );
   }
@@ -68,7 +108,8 @@ class _SettingsPageState extends State<SettingsPage> {
   Future<void> _openAppUpdate() async {
     await Navigator.of(context).push<void>(
       ledgerPageRoute<void>(
-        builder: (BuildContext context) => AppUpdatePage(store: widget.store),
+        builder: (BuildContext context) =>
+            AppUpdatePage(updates: widget.updates),
       ),
     );
   }
@@ -76,8 +117,10 @@ class _SettingsPageState extends State<SettingsPage> {
   Future<void> _openMockData() async {
     await Navigator.of(context).push<void>(
       ledgerPageRoute<void>(
-        builder: (BuildContext context) =>
-            DebugMockDataPage(store: widget.store),
+        builder: (BuildContext context) => DebugMockDataPage(
+          mockData: widget.mockData,
+          timeService: widget.timeService,
+        ),
       ),
     );
   }
@@ -85,8 +128,13 @@ class _SettingsPageState extends State<SettingsPage> {
   Future<void> _openCategories() async {
     await Navigator.of(context).push<void>(
       ledgerPageRoute<void>(
-        builder: (BuildContext context) =>
-            CategoryManagementPage(store: widget.store),
+        builder: (BuildContext context) => CategoryManagementPage(
+          categories: widget.categories,
+          icons: widget.icons,
+          mediaFiles: widget.mediaFiles,
+          picker: widget.picker,
+          navigation: widget.navigation,
+        ),
       ),
     );
   }
@@ -579,7 +627,7 @@ class _SettingsPageState extends State<SettingsPage> {
           ListTile(
             leading: const Icon(Icons.info_outline),
             title: const Text('数据版本'),
-            subtitle: Text('版本 ${widget.store.database.schemaVersion}'),
+            subtitle: Text('版本 ${widget.schemaVersion}'),
           ),
           if (widget.showsDebugTools) ...<Widget>[
             const Divider(height: 1),

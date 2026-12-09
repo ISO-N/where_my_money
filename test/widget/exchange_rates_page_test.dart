@@ -55,7 +55,15 @@ void main() {
 
   Future<void> pumpPage(WidgetTester tester) async {
     await tester.pumpWidget(
-      MaterialApp(home: ExchangeRatesPage(store: ledger.store)),
+      MaterialApp(
+        home: ExchangeRatesPage(
+          accounts: ledger.store.accounts,
+          currencies: ledger.store.currencies,
+          exchangeRates: ledger.store.exchangeRates,
+          refreshExchangeRates: ledger.store.refreshExchangeRates,
+          settings: ledger.store.settings,
+        ),
+      ),
     );
     await tester.pumpAndSettle();
   }
@@ -364,7 +372,15 @@ void main() {
     // A fresh page in a dead network keeps showing the stored rate.
     fetcher.error = const ExchangeRateSourceFailure('网络不可用');
     await tester.pumpWidget(
-      MaterialApp(home: ExchangeRatesPage(store: ledger.store)),
+      MaterialApp(
+        home: ExchangeRatesPage(
+          accounts: ledger.store.accounts,
+          currencies: ledger.store.currencies,
+          exchangeRates: ledger.store.exchangeRates,
+          refreshExchangeRates: ledger.store.refreshExchangeRates,
+          settings: ledger.store.settings,
+        ),
+      ),
     );
     await tester.pumpAndSettle();
 
