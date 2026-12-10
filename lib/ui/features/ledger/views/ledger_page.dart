@@ -43,10 +43,12 @@ const Duration kLedgerDetailCrossFade = Duration(milliseconds: 140);
 
 /// The transaction list and entry point for new records.
 ///
-/// The list is grouped by natural day with a pinned header per day. From the
-/// expanded width up the page turns into a master detail: the list keeps the
-/// left pane and the selected transaction is shown inline on the right, while
-/// compact and medium windows keep the pushed detail page.
+/// The list is grouped by natural day, each day being its own sliver group with
+/// a pinned header: the current day sticks to the top until its own rows leave
+/// the viewport. From the expanded width up the page turns into a master
+/// detail: the list keeps the left pane and the selected transaction is shown
+/// inline on the right, while compact and medium windows keep the pushed detail
+/// page.
 class LedgerPage extends StatefulWidget {
   const LedgerPage({
     super.key,
@@ -784,28 +786,36 @@ class _LedgerPageState extends State<LedgerPage> {
     final groups = _groupByDay(_viewModel.items);
     final wide = Breakpoints.of(context) == ResponsiveClass.medium;
     final slivers = <Widget>[
-      for (final group in groups) ...<Widget>[
-        SliverPersistentHeader(
-          pinned: true,
-          delegate: _DayHeaderDelegate(
-            child: _DayHeader(
-              localDate: group.localDate,
-              items: group.items,
-              currencies: widget.deps.currencies,
-              currentYear: _currentYear(),
+      // One sliver group per natural day: the group bounds its pinned header,
+      // so a day that scrolled away takes its header with it. Independent
+      // pinned headers would each keep painting below the previous one, and a
+      // long ledger would slowly cover the rows with old day headers.
+      for (final group in groups)
+        SliverMainAxisGroup(
+          slivers: <Widget>[
+            SliverPersistentHeader(
+              pinned: true,
+              delegate: _DayHeaderDelegate(
+                child: _DayHeader(
+                  key: Key('ledgerDayHeader-${group.localDate}'),
+                  localDate: group.localDate,
+                  items: group.items,
+                  currencies: widget.deps.currencies,
+                  currentYear: _currentYear(),
+                ),
+              ),
             ),
-          ),
+            SliverList(
+              delegate: SliverChildBuilderDelegate((
+                BuildContext context,
+                int index,
+              ) {
+                final item = group.items[index];
+                return _buildRow(context, item, wide: wide);
+              }, childCount: group.items.length),
+            ),
+          ],
         ),
-        SliverList(
-          delegate: SliverChildBuilderDelegate((
-            BuildContext context,
-            int index,
-          ) {
-            final item = group.items[index];
-            return _buildRow(context, item, wide: wide);
-          }, childCount: group.items.length),
-        ),
-      ],
       SliverToBoxAdapter(
         child: _ListFooter(
           loading: _viewModel.isLoadingMore,
@@ -917,6 +927,7 @@ class _DayHeaderDelegate extends SliverPersistentHeaderDelegate {
 /// instead of netting currencies that have no rate.
 class _DayHeader extends StatelessWidget {
   const _DayHeader({
+    super.key,
     required this.localDate,
     required this.items,
     required this.currencies,
