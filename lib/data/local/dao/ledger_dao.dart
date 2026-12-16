@@ -1,0 +1,228 @@
+import 'package:drift/drift.dart';
+
+import '../../../domain/entities/account.dart' as domain;
+import '../../../domain/entities/app_setting.dart' as domain;
+import '../../../domain/entities/category.dart' as domain;
+import '../../../domain/value_objects/reference_report.dart';
+import '../../../domain/value_objects/revision.dart';
+import '../app_database.dart';
+
+RowMetadata readMetadata(QueryRow row) => RowMetadata(
+  id: row.read<String>('id'),
+  createdAt: row.read<int>('created_at'),
+  updatedAt: row.read<int>('updated_at'),
+  revision: row.read<int>('revision'),
+  deletedAt: row.readNullable<int>('deleted_at'),
+);
+
+domain.Account readAccount(QueryRow row) => domain.Account(
+  metadata: readMetadata(row),
+  nameKey: row.read<String>('name_key'),
+  kind: row.read<String>('kind'),
+  parentId: row.readNullable<String>('parent_id'),
+  details: domain.AccountDetails(
+    name: row.read<String>('name'),
+    currencyCode: row.readNullable<String>('currency_code') ?? '',
+    accountType: row.read<String>('account_type') == 'credit_card'
+        ? domain.AccountType.creditCard
+        : domain.AccountType.values.byName(row.read<String>('account_type')),
+    nature: domain.AccountNature.values.byName(row.read<String>('nature')),
+    iconKey: row.read<String>('icon_key'),
+    colorArgb: row.read<int>('color_argb'),
+    sortOrder: row.read<int>('sort_order'),
+    isHidden: row.read<int>('is_hidden') == 1,
+    includeInStatistics: row.read<int>('include_in_statistics') == 1,
+    note: row.read<String>('note'),
+  ),
+);
+
+domain.Category readCategory(QueryRow row) => domain.Category(
+  metadata: readMetadata(row),
+  nameKey: row.read<String>('name_key'),
+  details: domain.CategoryDetails(
+    name: row.read<String>('name'),
+    kind: domain.CategoryKind.values.byName(row.read<String>('kind')),
+    parentId: row.readNullable<String>('parent_id'),
+    iconKey: row.read<String>('icon_key'),
+    colorArgb: row.read<int>('color_argb'),
+    sortOrder: row.read<int>('sort_order'),
+    isHidden: row.read<int>('is_hidden') == 1,
+    note: row.read<String>('note'),
+  ),
+);
+
+domain.AppSetting readSetting(QueryRow row) => domain.AppSetting(
+  metadata: readMetadata(row),
+  key: row.read<String>('setting_key'),
+  valueJson: row.read<String>('value_json'),
+  valueVersion: row.read<int>('value_version'),
+);
+
+/// Raw bound reads and row mapping. No business mutations are exposed here.
+final class LedgerDao {
+  LedgerDao(this.db, {void Function()? ensureActive})
+    : _ensureActive = ensureActive ?? _noop;
+  final AppDatabase db;
+  final void Function() _ensureActive;
+  static void _noop() {}
+
+  Future<List<QueryRow>> _rows(String sql, [List<String> values = const []]) {
+    _ensureActive();
+    return db
+        .customSelect(sql, variables: values.map(Variable.new).toList())
+        .get();
+  }
+
+  Future<domain.Account?> account(String id) async {
+    final rows = await _rows('SELECT * FROM accounts WHERE id = ?', [id]);
+    return rows.isEmpty ? null : readAccount(rows.single);
+  }
+
+  Future<List<domain.Account>> accounts({
+    bool includeDeleted = false,
+  }) async => (await _rows(
+    'SELECT * FROM accounts ${includeDeleted ? '' : 'WHERE deleted_at IS NULL '}ORDER BY sort_order, id',
+  )).map(readAccount).toList();
+
+  Future<domain.Category?> category(String id) async {
+    final rows = await _rows(
+      'SELECT * FROM transaction_categories WHERE id = ?',
+      [id],
+    );
+    return rows.isEmpty ? null : readCategory(rows.single);
+  }
+
+  Future<List<domain.Category>> categories({
+    bool includeDeleted = false,
+  }) async => (await _rows(
+    'SELECT * FROM transaction_categories ${includeDeleted ? '' : 'WHERE deleted_at IS NULL '}ORDER BY kind, sort_order, id',
+  )).map(readCategory).toList();
+
+  Future<domain.AppSetting?> setting(String key) async {
+    final rows = await _rows(
+      'SELECT * FROM app_settings WHERE setting_key = ? AND deleted_at IS NULL',
+      [key],
+    );
+    return rows.isEmpty ? null : readSetting(rows.single);
+  }
+
+  Future<List<domain.AppSetting>> settings({
+    bool includeDeleted = false,
+  }) async => (await _rows(
+    'SELECT * FROM app_settings ${includeDeleted ? '' : 'WHERE deleted_at IS NULL '}ORDER BY setting_key, id',
+  )).map(readSetting).toList();
+
+  Future<domain.OpeningTransaction?> opening(String accountId) async {
+    final rows = await _rows(
+      "SELECT * FROM transactions WHERE account_id = ? AND kind = 'opening'",
+      [accountId],
+    );
+    if (rows.isEmpty) return null;
+    final row = rows.single;
+    return domain.OpeningTransaction(
+      metadata: readMetadata(row),
+      accountId: accountId,
+      currencyCode: row.read<String>('currency_code'),
+      amountMinor: row.read<int>('amount_minor'),
+      occurredAt: row.read<int>('occurred_at'),
+      utcOffsetMinutes: row.read<int>('utc_offset_minutes'),
+      creationHash: row.read<String>('creation_hash'),
+    );
+  }
+
+  Future<domain.BalanceProjection?> projection(String accountId) async {
+    final rows = await _rows(
+      'SELECT * FROM account_balance_projections WHERE account_id = ?',
+      [accountId],
+    );
+    return rows.isEmpty
+        ? null
+        : domain.BalanceProjection(
+            accountId,
+            rows.single.read<int>('balance_minor'),
+            rows.single.read<int>('calculated_at'),
+          );
+  }
+
+  Future<List<RowMetadata>> transactionTagRelations(
+    String transactionId,
+  ) async => (await _rows(
+    'SELECT * FROM transaction_tags WHERE transaction_id = ? AND deleted_at IS NULL',
+    [transactionId],
+  )).map(readMetadata).toList();
+
+  Future<bool> isEmpty() async {
+    _ensureActive();
+    // No deleted_at filter: tombstones and orphan projections make a ledger nonempty.
+    for (final table in db.allTables) {
+      if ((await _rows('SELECT 1 FROM "${table.actualTableName}" LIMIT 1'))
+          .isNotEmpty) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  Future<int> _count(String sql, List<String> args) async =>
+      (await _rows(sql, args)).single.read<int>('n');
+
+  Future<bool> accountCurrencyReferenced(String id) async {
+    final transactions = await _count(
+      'SELECT COUNT(*) AS n FROM transactions WHERE account_id = ? OR counter_account_id = ?',
+      [id, id],
+    );
+    final templates = await _count(
+      'SELECT COUNT(*) AS n FROM templates WHERE account_id = ? OR counter_account_id = ?',
+      [id, id],
+    );
+    return transactions + templates > 0;
+  }
+
+  Future<ReferenceReport> accountReferences(String id) async {
+    final args = [id, id];
+    final ordinary = await _count(
+      "SELECT COUNT(*) AS n FROM transactions WHERE deleted_at IS NULL AND kind <> 'opening' AND (account_id = ? OR counter_account_id = ?)",
+      args,
+    );
+    final openings = await _count(
+      "SELECT COUNT(*) AS n FROM transactions WHERE deleted_at IS NULL AND kind = 'opening' AND account_id = ?",
+      [id],
+    );
+    final templates = await _count(
+      'SELECT COUNT(*) AS n FROM templates WHERE deleted_at IS NULL AND (account_id = ? OR counter_account_id = ?)',
+      args,
+    );
+    final pending = await _count(
+      "SELECT COUNT(*) AS n FROM scheduled_occurrences o JOIN templates t ON t.id = o.template_id WHERE o.deleted_at IS NULL AND o.status IN ('pending','failed') AND (t.account_id = ? OR t.counter_account_id = ?)",
+      args,
+    );
+    return ReferenceReport(
+      transactions: ordinary,
+      templates: templates,
+      pendingOccurrences: pending,
+      openings: openings,
+    );
+  }
+
+  Future<ReferenceReport> categoryReferences(Set<String> ids) async {
+    if (ids.isEmpty) return const ReferenceReport();
+    final placeholders = List.filled(ids.length, '?').join(',');
+    final tx = await _count(
+      'SELECT COUNT(*) AS n FROM transactions WHERE deleted_at IS NULL AND category_id IN ($placeholders)',
+      ids.toList(),
+    );
+    final templates = await _count(
+      'SELECT COUNT(*) AS n FROM templates WHERE deleted_at IS NULL AND category_id IN ($placeholders)',
+      ids.toList(),
+    );
+    final pending = await _count(
+      "SELECT COUNT(*) AS n FROM scheduled_occurrences o JOIN templates t ON t.id = o.template_id WHERE o.deleted_at IS NULL AND o.status IN ('pending','failed') AND t.category_id IN ($placeholders)",
+      ids.toList(),
+    );
+    return ReferenceReport(
+      transactions: tx,
+      templates: templates,
+      pendingOccurrences: pending,
+    );
+  }
+}
