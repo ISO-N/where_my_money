@@ -5,6 +5,7 @@ import '../../../core/time/ledger_calendar.dart';
 import '../../../domain/entities/account.dart';
 import '../../../domain/entities/category.dart';
 import '../../../domain/entities/statistics.dart';
+import '../../shared/date_picker_field.dart';
 import '../../shared/feedback.dart';
 import '../../shared/formatting.dart';
 import '../../shared/local_preferences.dart';
@@ -399,35 +400,60 @@ class StatisticsCustomRangeDialog extends StatefulWidget {
 
 class _StatisticsCustomRangeDialogState
     extends State<StatisticsCustomRangeDialog> {
-  late final _start = TextEditingController(
-    text: widget.initialStart.toString(),
-  );
-  late final _end = TextEditingController(
-    text: previousDate(widget.initialEndExclusive).toString(),
-  );
+  late LocalDate? _start = widget.initialStart;
+  late LocalDate? _endInclusive = previousDate(widget.initialEndExclusive);
   Object? _error;
 
-  @override
-  void dispose() {
-    _start.dispose();
-    _end.dispose();
-    super.dispose();
+  Future<void> _pickDate({required bool start}) async {
+    final selected = start ? _start : _endInclusive;
+    final other = start ? _endInclusive : _start;
+    final picked = await showLedgerDatePicker(
+      context,
+      initialDate:
+          selected ??
+          other ??
+          LocalDate(
+            widget.initialStart.year,
+            widget.initialStart.month,
+            widget.initialStart.day,
+          ),
+      helpText: start ? '选择开始日期' : '选择结束日期',
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      if (start) {
+        _start = picked;
+      } else {
+        _endInclusive = picked;
+      }
+      _error = null;
+    });
   }
 
-  LocalDate _parse(TextEditingController controller) {
-    final parts = controller.text.trim().split('-').map(int.tryParse).toList();
-    if (parts.length != 3 || parts.any((part) => part == null)) {
-      throw const ValidationFailure('日期请使用 yyyy-MM-dd。', field: 'date');
+  void _clearDate({required bool start}) => setState(() {
+    if (start) {
+      _start = null;
+    } else {
+      _endInclusive = null;
     }
-    return LocalDate(parts[0]!, parts[1]!, parts[2]!);
-  }
+    _error = null;
+  });
+
+  void _resetAll() => setState(() {
+    _start = null;
+    _endInclusive = null;
+    _error = null;
+  });
 
   void _apply() {
     try {
-      final start = _parse(_start);
-      final endInclusive = _parse(_end);
+      final start = _start;
+      final endInclusive = _endInclusive;
+      if (start == null || endInclusive == null) {
+        throw const ValidationFailure('请选择开始日期和结束日期。', field: 'dateSelection');
+      }
       if (endInclusive.compareTo(start) < 0) {
-        throw const ValidationFailure('结束日期不能早于开始日期。', field: 'date');
+        throw const ValidationFailure('开始日期不能晚于结束日期。', field: 'dateRange');
       }
       Navigator.pop(context, StatisticsCustomRange(start, endInclusive.next));
     } catch (error) {
@@ -451,28 +477,37 @@ class _StatisticsCustomRangeDialogState
         body: PageList(
           children: [
             Text(
-              '按账本时区 ${widget.preferences.timezone} 解释日期；结束日期按当天含入，内部转换为下一当地日期的半开区间。',
+              '按账本时区 ${widget.preferences.timezone} 解释日期；开始与结束均按当天含入，内部转换为 [开始日, 结束日次日) 半开区间。',
             ),
             const SizedBox(height: 12),
-            TextField(
+            LedgerDatePickerField(
               key: const Key('stats-custom-start'),
-              controller: _start,
-              decoration: const InputDecoration(
-                labelText: '开始日期 yyyy-MM-dd（含）',
-              ),
-              onChanged: (_) {
-                if (_error != null) setState(() => _error = null);
-              },
+              label: '开始日期（含）',
+              date: _start,
+              dateFormat: widget.preferences.dateFormat,
+              onPick: () => _pickDate(start: true),
+              onClear: () => _clearDate(start: true),
+              clearKey: const Key('stats-custom-start-clear'),
             ),
-            TextField(
+            const SizedBox(height: 8),
+            LedgerDatePickerField(
               key: const Key('stats-custom-end'),
-              controller: _end,
-              decoration: const InputDecoration(
-                labelText: '结束日期 yyyy-MM-dd（含）',
+              label: '结束日期（含）',
+              date: _endInclusive,
+              dateFormat: widget.preferences.dateFormat,
+              onPick: () => _pickDate(start: false),
+              onClear: () => _clearDate(start: false),
+              clearKey: const Key('stats-custom-end-clear'),
+            ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                key: const Key('stats-custom-reset'),
+                onPressed: _start == null && _endInclusive == null
+                    ? null
+                    : _resetAll,
+                child: const Text('全部重置'),
               ),
-              onChanged: (_) {
-                if (_error != null) setState(() => _error = null);
-              },
             ),
             const SizedBox(height: 8),
             Text('日期显示格式：${widget.preferences.dateFormat}'),

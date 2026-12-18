@@ -7,7 +7,10 @@ import '../../../core/money/money_parser.dart';
 import '../../../core/time/ledger_calendar.dart';
 import '../../../domain/entities/account.dart';
 import '../../../domain/entities/account_snapshot.dart';
+import '../../../domain/value_objects/ledger_validation.dart';
 import '../../controllers/ledger_controllers.dart';
+import '../../shared/appearance_catalog.dart';
+import '../../shared/appearance_picker.dart';
 import '../../shared/currency_field.dart';
 import '../../shared/draft_guard.dart';
 import '../../shared/feedback.dart';
@@ -71,16 +74,16 @@ class _AccountFormState extends ConsumerState<_AccountForm> {
   final _form = GlobalKey<FormState>();
   late final TextEditingController _name;
   late final TextEditingController _note;
-  late final TextEditingController _order;
   final _amount = TextEditingController(text: '0');
   late String _currency;
   late AccountType _type;
   late AccountNature _nature;
   late bool _hidden;
   late bool _statistics;
+  late String _iconKey;
+  late int _colorArgb;
   late LocalDate _date;
   bool _dirty = false;
-  String? _orderError;
   Account? get old => widget.snapshot?.account;
   @override
   void initState() {
@@ -88,12 +91,13 @@ class _AccountFormState extends ConsumerState<_AccountForm> {
     final details = old?.details;
     _name = TextEditingController(text: details?.name ?? '');
     _note = TextEditingController(text: details?.note ?? '');
-    _order = TextEditingController(text: '${details?.sortOrder ?? 0}');
     _currency = details?.currencyCode ?? widget.preferences.currency;
     _type = details?.accountType ?? AccountType.cash;
     _nature = details?.nature ?? AccountNature.asset;
     _hidden = details?.isHidden ?? false;
     _statistics = details?.includeInStatistics ?? true;
+    _iconKey = details?.iconKey ?? 'wallet';
+    _colorArgb = details?.colorArgb ?? defaultAppearanceColorArgb;
     _date = LedgerCalendar(widget.preferences.timezone)
         .localDateAt(ref.read(clockProvider).nowMs);
   }
@@ -102,7 +106,6 @@ class _AccountFormState extends ConsumerState<_AccountForm> {
   void dispose() {
     _name.dispose();
     _note.dispose();
-    _order.dispose();
     _amount.dispose();
     super.dispose();
   }
@@ -116,22 +119,29 @@ class _AccountFormState extends ConsumerState<_AccountForm> {
     currencyCode: _currency,
     accountType: _type,
     nature: _nature,
-    iconKey: old?.details.iconKey ?? 'wallet',
-    colorArgb: old?.details.colorArgb ?? 4283215696,
+    iconKey: _iconKey,
+    colorArgb: _colorArgb,
     sortOrder: sortOrder,
     isHidden: _hidden,
     includeInStatistics: _statistics,
     note: _note.text,
   );
-  Future<void> save() async {
-    // ListView may dispose an off-screen FormField. Validate its controller too.
-    final sortOrder = int.tryParse(_order.text);
-    if (sortOrder == null) {
-      setState(() => _orderError = '排序值请输入整数。');
-      return;
+  int _nextSortOrder() {
+    final rows =
+        ref.read(accountsProvider).asData?.value ??
+        const <AccountWithBalance>[];
+    var maximum = -1;
+    for (final row in rows) {
+      if (row.account.details.sortOrder > maximum) {
+        maximum = row.account.details.sortOrder;
+      }
     }
-    setState(() => _orderError = null);
+    return maximum == maxInt64 ? maximum : maximum + 1;
+  }
+
+  Future<void> save() async {
     if (!_form.currentState!.validate()) return;
+    final sortOrder = old?.details.sortOrder ?? _nextSortOrder();
     final controller = ref.read(accountControllerProvider.notifier);
     final ok = old == null
         ? await controller.create(
@@ -237,18 +247,35 @@ class _AccountFormState extends ConsumerState<_AccountForm> {
                     ? null
                     : (value) => change(() => _nature = value!),
               ),
-              TextFormField(
-                key: const Key('account-order'),
-                controller: _order,
+              Text('账户图标', style: Theme.of(context).textTheme.titleMedium),
+              const SizedBox(height: 6),
+              AppearanceIconPicker(
+                options: accountBuiltInIcons,
+                selectedKey: _iconKey,
+                keyPrefix: 'account-icon',
                 enabled: !state.busy,
-                decoration: const InputDecoration(labelText: '排序值（整数，小值在前）'),
-                keyboardType: const TextInputType.numberWithOptions(
-                  signed: true,
-                ),
-                validator: (value) =>
-                    int.tryParse(value ?? '') == null ? '请输入整数' : null,
-                onChanged: (_) => change(() {}),
+                onSelected: (key) => change(() => _iconKey = key),
               ),
+              if (builtInIconOption(_iconKey) == null)
+                const Padding(
+                  padding: EdgeInsets.only(top: 6),
+                  child: Text('当前图标不在内置目录中，将显示安全回退图标。'),
+                ),
+              const SizedBox(height: 12),
+              Text('账户颜色', style: Theme.of(context).textTheme.titleMedium),
+              const SizedBox(height: 6),
+              AppearanceColorPicker(
+                selectedArgb: _colorArgb,
+                keyPrefix: 'account-color',
+                enabled: !state.busy,
+                onSelected: (argb) => change(() => _colorArgb = argb),
+              ),
+              if (!isBuiltInColor(_colorArgb))
+                const Padding(
+                  padding: EdgeInsets.only(top: 6),
+                  child: Text('当前使用已有自定义颜色；选择上方色板可替换。'),
+                ),
+              const SizedBox(height: 12),
               TextFormField(
                 controller: _note,
                 enabled: !state.busy,
@@ -345,11 +372,6 @@ class _AccountFormState extends ConsumerState<_AccountForm> {
                 if (_dirty) const Text('请先保存账户信息，再修改期初余额。'),
               ],
               if (state.error != null) ErrorNotice(state.error!),
-              if (_orderError != null)
-                Text(
-                  _orderError!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
               const SizedBox(height: 16),
               FilledButton(
                 key: const Key('save-account'),

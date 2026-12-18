@@ -23,6 +23,8 @@ String failureMessage(Object error) => switch (error) {
     'amount' => '金额请使用纯十进制数字，最多两位小数；不支持分组符或指数。',
     'timezone' => '请输入有效的 IANA 时区，例如 Asia/Shanghai 或 Etc/UTC。',
     'date' => '日期无效：请使用 yyyy-MM-dd，并确保开始日期不晚于结束日期。',
+    'dateRange' => '开始日期不能晚于结束日期。',
+    'dateSelection' => '请选择开始日期和结束日期。',
     'time' => '时间无效：请使用 24 小时制 HH:mm。',
     'rate' =>
       message.contains('distinct currencies')

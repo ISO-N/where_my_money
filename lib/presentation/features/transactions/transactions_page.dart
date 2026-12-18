@@ -119,6 +119,14 @@ class TransactionFeedView extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref,
   ) => asyncContent(ref.watch(transactionFeedProvider(accountId)), (feed) {
+    final categories = {
+      for (final category in ref.watch(categoriesProvider).asData?.value ?? [])
+        category.id: category,
+    };
+    final accounts = {
+      for (final row in ref.watch(accountsProvider).asData?.value ?? [])
+        row.account.id: row.account,
+    };
     final activeQuery = ref.watch(feedOptionsProvider(accountId)).query;
     final calendar = LedgerCalendar(preferences.timezone);
     String? previousDate;
@@ -185,6 +193,8 @@ class TransactionFeedView extends ConsumerWidget {
           posting: feed.postings[transaction.id],
           dateFormat: preferences.dateFormat,
           useGrouping: preferences.useGrouping,
+          category: categories[transaction.details.categoryId],
+          account: accounts[transaction.details.accountId],
         ),
       );
     }

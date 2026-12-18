@@ -346,7 +346,7 @@ void main() {
   test('corrupt live facts fail backup creation without a target or leftover temporary directory', () async {
     final root = await h.ledger.db
         .customSelect(
-          "SELECT id FROM transaction_categories WHERE level = 1 AND kind = 'income'",
+          "SELECT id FROM transaction_categories WHERE level = 1 AND kind = 'income' LIMIT 1",
         )
         .getSingle();
     await h.ledger.db.customStatement(

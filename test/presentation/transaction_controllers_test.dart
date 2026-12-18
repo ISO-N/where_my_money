@@ -307,7 +307,7 @@ void main() {
             final rows = await ledger.accountReads.list();
             if (pass == 0) {
               id = e.id;
-              final category = (await ledger.categoryReads.list()).singleWhere(
+              final category = (await ledger.categoryReads.list()).firstWhere(
                 (c) => c.details.kind.name == 'expense' && c.details.level == 2,
               );
               e.change(() {

@@ -8,6 +8,7 @@ import '../../../domain/entities/category.dart';
 import '../../../domain/entities/logical_transaction.dart';
 import '../../../domain/entities/statistics.dart';
 import '../../shared/feedback.dart';
+import '../../shared/appearance_catalog.dart';
 import '../../shared/formatting.dart';
 import '../../shared/local_preferences.dart';
 import '../../shared/valued_amount_view.dart';
@@ -148,6 +149,7 @@ class _StatisticsPageState extends ConsumerState<StatisticsPage> {
                     preferences: preferences,
                     hidden: hidden,
                     accounts: accounts,
+                    categories: categories,
                     onEditScope: () => _editScope(report, accounts, categories),
                   );
                 }),
@@ -257,6 +259,7 @@ class _ReportView extends StatelessWidget {
     required this.preferences,
     required this.hidden,
     required this.accounts,
+    required this.categories,
     required this.onEditScope,
   });
 
@@ -265,6 +268,7 @@ class _ReportView extends StatelessWidget {
   final LocalPreferences preferences;
   final bool hidden;
   final List<Account> accounts;
+  final List<Category> categories;
   final VoidCallback onEditScope;
 
   @override
@@ -272,7 +276,49 @@ class _ReportView extends StatelessWidget {
     final theme = Theme.of(context);
     final scope = report.scope;
     final kindLabel = report.kind == TransactionKind.expense ? '支出' : '收入';
-    final colors = statisticsPalette(context, report.groups.length);
+    final fallbackColors = statisticsPalette(context, report.groups.length);
+    ({IconData icon, Color color}) visualFor(
+      ReportGroup group,
+      Color fallback,
+    ) {
+      if (group.isOther) {
+        return (icon: fallbackBuiltInIcon, color: fallback);
+      }
+      if (report.dimension == ReportDimension.account) {
+        final account = accounts
+            .where((candidate) => candidate.id == group.id)
+            .firstOrNull;
+        if (account != null) {
+          return (
+            icon: builtInIconData(account.details.iconKey),
+            color: adaptiveAppearanceColor(
+              account.details.colorArgb,
+              theme.brightness,
+            ),
+          );
+        }
+      } else {
+        final category = categories
+            .where((candidate) => candidate.id == group.id)
+            .firstOrNull;
+        if (category != null) {
+          return (
+            icon: builtInIconData(category.details.iconKey),
+            color: adaptiveAppearanceColor(
+              category.details.colorArgb,
+              theme.brightness,
+            ),
+          );
+        }
+      }
+      return (icon: fallbackBuiltInIcon, color: fallback);
+    }
+
+    final appearances = [
+      for (var index = 0; index < report.groups.length; index++)
+        visualFor(report.groups[index], fallbackColors[index]),
+    ];
+    final colors = [for (final appearance in appearances) appearance.color];
     final quoteDates =
         report.netTotal.quotesUsed
             .map(
@@ -490,6 +536,7 @@ class _ReportView extends StatelessWidget {
               group: report.groups[index],
               positiveBase: report.positiveBase,
               color: colors[index],
+              icon: appearances[index].icon,
               hidden: hidden,
               preferences: preferences,
               targetCurrency: scope.targetCurrency,
@@ -504,6 +551,7 @@ class _GroupCard extends StatelessWidget {
     required this.group,
     required this.positiveBase,
     required this.color,
+    required this.icon,
     required this.hidden,
     required this.preferences,
     required this.targetCurrency,
@@ -511,6 +559,7 @@ class _GroupCard extends StatelessWidget {
   final ReportGroup group;
   final BigInt positiveBase;
   final Color color;
+  final IconData icon;
   final bool hidden;
   final LocalPreferences preferences;
   final String targetCurrency;
@@ -537,15 +586,13 @@ class _GroupCard extends StatelessWidget {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Container(
-                    width: 10,
-                    height: 10,
-                    margin: const EdgeInsets.only(top: 6, right: 8),
-                    decoration: BoxDecoration(
-                      color: share == null ? theme.disabledColor : color,
-                      shape: BoxShape.circle,
-                    ),
+                  AppearanceIconBadge(
+                    key: Key('statistics-group-badge-${group.id}'),
+                    icon: icon,
+                    color: color,
+                    size: 18,
                   ),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       group.isOther ? '${group.label}（合并其余正值）' : group.label,

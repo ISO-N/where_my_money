@@ -18,7 +18,7 @@ void main() {
   setUp(() => h = LedgerHarness());
   tearDown(() => h.close());
 
-  test('bootstrap is atomic, persists eight settings and three two-level presets only once', () async {
+  test('bootstrap is atomic, persists eight settings and the full two-level presets only once', () async {
     expect(await h.bootstrap.isEmpty(), isTrue);
     final ledgerId = success(
       await h.bootstrap.createNewLedger(
@@ -41,18 +41,77 @@ void main() {
     expect((await h.settings.get('ledger.timezone'))!.value, 'Asia/Shanghai');
     expect((await h.settings.get('locale'))!.value, 'zh-CN');
     final categories = await h.categoryReads.list();
-    expect(categories, hasLength(6));
+    expect(categories, hasLength(31));
+    expect(
+      categories.where((row) => row.details.parentId == null),
+      hasLength(12),
+    );
+    expect(
+      categories.where((row) => row.details.parentId != null),
+      hasLength(19),
+    );
+    const expectedPresets = {
+      CategoryKind.expense: {
+        '餐饮': ['三餐', '饮品零食'],
+        '交通': ['公共交通', '打车加油'],
+        '购物': ['日用百货', '服饰数码'],
+        '居住': ['房租物业', '水电网费'],
+        '医疗健康': ['看病买药'],
+        '娱乐社交': ['休闲娱乐', '人情往来'],
+        '其他支出': ['杂项'],
+      },
+      CategoryKind.income: {
+        '工作收入': ['工资薪金', '奖金补贴'],
+        '投资理财': ['利息分红'],
+        '其他收入': ['退款/杂项'],
+      },
+      CategoryKind.transfer: {
+        '资金流转': ['账户互转', '信用卡还款'],
+        '其他转账': ['杂项转账'],
+      },
+    };
     for (final kind in CategoryKind.values) {
-      final rows = categories.where((row) => row.details.kind == kind).toList();
-      final parent = rows.singleWhere((row) => row.details.parentId == null);
-      expect(
-        rows
-            .singleWhere((row) => row.details.parentId != null)
-            .details
-            .parentId,
-        parent.id,
-      );
+      final rows = categories.where((row) => row.details.kind == kind).toList()
+        ..sort((a, b) {
+          final order = a.details.sortOrder.compareTo(b.details.sortOrder);
+          return order != 0 ? order : a.id.compareTo(b.id);
+        });
+      final parents = rows
+          .where((row) => row.details.parentId == null)
+          .toList();
+      final expected = expectedPresets[kind]!;
+      expect(parents.map((row) => row.details.name), expected.keys);
+      expect(parents.map((row) => row.details.sortOrder), [
+        for (var index = 0; index < expected.length; index++) index,
+      ]);
+      for (final parent in parents) {
+        final children =
+            rows.where((row) => row.details.parentId == parent.id).toList()
+              ..sort(
+                (a, b) => a.details.sortOrder.compareTo(b.details.sortOrder),
+              );
+        expect(
+          children.map((row) => row.details.name),
+          expected[parent.details.name],
+        );
+        expect(children.map((row) => row.details.sortOrder), [
+          for (var index = 0; index < children.length; index++) index,
+        ]);
+        for (final child in children) {
+          expect(child.details.colorArgb, parent.details.colorArgb);
+          expect(child.details.iconKey, isNotEmpty);
+        }
+      }
     }
+    expect(
+      categories.every(
+        (row) =>
+            row.details.iconKey.isNotEmpty &&
+            row.details.colorArgb >= 0 &&
+            row.details.colorArgb <= 4294967295,
+      ),
+      isTrue,
+    );
     final before = categories.map((row) => row.id).toList();
     expect(
       failure(
@@ -159,6 +218,88 @@ void main() {
           expect(projection.calculatedAt, account.metadata.updatedAt);
         });
       }
+    },
+  );
+
+  test(
+    'sibling account and category reorders persist in one CAS transaction',
+    () async {
+      final accountIds = [
+        await h.createAccount(name: '账户甲'),
+        await h.createAccount(name: '账户乙'),
+        await h.createAccount(name: '账户丙'),
+      ];
+      final accounts = (await h.accountReads.list()).toList();
+      final originalAccounts = {
+        for (final account in accounts) account.id: account,
+      };
+      final desiredAccounts = [
+        originalAccounts[accountIds[1]]!,
+        originalAccounts[accountIds[0]]!,
+        originalAccounts[accountIds[2]]!,
+      ];
+      success(await h.accounts.reorder(ReorderAccounts(desiredAccounts)));
+      final reorderedAccounts = await h.accountReads.list();
+      expect(reorderedAccounts.map((account) => account.id), [
+        accountIds[1],
+        accountIds[0],
+        accountIds[2],
+      ]);
+      expect(reorderedAccounts.map((account) => account.details.sortOrder), [
+        0,
+        1,
+        2,
+      ]);
+      final staleAccounts = [
+        for (final id in accountIds) originalAccounts[id]!,
+      ];
+      expect(
+        failure(await h.accounts.reorder(ReorderAccounts(staleAccounts))),
+        isA<RevisionConflict>(),
+      );
+      expect((await h.accountReads.list()).map((account) => account.id), [
+        accountIds[1],
+        accountIds[0],
+        accountIds[2],
+      ]);
+
+      final categoryIds = [
+        await h.createCategory('分类甲'),
+        await h.createCategory('分类乙'),
+        await h.createCategory('分类丙'),
+      ];
+      final categories = (await h.categoryReads.list()).toList();
+      final originalCategories = {
+        for (final category in categories) category.id: category,
+      };
+      final desiredCategories = [
+        originalCategories[categoryIds[1]]!,
+        originalCategories[categoryIds[0]]!,
+        originalCategories[categoryIds[2]]!,
+      ];
+      success(await h.categories.reorder(ReorderCategories(desiredCategories)));
+      final reorderedCategories = await h.categoryReads.list();
+      expect(reorderedCategories.map((category) => category.id), [
+        categoryIds[1],
+        categoryIds[0],
+        categoryIds[2],
+      ]);
+      expect(
+        reorderedCategories.map((category) => category.details.sortOrder),
+        [0, 1, 2],
+      );
+      final staleCategories = [
+        for (final id in categoryIds) originalCategories[id]!,
+      ];
+      expect(
+        failure(await h.categories.reorder(ReorderCategories(staleCategories))),
+        isA<RevisionConflict>(),
+      );
+      expect((await h.categoryReads.list()).map((category) => category.id), [
+        categoryIds[1],
+        categoryIds[0],
+        categoryIds[2],
+      ]);
     },
   );
 

@@ -77,6 +77,19 @@ Future<void> pick(WidgetTester tester, Finder field, String label) async {
   await press(tester, find.text(label).last);
 }
 
+Future<void> pickFilterDay(
+  WidgetTester tester,
+  String fieldKey,
+  int day,
+) async {
+  await press(tester, find.byKey(Key(fieldKey)));
+  final dialog = find.byType(DatePickerDialog);
+  expect(dialog, findsOneWidget);
+  await press(tester, find.descendant(of: dialog, matching: find.text('$day')));
+  await press(tester, find.descendant(of: dialog, matching: find.text('确定')));
+  expect(find.byType(DatePickerDialog), findsNothing);
+}
+
 Finder dropdown<T>() => find.byType(DropdownButtonFormField<T>);
 Finder accountDropdown() => find.byWidgetPredicate(
   (w) =>
@@ -432,13 +445,34 @@ void main() {
         ),
       );
       await tester.runAsync(() async {
+        success(
+          await h.ledger.settings.set('format.preferences', {
+            'dateFormat': 'yyyy年MM月dd日',
+            'useGrouping': true,
+            'weekStartsOn': 1,
+          }),
+        );
         success(await h.service.create(command));
         success(await h.service.create(h.command(h.details(note: '其他'))));
       });
       await show(tester);
       await press(tester, find.byKey(const Key('filter-transactions')));
-      await input(tester, 'filter-start', '2023-11-15');
-      await input(tester, 'filter-end', '2023-11-16');
+      await pickFilterDay(tester, 'filter-start', 15);
+      await pickFilterDay(tester, 'filter-end', 15);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('filter-start')),
+          matching: find.text('2023年11月15日'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('filter-end')),
+          matching: find.text('2023年11月15日'),
+        ),
+        findsOneWidget,
+      );
       await press(tester, find.byKey(const Key('filter-kind-transfer')));
       for (final id in h.accounts.take(2)) {
         await press(tester, find.byKey(Key('filter-account-$id')));
@@ -467,6 +501,53 @@ void main() {
       await press(tester, find.byKey(Key('transaction-${command.id}')));
       expect(path(), '/transactions/${command.id}');
       expect(find.text('备注：$note'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'filter date picker rejects reversed dates and supports single clear and full reset',
+    (tester) async {
+      await show(tester);
+      await press(tester, find.byKey(const Key('filter-transactions')));
+      await pickFilterDay(tester, 'filter-start', 16);
+      await pickFilterDay(tester, 'filter-end', 15);
+      await pick(tester, find.byKey(const Key('filter-transfer-side')), '目标侧');
+      await press(tester, find.byKey(const Key('apply-transaction-filter')));
+      expect(find.text('开始日期不能晚于结束日期。'), findsOneWidget);
+      expect(find.byType(DatePickerDialog), findsNothing);
+
+      await press(tester, find.byKey(const Key('filter-end-clear')));
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('filter-end')),
+          matching: find.text('不限'),
+        ),
+        findsOneWidget,
+      );
+      await press(tester, find.byKey(const Key('apply-transaction-filter')));
+      var query = scope.read(feedOptionsProvider(null)).query;
+      expect(query.startDate.toString(), '2023-11-16');
+      expect(query.endDateExclusive, isNull);
+
+      await press(tester, find.byKey(const Key('filter-transactions')));
+      await press(tester, find.byKey(const Key('filter-reset-all')));
+      for (final field in ['filter-start', 'filter-end']) {
+        await reveal(tester, find.byKey(Key(field)));
+        expect(
+          find.descendant(
+            of: find.byKey(Key(field)),
+            matching: find.text('不限'),
+          ),
+          findsOneWidget,
+        );
+      }
+      await reveal(tester, find.byKey(const Key('filter-transfer-side')));
+      expect(find.text('任一匹配侧'), findsOneWidget);
+      expect(find.text('目标侧'), findsNothing);
+      await press(tester, find.byKey(const Key('apply-transaction-filter')));
+      query = scope.read(feedOptionsProvider(null)).query;
+      expect(query.startDate, isNull);
+      expect(query.endDateExclusive, isNull);
     },
   );
 

@@ -17,7 +17,7 @@ import 'package:where_my_money/domain/value_objects/revision.dart';
 
 import '../support/ledger_harness.dart';
 
-Future<void> tap(WidgetTester tester, Finder finder) async {
+Future<void> reveal(WidgetTester tester, Finder finder) async {
   tester.testTextInput.hide();
   if (finder.evaluate().isEmpty) {
     await tester.scrollUntilVisible(
@@ -48,6 +48,17 @@ Future<void> tap(WidgetTester tester, Finder finder) async {
     );
     await tester.pumpAndSettle();
   }
+}
+
+Future<void> enter(WidgetTester tester, String key, String text) async {
+  final finder = find.byKey(Key(key));
+  await reveal(tester, finder);
+  await tester.enterText(finder, text);
+  await tester.pump();
+}
+
+Future<void> tap(WidgetTester tester, Finder finder) async {
+  await reveal(tester, finder);
   await tester.runAsync(() => tester.tap(finder));
   await tester.runAsync(
     () => Future<void>.delayed(const Duration(milliseconds: 20)),
@@ -174,7 +185,10 @@ void main() {
         '/overview',
       );
       expect(await tester.runAsync(() => h.count('app_settings')), 8);
-      expect(await tester.runAsync(() => h.count('transaction_categories')), 6);
+      expect(
+        await tester.runAsync(() => h.count('transaction_categories')),
+        31,
+      );
       expect(await tester.runAsync(() => h.count('accounts')), 1);
       expect(await tester.runAsync(() => h.count('transactions')), 1);
       final identity = (await tester.runAsync(
@@ -204,6 +218,10 @@ void main() {
         (await tester.runAsync(h.categoryReads.list))!.map((row) => row.id),
         categoryIds,
       );
+      expect(
+        await tester.runAsync(() => h.count('transaction_categories')),
+        31,
+      );
       expect(await tester.runAsync(() => h.count('accounts')), 1);
       await tap(tester, find.text('账户').last);
       expect(find.text('首个钱包'), findsOneWidget);
@@ -221,12 +239,12 @@ void main() {
       await tester.pumpAndSettle();
       await tap(tester, find.byKey(const Key('new-account')));
       expect(find.byType(NavigationBar), findsNothing);
-      await tester.enterText(find.byKey(const Key('account-name')), '现金钱包');
-      await tester.enterText(find.byKey(const Key('account-amount')), '12.345');
+      await enter(tester, 'account-name', '现金钱包');
+      await enter(tester, 'account-amount', '12.345');
       await tap(tester, find.byKey(const Key('save-account')));
       expect(find.textContaining('最多两位小数'), findsWidgets);
       expect(await tester.runAsync(() => h.count('accounts')), 0);
-      await tester.enterText(find.byKey(const Key('account-amount')), '12.34');
+      await enter(tester, 'account-amount', '12.34');
       await tap(tester, find.byKey(const Key('save-account')));
       expect(find.text('现金钱包'), findsOneWidget);
       expect(find.textContaining('CNY 12.34'), findsOneWidget);
@@ -249,18 +267,35 @@ void main() {
   );
 
   testWidgets(
-    'account form rejects invalid sort values after the field scrolls off screen',
+    'account form persists selected built-in icon and palette color',
     (tester) async {
       await seed(tester);
       await showApp(tester);
       container.read(appRouterProvider).go('/accounts/new');
       await tester.pumpAndSettle();
-      await tester.enterText(find.byKey(const Key('account-name')), '无效排序');
-      await tester.enterText(find.byKey(const Key('account-order')), 'invalid');
+      await tester.enterText(find.byKey(const Key('account-name')), '图标账户');
+      await tap(tester, find.byKey(const Key('account-icon-bank')));
+      const colorArgb = 0xFF1E88E5;
+      await tap(tester, find.byKey(const Key('account-color-$colorArgb')));
       await tap(tester, find.byKey(const Key('save-account')));
-      expect(find.text('排序值请输入整数。'), findsOneWidget);
+      final saved = (await tester.runAsync(h.accountReads.list))!.single;
+      expect(saved.details.iconKey, 'bank');
+      expect(saved.details.colorArgb, colorArgb);
+      expect(saved.details.sortOrder, 0);
+      expect(find.text('图标账户'), findsOneWidget);
+      expect(
+        tester
+            .widget<Icon>(
+              find.descendant(
+                of: find.byKey(Key('account-badge-${saved.id}')),
+                matching: find.byType(Icon),
+              ),
+            )
+            .icon,
+        Icons.account_balance,
+      );
       expect(tester.takeException(), isNull);
-      expect(await tester.runAsync(() => h.count('accounts')), 0);
+      expect(await tester.runAsync(() => h.count('accounts')), 1);
     },
   );
 
@@ -308,22 +343,30 @@ void main() {
       container.read(appRouterProvider).go('/categories');
       await tester.pumpAndSettle();
       await tap(tester, find.byKey(const Key('new-category')));
-      await tester.enterText(find.byKey(const Key('category-name')), '交通');
+      await tester.enterText(find.byKey(const Key('category-name')), '自定义出行');
+      await tap(tester, find.byKey(const Key('category-icon-transport')));
+      const categoryColor = 0xFF1E88E5;
+      await tap(tester, find.byKey(const Key('category-color-$categoryColor')));
       await tap(tester, find.byKey(const Key('save-category')));
-      expect(find.text('交通'), findsOneWidget);
+      await reveal(tester, find.text('自定义出行'));
+      expect(find.text('自定义出行'), findsOneWidget);
       final card = find.ancestor(
-        of: find.text('交通'),
+        of: find.text('自定义出行'),
         matching: find.byType(Card),
       );
       await tap(tester, find.descendant(of: card, matching: find.text('添加二级')));
       await tester.enterText(find.byKey(const Key('category-name')), '地铁');
       await tap(tester, find.byKey(const Key('save-category')));
+      await reveal(tester, find.text('地铁'));
       expect(find.text('地铁'), findsOneWidget);
       final rows = (await tester.runAsync(h.categoryReads.list))!;
       expect(
         rows.singleWhere((row) => row.details.name == '地铁').details.parentId,
-        rows.singleWhere((row) => row.details.name == '交通').id,
+        rows.singleWhere((row) => row.details.name == '自定义出行').id,
       );
+      final transport = rows.singleWhere((row) => row.details.name == '自定义出行');
+      expect(transport.details.iconKey, 'transport');
+      expect(transport.details.colorArgb, categoryColor);
     },
   );
 

@@ -3,7 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/di/providers.dart';
 import '../../../domain/entities/category.dart';
+import '../../../domain/value_objects/ledger_validation.dart';
 import '../../controllers/ledger_controllers.dart';
+import '../../shared/appearance_catalog.dart';
+import '../../shared/appearance_picker.dart';
 import '../../shared/draft_guard.dart';
 import '../../shared/feedback.dart';
 
@@ -21,6 +24,35 @@ class CategoriesPage extends ConsumerStatefulWidget {
 
 class _CategoriesPageState extends ConsumerState<CategoriesPage> {
   CategoryKind _kind = CategoryKind.expense;
+  bool _reordering = false;
+
+  List<Category> _ordered(Iterable<Category> rows) =>
+      rows.toList()..sort((a, b) {
+        final order = a.details.sortOrder.compareTo(b.details.sortOrder);
+        return order != 0 ? order : a.id.compareTo(b.id);
+      });
+
+  Future<void> _moveCategory({
+    required List<Category> siblings,
+    required Category row,
+    required int offset,
+  }) async {
+    if (_reordering) return;
+    final index = siblings.indexWhere((candidate) => candidate.id == row.id);
+    final targetIndex = index + offset;
+    if (index < 0 || targetIndex < 0 || targetIndex >= siblings.length) {
+      return;
+    }
+    final ordered = [...siblings];
+    final moved = ordered.removeAt(index);
+    ordered.insert(targetIndex, moved);
+    setState(() => _reordering = true);
+    await ref
+        .read(categoryControllerProvider.notifier)
+        .reorderCategories(ordered);
+    if (mounted) setState(() => _reordering = false);
+  }
+
   Future<void> edit(List<Category> rows, {Category? old, String? parent}) =>
       showDialog<void>(
         context: context,
@@ -56,26 +88,52 @@ class _CategoriesPageState extends ConsumerState<CategoriesPage> {
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(categoryControllerProvider);
+    final busy = state.busy || _reordering;
     return Scaffold(
       appBar: AppBar(title: const Text('分类管理')),
       body: asyncContent(ref.watch(categoriesProvider), (rows) {
-        final roots = rows.where(
-          (row) => row.details.kind == _kind && row.details.parentId == null,
+        final roots = _ordered(
+          rows.where(
+            (row) => row.details.kind == _kind && row.details.parentId == null,
+          ),
         );
-        Widget actions(Category row) => Wrap(
+        Widget actions(
+          Category row,
+          List<Category> siblings,
+          int index,
+        ) => Wrap(
+          spacing: 4,
           children: [
             TextButton(
-              onPressed: state.busy ? null : () => edit(rows, old: row),
+              onPressed: busy ? null : () => edit(rows, old: row),
               child: const Text('编辑'),
             ),
             if (row.details.level == 1)
               TextButton(
-                onPressed: state.busy ? null : () => edit(rows, parent: row.id),
+                onPressed: busy ? null : () => edit(rows, parent: row.id),
                 child: const Text('添加二级'),
               ),
             TextButton(
-              onPressed: state.busy ? null : () => delete(row),
+              onPressed: busy ? null : () => delete(row),
               child: const Text('删除'),
+            ),
+            TextButton.icon(
+              key: Key('category-move-up-${row.id}'),
+              onPressed: busy || index == 0
+                  ? null
+                  : () =>
+                        _moveCategory(siblings: siblings, row: row, offset: -1),
+              icon: const Icon(Icons.arrow_upward, size: 18),
+              label: const Text('上移'),
+            ),
+            TextButton.icon(
+              key: Key('category-move-down-${row.id}'),
+              onPressed: busy || index == siblings.length - 1
+                  ? null
+                  : () =>
+                        _moveCategory(siblings: siblings, row: row, offset: 1),
+              icon: const Icon(Icons.arrow_downward, size: 18),
+              label: const Text('下移'),
             ),
           ],
         );
@@ -90,41 +148,71 @@ class _CategoriesPageState extends ConsumerState<CategoriesPage> {
                 for (final entry in categoryLabels.entries)
                   DropdownMenuItem(value: entry.key, child: Text(entry.value)),
               ],
-              onChanged: state.busy
+              onChanged: busy
                   ? null
                   : (value) => setState(() => _kind = value!),
             ),
             const SizedBox(height: 12),
             FilledButton.icon(
               key: const Key('new-category'),
-              onPressed: state.busy ? null : () => edit(rows),
+              onPressed: busy ? null : () => edit(rows),
               icon: const Icon(Icons.add),
               label: const Text('新增一级分类'),
             ),
             if (state.error != null) ErrorNotice(state.error!),
             if (roots.isEmpty) const Text('此类型还没有分类。'),
-            for (final root in roots)
+            for (var rootIndex = 0; rootIndex < roots.length; rootIndex++)
               Card(
                 child: ExpansionTile(
-                  key: PageStorageKey(root.id),
+                  key: PageStorageKey(roots[rootIndex].id),
                   initiallyExpanded: true,
+                  leading: AppearanceIconBadge(
+                    key: Key('category-badge-${roots[rootIndex].id}'),
+                    iconKey: roots[rootIndex].details.iconKey,
+                    colorArgb: roots[rootIndex].details.colorArgb,
+                  ),
                   title: Text(
-                    '${root.details.name}${root.details.isHidden ? '（隐藏）' : ''}',
+                    '${roots[rootIndex].details.name}${roots[rootIndex].details.isHidden ? '（隐藏）' : ''}',
                   ),
                   children: [
-                    actions(root),
-                    for (final child in rows.where(
-                      (row) => row.details.parentId == root.id,
-                    ))
+                    actions(roots[rootIndex], roots, rootIndex),
+                    for (final (childIndex, child) in _ordered(
+                      rows.where(
+                        (row) => row.details.parentId == roots[rootIndex].id,
+                      ),
+                    ).indexed)
                       Padding(
                         padding: const EdgeInsets.fromLTRB(24, 8, 12, 8),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Text(
-                              '${child.details.name}${child.details.isHidden ? '（隐藏）' : ''}',
+                            Row(
+                              children: [
+                                AppearanceIconBadge(
+                                  key: Key('category-badge-${child.id}'),
+                                  iconKey: child.details.iconKey,
+                                  colorArgb: child.details.colorArgb,
+                                  size: 18,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    '${child.details.name}${child.details.isHidden ? '（隐藏）' : ''}',
+                                  ),
+                                ),
+                              ],
                             ),
-                            actions(child),
+                            actions(
+                              child,
+                              _ordered(
+                                rows.where(
+                                  (row) =>
+                                      row.details.parentId ==
+                                      roots[rootIndex].id,
+                                ),
+                              ),
+                              childIndex,
+                            ),
                           ],
                         ),
                       ),
@@ -161,18 +249,17 @@ class _CategoryDialogState extends ConsumerState<_CategoryDialog> {
   late final _note = TextEditingController(
     text: widget.old?.details.note ?? '',
   );
-  late final _order = TextEditingController(
-    text: '${widget.old?.details.sortOrder ?? 0}',
-  );
   late CategoryKind _kind = widget.old?.details.kind ?? widget.kind;
   late String? _parent = widget.old?.details.parentId ?? widget.parent;
   late bool _hidden = widget.old?.details.isHidden ?? false;
+  late String _iconKey = widget.old?.details.iconKey ?? 'category';
+  late int _colorArgb =
+      widget.old?.details.colorArgb ?? defaultAppearanceColorArgb;
   bool _dirty = false;
   @override
   void dispose() {
     _name.dispose();
     _note.dispose();
-    _order.dispose();
     super.dispose();
   }
 
@@ -180,6 +267,19 @@ class _CategoryDialogState extends ConsumerState<_CategoryDialog> {
     action();
     _dirty = true;
   });
+
+  int _nextSortOrder() {
+    var maximum = -1;
+    for (final row in widget.rows) {
+      if (row.details.kind == _kind &&
+          row.details.parentId == _parent &&
+          row.details.sortOrder > maximum) {
+        maximum = row.details.sortOrder;
+      }
+    }
+    return maximum == maxInt64 ? maximum : maximum + 1;
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(categoryControllerProvider);
@@ -242,17 +342,47 @@ class _CategoryDialogState extends ConsumerState<_CategoryDialog> {
                     : (value) =>
                           change(() => _parent = value!.isEmpty ? null : value),
               ),
-              TextFormField(
-                controller: _order,
-                enabled: !state.busy,
-                decoration: const InputDecoration(labelText: '排序值（整数）'),
-                keyboardType: const TextInputType.numberWithOptions(
-                  signed: true,
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  '分类图标',
+                  style: Theme.of(context).textTheme.titleMedium,
                 ),
-                validator: (value) =>
-                    int.tryParse(value ?? '') == null ? '请输入整数' : null,
-                onChanged: (_) => change(() {}),
               ),
+              const SizedBox(height: 6),
+              AppearanceIconPicker(
+                options: categoryBuiltInIcons,
+                selectedKey: _iconKey,
+                keyPrefix: 'category-icon',
+                enabled: !state.busy,
+                onSelected: (key) => change(() => _iconKey = key),
+              ),
+              if (builtInIconOption(_iconKey) == null)
+                const Padding(
+                  padding: EdgeInsets.only(top: 6),
+                  child: Text('当前图标不在内置目录中，将显示安全回退图标。'),
+                ),
+              const SizedBox(height: 12),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  '分类颜色',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+              const SizedBox(height: 6),
+              AppearanceColorPicker(
+                selectedArgb: _colorArgb,
+                keyPrefix: 'category-color',
+                enabled: !state.busy,
+                onSelected: (argb) => change(() => _colorArgb = argb),
+              ),
+              if (!isBuiltInColor(_colorArgb))
+                const Padding(
+                  padding: EdgeInsets.only(top: 6),
+                  child: Text('当前使用已有自定义颜色；选择上方色板可替换。'),
+                ),
+              const SizedBox(height: 12),
               TextFormField(
                 controller: _note,
                 enabled: !state.busy,
@@ -284,6 +414,7 @@ class _CategoryDialogState extends ConsumerState<_CategoryDialog> {
                 : () async {
                     if (!_form.currentState!.validate()) return;
                     final old = widget.old?.details;
+                    final sortOrder = old?.sortOrder ?? _nextSortOrder();
                     final ok = await ref
                         .read(categoryControllerProvider.notifier)
                         .save(
@@ -292,11 +423,11 @@ class _CategoryDialogState extends ConsumerState<_CategoryDialog> {
                             name: _name.text,
                             kind: _kind,
                             parentId: _parent,
-                            sortOrder: int.parse(_order.text),
+                            sortOrder: sortOrder,
                             isHidden: _hidden,
                             note: _note.text,
-                            iconKey: old?.iconKey ?? 'category',
-                            colorArgb: old?.colorArgb ?? 4283215696,
+                            iconKey: _iconKey,
+                            colorArgb: _colorArgb,
                           ),
                         );
                     if (ok && context.mounted) Navigator.pop(context);

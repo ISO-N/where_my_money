@@ -294,7 +294,7 @@ void main() {
 
     final third = copyEntries();
     final categories = _jsonLines(third['data/transaction_categories.jsonl']!);
-    final child = categories.singleWhere(
+    final child = categories.firstWhere(
       (row) => row['level'] == 2 && row['kind'] == 'income',
     );
     final extra = Map<String, dynamic>.from(child)

@@ -8,7 +8,10 @@ import '../../../core/time/ledger_calendar.dart';
 import '../../../domain/entities/logical_transaction.dart';
 import '../../../domain/value_objects/transaction_query.dart';
 import '../../../domain/value_objects/currency.dart';
+import '../../shared/date_picker_field.dart';
 import '../../shared/feedback.dart';
+import '../../shared/formatting.dart';
+import '../../shared/local_preferences.dart';
 import 'transaction_widgets.dart';
 
 class TransactionQueryResult {
@@ -31,12 +34,6 @@ class TransactionFilterDialog extends ConsumerStatefulWidget {
 
 class _TransactionFilterDialogState
     extends ConsumerState<TransactionFilterDialog> {
-  late final _start = TextEditingController(
-    text: widget.query.startDate?.toString() ?? '',
-  );
-  late final _end = TextEditingController(
-    text: widget.query.endDateExclusive?.toString() ?? '',
-  );
   late final _min = TextEditingController(
     text: widget.query.amount?.minMinor == null
         ? ''
@@ -58,26 +55,92 @@ class _TransactionFilterDialogState
   late String? _currency = widget.query.amount?.currencyCode;
   late TransferAmountSide _side =
       widget.query.amount?.transferSide ?? TransferAmountSide.either;
+  LocalDate? _startDate;
+  LocalDate? _endDateInclusive;
   Object? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _startDate = widget.query.startDate;
+    _endDateInclusive = widget.query.endDateExclusive == null
+        ? null
+        : previousDate(widget.query.endDateExclusive!);
+  }
+
   @override
   void dispose() {
-    for (final c in [_start, _end, _min, _max, _keyword]) {
+    for (final c in [_min, _max, _keyword]) {
       c.dispose();
     }
     super.dispose();
   }
 
-  LocalDate? date(String value) {
-    if (value.isEmpty) return null;
-    final parts = value.split('-').map(int.tryParse).toList();
-    if (parts.length != 3 || parts.any((n) => n == null)) {
-      throw const ValidationFailure('日期请使用 yyyy-MM-dd。', field: 'date');
-    }
-    return LocalDate(parts[0]!, parts[1]!, parts[2]!);
+  LocalDate _today() {
+    final preferences = LocalPreferences(
+      ref.read(settingsProvider).asData?.value ?? const [],
+    );
+    final timezone = widget.query.timezone ?? preferences.timezone;
+    return LedgerCalendar(timezone).localDateAt(ref.read(clockProvider).nowMs);
   }
+
+  Future<void> _pickDate({required bool start}) async {
+    final selected = start ? _startDate : _endDateInclusive;
+    final other = start ? _endDateInclusive : _startDate;
+    final picked = await showLedgerDatePicker(
+      context,
+      initialDate: selected ?? other ?? _today(),
+      helpText: start ? '选择开始日期' : '选择结束日期',
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      if (start) {
+        _startDate = picked;
+      } else {
+        _endDateInclusive = picked;
+      }
+      _error = null;
+    });
+  }
+
+  void _clearDate({required bool start}) => setState(() {
+    if (start) {
+      _startDate = null;
+    } else {
+      _endDateInclusive = null;
+    }
+    _error = null;
+  });
+
+  void _clearDates() => setState(() {
+    _startDate = null;
+    _endDateInclusive = null;
+    _error = null;
+  });
+
+  void _resetAll() => setState(() {
+    _startDate = null;
+    _endDateInclusive = null;
+    _min.clear();
+    _max.clear();
+    _keyword.clear();
+    _kinds.clear();
+    _accounts.clear();
+    _categories.clear();
+    _excluded.clear();
+    _matchNone = false;
+    _currency = null;
+    _side = TransferAmountSide.either;
+    _error = null;
+  });
 
   void apply() {
     try {
+      if (_startDate != null &&
+          _endDateInclusive != null &&
+          _startDate!.compareTo(_endDateInclusive!) > 0) {
+        throw const ValidationFailure('开始日期不能晚于结束日期。', field: 'dateRange');
+      }
       int? amount(String text) => text.isEmpty
           ? null
           : const MoneyParser()
@@ -92,8 +155,8 @@ class _TransactionFilterDialogState
       final query = TransactionQuery(
         timezone: widget.query.timezone,
         matchNone: _matchNone && _accounts.isEmpty,
-        startDate: date(_start.text),
-        endDateExclusive: date(_end.text),
+        startDate: _startDate,
+        endDateExclusive: _endDateInclusive?.next,
         kinds: _kinds,
         accountIds: _accounts,
         categoryIds: _categories,
@@ -118,6 +181,10 @@ class _TransactionFilterDialogState
   Widget build(BuildContext context) {
     final accounts = ref.watch(accountsProvider).asData?.value ?? [];
     final categories = ref.watch(categoriesProvider).asData?.value ?? [];
+    final preferences = LocalPreferences(
+      ref.watch(settingsProvider).asData?.value ?? const [],
+    );
+    final timezone = widget.query.timezone ?? preferences.timezone;
     void toggle<T>(Set<T> set, T value, bool selected) => setState(() {
       if (selected) {
         set.add(value);
@@ -133,18 +200,37 @@ class _TransactionFilterDialogState
         ),
         body: PageList(
           children: [
-            TextField(
+            Text('日期区间（账本时区：$timezone；开始与结束均按当天含入，内部保存为 [开始日, 结束日次日) 半开区间）'),
+            const SizedBox(height: 8),
+            LedgerDatePickerField(
               key: const Key('filter-start'),
-              controller: _start,
-              decoration: const InputDecoration(
-                labelText: '开始日期 yyyy-MM-dd（含）',
-              ),
+              label: '开始日期（含）',
+              date: _startDate,
+              dateFormat: preferences.dateFormat,
+              emptyLabel: '不限',
+              onPick: () => _pickDate(start: true),
+              onClear: () => _clearDate(start: true),
+              clearKey: const Key('filter-start-clear'),
             ),
-            TextField(
+            const SizedBox(height: 8),
+            LedgerDatePickerField(
               key: const Key('filter-end'),
-              controller: _end,
-              decoration: const InputDecoration(
-                labelText: '结束日期 yyyy-MM-dd（不含）',
+              label: '结束日期（含）',
+              date: _endDateInclusive,
+              dateFormat: preferences.dateFormat,
+              emptyLabel: '不限',
+              onPick: () => _pickDate(start: false),
+              onClear: () => _clearDate(start: false),
+              clearKey: const Key('filter-end-clear'),
+            ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                key: const Key('filter-dates-clear'),
+                onPressed: _startDate == null && _endDateInclusive == null
+                    ? null
+                    : _clearDates,
+                child: const Text('清空日期'),
               ),
             ),
             const Text('类型（不选表示全部）'),
@@ -230,26 +316,29 @@ class _TransactionFilterDialogState
                 signed: true,
               ),
             ),
-            DropdownButtonFormField<TransferAmountSide>(
-              key: const Key('filter-transfer-side'),
-              initialValue: _side,
-              isExpanded: true,
-              decoration: const InputDecoration(labelText: '转账金额匹配侧'),
-              items: const [
-                DropdownMenuItem(
-                  value: TransferAmountSide.source,
-                  child: Text('来源侧'),
-                ),
-                DropdownMenuItem(
-                  value: TransferAmountSide.target,
-                  child: Text('目标侧'),
-                ),
-                DropdownMenuItem(
-                  value: TransferAmountSide.either,
-                  child: Text('任一匹配侧'),
-                ),
-              ],
-              onChanged: (v) => setState(() => _side = v!),
+            KeyedSubtree(
+              key: ValueKey('filter-transfer-side-state-$_side'),
+              child: DropdownButtonFormField<TransferAmountSide>(
+                key: const Key('filter-transfer-side'),
+                initialValue: _side,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: '转账金额匹配侧'),
+                items: const [
+                  DropdownMenuItem(
+                    value: TransferAmountSide.source,
+                    child: Text('来源侧'),
+                  ),
+                  DropdownMenuItem(
+                    value: TransferAmountSide.target,
+                    child: Text('目标侧'),
+                  ),
+                  DropdownMenuItem(
+                    value: TransferAmountSide.either,
+                    child: Text('任一匹配侧'),
+                  ),
+                ],
+                onChanged: (v) => setState(() => _side = v!),
+              ),
             ),
             TextField(
               key: const Key('filter-keyword'),
@@ -265,11 +354,9 @@ class _TransactionFilterDialogState
               child: const Text('应用筛选'),
             ),
             TextButton(
-              onPressed: () => Navigator.pop(
-                context,
-                TransactionQueryResult(TransactionQuery()),
-              ),
-              child: const Text('清除筛选'),
+              key: const Key('filter-reset-all'),
+              onPressed: _resetAll,
+              child: const Text('全部重置'),
             ),
           ],
         ),

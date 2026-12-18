@@ -67,6 +67,77 @@ final class CategoryService {
         }),
       );
 
+  Future<Result<void, LedgerFailure>> reorder(ReorderCategories command) =>
+      ledgerResult(
+        () => unitOfWork.run((tx) async {
+          if (command.ordered.length < 2) return;
+          final loaded = <Category>[];
+          final orderedIds = <String>{};
+          Category? first;
+          for (final requested in command.ordered) {
+            if (!orderedIds.add(requested.id)) {
+              throw const ValidationFailure(
+                'Category reorder contains a duplicate ID.',
+                field: 'category',
+              );
+            }
+            final current = await _category(tx, requested.id);
+            requireRevision(
+              current.metadata,
+              Revision(requested.metadata.revision),
+            );
+            first ??= current;
+            if (current.details.kind != first.details.kind ||
+                current.details.parentId != first.details.parentId) {
+              throw const ValidationFailure(
+                'Category reorder must stay within one kind and parent.',
+                field: 'category',
+              );
+            }
+            loaded.add(current);
+          }
+          final group = first!;
+          final siblings = (await tx.categories())
+              .where(
+                (row) =>
+                    row.details.kind == group.details.kind &&
+                    row.details.parentId == group.details.parentId,
+              )
+              .map((row) => row.id)
+              .toSet();
+          if (siblings.length != orderedIds.length ||
+              !siblings.containsAll(orderedIds)) {
+            throw const ValidationFailure(
+              'Category reorder must include every live sibling.',
+              field: 'category',
+            );
+          }
+          final stamp = tx.prepareMutation(
+            loaded.map((category) => category.metadata),
+          );
+          for (var index = 0; index < loaded.length; index++) {
+            final current = loaded[index];
+            if (current.details.sortOrder == index) continue;
+            final details = current.details;
+            await tx.updateCategory(
+              current,
+              CategoryDetails(
+                name: details.name,
+                kind: details.kind,
+                parentId: details.parentId,
+                iconKey: details.iconKey,
+                colorArgb: details.colorArgb,
+                sortOrder: index,
+                isHidden: details.isHidden,
+                note: details.note,
+              ),
+              Revision(current.metadata.revision),
+              stamp,
+            );
+          }
+        }),
+      );
+
   Future<ReferenceReport> inspectDelete(CategoryId id) =>
       unitOfWork.run((tx) async {
         final old = await _category(tx, id);

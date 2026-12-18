@@ -1,8 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../domain/entities/account.dart';
+import '../../../domain/entities/category.dart';
 import '../../../domain/entities/logical_transaction.dart';
 import '../../../domain/value_objects/transaction_query.dart';
+import '../../shared/appearance_catalog.dart';
 import '../../shared/formatting.dart';
 
 const transactionLabels = {
@@ -49,6 +52,8 @@ class TransactionTile extends StatelessWidget {
     this.dateFormat = 'yyyy-MM-dd',
     this.useGrouping = true,
     this.revealAmounts = false,
+    this.category,
+    this.account,
   });
   final LogicalTransaction transaction;
   final String timezone;
@@ -57,8 +62,26 @@ class TransactionTile extends StatelessWidget {
   final String dateFormat;
   final bool useGrouping;
   final bool revealAmounts;
+  final Category? category;
+  final Account? account;
   @override
   Widget build(BuildContext context) {
+    final kind = transaction.details.kind;
+    final fallbackIconKey = switch (kind) {
+      TransactionKind.income => 'work',
+      TransactionKind.expense => 'other',
+      TransactionKind.transfer => 'transfer',
+      TransactionKind.opening => account?.details.iconKey ?? 'wallet',
+    };
+    final fallbackColor = switch (kind) {
+      TransactionKind.income => 0xFF4CAF50,
+      TransactionKind.expense => 0xFF757575,
+      TransactionKind.transfer => 0xFF3949AB,
+      TransactionKind.opening =>
+        account?.details.colorArgb ?? defaultAppearanceColorArgb,
+    };
+    final iconKey = category?.details.iconKey ?? fallbackIconKey;
+    final colorArgb = category?.details.colorArgb ?? fallbackColor;
     final direction = posting == null
         ? transactionLabels[transaction.details.kind]!
         : switch (posting!.direction) {
@@ -77,6 +100,11 @@ class TransactionTile extends StatelessWidget {
     return Card(
       child: ListTile(
         key: Key('transaction-${transaction.id}'),
+        leading: AppearanceIconBadge(
+          key: Key('transaction-badge-${transaction.id}'),
+          iconKey: iconKey,
+          colorArgb: colorArgb,
+        ),
         title: Text('$direction · $amount'),
         subtitle: Text(
           localTimestamp(

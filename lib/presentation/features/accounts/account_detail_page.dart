@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/di/providers.dart';
+import '../../shared/appearance_catalog.dart';
 import '../../shared/feedback.dart';
 import '../../shared/formatting.dart';
 import '../../shared/local_preferences.dart';
@@ -27,9 +28,22 @@ class AccountDetailPage extends ConsumerWidget {
           accountId: id,
           preferences: preferences,
           header: [
-            Text(
-              a.details.name,
-              style: Theme.of(context).textTheme.headlineSmall,
+            Row(
+              children: [
+                AppearanceIconBadge(
+                  key: Key('account-detail-badge-${a.id}'),
+                  iconKey: a.details.iconKey,
+                  colorArgb: a.details.colorArgb,
+                  size: 24,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    a.details.name,
+                    style: Theme.of(context).textTheme.headlineSmall,
+                  ),
+                ),
+              ],
             ),
             Text(
               '原币余额：${a.details.currencyCode} ${visibleMinor(BigInt.from(row.projection.balanceMinor), hidden: preferences.hideAmounts, grouping: preferences.useGrouping)}',

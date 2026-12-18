@@ -45,6 +45,65 @@ final class AccountService {
         }),
       );
 
+  Future<Result<void, LedgerFailure>> reorder(ReorderAccounts command) =>
+      ledgerResult(
+        () => unitOfWork.run((tx) async {
+          if (command.ordered.length < 2) return;
+          final loaded = <Account>[];
+          final orderedIds = <String>{};
+          for (final requested in command.ordered) {
+            if (!orderedIds.add(requested.id)) {
+              throw const ValidationFailure(
+                'Account reorder contains a duplicate ID.',
+                field: 'account',
+              );
+            }
+            final current = await _account(tx, requested.id);
+            requireRevision(
+              current.metadata,
+              Revision(requested.metadata.revision),
+            );
+            loaded.add(current);
+          }
+          final siblings = (await tx.accounts())
+              .where((row) => row.kind == 'leaf' && row.parentId == null)
+              .map((row) => row.id)
+              .toSet();
+          if (siblings.length != orderedIds.length ||
+              !siblings.containsAll(orderedIds)) {
+            throw const ValidationFailure(
+              'Account reorder must include every live root account.',
+              field: 'account',
+            );
+          }
+          final stamp = tx.prepareMutation(
+            loaded.map((account) => account.metadata),
+          );
+          for (var index = 0; index < loaded.length; index++) {
+            final current = loaded[index];
+            if (current.details.sortOrder == index) continue;
+            final details = current.details;
+            await tx.updateAccount(
+              current,
+              AccountDetails(
+                name: details.name,
+                currencyCode: details.currencyCode,
+                accountType: details.accountType,
+                nature: details.nature,
+                iconKey: details.iconKey,
+                colorArgb: details.colorArgb,
+                sortOrder: index,
+                isHidden: details.isHidden,
+                includeInStatistics: details.includeInStatistics,
+                note: details.note,
+              ),
+              Revision(current.metadata.revision),
+              stamp,
+            );
+          }
+        }),
+      );
+
   Future<ReferenceReport> inspectDelete(AccountId id) =>
       unitOfWork.run((tx) async {
         await _account(tx, id);

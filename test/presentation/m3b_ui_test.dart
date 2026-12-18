@@ -72,6 +72,19 @@ Future<void> input(WidgetTester tester, String key, String text) async {
   await settle(tester);
 }
 
+Future<void> pickCustomRangeDay(
+  WidgetTester tester,
+  String fieldKey,
+  int day,
+) async {
+  await press(tester, find.byKey(Key(fieldKey)));
+  final dialog = find.byType(DatePickerDialog);
+  expect(dialog, findsOneWidget);
+  await press(tester, find.descendant(of: dialog, matching: find.text('$day')));
+  await press(tester, find.descendant(of: dialog, matching: find.text('确定')));
+  expect(find.byType(DatePickerDialog), findsNothing);
+}
+
 Finder currencyField(String key) => find.descendant(
   of: find.byKey(Key(key)),
   matching: find.byType(DropdownButtonFormField<String>),
@@ -687,8 +700,39 @@ void main() {
       await go(tester, '/statistics');
 
       await press(tester, find.byKey(const Key('stats-range-custom')));
-      await input(tester, 'stats-custom-start', '2024-02-10');
-      await input(tester, 'stats-custom-end', '2024-02-20');
+      await press(tester, find.byKey(const Key('stats-custom-end-clear')));
+      await press(tester, find.byKey(const Key('stats-custom-apply')));
+      expect(find.text('请选择开始日期和结束日期。'), findsOneWidget);
+      await pickCustomRangeDay(tester, 'stats-custom-start', 20);
+      await pickCustomRangeDay(tester, 'stats-custom-end', 10);
+      await press(tester, find.byKey(const Key('stats-custom-apply')));
+      expect(find.text('开始日期不能晚于结束日期。'), findsOneWidget);
+      await press(tester, find.byKey(const Key('stats-custom-reset')));
+      for (final field in ['stats-custom-start', 'stats-custom-end']) {
+        expect(
+          find.descendant(
+            of: find.byKey(Key(field)),
+            matching: find.text('未选择'),
+          ),
+          findsOneWidget,
+        );
+      }
+      await pickCustomRangeDay(tester, 'stats-custom-start', 10);
+      await pickCustomRangeDay(tester, 'stats-custom-end', 20);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('stats-custom-start')),
+          matching: find.text('2024-02-10'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('stats-custom-end')),
+          matching: find.text('2024-02-20'),
+        ),
+        findsOneWidget,
+      );
       await press(tester, find.byKey(const Key('stats-custom-apply')));
       expect(find.byKey(Key('statistics-group-$c1')), findsOneWidget);
       expect(find.byKey(Key('statistics-group-$c2')), findsNothing);

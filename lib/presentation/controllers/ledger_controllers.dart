@@ -130,6 +130,9 @@ class AccountController extends CommandController {
           ),
         ),
   );
+  Future<bool> reorderAccounts(List<Account> ordered) => perform(
+    () => ref.read(accountServiceProvider).reorder(ReorderAccounts(ordered)),
+  );
   Future<bool> updateOpening(OpeningTransaction old, String amount) => perform(
     () => ref
         .read(accountServiceProvider)
@@ -177,6 +180,10 @@ class CategoryController extends CommandController {
           ),
     );
   }
+
+  Future<bool> reorderCategories(List<Category> ordered) => perform(
+    () => ref.read(categoryServiceProvider).reorder(ReorderCategories(ordered)),
+  );
 
   Future<ReferenceReport?> inspect(String id) => execute(
     () async =>

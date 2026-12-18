@@ -75,6 +75,15 @@ class _OverviewPageState extends ConsumerState<OverviewPage> {
             previousDate(scope.endDateExclusive),
             pattern: preferences.dateFormat,
           );
+          final categories = {
+            for (final category
+                in ref.watch(categoriesProvider).asData?.value ?? [])
+              category.id: category,
+          };
+          final accounts = {
+            for (final row in ref.watch(accountsProvider).asData?.value ?? [])
+              row.account.id: row.account,
+          };
           return PageList(
             children: [
               Text('账本总览', style: theme.textTheme.headlineSmall),
@@ -276,6 +285,8 @@ class _OverviewPageState extends ConsumerState<OverviewPage> {
                     revealAmounts: _revealed,
                     dateFormat: preferences.dateFormat,
                     useGrouping: preferences.useGrouping,
+                    category: categories[transaction.details.categoryId],
+                    account: accounts[transaction.details.accountId],
                   ),
               const SizedBox(height: 16),
               OutlinedButton.icon(

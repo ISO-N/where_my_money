@@ -26,6 +26,11 @@ final class UpdateAccount {
   final AccountDetails details;
 }
 
+final class ReorderAccounts {
+  const ReorderAccounts(this.ordered);
+  final List<Account> ordered;
+}
+
 final class UpdateOpening {
   const UpdateOpening({
     required this.accountId,
@@ -51,6 +56,11 @@ final class UpdateCategory {
   final CategoryId id;
   final Revision expectedRevision;
   final CategoryDetails details;
+}
+
+final class ReorderCategories {
+  const ReorderCategories(this.ordered);
+  final List<Category> ordered;
 }
 
 final class CreateLedger {

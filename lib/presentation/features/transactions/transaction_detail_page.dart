@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../app/di/providers.dart';
 import '../../../domain/value_objects/revision.dart';
+import '../../shared/appearance_catalog.dart';
 import '../../shared/feedback.dart';
 import '../../shared/local_preferences.dart';
 import 'transaction_providers.dart';
@@ -30,23 +31,56 @@ class _TransactionDetailPageState extends ConsumerState<TransactionDetailPage> {
       );
       final accounts = ref.watch(accountsProvider).asData?.value ?? [];
       final categories = ref.watch(categoriesProvider).asData?.value ?? [];
-      String account(String id) =>
-          accounts
-              .where((a) => a.account.id == id)
-              .firstOrNull
-              ?.account
-              .details
-              .name ??
-          id;
       final d = t.details;
+      final primaryAccount = accounts
+          .where((row) => row.account.id == d.accountId)
+          .firstOrNull
+          ?.account;
+      final counterAccount = d.counterAccountId == null
+          ? null
+          : accounts
+                .where((row) => row.account.id == d.counterAccountId)
+                .firstOrNull
+                ?.account;
+      final category = d.categoryId == null
+          ? null
+          : categories.where((row) => row.id == d.categoryId).firstOrNull;
+      Widget appearanceLine({
+        required Key badgeKey,
+        required String iconKey,
+        required int colorArgb,
+        required String text,
+      }) => ListTile(
+        contentPadding: EdgeInsets.zero,
+        leading: AppearanceIconBadge(
+          key: badgeKey,
+          iconKey: iconKey,
+          colorArgb: colorArgb,
+        ),
+        title: Text(text),
+      );
       return PageList(
         children: [
           if (t.metadata.isDeleted)
             const Text('已删除', style: TextStyle(fontWeight: FontWeight.bold)),
           Text('类型：${transactionLabels[d.kind]}'),
-          Text('账户：${account(d.accountId)}'),
+          appearanceLine(
+            badgeKey: const Key('detail-account-badge'),
+            iconKey: primaryAccount?.details.iconKey ?? 'wallet',
+            colorArgb:
+                primaryAccount?.details.colorArgb ?? defaultAppearanceColorArgb,
+            text: '账户：${primaryAccount?.details.name ?? d.accountId}',
+          ),
           if (d.counterAccountId != null)
-            Text('转入账户：${account(d.counterAccountId!)}'),
+            appearanceLine(
+              badgeKey: const Key('detail-counter-account-badge'),
+              iconKey: counterAccount?.details.iconKey ?? 'bank',
+              colorArgb:
+                  counterAccount?.details.colorArgb ??
+                  defaultAppearanceColorArgb,
+              text:
+                  '转入账户：${counterAccount?.details.name ?? d.counterAccountId}',
+            ),
           Text(
             transactionMoney(
               t,
@@ -60,8 +94,11 @@ class _TransactionDetailPageState extends ConsumerState<TransactionDetailPage> {
               onPressed: () => setState(() => _reveal = true),
               child: const Text('临时显示原币金额'),
             ),
-          Text(
-            '分类：${categories.where((c) => c.id == d.categoryId).firstOrNull?.details.name ?? d.categoryId ?? '无（期初）'}',
+          appearanceLine(
+            badgeKey: const Key('detail-category-badge'),
+            iconKey: category?.details.iconKey ?? 'other',
+            colorArgb: category?.details.colorArgb ?? 0xFF757575,
+            text: '分类：${category?.details.name ?? d.categoryId ?? '无（期初）'}',
           ),
           Text(
             '发生时间：${localTimestamp(d.occurredAt, preferences.timezone, dateFormat: preferences.dateFormat)} · ${preferences.timezone}',
