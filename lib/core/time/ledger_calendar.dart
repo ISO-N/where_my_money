@@ -20,10 +20,21 @@ final class LocalDate implements Comparable<LocalDate> {
   final int month;
   final int day;
 
-  LocalDate get next {
-    final date = DateTime.utc(year, month, day + 1);
+  LocalDate get next => addDays(1);
+  LocalDate get previous => addDays(-1);
+
+  LocalDate addDays(int days) {
+    final date = DateTime.utc(year, month, day + days);
     return LocalDate(date.year, date.month, date.day);
   }
+
+  int daysSince(LocalDate other) => DateTime.utc(
+    year,
+    month,
+    day,
+  ).difference(DateTime.utc(other.year, other.month, other.day)).inDays;
+
+  int get weekday => DateTime.utc(year, month, day).weekday;
 
   @override
   int compareTo(LocalDate other) => DateTime.utc(
@@ -33,8 +44,30 @@ final class LocalDate implements Comparable<LocalDate> {
   ).compareTo(DateTime.utc(other.year, other.month, other.day));
 
   @override
+  bool operator ==(Object other) =>
+      other is LocalDate &&
+      year == other.year &&
+      month == other.month &&
+      day == other.day;
+
+  @override
+  int get hashCode => Object.hash(year, month, day);
+
+  @override
   String toString() =>
       '${year.toString().padLeft(4, '0')}-${month.toString().padLeft(2, '0')}-${day.toString().padLeft(2, '0')}';
+}
+
+final class ResolvedLocalTime {
+  const ResolvedLocalTime({
+    required this.scheduledAtMs,
+    required this.skipped,
+    required this.adjusted,
+  });
+
+  final int scheduledAtMs;
+  final bool skipped;
+  final bool adjusted;
 }
 
 final class UtcDateRange {
@@ -82,6 +115,83 @@ final class LedgerCalendar {
     date.month,
     date.day,
   ).millisecondsSinceEpoch;
+
+  /// Resolves a wall-clock time in this IANA zone.
+  ///
+  /// Nonexistent times move to the next valid time on the same local day;
+  /// repeated times select the earlier instant. If the whole local day is
+  /// skipped by a timezone transition, [ResolvedLocalTime.skipped] is true and
+  /// a stable UTC-midnight placeholder is returned for occurrence identity.
+  ResolvedLocalTime resolveLocalDateTime(
+    LocalDate date,
+    int hour,
+    int minute,
+  ) {
+    if (hour < 0 || hour > 23 || minute < 0 || minute > 59) {
+      throw const ValidationFailure(
+        'Invalid local time.',
+        field: 'time',
+      );
+    }
+    final direct = tz.TZDateTime(
+      location,
+      date.year,
+      date.month,
+      date.day,
+      hour,
+      minute,
+    );
+    if (direct.year != date.year ||
+        direct.month != date.month ||
+        direct.day != date.day) {
+      return ResolvedLocalTime(
+        scheduledAtMs: DateTime.utc(
+          date.year,
+          date.month,
+          date.day,
+        ).millisecondsSinceEpoch,
+        skipped: true,
+        adjusted: true,
+      );
+    }
+    final requested = tz.TZDateTime.utc(
+      date.year,
+      date.month,
+      date.day,
+      hour,
+      minute,
+    ).millisecondsSinceEpoch;
+    final offsets = <int>{direct.timeZoneOffset.inMilliseconds};
+    for (final days in const [-3, -1, 0, 1, 3]) {
+      final sample = tz.TZDateTime.fromMillisecondsSinceEpoch(
+        location,
+        direct.millisecondsSinceEpoch + days * Duration.millisecondsPerDay,
+      );
+      offsets.add(sample.timeZoneOffset.inMilliseconds);
+    }
+    int? earliest;
+    for (final offset in offsets) {
+      final candidate = requested - offset;
+      final local = tz.TZDateTime.fromMillisecondsSinceEpoch(location, candidate);
+      if (local.year == date.year &&
+          local.month == date.month &&
+          local.day == date.day &&
+          local.hour == hour &&
+          local.minute == minute &&
+          local.timeZoneOffset.inMilliseconds == offset &&
+          (earliest == null || candidate < earliest)) {
+        earliest = candidate;
+      }
+    }
+    return ResolvedLocalTime(
+      scheduledAtMs: earliest ?? direct.millisecondsSinceEpoch,
+      skipped: false,
+      adjusted:
+          direct.hour != hour ||
+          direct.minute != minute ||
+          (earliest != null && earliest != direct.millisecondsSinceEpoch),
+    );
+  }
 
   UtcDateRange day(LocalDate date) =>
       UtcDateRange(startOfDate(date), startOfDate(date.next));
