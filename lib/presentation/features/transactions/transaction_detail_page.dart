@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/di/providers.dart';
+import '../../../domain/entities/tag.dart';
 import '../../../domain/value_objects/revision.dart';
 import '../../shared/appearance_catalog.dart';
 import '../../shared/feedback.dart';
@@ -31,6 +32,13 @@ class _TransactionDetailPageState extends ConsumerState<TransactionDetailPage> {
       );
       final accounts = ref.watch(accountsProvider).asData?.value ?? [];
       final categories = ref.watch(categoriesProvider).asData?.value ?? [];
+      final allTags = ref.watch(tagsProvider).asData?.value ?? const <Tag>[];
+      final tagIds =
+          ref.watch(transactionTagIdsProvider(widget.id)).asData?.value ??
+          const <String>{};
+      final selectedTags = allTags
+          .where((tag) => tagIds.contains(tag.id))
+          .toList();
       final d = t.details;
       final primaryAccount = accounts
           .where((row) => row.account.id == d.accountId)
@@ -100,6 +108,25 @@ class _TransactionDetailPageState extends ConsumerState<TransactionDetailPage> {
             colorArgb: category?.details.colorArgb ?? 0xFF757575,
             text: '分类：${category?.details.name ?? d.categoryId ?? '无（期初）'}',
           ),
+          const Text('标签', style: TextStyle(fontWeight: FontWeight.w600)),
+          if (selectedTags.isEmpty)
+            const Text('无标签')
+          else
+            Wrap(
+              key: const Key('detail-tags'),
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                for (final tag in selectedTags)
+                  Chip(
+                    label: Text(
+                      tag.details.isHidden
+                          ? '${tag.details.name}（已隐藏）'
+                          : tag.details.name,
+                    ),
+                  ),
+              ],
+            ),
           Text(
             '发生时间：${localTimestamp(d.occurredAt, preferences.timezone, dateFormat: preferences.dateFormat)} · ${preferences.timezone}',
           ),

@@ -260,6 +260,8 @@ class TransactionFeedView extends ConsumerWidget {
       query.accountIds.isNotEmpty ||
       query.categoryIds.isNotEmpty ||
       query.excludedCategoryIds.isNotEmpty ||
+      query.tagFilters.isNotEmpty ||
+      query.noTags ||
       query.amount != null ||
       (query.noteKeyword?.isNotEmpty ?? false);
 
@@ -277,6 +279,8 @@ class TransactionFeedView extends ConsumerWidget {
       if (query.categoryIds.isNotEmpty) '包含分类 ${query.categoryIds.length} 项',
       if (query.excludedCategoryIds.isNotEmpty)
         '排除分类 ${query.excludedCategoryIds.length} 项',
+      if (query.noTags) '无标签',
+      if (query.tagFilters.isNotEmpty) '标签条件 ${query.tagFilters.length} 组',
       if (query.amount != null) '原币金额 ${query.amount!.currencyCode}',
       if (query.noteKeyword?.isNotEmpty == true) '备注关键词',
     ];

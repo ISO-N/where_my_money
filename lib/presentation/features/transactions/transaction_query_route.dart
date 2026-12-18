@@ -12,6 +12,8 @@ const _queryKeys = {
   'accounts',
   'categories',
   'excluded',
+  'tags',
+  'noTags',
   'none',
 };
 
@@ -20,6 +22,10 @@ String encodeTransactionQuery(TransactionQuery query) {
   final accounts = query.accountIds.toList()..sort();
   final categories = query.categoryIds.toList()..sort();
   final excluded = query.excludedCategoryIds.toList()..sort();
+  final tagFilters = [
+    for (final filter in query.tagFilters)
+      '${filter.mode.name}:${(filter.tagIds.toList()..sort()).join(',')}',
+  ].join(';');
   return Uri(
     queryParameters: {
       if (query.timezone != null) 'tz': query.timezone!,
@@ -30,6 +36,8 @@ String encodeTransactionQuery(TransactionQuery query) {
       if (accounts.isNotEmpty) 'accounts': accounts.join(','),
       if (categories.isNotEmpty) 'categories': categories.join(','),
       if (excluded.isNotEmpty) 'excluded': excluded.join(','),
+      if (tagFilters.isNotEmpty) 'tags': tagFilters,
+      if (query.noTags) 'noTags': '1',
       if (query.matchNone) 'none': '1',
     },
   ).query;
@@ -68,6 +76,29 @@ TransactionQuery? decodeTransactionQuery(Map<String, String> parameters) {
     UuidV7.parse(id);
     excluded.add(id);
   }
+  final tagFilters = <TransactionTagFilter>[];
+  final tagText = parameters['tags'];
+  if (tagText != null && tagText.isNotEmpty) {
+    for (final clause in tagText.split(';')) {
+      final separator = clause.indexOf(':');
+      if (separator <= 0 || separator == clause.length - 1) {
+        throw const ValidationFailure('Invalid tag filter.', field: 'tag');
+      }
+      final modeName = clause.substring(0, separator);
+      final mode = TransactionTagMatch.values
+          .where((value) => value.name == modeName)
+          .firstOrNull;
+      if (mode == null) {
+        throw const ValidationFailure('Unknown tag filter mode.', field: 'tag');
+      }
+      tagFilters.add(
+        TransactionTagFilter(
+          mode: mode,
+          tagIds: _csv(clause.substring(separator + 1)).toSet(),
+        ),
+      );
+    }
+  }
   return TransactionQuery(
     timezone: timezoneText == null || timezoneText.isEmpty
         ? null
@@ -79,6 +110,8 @@ TransactionQuery? decodeTransactionQuery(Map<String, String> parameters) {
     accountIds: accountIds,
     categoryIds: categoryIds,
     excludedCategoryIds: excluded,
+    tagFilters: tagFilters,
+    noTags: parameters['noTags'] == '1',
   );
 }
 

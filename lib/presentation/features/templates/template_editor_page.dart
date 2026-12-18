@@ -8,6 +8,7 @@ import '../../../core/money/money_parser.dart';
 import '../../../domain/entities/account.dart';
 import '../../../domain/entities/category.dart';
 import '../../../domain/entities/logical_transaction.dart';
+import '../../../domain/entities/tag.dart';
 import '../../../domain/entities/template.dart';
 import '../../../domain/value_objects/ledger_validation.dart';
 import '../../../domain/value_objects/revision.dart';
@@ -15,6 +16,7 @@ import '../../../domain/value_objects/template_commands.dart';
 import '../../shared/draft_guard.dart';
 import '../../shared/feedback.dart';
 import '../../shared/local_preferences.dart';
+import '../../shared/tag_selector.dart';
 import '../transactions/transaction_widgets.dart';
 import 'template_controller.dart';
 import 'template_formatting.dart';
@@ -30,37 +32,47 @@ class TemplateEditorPage extends ConsumerWidget {
         final preferences = LocalPreferences(settings);
         return asyncContent(ref.watch(accountsProvider), (accountRows) {
           return asyncContent(ref.watch(categoriesProvider), (categories) {
-            final templates =
-                ref.watch(normalTemplatesProvider).asData?.value ?? const [];
-            final old = id == null
-                ? null
-                : templates.where((row) => row.id == id).firstOrNull;
-            if (id != null && old == null) {
-              return Scaffold(
-                appBar: AppBar(title: const Text('普通模板')),
-                body: PageList(
-                  children: [
-                    const Text('模板不存在或已删除。'),
-                    TextButton(
-                      onPressed: () => context.go('/templates'),
-                      child: const Text('返回模板列表'),
-                    ),
-                  ],
+            return asyncContent(ref.watch(tagsProvider), (tags) {
+              final templates =
+                  ref.watch(normalTemplatesProvider).asData?.value ?? const [];
+              final old = id == null
+                  ? null
+                  : templates.where((row) => row.id == id).firstOrNull;
+              if (id != null && old == null) {
+                return Scaffold(
+                  appBar: AppBar(title: const Text('普通模板')),
+                  body: PageList(
+                    children: [
+                      const Text('模板不存在或已删除。'),
+                      TextButton(
+                        onPressed: () => context.go('/templates'),
+                        child: const Text('返回模板列表'),
+                      ),
+                    ],
+                  ),
+                );
+              }
+              Widget form(Set<String> tagIds) => _TemplateForm(
+                key: ValueKey(
+                  old == null
+                      ? 'new-normal-template'
+                      : '${old.id}-${old.metadata.revision}',
                 ),
+                preferences: preferences,
+                old: old,
+                templates: templates,
+                accounts: accountRows.map((row) => row.account).toList(),
+                categories: categories,
+                tags: tags,
+                initialTagIds: tagIds,
               );
-            }
-            return _TemplateForm(
-              key: ValueKey(
-                old == null
-                    ? 'new-normal-template'
-                    : '${old.id}-${old.metadata.revision}',
-              ),
-              preferences: preferences,
-              old: old,
-              templates: templates,
-              accounts: accountRows.map((row) => row.account).toList(),
-              categories: categories,
-            );
+              if (old == null) return form(const {});
+              return asyncContent(
+                ref.watch(templateTagIdsProvider(old.id)),
+                form,
+                title: '普通模板',
+              );
+            });
           });
         }, title: '普通模板');
       }, title: '普通模板');
@@ -73,6 +85,8 @@ class _TemplateForm extends ConsumerStatefulWidget {
     required this.accounts,
     required this.categories,
     required this.templates,
+    required this.tags,
+    required this.initialTagIds,
     this.old,
   });
 
@@ -80,6 +94,8 @@ class _TemplateForm extends ConsumerStatefulWidget {
   final List<Account> accounts;
   final List<Category> categories;
   final List<Template> templates;
+  final List<Tag> tags;
+  final Set<String> initialTagIds;
   final Template? old;
 
   @override
@@ -96,6 +112,7 @@ class _TemplateFormState extends ConsumerState<_TemplateForm> {
   String? _counterAccountId;
   String? _categoryId;
   late bool _hidden;
+  late final Set<String> _tagIds = {...widget.initialTagIds};
   bool _dirty = false;
   Object? _localError;
 
@@ -213,12 +230,13 @@ class _TemplateFormState extends ConsumerState<_TemplateForm> {
     }
     final controller = ref.read(templateControllerProvider.notifier);
     final ok = old == null
-        ? (await controller.create(details)) != null
+        ? (await controller.create(details, tagIds: _tagIds)) != null
         : await controller.update(
             UpdateTemplate(
               id: old!.id,
               expectedRevision: Revision(old!.metadata.revision),
               details: details,
+              tagIds: _tagIds,
             ),
           );
     if (ok && mounted) {
@@ -369,6 +387,17 @@ class _TemplateFormState extends ConsumerState<_TemplateForm> {
               onChanged: state.busy
                   ? null
                   : (value) => change(() => _categoryId = value),
+            ),
+            TagSelector(
+              keyPrefix: 'template-tag',
+              tags: widget.tags,
+              selected: _tagIds,
+              enabled: !state.busy,
+              onChanged: (next) => change(() {
+                _tagIds
+                  ..clear()
+                  ..addAll(next);
+              }),
             ),
             TextField(
               key: const Key('template-note'),

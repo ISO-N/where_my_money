@@ -21,8 +21,10 @@ import '../../data/unit_of_work/drift_ledger_uow.dart';
 import '../../domain/entities/account_snapshot.dart';
 import '../../domain/entities/app_setting.dart';
 import '../../domain/entities/balance_audit.dart';
+import '../../domain/entities/reconciliation.dart';
 import '../../domain/entities/category.dart';
 import '../../domain/entities/exchange_rate.dart';
+import '../../domain/entities/tag.dart';
 import '../../domain/entities/template.dart';
 import '../../domain/ports/ledger_unit_of_work.dart';
 import '../../domain/repositories/account_repository.dart';
@@ -269,6 +271,28 @@ final ledgerCalendarProvider = Provider<AsyncValue<LedgerCalendar>>(
 final accountEditorProvider = FutureProvider.autoDispose
     .family<AccountEditorSnapshot?, String>(
       (ref, id) => ref.watch(accountRepositoryProvider).loadEditor(id),
+    );
+final tagsProvider = StreamProvider<List<Tag>>(
+  (ref) => ref.watch(tagRepositoryProvider).watch(),
+);
+final transactionTagIdsProvider = StreamProvider.autoDispose
+    .family<Set<String>, String>(
+      (ref, id) => ref.watch(tagRepositoryProvider).watchTransactionTagIds(id),
+    );
+final templateTagIdsProvider = StreamProvider.autoDispose
+    .family<Set<String>, String>(
+      (ref, id) => ref.watch(tagRepositoryProvider).watchTemplateTagIds(id),
+    );
+final accountStatementProvider = StreamProvider.autoDispose
+    .family<AccountStatement, AccountStatementQuery>(
+      (ref, query) =>
+          ref.watch(accountReconciliationServiceProvider).watchStatement(query),
+    );
+final unreconciledCountProvider = StreamProvider.autoDispose
+    .family<int, String>(
+      (ref, id) => ref
+          .watch(accountReconciliationServiceProvider)
+          .watchUnreconciledCount(id),
     );
 
 final appBootstrapProvider =

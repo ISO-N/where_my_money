@@ -11,6 +11,7 @@ import '../../../domain/entities/account.dart';
 import '../../../domain/entities/app_setting.dart';
 import '../../../domain/entities/category.dart';
 import '../../../domain/entities/logical_transaction.dart';
+import '../../../domain/entities/tag.dart';
 import '../../../domain/repositories/app_settings_repository.dart';
 import '../../../domain/services/account_service.dart';
 import '../../../domain/services/transaction_service.dart';
@@ -32,6 +33,7 @@ final transactionEditorProvider = FutureProvider.autoDispose
       final ids = ref.read(idGeneratorProvider);
       final accountRepository = ref.read(accountRepositoryProvider);
       final categoryRepository = ref.read(categoryRepositoryProvider);
+      final tagRepository = ref.read(tagRepositoryProvider);
       final service = ref.read(transactionServiceProvider);
       final accountService = ref.read(accountServiceProvider);
       final clock = ref.read(clockProvider);
@@ -65,6 +67,16 @@ final transactionEditorProvider = FutureProvider.autoDispose
           rows.where((s) => s.key == 'ledger.timezone').firstOrNull?.value
               as String? ??
           'Etc/UTC';
+      final tags = await tagRepository.list();
+      Set<String> initialTags = {};
+      if (old != null) {
+        initialTags = await tagRepository.watchTransactionTagIds(old.id).first;
+      } else if (draft != null) {
+        final storedTags = (draft.value as Map?)?['tagIds'];
+        if (storedTags is List) {
+          initialTags = storedTags.whereType<String>().toSet();
+        }
+      }
       final controller = TransactionEditorController(
         id: old?.id ?? request.draftId ?? ids.generate().value,
         old: old,
@@ -73,6 +85,8 @@ final transactionEditorProvider = FutureProvider.autoDispose
         timezone: timezone,
         accounts: await accountRepository.list(),
         categories: await categoryRepository.list(),
+        tags: tags,
+        initialTagIds: initialTags,
         accountId: request.accountId,
         initialKind: request.kind,
         settings: settings,
@@ -95,13 +109,16 @@ class TransactionEditorController extends ChangeNotifier {
     required this.timezone,
     required List<Account> accounts,
     required List<Category> categories,
+    this.tags = const [],
+    Set<String> initialTagIds = const {},
     required this.settings,
     required this.service,
     required this.accountService,
     required Clock clock,
     String? accountId,
     TransactionKind? initialKind,
-  }) : _draft = draft {
+  }) : _draft = draft,
+       tagIds = {...initialTagIds} {
     final stored = draft?.value as Map? ?? {};
     final d = old?.details;
     kind =
@@ -157,6 +174,15 @@ class TransactionEditorController extends ChangeNotifier {
       categoryId = null;
       notice = '分类已失效或与类型不符，请重新选择。';
     }
+    final liveTags = tags
+        .where((tag) => !tag.metadata.isDeleted)
+        .map((tag) => tag.id)
+        .toSet();
+    final missingTags = tagIds.where((id) => !liveTags.contains(id)).toList();
+    if (missingTags.isNotEmpty) {
+      tagIds.removeAll(missingTags);
+      notice = '部分标签已失效，已从草稿或历史选择中移除。';
+    }
   }
   final String id;
   final LogicalTransaction? old;
@@ -164,6 +190,8 @@ class TransactionEditorController extends ChangeNotifier {
   final AppSettingsRepository settings;
   final TransactionService service;
   final AccountService accountService;
+  final List<Tag> tags;
+  final Set<String> tagIds;
   AppSetting? _draft;
   Future<void> _pending = Future.value();
   CreateTransaction? _fixed;
@@ -207,6 +235,13 @@ class TransactionEditorController extends ChangeNotifier {
         ((!c.details.isHidden && !p.details.isHidden) ||
             (old?.details.categoryId == c.id && categoryId == c.id));
   }).toList();
+  List<Tag> selectableTags(List<Tag> rows) => rows
+      .where(
+        (tag) =>
+            !tag.metadata.isDeleted &&
+            (!tag.details.isHidden || tagIds.contains(tag.id)),
+      )
+      .toList();
 
   void change(void Function() action, List<Account> accounts) {
     if (locked) return;
@@ -255,6 +290,7 @@ class TransactionEditorController extends ChangeNotifier {
       'utcOffsetMinutes': LedgerCalendar(timezone).offsetMinutesAt(occurredAt),
       'note': note,
       'hideAmount': hideAmount,
+      'tagIds': tagIds.toList()..sort(),
     }..removeWhere((key, value) => value == null);
   }
 
@@ -303,6 +339,7 @@ class TransactionEditorController extends ChangeNotifier {
               accountId: old!.details.accountId,
               expectedRevision: Revision(old!.metadata.revision),
               amountMinor: parse(amount),
+              tagIds: tagIds,
             ),
           ),
         );
@@ -338,11 +375,21 @@ class TransactionEditorController extends ChangeNotifier {
           scheduledOccurrenceId: old?.details.scheduledOccurrenceId,
         );
         if (old == null) {
-          _fixed ??= CreateTransaction(id: id, details: details, draftId: id);
+          _fixed ??= CreateTransaction(
+            id: id,
+            details: details,
+            draftId: id,
+            tagIds: tagIds,
+          );
           receipt = _unwrap(await service.create(_fixed!));
         } else {
           receipt = _unwrap(
-            await service.update(id, Revision(old!.metadata.revision), details),
+            await service.update(
+              id,
+              Revision(old!.metadata.revision),
+              details,
+              tagIds: tagIds,
+            ),
           );
         }
         // Preference failure must never turn a committed transaction into failure.

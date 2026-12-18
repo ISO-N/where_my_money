@@ -9,6 +9,7 @@ import '../../domain/entities/account.dart';
 import '../../domain/entities/app_setting.dart';
 import '../../domain/entities/category.dart';
 import '../../domain/value_objects/ledger_commands.dart';
+import '../../domain/value_objects/reconciliation_commands.dart';
 import '../../domain/value_objects/reference_report.dart';
 import '../../domain/value_objects/revision.dart';
 
@@ -21,6 +22,10 @@ final class CommandState {
 abstract class CommandController extends Notifier<CommandState> {
   @override
   CommandState build() => const CommandState();
+  void reset() {
+    state = const CommandState();
+  }
+
   Future<T?> execute<T>(
     Future<Result<T, LedgerFailure>> Function() command,
   ) async {
@@ -152,6 +157,17 @@ class AccountController extends CommandController {
     () => ref
         .read(accountServiceProvider)
         .delete(old.id, Revision(old.metadata.revision)),
+  );
+  Future<bool> advanceReconciled(Account account, int timestamp) => perform(
+    () => ref
+        .read(accountReconciliationServiceProvider)
+        .advance(
+          AdvanceAccountReconciliation(
+            accountId: account.id,
+            expectedRevision: Revision(account.metadata.revision),
+            reconciledUntilAt: timestamp,
+          ),
+        ),
   );
 }
 
