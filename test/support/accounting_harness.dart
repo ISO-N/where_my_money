@@ -85,10 +85,12 @@ final class AccountingHarness {
     TransactionDetails d, {
     String? id,
     String? draftId,
+    Set<String> tagIds = const {},
   }) => CreateTransaction(
     id: id ?? ledger.ids.generate().value,
     details: d,
     draftId: draftId,
+    tagIds: tagIds,
   );
   Future<LogicalTransaction> read(String id) async =>
       (await ledger.uow.run<LogicalTransaction?>((tx) => tx.transaction(id)))!;

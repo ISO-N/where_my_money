@@ -298,9 +298,13 @@ final class StatisticsService {
         case TransactionKind.opening:
           break;
         case TransactionKind.income:
-          bucket.income.add(_value(transaction, quotes));
+          final value = _value(transaction, quotes);
+          bucket.income.add(value);
+          bucket.inflows.add(value);
         case TransactionKind.expense:
-          bucket.expense.add(_value(transaction, quotes));
+          final value = _value(transaction, quotes);
+          bucket.expense.add(value);
+          bucket.outflows.add(value);
         case TransactionKind.transfer:
           final sourceSelected = scope.accountIds.contains(details.accountId);
           final targetId = details.counterAccountId;

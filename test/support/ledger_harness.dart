@@ -79,6 +79,8 @@ final class LedgerHarness {
     int amount = 0,
     AccountNature nature = AccountNature.asset,
     AccountType type = AccountType.cash,
+    int openingTime = 12345,
+    int openingUtcOffsetMinutes = 480,
   }) async => success(
     await accounts.create(
       CreateAccountWithOpening(
@@ -88,9 +90,9 @@ final class LedgerHarness {
           nature: nature,
           accountType: type,
         ),
-        occurredAt: 12345,
+        occurredAt: openingTime,
         openingAmountMinor: amount,
-        utcOffsetMinutes: 480,
+        utcOffsetMinutes: openingUtcOffsetMinutes,
       ),
     ),
   );
