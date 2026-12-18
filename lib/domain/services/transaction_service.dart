@@ -89,11 +89,7 @@ final class TransactionService {
         'Scheduled creation requires the occurrence workflow.',
       );
     }
-    await _validate(
-      tx,
-      command.details,
-      checkVisibility: !allowScheduled,
-    );
+    await _validate(tx, command.details, checkVisibility: !allowScheduled);
     AppSetting? draft;
     if (consumeDraft && command.draftId != null) {
       UuidV7.parse(command.draftId!);

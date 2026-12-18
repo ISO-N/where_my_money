@@ -122,16 +122,9 @@ final class LedgerCalendar {
   /// repeated times select the earlier instant. If the whole local day is
   /// skipped by a timezone transition, [ResolvedLocalTime.skipped] is true and
   /// a stable UTC-midnight placeholder is returned for occurrence identity.
-  ResolvedLocalTime resolveLocalDateTime(
-    LocalDate date,
-    int hour,
-    int minute,
-  ) {
+  ResolvedLocalTime resolveLocalDateTime(LocalDate date, int hour, int minute) {
     if (hour < 0 || hour > 23 || minute < 0 || minute > 59) {
-      throw const ValidationFailure(
-        'Invalid local time.',
-        field: 'time',
-      );
+      throw const ValidationFailure('Invalid local time.', field: 'time');
     }
     final direct = tz.TZDateTime(
       location,
@@ -172,7 +165,10 @@ final class LedgerCalendar {
     int? earliest;
     for (final offset in offsets) {
       final candidate = requested - offset;
-      final local = tz.TZDateTime.fromMillisecondsSinceEpoch(location, candidate);
+      final local = tz.TZDateTime.fromMillisecondsSinceEpoch(
+        location,
+        candidate,
+      );
       if (local.year == date.year &&
           local.month == date.month &&
           local.day == date.day &&

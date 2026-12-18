@@ -1,14 +1,18 @@
 import 'package:drift/drift.dart';
 
+import '../../../core/errors/app_failure.dart';
+import '../../../core/time/ledger_calendar.dart';
 import '../../../domain/entities/account.dart' as domain;
 import '../../../domain/entities/exchange_rate.dart' as domain;
 import '../../../domain/value_objects/positive_rational.dart';
 import '../../../domain/entities/app_setting.dart' as domain;
 import '../../../domain/entities/category.dart' as domain;
 import '../../../domain/entities/logical_transaction.dart' as domain;
+import '../../../domain/entities/template.dart' as domain;
 import '../../../domain/entities/balance_audit.dart';
 import '../../../domain/value_objects/reference_report.dart';
 import '../../../domain/value_objects/revision.dart';
+import '../../../domain/value_objects/schedule_rule.dart';
 import '../app_database.dart';
 
 RowMetadata readMetadata(QueryRow row) => RowMetadata(
@@ -99,6 +103,84 @@ domain.LogicalTransaction readTransaction(QueryRow row) =>
       ),
     );
 
+domain.Template readTemplate(QueryRow row) {
+  final templateKind = domain.TemplateKind.values.byName(
+    row.read<String>('template_kind'),
+  );
+  final timezone = row.readNullable<String>('schedule_timezone');
+  final startsAt = row.readNullable<int>('starts_at');
+  final endsAt = row.readNullable<int>('ends_at');
+  final ruleJson = row.readNullable<String>('schedule_rule_json');
+  ScheduleRule? rule;
+  if (ruleJson != null && timezone != null && startsAt != null) {
+    rule = ScheduleRule.decode(
+      ruleJson,
+      timezone: timezone,
+      startsAtMs: startsAt,
+      endsAtMs: endsAt,
+    );
+  }
+  return domain.Template(
+    metadata: readMetadata(row),
+    details: domain.TemplateDetails(
+      name: row.read<String>('name'),
+      templateKind: templateKind,
+      transactionKind: domain.TransactionKind.values.byName(
+        row.read<String>('transaction_kind'),
+      ),
+      accountId: row.read<String>('account_id'),
+      currencyCode: row.read<String>('currency_code'),
+      amountMinor: row.read<int>('amount_minor'),
+      counterAccountId: row.readNullable<String>('counter_account_id'),
+      counterCurrencyCode: row.readNullable<String>('counter_currency_code'),
+      counterAmountMinor: row.readNullable<int>('counter_amount_minor'),
+      categoryId: row.read<String>('category_id'),
+      note: row.read<String>('note'),
+      sortOrder: row.read<int>('sort_order'),
+      isHidden: row.read<int>('is_hidden') == 1,
+      scheduleEnabled: row.read<int>('schedule_enabled') == 1,
+      scheduleRule: rule,
+      scheduleTimezone: timezone,
+      startsAt: startsAt,
+      endsAt: endsAt,
+      ruleVersion: row.read<int>('rule_version'),
+      scannedThroughLocalDate: _readLocalDate(
+        row.readNullable<String>('scanned_through_local_date'),
+      ),
+    ),
+  );
+}
+
+domain.Occurrence readOccurrence(QueryRow row) => domain.Occurrence(
+  metadata: readMetadata(row),
+  details: domain.OccurrenceDetails(
+    templateId: row.read<String>('template_id'),
+    scheduledLocalDate: _readLocalDate(
+      row.read<String>('scheduled_local_date'),
+    )!,
+    slotKey: row.read<String>('slot_key'),
+    scheduledAt: row.read<int>('scheduled_at'),
+    timezoneName: row.read<String>('timezone_name'),
+    ruleVersion: row.read<int>('rule_version'),
+    status: domain.OccurrenceStatus.values.byName(row.read<String>('status')),
+    attemptCount: row.read<int>('attempt_count'),
+    lastErrorCode: row.readNullable<String>('last_error_code'),
+  ),
+);
+
+LocalDate? _readLocalDate(String? value) {
+  if (value == null) return null;
+  final match = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(value);
+  if (match == null) {
+    throw const IntegrityFailure('Stored local date is malformed.');
+  }
+  return LocalDate(
+    int.parse(match.group(1)!),
+    int.parse(match.group(2)!),
+    int.parse(match.group(3)!),
+  );
+}
+
 /// Raw bound reads and row mapping. No business mutations are exposed here.
 final class LedgerDao {
   LedgerDao(this.db, {void Function()? ensureActive})
@@ -111,6 +193,89 @@ final class LedgerDao {
     final rows = await _rows('SELECT * FROM transactions WHERE id = ?', [id]);
     return rows.isEmpty ? null : readTransaction(rows.single);
   }
+
+  Future<domain.LogicalTransaction?> transactionByOccurrence(
+    String occurrenceId,
+  ) async {
+    final rows = await _rows(
+      'SELECT * FROM transactions WHERE scheduled_occurrence_id = ?',
+      [occurrenceId],
+    );
+    return rows.isEmpty ? null : readTransaction(rows.single);
+  }
+
+  Future<domain.Template?> template(String id) async {
+    final rows = await _rows('SELECT * FROM templates WHERE id = ?', [id]);
+    return rows.isEmpty ? null : readTemplate(rows.single);
+  }
+
+  Future<List<domain.Template>> templates({
+    bool includeDeleted = false,
+  }) async => (await _rows(
+    'SELECT * FROM templates ${includeDeleted ? '' : 'WHERE deleted_at IS NULL '}ORDER BY template_kind, sort_order, id',
+  )).map(readTemplate).toList();
+
+  Future<domain.Occurrence?> occurrence(String id) async {
+    final rows = await _rows(
+      'SELECT * FROM scheduled_occurrences WHERE id = ?',
+      [id],
+    );
+    return rows.isEmpty ? null : readOccurrence(rows.single);
+  }
+
+  Future<domain.Occurrence?> occurrenceByKey(
+    String templateId,
+    LocalDate scheduledLocalDate,
+    String slotKey,
+  ) async {
+    final rows = await _rows(
+      'SELECT * FROM scheduled_occurrences WHERE template_id = ? AND scheduled_local_date = ? AND slot_key = ?',
+      [templateId, scheduledLocalDate.toString(), slotKey],
+    );
+    return rows.isEmpty ? null : readOccurrence(rows.single);
+  }
+
+  Future<List<domain.Occurrence>> occurrences({
+    String? templateId,
+    bool includeDeleted = false,
+    Set<domain.OccurrenceStatus>? statuses,
+  }) async {
+    final where = <String>[];
+    final variables = <String>[];
+    if (!includeDeleted) where.add('deleted_at IS NULL');
+    if (templateId != null) {
+      where.add('template_id = ?');
+      variables.add(templateId);
+    }
+    if (statuses != null) {
+      if (statuses.isEmpty) return const [];
+      final placeholders = List.filled(statuses.length, '?').join(',');
+      where.add('status IN ($placeholders)');
+      variables.addAll(statuses.map((status) => status.name));
+    }
+    final clause = where.isEmpty ? '' : 'WHERE ${where.join(' AND ')} ';
+    return (await _rows(
+      'SELECT * FROM scheduled_occurrences ${clause}ORDER BY scheduled_at DESC, id DESC',
+      variables,
+    )).map(readOccurrence).toList();
+  }
+
+  Future<List<domain.Occurrence>> dueOccurrences(int nowMs) async =>
+      (await _rows(
+        "SELECT * FROM scheduled_occurrences WHERE deleted_at IS NULL AND status = 'pending' AND scheduled_at <= ? ORDER BY scheduled_at, id",
+        [nowMs],
+      )).map(readOccurrence).toList();
+
+  Future<List<RowMetadata>> templateTagRelations(String templateId) async =>
+      (await _rows(
+        'SELECT * FROM template_tags WHERE template_id = ? AND deleted_at IS NULL ORDER BY id',
+        [templateId],
+      )).map(readMetadata).toList();
+
+  Future<List<String>> templateTagIds(String templateId) async => (await _rows(
+    'SELECT r.tag_id FROM template_tags r JOIN tags g ON g.id = r.tag_id WHERE r.template_id = ? AND r.deleted_at IS NULL AND g.deleted_at IS NULL ORDER BY r.tag_id',
+    [templateId],
+  )).map((row) => row.read<String>('tag_id')).toList();
 
   Future<LedgerSnapshot> auditSnapshot() async {
     _ensureActive();
@@ -233,10 +398,13 @@ final class LedgerDao {
     );
   }
 
-  Future<List<QueryRow>> _rows(String sql, [List<String> values = const []]) {
+  Future<List<QueryRow>> _rows(String sql, [List<Object?> values = const []]) {
     _ensureActive();
     return db
-        .customSelect(sql, variables: values.map(Variable.new).toList())
+        .customSelect(
+          sql,
+          variables: values.map((value) => Variable<Object>(value)).toList(),
+        )
         .get();
   }
 

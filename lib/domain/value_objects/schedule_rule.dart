@@ -127,15 +127,14 @@ final class ScheduleRule {
       'monthDays': monthDays.toList()..sort(),
     if (frequency == ScheduleFrequency.yearly)
       'yearlyDates': [
-        for (final date in (yearlyDates.toList()
-          ..sort((left, right) {
-            final month = left.month.compareTo(right.month);
-            return month != 0 ? month : left.day.compareTo(right.day);
-          })))
+        for (final date
+            in (yearlyDates.toList()..sort((left, right) {
+              final month = left.month.compareTo(right.month);
+              return month != 0 ? month : left.day.compareTo(right.day);
+            })))
           {'month': date.month, 'day': date.day},
       ],
-    if (frequency == ScheduleFrequency.everyNDays)
-      'intervalDays': intervalDays,
+    if (frequency == ScheduleFrequency.everyNDays) 'intervalDays': intervalDays,
     'monthEndPolicy': monthEndPolicy.name,
     'startDate': startDate.toString(),
     'endDate': endDate?.toString(),
@@ -182,17 +181,20 @@ final class ScheduleRule {
     }
     final hour = _optionalInt(raw, 'hour') ?? fallbackTime.hour;
     final minute = _optionalInt(raw, 'minute') ?? fallbackTime.minute;
-    final weekdays = _intSet(raw['weekdays']) ??
+    final weekdays =
+        _intSet(raw['weekdays']) ??
         (frequency == ScheduleFrequency.weekly
             ? {fallbackStart.weekday}
             : const {});
-    final monthDays = _intSet(raw['monthDays']) ??
+    final monthDays =
+        _intSet(raw['monthDays']) ??
         (raw['day'] is int
             ? {raw['day']! as int}
             : frequency == ScheduleFrequency.monthly
             ? {fallbackStart.day}
             : const {});
-    final yearlyDates = _yearDates(raw) ??
+    final yearlyDates =
+        _yearDates(raw) ??
         (frequency == ScheduleFrequency.yearly
             ? {YearMonthDay(fallbackStart.month, fallbackStart.day)}
             : const {});
@@ -292,13 +294,9 @@ final class ScheduleRule {
     return result;
   }
 
-  ScheduleResolution resolve(
-    LocalDate date,
-    String timezoneName,
-  ) {
-    final resolved = LedgerCalendar(
-      timezoneName,
-    ).resolveLocalDateTime(date, hour, minute);
+  ScheduleResolution resolve(LocalDate date, String timezoneName) {
+    final resolved = LedgerCalendar(timezoneName)
+        .resolveLocalDateTime(date, hour, minute);
     return ScheduleResolution(
       localDate: date,
       scheduledAtMs: resolved.scheduledAtMs,
@@ -339,7 +337,10 @@ void _validate({
     );
   }
   if (hour < 0 || hour > 23 || minute < 0 || minute > 59) {
-    throw const ValidationFailure('Invalid schedule local time.', field: 'time');
+    throw const ValidationFailure(
+      'Invalid schedule local time.',
+      field: 'time',
+    );
   }
   switch (frequency) {
     case ScheduleFrequency.daily:
@@ -353,9 +354,7 @@ void _validate({
       }
     case ScheduleFrequency.monthly:
       if (monthDays.isEmpty ||
-          monthDays.any(
-            (day) => day == 0 || day > 31 || day < -28,
-          )) {
+          monthDays.any((day) => day == 0 || day > 31 || day < -28)) {
         throw const ValidationFailure(
           'Monthly schedule needs days 1..31 or -28..-1.',
           field: 'scheduleRule',
@@ -472,10 +471,7 @@ T _enumValue<T extends Enum>(
   if (name == null) return fallback;
   final result = values.where((value) => value.name == name).firstOrNull;
   if (result == null) {
-    throw ValidationFailure(
-      'Unsupported $field value: $name.',
-      field: field,
-    );
+    throw ValidationFailure('Unsupported $field value: $name.', field: field);
   }
   return result;
 }

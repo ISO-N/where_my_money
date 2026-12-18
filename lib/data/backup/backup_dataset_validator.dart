@@ -6,6 +6,7 @@ import '../../core/text/name_normalizer.dart';
 import '../../core/time/ledger_calendar.dart';
 import '../../domain/value_objects/currency.dart';
 import '../../domain/value_objects/ledger_validation.dart';
+import '../../domain/value_objects/schedule_rule.dart';
 import '../../domain/value_objects/settings_policy.dart';
 import 'backup_codec.dart';
 import 'backup_table_specs.dart';
@@ -419,14 +420,21 @@ void _validateTemplates(
     }
     final kind = _string(row, 'transaction_kind');
     final templateKind = _string(row, 'template_kind');
+    final scheduleEnabled = _integer(row, 'schedule_enabled');
     if (!{'income', 'expense', 'transfer'}.contains(kind) ||
         !{'normal', 'scheduled'}.contains(templateKind) ||
         _string(row, 'note').contains(String.fromCharCode(0)) ||
         _string(row, 'note').runes.length > 1000 ||
         !{0, 1}.contains(_integer(row, 'is_hidden')) ||
-        !{0, 1}.contains(_integer(row, 'schedule_enabled')) ||
+        !{0, 1}.contains(scheduleEnabled) ||
         _integer(row, 'rule_version') < 1) {
       throw BackupIncompatible('Template $id has an invalid kind.');
+    }
+    final starts = _nullableInteger(row, 'starts_at');
+    final ends = _nullableInteger(row, 'ends_at');
+    if ((starts != null && starts < 0) ||
+        (ends != null && (starts == null || ends < starts))) {
+      throw BackupIncompatible('Template $id has an invalid schedule range.');
     }
     final accountId = _string(row, 'account_id');
     final currency = _currency(
@@ -505,35 +513,39 @@ void _validateTemplates(
         'Live template $id references a deleted category.',
       );
     }
-    if (templateKind == 'scheduled') {
+    if (templateKind == 'normal') {
+      if (scheduleEnabled != 0 ||
+          row['schedule_rule_json'] != null ||
+          row['schedule_timezone'] != null ||
+          starts != null ||
+          ends != null ||
+          row['scanned_through_local_date'] != null) {
+        throw BackupIncompatible(
+          'Normal template $id contains schedule fields.',
+        );
+      }
+    } else {
       final timezone = _nullableString(row, 'schedule_timezone');
       final rule = _nullableString(row, 'schedule_rule_json');
-      if (timezone == null ||
-          rule == null ||
-          _nullableInteger(row, 'starts_at') == null) {
+      if (timezone == null || rule == null || starts == null) {
         throw BackupIncompatible('Scheduled template $id is incomplete.');
       }
       try {
-        LedgerCalendar(timezone);
-        final decoded = jsonDecode(rule);
-        if (decoded is! Map) {
-          throw const FormatException('Schedule rule must be an object.');
-        }
+        ScheduleRule.decode(
+          rule,
+          timezone: timezone,
+          startsAtMs: starts,
+          endsAtMs: ends,
+        );
       } on Object catch (error) {
         throw BackupIncompatible(
           'Scheduled template $id has invalid schedule data.',
           cause: error,
         );
       }
-      if (_integer(row, 'schedule_enabled') != 1) {
+      if (scheduleEnabled != 1) {
         throw BackupIncompatible('Scheduled template $id is not enabled.');
       }
-    }
-    final starts = _nullableInteger(row, 'starts_at');
-    final ends = _nullableInteger(row, 'ends_at');
-    if ((starts != null && starts < 0) ||
-        (ends != null && (starts == null || ends < starts))) {
-      throw BackupIncompatible('Template $id has an invalid schedule range.');
     }
     final scanned = _nullableString(row, 'scanned_through_local_date');
     if (scanned != null) {
@@ -554,9 +566,12 @@ void _validateOccurrences(
     if (template == null) {
       throw BackupIncompatible('Occurrence $id has a missing template.');
     }
-    if (_live(row) && !_live(template)) {
+    final status = _string(row, 'status');
+    if (_live(row) &&
+        !_live(template) &&
+        (status == 'pending' || status == 'failed')) {
       throw BackupIncompatible(
-        'Live occurrence $id references a deleted template.',
+        'Unfinished occurrence $id references a deleted template.',
       );
     }
     _localDate(
@@ -581,7 +596,7 @@ void _validateOccurrences(
           'skipped',
           'failed',
           'cancelled',
-        }.contains(_string(row, 'status'))) {
+        }.contains(status)) {
       throw BackupIncompatible('Occurrence $id has invalid fields.');
     }
   }

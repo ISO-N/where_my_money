@@ -117,10 +117,7 @@ final class ScheduleService {
     var failed = 0;
     var noOp = 0;
     for (final occurrence in due) {
-      final outcome = await _attemptOccurrence(
-        occurrence.id,
-        manual: false,
-      );
+      final outcome = await _attemptOccurrence(occurrence.id, manual: false);
       if (outcome.createdTransaction) {
         applied++;
       } else if (outcome.status == OccurrenceStatus.failed) {
@@ -261,17 +258,15 @@ final class ScheduleService {
 
   Future<Result<OccurrenceActionResult, LedgerFailure>> retryOccurrence(
     String occurrenceId,
-  ) => ledgerResult(
-    () async {
-      final outcome = await _attemptOccurrence(occurrenceId, manual: true);
-      return OccurrenceActionResult(
-        occurrenceId: occurrenceId,
-        status: outcome.status,
-        createdTransaction: outcome.createdTransaction,
-        transactionId: outcome.transactionId,
-      );
-    },
-  );
+  ) => ledgerResult(() async {
+    final outcome = await _attemptOccurrence(occurrenceId, manual: true);
+    return OccurrenceActionResult(
+      occurrenceId: occurrenceId,
+      status: outcome.status,
+      createdTransaction: outcome.createdTransaction,
+      transactionId: outcome.transactionId,
+    );
+  });
 
   Future<Result<void, LedgerFailure>> skipOccurrence(
     String occurrenceId,
@@ -313,51 +308,53 @@ final class ScheduleService {
     }),
   );
 
-  Future<List<ScheduledForecastEntry>> upcomingForecast({
-    int limit = 60,
-  }) => unitOfWork.run((tx) async {
-    final nowMs = tx.prepareMutation([]).timeMs;
-    final templates = (await tx.templates())
-        .where(
-          (row) =>
-              row.details.templateKind == TemplateKind.scheduled &&
-              row.details.scheduleEnabled &&
-              row.details.scheduleRule != null &&
-              row.details.scheduleTimezone != null,
-        )
-        .toList();
-    final entries = <ScheduledForecastEntry>[];
-    for (final template in templates) {
-      final rule = template.details.scheduleRule!;
-      final timezone = template.details.scheduleTimezone!;
-      final calendar = LedgerCalendar(timezone);
-      final today = calendar.localDateAt(nowMs);
-      final horizon = today.addDays(_forecastHorizonDays);
-      final end = rule.endDate != null && rule.endDate!.compareTo(horizon) < 0
-          ? rule.endDate!
-          : horizon;
-      final dates = rule.datesInRange(today, end).take(limit);
-      for (final date in dates) {
-        final resolved = rule.resolve(date, timezone);
-        entries.add(
-          ScheduledForecastEntry(
-            template: template,
-            localDate: date,
-            scheduledAt: resolved.scheduledAtMs,
-            skipped: resolved.skipped,
-            reasonCode: resolved.reasonCode,
-          ),
-        );
-      }
-    }
-    entries.sort((left, right) {
-      final time = left.scheduledAt.compareTo(right.scheduledAt);
-      if (time != 0) return time;
-      final template = left.template.id.compareTo(right.template.id);
-      return template != 0 ? template : left.localDate.compareTo(right.localDate);
-    });
-    return entries.take(limit).toList();
-  });
+  Future<List<ScheduledForecastEntry>> upcomingForecast({int limit = 60}) =>
+      unitOfWork.run((tx) async {
+        final nowMs = tx.prepareMutation([]).timeMs;
+        final templates = (await tx.templates())
+            .where(
+              (row) =>
+                  row.details.templateKind == TemplateKind.scheduled &&
+                  row.details.scheduleEnabled &&
+                  row.details.scheduleRule != null &&
+                  row.details.scheduleTimezone != null,
+            )
+            .toList();
+        final entries = <ScheduledForecastEntry>[];
+        for (final template in templates) {
+          final rule = template.details.scheduleRule!;
+          final timezone = template.details.scheduleTimezone!;
+          final calendar = LedgerCalendar(timezone);
+          final today = calendar.localDateAt(nowMs);
+          final horizon = today.addDays(_forecastHorizonDays);
+          final end =
+              rule.endDate != null && rule.endDate!.compareTo(horizon) < 0
+              ? rule.endDate!
+              : horizon;
+          final dates = rule.datesInRange(today, end).take(limit);
+          for (final date in dates) {
+            final resolved = rule.resolve(date, timezone);
+            entries.add(
+              ScheduledForecastEntry(
+                template: template,
+                localDate: date,
+                scheduledAt: resolved.scheduledAtMs,
+                skipped: resolved.skipped,
+                reasonCode: resolved.reasonCode,
+              ),
+            );
+          }
+        }
+        entries.sort((left, right) {
+          final time = left.scheduledAt.compareTo(right.scheduledAt);
+          if (time != 0) return time;
+          final template = left.template.id.compareTo(right.template.id);
+          return template != 0
+              ? template
+              : left.localDate.compareTo(right.localDate);
+        });
+        return entries.take(limit).toList();
+      });
 
   Future<_PostingOutcome> _attemptOccurrence(
     String occurrenceId, {
@@ -493,9 +490,8 @@ final class ScheduleService {
       ),
     );
     final stamp = tx.prepareMutation([occurrence.metadata]);
-    await TransactionService(
-      unitOfWork,
-    ).createOccurrenceInTransaction(tx, transaction, stamp);
+    await TransactionService(unitOfWork)
+        .createOccurrenceInTransaction(tx, transaction, stamp);
     for (final tagId in await tx.templateTagIds(template.id)) {
       await tx.insertTransactionTag(
         ids.generate().value,

@@ -5,11 +5,13 @@ import 'package:drift/drift.dart' show Variable;
 import '../../core/errors/app_failure.dart';
 import '../../core/text/name_normalizer.dart';
 import '../../core/time/clock.dart';
+import '../../core/time/ledger_calendar.dart';
 import '../../domain/entities/account.dart' as domain;
 import '../../domain/entities/exchange_rate.dart' as domain;
 import '../../domain/entities/app_setting.dart' as domain;
 import '../../domain/entities/category.dart' as domain;
 import '../../domain/entities/logical_transaction.dart' as domain;
+import '../../domain/entities/template.dart' as domain;
 import '../../domain/entities/balance_audit.dart';
 import '../../domain/ports/ledger_unit_of_work.dart';
 import '../../domain/value_objects/reference_report.dart';
@@ -258,6 +260,20 @@ final class DriftLedgerTx implements LedgerTx {
   Future<List<RowMetadata>> transactionTagRelations(String transactionId) =>
       dao.transactionTagRelations(transactionId);
   @override
+  Future<domain.LogicalTransaction?> transactionByOccurrence(
+    String occurrenceId,
+  ) => dao.transactionByOccurrence(occurrenceId);
+  @override
+  Future<void> insertTransactionTag(
+    String id,
+    String transactionId,
+    String tagId,
+    MutationStamp stamp,
+  ) => writer.insert(BusinessTable.transactionTags, id, {
+    'transaction_id': transactionId,
+    'tag_id': tagId,
+  }, stamp);
+  @override
   Future<void> deleteTransactionTag(
     RowMetadata relation,
     MutationStamp stamp,
@@ -486,5 +502,151 @@ final class DriftLedgerTx implements LedgerTx {
     {},
     stamp,
     deleted: true,
+  );
+
+  Map<String, Object?> _templateFields(domain.TemplateDetails value) => {
+    'name': validateName(value.name),
+    'template_kind': value.templateKind.name,
+    'transaction_kind': value.transactionKind.name,
+    'account_id': value.accountId,
+    'currency_code': value.currencyCode,
+    'amount_minor': value.amountMinor,
+    'counter_account_id': value.counterAccountId,
+    'counter_currency_code': value.counterCurrencyCode,
+    'counter_amount_minor': value.counterAmountMinor,
+    'category_id': value.categoryId,
+    'note': value.note,
+    'sort_order': value.sortOrder,
+    'is_hidden': value.isHidden ? 1 : 0,
+    'schedule_enabled': value.scheduleEnabled ? 1 : 0,
+    'schedule_rule_json': value.scheduleRule?.encode(),
+    'schedule_timezone': value.scheduleTimezone,
+    'starts_at': value.startsAt,
+    'ends_at': value.endsAt,
+    'rule_version': value.ruleVersion,
+    'scanned_through_local_date': value.scannedThroughLocalDate?.toString(),
+  };
+
+  @override
+  Future<domain.Template?> template(String id) => dao.template(id);
+  @override
+  Future<List<domain.Template>> templates({bool includeDeleted = false}) =>
+      dao.templates(includeDeleted: includeDeleted);
+  @override
+  Future<void> insertTemplate(
+    String id,
+    domain.TemplateDetails details,
+    MutationStamp stamp,
+  ) => writer.insert(
+    BusinessTable.templates,
+    id,
+    _templateFields(details),
+    stamp,
+  );
+  @override
+  Future<void> updateTemplate(
+    domain.Template old,
+    domain.TemplateDetails details,
+    Revision expected,
+    MutationStamp stamp,
+  ) => writer.update(
+    BusinessTable.templates,
+    old.id,
+    expected,
+    _templateFields(details),
+    stamp,
+  );
+  @override
+  Future<void> deleteTemplate(
+    domain.Template old,
+    Revision expected,
+    MutationStamp stamp,
+  ) => writer.update(
+    BusinessTable.templates,
+    old.id,
+    expected,
+    {},
+    stamp,
+    deleted: true,
+  );
+  @override
+  Future<List<RowMetadata>> templateTagRelations(String templateId) =>
+      dao.templateTagRelations(templateId);
+  @override
+  Future<List<String>> templateTagIds(String templateId) =>
+      dao.templateTagIds(templateId);
+  @override
+  Future<void> deleteTemplateTag(RowMetadata relation, MutationStamp stamp) =>
+      writer.update(
+        BusinessTable.templateTags,
+        relation.id,
+        Revision(relation.revision),
+        {},
+        stamp,
+        deleted: true,
+      );
+
+  Map<String, Object?> _occurrenceFields(domain.OccurrenceDetails value) => {
+    'template_id': value.templateId,
+    'scheduled_local_date': value.scheduledLocalDate.toString(),
+    'slot_key': value.slotKey,
+    'scheduled_at': value.scheduledAt,
+    'timezone_name': value.timezoneName,
+    'rule_version': value.ruleVersion,
+    'status': value.status.name,
+    'attempt_count': value.attemptCount,
+    'last_error_code': value.lastErrorCode,
+  };
+
+  @override
+  Future<domain.Occurrence?> occurrence(String id) => dao.occurrence(id);
+  @override
+  Future<domain.Occurrence?> occurrenceByKey(
+    String templateId,
+    LocalDate scheduledLocalDate,
+    String slotKey,
+  ) => dao.occurrenceByKey(templateId, scheduledLocalDate, slotKey);
+  @override
+  Future<List<domain.Occurrence>> occurrences({
+    String? templateId,
+    bool includeDeleted = false,
+    Set<domain.OccurrenceStatus>? statuses,
+  }) => dao.occurrences(
+    templateId: templateId,
+    includeDeleted: includeDeleted,
+    statuses: statuses,
+  );
+  @override
+  Future<List<domain.Occurrence>> dueOccurrences(int nowMs) =>
+      dao.dueOccurrences(nowMs);
+  @override
+  Future<void> insertOccurrence(
+    String id,
+    domain.OccurrenceDetails details,
+    MutationStamp stamp,
+  ) => writer.insert(
+    BusinessTable.occurrences,
+    id,
+    _occurrenceFields(details),
+    stamp,
+  );
+  @override
+  Future<void> updateOccurrenceStatus(
+    domain.Occurrence occurrence,
+    domain.OccurrenceStatus status, {
+    int? attemptCount,
+    String? lastErrorCode,
+    Revision? expected,
+    required MutationStamp stamp,
+  }) => writer.update(
+    BusinessTable.occurrences,
+    occurrence.id,
+    expected ?? Revision(occurrence.metadata.revision),
+    {
+      'status': status.name,
+      'attempt_count': attemptCount ?? occurrence.details.attemptCount,
+      'last_error_code': lastErrorCode,
+    },
+    stamp,
   );
 }

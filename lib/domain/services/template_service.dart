@@ -23,82 +23,79 @@ final class TemplateService {
   final LedgerUnitOfWork unitOfWork;
   final IdGenerator ids;
 
-  Future<Result<TemplateId, LedgerFailure>> create(
-    CreateTemplate command,
-  ) => ledgerResult(
-    () => unitOfWork.run((tx) async {
-      validateTemplateDetails(command.details);
-      await _validateReferences(tx, command.details);
-      final stamp = tx.prepareMutation([]);
-      final normalized = _normalizedForCreate(command.details, stamp.timeMs);
-      final id = ids.generate().value;
-      await tx.insertTemplate(id, normalized, stamp);
-      return id;
-    }),
-  );
-
-  Future<Result<void, LedgerFailure>> update(UpdateTemplate command) =>
+  Future<Result<TemplateId, LedgerFailure>> create(CreateTemplate command) =>
       ledgerResult(
         () => unitOfWork.run((tx) async {
-          final old = await _template(tx, command.id);
-          requireRevision(old.metadata, command.expectedRevision);
           validateTemplateDetails(command.details);
-          if (old.details.templateKind != command.details.templateKind) {
-            throw const ValidationFailure(
-              'A template cannot switch between normal and scheduled kinds.',
-              field: 'templateKind',
-            );
-          }
-          await _validateReferences(tx, command.details, previous: old);
-
-          final normalized = _normalizedForUpdate(old, command.details);
-          final scheduleChanged = _scheduleChanged(old.details, normalized);
-          final occurrencesToSkip = scheduleChanged &&
-                  command.pendingOccurrenceAction ==
-                      PendingOccurrenceAction.skip
-              ? await tx.occurrences(
-                  templateId: old.id,
-                  statuses: {OccurrenceStatus.pending, OccurrenceStatus.failed},
-                )
-              : const <Occurrence>[];
-          final stamp = tx.prepareMutation([
-            old.metadata,
-            ...occurrencesToSkip.map((row) => row.metadata),
-          ]);
-          await tx.updateTemplate(
-            old,
-            normalized,
-            command.expectedRevision,
-            stamp,
+          await _validateReferences(tx, command.details);
+          final stamp = tx.prepareMutation([]);
+          final normalized = _normalizedForCreate(
+            command.details,
+            stamp.timeMs,
           );
-          for (final occurrence in occurrencesToSkip) {
-            await tx.updateOccurrenceStatus(
-              occurrence,
-              OccurrenceStatus.skipped,
-              attemptCount: occurrence.details.attemptCount,
-              lastErrorCode: 'rule_changed',
-              expected: Revision(occurrence.metadata.revision),
-              stamp: stamp,
-            );
-          }
+          final id = ids.generate().value;
+          await tx.insertTemplate(id, normalized, stamp);
+          return id;
         }),
       );
 
-  Future<Result<void, LedgerFailure>> setHidden(
-    SetTemplateHidden command,
+  Future<Result<void, LedgerFailure>> update(
+    UpdateTemplate command,
   ) => ledgerResult(
     () => unitOfWork.run((tx) async {
       final old = await _template(tx, command.id);
       requireRevision(old.metadata, command.expectedRevision);
-      final stamp = tx.prepareMutation([old.metadata]);
-      await tx.updateTemplate(
-        old,
-        old.details.copyWith(isHidden: command.hidden),
-        command.expectedRevision,
-        stamp,
-      );
+      validateTemplateDetails(command.details);
+      if (old.details.templateKind != command.details.templateKind) {
+        throw const ValidationFailure(
+          'A template cannot switch between normal and scheduled kinds.',
+          field: 'templateKind',
+        );
+      }
+      await _validateReferences(tx, command.details, previous: old);
+
+      final normalized = _normalizedForUpdate(old, command.details);
+      final scheduleChanged = _scheduleChanged(old.details, normalized);
+      final occurrencesToSkip =
+          scheduleChanged &&
+              command.pendingOccurrenceAction == PendingOccurrenceAction.skip
+          ? await tx.occurrences(
+              templateId: old.id,
+              statuses: {OccurrenceStatus.pending, OccurrenceStatus.failed},
+            )
+          : const <Occurrence>[];
+      final stamp = tx.prepareMutation([
+        old.metadata,
+        ...occurrencesToSkip.map((row) => row.metadata),
+      ]);
+      await tx.updateTemplate(old, normalized, command.expectedRevision, stamp);
+      for (final occurrence in occurrencesToSkip) {
+        await tx.updateOccurrenceStatus(
+          occurrence,
+          OccurrenceStatus.skipped,
+          attemptCount: occurrence.details.attemptCount,
+          lastErrorCode: 'rule_changed',
+          expected: Revision(occurrence.metadata.revision),
+          stamp: stamp,
+        );
+      }
     }),
   );
+
+  Future<Result<void, LedgerFailure>> setHidden(SetTemplateHidden command) =>
+      ledgerResult(
+        () => unitOfWork.run((tx) async {
+          final old = await _template(tx, command.id);
+          requireRevision(old.metadata, command.expectedRevision);
+          final stamp = tx.prepareMutation([old.metadata]);
+          await tx.updateTemplate(
+            old,
+            old.details.copyWith(isHidden: command.hidden),
+            command.expectedRevision,
+            stamp,
+          );
+        }),
+      );
 
   Future<Result<void, LedgerFailure>> reorder(ReorderTemplates command) =>
       ledgerResult(
@@ -244,16 +241,10 @@ final class TemplateService {
     UuidV7.parse(id);
     final value = await tx.template(id);
     if (value == null) {
-      throw const ReferenceNotFound(
-        'Template not found.',
-        field: 'template',
-      );
+      throw const ReferenceNotFound('Template not found.', field: 'template');
     }
     if (value.metadata.isDeleted) {
-      throw const ReferenceDeleted(
-        'Template is deleted.',
-        field: 'template',
-      );
+      throw const ReferenceDeleted('Template is deleted.', field: 'template');
     }
     return value;
   }
@@ -308,10 +299,7 @@ final class TemplateService {
     );
   }
 
-  TemplateDetails _normalizedForUpdate(
-    Template old,
-    TemplateDetails next,
-  ) {
+  TemplateDetails _normalizedForUpdate(Template old, TemplateDetails next) {
     if (next.templateKind == TemplateKind.normal) {
       return next.copyWith(
         scheduleEnabled: false,
