@@ -12,6 +12,8 @@ final class ReportRequest {
     this.timezone,
     Set<String>? accountIds,
     Set<String>? excludedCategoryIds,
+    List<TransactionTagFilter> tagFilters = const [],
+    this.noTags = false,
     this.categoryLevel = 2,
     this.targetCurrency,
     this.valuationAsOf,
@@ -21,7 +23,8 @@ final class ReportRequest {
   }) : accountIds = accountIds == null ? null : Set.unmodifiable(accountIds),
        excludedCategoryIds = excludedCategoryIds == null
            ? null
-           : Set.unmodifiable(excludedCategoryIds) {
+           : Set.unmodifiable(excludedCategoryIds),
+       tagFilters = List.unmodifiable(tagFilters) {
     if ((startDate == null) != (endDateExclusive == null) ||
         (startDate != null && startDate!.compareTo(endDateExclusive!) > 0)) {
       throw const ValidationFailure(
@@ -35,6 +38,7 @@ final class ReportRequest {
         (topN != null && topN! < 1) ||
         recentLimit < 0 ||
         recentLimit > 100 ||
+        (noTags && this.tagFilters.isNotEmpty) ||
         !{
           TransactionKind.income,
           TransactionKind.expense,
@@ -50,6 +54,8 @@ final class ReportRequest {
 
   /// Null uses saved default scope, then statistics participation flags. Empty is none.
   final Set<String>? accountIds, excludedCategoryIds;
+  final List<TransactionTagFilter> tagFilters;
+  final bool noTags;
   final int categoryLevel;
   final int? valuationAsOf, topN;
   final TransactionKind groupKind;
@@ -84,6 +90,8 @@ final class ReportScope {
     required Set<String> excludedCategoryIds,
     required Set<String> hiddenAccountIds,
     required Set<String> unavailableAccountIds,
+    Iterable<TransactionTagFilter> tagFilters = const [],
+    this.noTags = false,
     required this.usesDefaultAccounts,
     required this.categoryLevel,
     required this.targetCurrency,
@@ -91,7 +99,8 @@ final class ReportScope {
   }) : accountIds = Set.unmodifiable(accountIds),
        excludedCategoryIds = Set.unmodifiable(excludedCategoryIds),
        hiddenAccountIds = Set.unmodifiable(hiddenAccountIds),
-       unavailableAccountIds = Set.unmodifiable(unavailableAccountIds);
+       unavailableAccountIds = Set.unmodifiable(unavailableAccountIds),
+       tagFilters = List.unmodifiable(tagFilters);
   final String timezone, targetCurrency;
   final LocalDate startDate, endDateExclusive;
   final UtcDateRange utcRange;
@@ -99,10 +108,31 @@ final class ReportScope {
       excludedCategoryIds,
       hiddenAccountIds,
       unavailableAccountIds;
+  final List<TransactionTagFilter> tagFilters;
+  final bool noTags;
   final bool usesDefaultAccounts;
   final int categoryLevel, valuationAsOf;
 
-  bool contains(LogicalTransaction t, {bool ordinaryOnly = true}) {
+  bool matchesTags(Set<String> tagIds) {
+    if (noTags && tagIds.isNotEmpty) return false;
+    for (final filter in tagFilters) {
+      final matched = tagIds.intersection(filter.tagIds).length;
+      final passes = switch (filter.mode) {
+        TransactionTagMatch.hasAny => matched > 0,
+        TransactionTagMatch.hasAll => matched == filter.tagIds.length,
+        TransactionTagMatch.notHasAny => matched == 0,
+        TransactionTagMatch.notHasAll => matched < filter.tagIds.length,
+      };
+      if (!passes) return false;
+    }
+    return true;
+  }
+
+  bool contains(
+    LogicalTransaction t, {
+    bool ordinaryOnly = true,
+    Set<String> tagIds = const {},
+  }) {
     final d = t.details;
     return !t.metadata.isDeleted &&
         (!ordinaryOnly ||
@@ -111,7 +141,8 @@ final class ReportScope {
         d.occurredAt >= utcRange.startInclusiveMs &&
         d.occurredAt < utcRange.endExclusiveMs &&
         d.accountIds.any(accountIds.contains) &&
-        !excludedCategoryIds.contains(d.categoryId);
+        !excludedCategoryIds.contains(d.categoryId) &&
+        matchesTags(tagIds);
   }
 
   /// Pins timezone and empty/excluded scope so ledger drilldown cannot widen it.
@@ -122,6 +153,8 @@ final class ReportScope {
     },
     Set<String> categoryIds = const {},
     Set<String>? accounts,
+    LocalDate? startDate,
+    LocalDate? endDateExclusive,
     TransactionCursor? cursor,
     int limit = 50,
   }) {
@@ -129,14 +162,16 @@ final class ReportScope {
         ? accountIds
         : accounts.intersection(accountIds);
     return TransactionQuery(
-      startDate: startDate,
-      endDateExclusive: endDateExclusive,
+      startDate: startDate ?? this.startDate,
+      endDateExclusive: endDateExclusive ?? this.endDateExclusive,
       timezone: timezone,
       matchNone: selected.isEmpty,
       accountIds: selected,
       kinds: kinds,
       categoryIds: categoryIds,
       excludedCategoryIds: excludedCategoryIds,
+      tagFilters: tagFilters,
+      noTags: noTags,
       cursor: cursor,
       limit: limit,
     );
