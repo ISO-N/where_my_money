@@ -14,12 +14,14 @@ import '../../data/backup/backup_service.dart';
 import '../../data/export/csv_exporter.dart';
 import '../../data/repositories/drift_app_settings_repository.dart';
 import '../../data/repositories/drift_ledger_repositories.dart';
+import '../../data/repositories/drift_template_repository.dart';
 import '../../data/unit_of_work/drift_ledger_uow.dart';
 import '../../domain/entities/account_snapshot.dart';
 import '../../domain/entities/app_setting.dart';
 import '../../domain/entities/balance_audit.dart';
 import '../../domain/entities/category.dart';
 import '../../domain/entities/exchange_rate.dart';
+import '../../domain/entities/template.dart';
 import '../../domain/ports/ledger_unit_of_work.dart';
 import '../../domain/repositories/account_repository.dart';
 import '../../domain/repositories/app_settings_repository.dart';
@@ -36,9 +38,12 @@ import '../../data/repositories/drift_exchange_rate_repository.dart';
 import '../../data/repositories/drift_report_repository.dart';
 import '../../domain/repositories/exchange_rate_repository.dart';
 import '../../domain/repositories/report_repository.dart';
+import '../../domain/repositories/template_repository.dart';
 import '../../domain/services/exchange_rate_service.dart';
 import '../../domain/services/valuation_service.dart';
 import '../../domain/services/statistics_service.dart';
+import '../../domain/services/schedule_service.dart';
+import '../../domain/services/template_service.dart';
 import '../../domain/entities/statistics.dart';
 import '../../domain/value_objects/report_request.dart';
 
@@ -166,6 +171,21 @@ final accountRepositoryProvider = Provider<AccountRepository>(
 final categoryRepositoryProvider = Provider<CategoryRepository>(
   (ref) => DriftCategoryRepository(ref.watch(appDatabaseProvider)),
 );
+final templateRepositoryProvider = Provider<TemplateRepository>(
+  (ref) => DriftTemplateRepository(ref.watch(appDatabaseProvider)),
+);
+final templateServiceProvider = Provider<TemplateService>(
+  (ref) => TemplateService(
+    ref.watch(ledgerUnitOfWorkProvider),
+    ids: ref.watch(idGeneratorProvider),
+  ),
+);
+final scheduleServiceProvider = Provider<ScheduleService>(
+  (ref) => ScheduleService(
+    ref.watch(ledgerUnitOfWorkProvider),
+    ids: ref.watch(idGeneratorProvider),
+  ),
+);
 
 final accountsProvider = StreamProvider<List<AccountWithBalance>>(
   (ref) => ref.watch(accountRepositoryProvider).watchWithBalances(),
@@ -173,6 +193,38 @@ final accountsProvider = StreamProvider<List<AccountWithBalance>>(
 final categoriesProvider = StreamProvider<List<Category>>(
   (ref) => ref.watch(categoryRepositoryProvider).watch(),
 );
+final templatesProvider = StreamProvider<List<Template>>(
+  (ref) => ref.watch(templateRepositoryProvider).watch(),
+);
+final normalTemplatesProvider = Provider<AsyncValue<List<Template>>>(
+  (ref) => ref
+      .watch(templatesProvider)
+      .whenData(
+        (rows) => rows
+            .where((row) => row.details.templateKind == TemplateKind.normal)
+            .toList(),
+      ),
+);
+final scheduledTemplatesProvider = Provider<AsyncValue<List<Template>>>(
+  (ref) => ref
+      .watch(templatesProvider)
+      .whenData(
+        (rows) => rows
+            .where((row) => row.details.templateKind == TemplateKind.scheduled)
+            .toList(),
+      ),
+);
+final scheduleOccurrencesProvider = StreamProvider.autoDispose
+    .family<List<Occurrence>, OccurrenceStatus?>(
+      (ref, status) => ref
+          .watch(templateRepositoryProvider)
+          .watchOccurrences(status: status),
+    );
+final scheduleForecastProvider =
+    FutureProvider.autoDispose<List<ScheduledForecastEntry>>((ref) async {
+      await ref.watch(templatesProvider.future);
+      return ref.read(scheduleServiceProvider).upcomingForecast(limit: 60);
+    });
 final settingsProvider = StreamProvider<List<AppSetting>>(
   (ref) => ref.watch(appSettingsRepositoryProvider).watch(),
 );
