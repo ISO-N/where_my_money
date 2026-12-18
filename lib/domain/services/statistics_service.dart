@@ -1,0 +1,336 @@
+import '../../core/errors/app_failure.dart';
+import '../../core/time/clock.dart';
+import '../../core/time/ledger_calendar.dart';
+import '../entities/account.dart';
+import '../entities/logical_transaction.dart';
+import '../entities/statistics.dart';
+import '../entities/valuation.dart';
+import '../repositories/report_repository.dart';
+import '../value_objects/currency.dart';
+import '../value_objects/report_request.dart';
+import 'valuation_service.dart';
+
+final class StatisticsService {
+  const StatisticsService(
+    this.repository,
+    this.valuation, {
+    this.clock = const SystemClock(),
+  });
+  final ReportRepository repository;
+  final ValuationService valuation;
+  final Clock clock;
+
+  Future<IncomeExpenseReport> incomeExpense(ReportRequest request) async {
+    final data = await repository.loadSnapshot();
+    final scope = _scope(data, request);
+    return _incomeExpense(data, scope, _quotes(data, scope));
+  }
+
+  Future<CategoryReport> byCategory(ReportRequest request) async =>
+      _grouped(request, ReportDimension.category);
+  Future<AccountReport> byAccount(ReportRequest request) async =>
+      _grouped(request, ReportDimension.account);
+  Future<AssetReport> assets(AssetReportRequest request) async {
+    final data = await repository.loadSnapshot();
+    final scope = _scope(data, request.asReportRequest());
+    return _assets(data, scope, _quotes(data, scope));
+  }
+
+  /// One event contains a coherent month, holdings, metadata, settings and quotes.
+  /// Overview always uses the current full ledger month; custom ranges belong to reports.
+  Stream<OverviewSnapshot> watchOverview(ReportRequest request) =>
+      repository.watchChanges().asyncMap((_) async {
+        final data = await repository.loadSnapshot();
+        final scope = _scope(data, request, currentMonth: true);
+        final quotes = _quotes(data, scope);
+        final recent =
+            data.transactions
+                .where((t) => scope.contains(t, ordinaryOnly: false))
+                .toList()
+              ..sort((a, b) {
+                final time = b.details.occurredAt.compareTo(
+                  a.details.occurredAt,
+                );
+                return time != 0 ? time : b.id.compareTo(a.id);
+              });
+        return OverviewSnapshot(
+          scope: scope,
+          assets: _assets(data, scope, quotes),
+          month: _incomeExpense(data, scope, quotes),
+          recentTransactions: recent.take(request.recentLimit),
+        );
+      });
+
+  ReportScope _scope(
+    ReportDataSnapshot data,
+    ReportRequest request, {
+    bool currentMonth = false,
+  }) {
+    final settings = {for (final s in data.settings) s.key: s.value};
+    final zone =
+        request.timezone ?? settings['ledger.timezone'] as String? ?? 'Etc/UTC';
+    final calendar = LedgerCalendar(zone);
+    final target =
+        request.targetCurrency ??
+        settings['display.currency'] as String? ??
+        'CNY';
+    Currency(target);
+    final now = clock.nowMs;
+    if (now < 0) throw const ValidationFailure('Invalid report clock.');
+    final today = calendar.localDateAt(now);
+    final start = !currentMonth && request.startDate != null
+        ? request.startDate!
+        : LocalDate(today.year, today.month, 1);
+    final end = !currentMonth && request.endDateExclusive != null
+        ? request.endDateExclusive!
+        : today.month == 12
+        ? LocalDate(today.year + 1, 1, 1)
+        : LocalDate(today.year, today.month + 1, 1);
+    final saved = settings['reports.default_scope'] as Map? ?? {};
+    final requestedIds =
+        request.accountIds ??
+        (saved['accountIds'] as List?)?.cast<String>().toSet();
+    final live = {
+      for (final a in data.accounts.where(
+        (a) => a.kind == 'leaf' && !a.metadata.isDeleted,
+      ))
+        a.id: a,
+    };
+    final selected = requestedIds == null
+        ? live.values
+              .where((a) => a.details.includeInStatistics)
+              .map((a) => a.id)
+              .toSet()
+        : requestedIds.intersection(live.keys.toSet());
+    final exclusions =
+        request.excludedCategoryIds ??
+        (saved['excludedCategoryIds'] as List?)?.cast<String>().toSet() ??
+        <String>{};
+    final excluded = {...exclusions};
+    final roots = {...excluded};
+    for (final c in data.categories) {
+      if (!c.metadata.isDeleted && roots.contains(c.details.parentId)) {
+        excluded.add(c.id);
+      }
+    }
+    return ReportScope(
+      timezone: zone,
+      startDate: start,
+      endDateExclusive: end,
+      utcRange: calendar.between(start, end),
+      accountIds: selected,
+      excludedCategoryIds: excluded,
+      hiddenAccountIds: selected
+          .where((id) => live[id]!.details.isHidden)
+          .toSet(),
+      unavailableAccountIds: requestedIds?.difference(live.keys.toSet()) ?? {},
+      usesDefaultAccounts: requestedIds == null,
+      categoryLevel: request.categoryLevel,
+      targetCurrency: target,
+      valuationAsOf: request.valuationAsOf ?? now,
+    );
+  }
+
+  ValuationSnapshot _quotes(ReportDataSnapshot data, ReportScope scope) =>
+      valuation.snapshotFromRates(
+        scope.targetCurrency,
+        scope.valuationAsOf,
+        data.rates,
+      );
+  ValuedAmount _sum(Iterable<ValuedAmount> amounts, ReportScope scope) =>
+      ValuedAmount.combine(
+        amounts,
+        targetCurrency: scope.targetCurrency,
+        valuationAsOf: scope.valuationAsOf,
+      );
+  ValuedAmount _value(LogicalTransaction t, ValuationSnapshot quotes) =>
+      valuation.convert(
+        ValuationItem(
+          itemId: t.id,
+          currency: t.details.currencyCode,
+          amountMinor: BigInt.from(t.details.amountMinor),
+        ),
+        quotes,
+      );
+
+  IncomeExpenseReport _incomeExpense(
+    ReportDataSnapshot data,
+    ReportScope scope,
+    ValuationSnapshot quotes,
+  ) {
+    final facts = data.transactions.where(scope.contains).toList();
+    final values = {for (final t in facts) t.id: _value(t, quotes)};
+    final income = _sum(
+      facts
+          .where((t) => t.details.kind == TransactionKind.income)
+          .map((t) => values[t.id]!),
+      scope,
+    );
+    final expense = _sum(
+      facts
+          .where((t) => t.details.kind == TransactionKind.expense)
+          .map((t) => values[t.id]!),
+      scope,
+    );
+    return IncomeExpenseReport(
+      scope: scope,
+      income: income,
+      expense: expense,
+      balance: _sum([income, expense.negated()], scope),
+      itemValues: Map.unmodifiable(values),
+    );
+  }
+
+  AssetReport _assets(
+    ReportDataSnapshot data,
+    ReportScope scope,
+    ValuationSnapshot quotes,
+  ) {
+    final projections = {for (final p in data.projections) p.accountId: p};
+    final accounts = <AccountAsset>[];
+    for (final a in data.accounts.where(
+      (a) => scope.accountIds.contains(a.id),
+    )) {
+      final p = projections[a.id];
+      if (p == null) {
+        throw const IntegrityFailure('A selected leaf projection is missing.');
+      }
+      accounts.add(
+        AccountAsset(
+          account: a,
+          balanceMinor: p.balanceMinor,
+          value: valuation.convert(
+            ValuationItem(
+              itemId: a.id,
+              currency: a.details.currencyCode,
+              amountMinor: BigInt.from(p.balanceMinor),
+            ),
+            quotes,
+          ),
+        ),
+      );
+    }
+    final assets = _sum(
+      accounts
+          .where((a) => a.account.details.nature == AccountNature.asset)
+          .map((a) => a.value),
+      scope,
+    );
+    final liabilities = _sum(
+      accounts
+          .where((a) => a.account.details.nature == AccountNature.liability)
+          .map((a) => a.value),
+      scope,
+    ).negated();
+    return AssetReport(
+      scope: scope,
+      assets: assets,
+      liabilities: liabilities,
+      netAssets: _sum([assets, liabilities.negated()], scope),
+      accounts: accounts,
+    );
+  }
+
+  Future<GroupedReport> _grouped(
+    ReportRequest request,
+    ReportDimension dimension,
+  ) async {
+    final data = await repository.loadSnapshot();
+    final scope = _scope(data, request);
+    final quotes = _quotes(data, scope);
+    final categories = {for (final c in data.categories) c.id: c};
+    final accounts = {for (final a in data.accounts) a.id: a};
+    final buckets = <String, List<LogicalTransaction>>{};
+    final labels = <String, String>{};
+    final values = <String, ValuedAmount>{};
+    for (final t in data.transactions.where(
+      (t) => scope.contains(t) && t.details.kind == request.groupKind,
+    )) {
+      String id, label;
+      if (dimension == ReportDimension.account) {
+        id = t.details.accountId;
+        label = accounts[id]!.details.name;
+      } else {
+        var category = categories[t.details.categoryId];
+        if (category == null) {
+          throw const IntegrityFailure(
+            'Report fact references a missing category.',
+          );
+        }
+        if (scope.categoryLevel == 1 && category.details.parentId != null) {
+          category = categories[category.details.parentId];
+          if (category == null) {
+            throw const IntegrityFailure('Report category parent is missing.');
+          }
+        }
+        id = category.id;
+        label = category.details.name;
+      }
+      buckets.putIfAbsent(id, () => []).add(t);
+      labels[id] = label;
+      values[t.id] = _value(t, quotes);
+    }
+    final amounts = {
+      for (final e in buckets.entries)
+        e.key: _sum(e.value.map((t) => values[t.id]!), scope),
+    };
+    var positiveBase = BigInt.zero;
+    for (final a in amounts.values) {
+      if (a.knownSubtotalMinor > BigInt.zero) {
+        positiveBase += a.knownSubtotalMinor;
+      }
+    }
+    ReportGroup group(String id, Set<String> ids, {bool other = false}) {
+      final amount = _sum(ids.map((id) => amounts[id]!), scope);
+      final itemIds = {for (final id in ids) ...buckets[id]!.map((t) => t.id)};
+      return ReportGroup(
+        id: id,
+        label: other ? '其他' : labels[id]!,
+        amount: amount,
+        share:
+            amount.knownSubtotalMinor > BigInt.zero &&
+                positiveBase > BigInt.zero
+            ? PositiveShare(amount.knownSubtotalMinor, positiveBase)
+            : null,
+        itemIds: itemIds,
+        isOther: other,
+        drilldown: scope.query(
+          kinds: {request.groupKind},
+          categoryIds: dimension == ReportDimension.category ? ids : {},
+          accounts: dimension == ReportDimension.account ? ids : null,
+        ),
+      );
+    }
+
+    final ordered = amounts.keys.toList()
+      ..sort((a, b) {
+        final amount = amounts[b]!.knownSubtotalMinor.compareTo(
+          amounts[a]!.knownSubtotalMinor,
+        );
+        return amount != 0 ? amount : a.compareTo(b);
+      });
+    final positive = ordered
+        .where((id) => amounts[id]!.knownSubtotalMinor > BigInt.zero)
+        .toList();
+    final nonpositive = ordered.where(
+      (id) => amounts[id]!.knownSubtotalMinor <= BigInt.zero,
+    );
+    final limit = request.topN ?? positive.length;
+    final groups = [
+      for (final id in positive.take(limit)) group(id, {id}),
+    ];
+    if (positive.length > limit) {
+      groups.add(group('other', positive.skip(limit).toSet(), other: true));
+    }
+    groups.addAll(nonpositive.map((id) => group(id, {id})));
+    return GroupedReport(
+      scope: scope,
+      dimension: dimension,
+      kind: request.groupKind,
+      groups: groups,
+      netTotal: _sum(values.values, scope),
+      positiveBase: positiveBase,
+      itemValues: values,
+    );
+  }
+}

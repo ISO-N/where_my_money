@@ -1,0 +1,218 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/ids/id_generator.dart';
+import '../../core/ids/uuid_v7_generator.dart';
+import '../../core/time/clock.dart';
+import '../../core/time/ledger_calendar.dart';
+import '../../data/backup/data_transfer_service.dart';
+import '../../data/backup/platform_file_adapter.dart';
+import '../../data/backup/private_file_io.dart';
+import '../../data/local/app_database.dart' show AppDatabase;
+import '../../data/backup/backup_service.dart';
+import '../../data/export/csv_exporter.dart';
+import '../../data/repositories/drift_app_settings_repository.dart';
+import '../../data/repositories/drift_ledger_repositories.dart';
+import '../../data/unit_of_work/drift_ledger_uow.dart';
+import '../../domain/entities/account_snapshot.dart';
+import '../../domain/entities/app_setting.dart';
+import '../../domain/entities/balance_audit.dart';
+import '../../domain/entities/category.dart';
+import '../../domain/entities/exchange_rate.dart';
+import '../../domain/ports/ledger_unit_of_work.dart';
+import '../../domain/repositories/account_repository.dart';
+import '../../domain/repositories/app_settings_repository.dart';
+import '../../domain/repositories/category_repository.dart';
+import '../../domain/services/account_service.dart';
+import '../../domain/services/category_service.dart';
+import '../../domain/services/ledger_bootstrap_service.dart';
+import '../../domain/services/transaction_service.dart';
+import '../../domain/services/balance_projection_service.dart';
+import '../../domain/repositories/ledger_queries.dart';
+import '../../data/repositories/drift_ledger_queries.dart';
+import '../bootstrap.dart';
+import '../../data/repositories/drift_exchange_rate_repository.dart';
+import '../../data/repositories/drift_report_repository.dart';
+import '../../domain/repositories/exchange_rate_repository.dart';
+import '../../domain/repositories/report_repository.dart';
+import '../../domain/services/exchange_rate_service.dart';
+import '../../domain/services/valuation_service.dart';
+import '../../domain/services/statistics_service.dart';
+import '../../domain/entities/statistics.dart';
+import '../../domain/value_objects/report_request.dart';
+
+final exchangeRateRepositoryProvider = Provider<ExchangeRateRepository>(
+  (ref) => DriftExchangeRateRepository(ref.watch(appDatabaseProvider)),
+);
+final exchangeRateServiceProvider = Provider<ExchangeRateService>(
+  (ref) => ExchangeRateService(
+    ref.watch(ledgerUnitOfWorkProvider),
+    ids: ref.watch(idGeneratorProvider),
+    reads: ref.watch(exchangeRateRepositoryProvider),
+  ),
+);
+final valuationServiceProvider = Provider<ValuationService>(
+  (ref) => ValuationService(ref.watch(exchangeRateRepositoryProvider)),
+);
+final reportRepositoryProvider = Provider<ReportRepository>(
+  (ref) => DriftReportRepository(ref.watch(appDatabaseProvider)),
+);
+final statisticsServiceProvider = Provider<StatisticsService>(
+  (ref) => StatisticsService(
+    ref.watch(reportRepositoryProvider),
+    ref.watch(valuationServiceProvider),
+    clock: ref.watch(clockProvider),
+  ),
+);
+final overviewProvider = StreamProvider<OverviewSnapshot>(
+  (ref) => ref.watch(statisticsServiceProvider).watchOverview(ReportRequest()),
+);
+final exchangeRatesProvider = StreamProvider<List<ExchangeRate>>(
+  (ref) => ref.watch(exchangeRateServiceProvider).watch(),
+);
+final exchangeRateProvider = FutureProvider.autoDispose
+    .family<ExchangeRate?, String>(
+      (ref, id) => ref.watch(exchangeRateServiceProvider).get(id),
+    );
+
+final clockProvider = Provider<Clock>((ref) => const SystemClock());
+final idGeneratorProvider = Provider<IdGenerator>(
+  (ref) => UuidV7Generator(clock: ref.watch(clockProvider)),
+);
+
+/// One owned instance per root container. Navigation never recreates it.
+final appDatabaseProvider = Provider<AppDatabase>((ref) {
+  final database = AppDatabase();
+  ref.onDispose(() => unawaited(database.close()));
+  return database;
+});
+final driftLedgerUnitOfWorkProvider = Provider<DriftLedgerUnitOfWork>(
+  (ref) => DriftLedgerUnitOfWork(
+    ref.watch(appDatabaseProvider),
+    clock: ref.watch(clockProvider),
+  ),
+);
+final ledgerUnitOfWorkProvider = Provider<LedgerUnitOfWork>(
+  (ref) => ref.watch(driftLedgerUnitOfWorkProvider),
+);
+final backupTempDirectoryFactoryProvider =
+    Provider<PrivateTempDirectoryFactory>((ref) => createPrivateTempDirectory);
+final platformFileAdapterProvider = Provider<PlatformFileAdapter>(
+  (ref) => AndroidSafFileAdapter(
+    createTempDirectory: ref.watch(backupTempDirectoryFactoryProvider),
+  ),
+);
+final csvExporterProvider = Provider<CsvExporter>(
+  (ref) => CsvExporter(
+    createTempDirectory: ref.watch(backupTempDirectoryFactoryProvider),
+  ),
+);
+final backupServiceProvider = Provider<BackupService>(
+  (ref) => BackupService(
+    ref.watch(driftLedgerUnitOfWorkProvider),
+    createTempDirectory: ref.watch(backupTempDirectoryFactoryProvider),
+    csvExporter: ref.watch(csvExporterProvider),
+  ),
+);
+final dataTransferServiceProvider = Provider<DataTransferService>(
+  (ref) => DataTransferService(
+    ref.watch(backupServiceProvider),
+    ref.watch(platformFileAdapterProvider),
+    createTempDirectory: ref.watch(backupTempDirectoryFactoryProvider),
+  ),
+);
+final accountServiceProvider = Provider<AccountService>(
+  (ref) => AccountService(
+    ref.watch(ledgerUnitOfWorkProvider),
+    ids: ref.watch(idGeneratorProvider),
+  ),
+);
+final transactionServiceProvider = Provider<TransactionService>(
+  (ref) => TransactionService(ref.watch(ledgerUnitOfWorkProvider)),
+);
+final balanceProjectionServiceProvider = Provider<BalanceProjectionService>(
+  (ref) => BalanceProjectionService(ref.watch(ledgerUnitOfWorkProvider)),
+);
+final balanceAuditProvider = FutureProvider.autoDispose<BalanceAudit>(
+  (ref) => ref.watch(balanceProjectionServiceProvider).auditAll(),
+  retry: (_, _) => null,
+);
+final ledgerQueriesProvider = Provider<LedgerQueries>(
+  (ref) => DriftLedgerQueries(ref.watch(appDatabaseProvider)),
+);
+final categoryServiceProvider = Provider<CategoryService>(
+  (ref) => CategoryService(
+    ref.watch(ledgerUnitOfWorkProvider),
+    ids: ref.watch(idGeneratorProvider),
+  ),
+);
+final appSettingsRepositoryProvider = Provider<AppSettingsRepository>(
+  (ref) => DriftAppSettingsRepository(
+    ref.watch(appDatabaseProvider),
+    ref.watch(ledgerUnitOfWorkProvider),
+    ids: ref.watch(idGeneratorProvider),
+  ),
+);
+final ledgerBootstrapServiceProvider = Provider<LedgerBootstrapService>(
+  (ref) => LedgerBootstrapService(
+    ref.watch(ledgerUnitOfWorkProvider),
+    ids: ref.watch(idGeneratorProvider),
+  ),
+);
+final accountRepositoryProvider = Provider<AccountRepository>(
+  (ref) => DriftAccountRepository(ref.watch(appDatabaseProvider)),
+);
+final categoryRepositoryProvider = Provider<CategoryRepository>(
+  (ref) => DriftCategoryRepository(ref.watch(appDatabaseProvider)),
+);
+
+final accountsProvider = StreamProvider<List<AccountWithBalance>>(
+  (ref) => ref.watch(accountRepositoryProvider).watchWithBalances(),
+);
+final categoriesProvider = StreamProvider<List<Category>>(
+  (ref) => ref.watch(categoryRepositoryProvider).watch(),
+);
+final settingsProvider = StreamProvider<List<AppSetting>>(
+  (ref) => ref.watch(appSettingsRepositoryProvider).watch(),
+);
+final ledgerCalendarProvider = Provider<AsyncValue<LedgerCalendar>>(
+  (ref) => ref.watch(settingsProvider).whenData((rows) {
+    final zones = rows.where((row) => row.key == 'ledger.timezone');
+    return LedgerCalendar(
+      zones.isEmpty ? 'Etc/UTC' : zones.single.value as String,
+    );
+  }),
+);
+final accountEditorProvider = FutureProvider.autoDispose
+    .family<AccountEditorSnapshot?, String>(
+      (ref, id) => ref.watch(accountRepositoryProvider).loadEditor(id),
+    );
+
+final appBootstrapProvider =
+    AsyncNotifierProvider<BootstrapController, BootstrapInfo>(
+      BootstrapController.new,
+      retry: (_, _) => null,
+    );
+
+class BootstrapController extends AsyncNotifier<BootstrapInfo> {
+  @override
+  Future<BootstrapInfo> build() => _inspect();
+  Future<BootstrapInfo> _inspect() => inspectBootstrap(
+    ref.read(appDatabaseProvider),
+    ref.read(ledgerBootstrapServiceProvider),
+  );
+  Future<void> retry() async {
+    state = const AsyncLoading();
+    state = await AsyncValue.guard(_inspect);
+  }
+
+  void ledgerCreated() {
+    final info = state.requireValue;
+    state = AsyncData(
+      BootstrapInfo(sqliteVersion: info.sqliteVersion, isEmpty: false),
+    );
+  }
+
+  void ledgerRestored() => ledgerCreated();
+}

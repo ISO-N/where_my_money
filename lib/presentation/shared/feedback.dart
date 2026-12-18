@@ -1,0 +1,124 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/errors/app_failure.dart';
+
+String failureMessage(Object error) => switch (error) {
+  RevisionConflict() => '数据已更新，请返回列表重新打开后再试。',
+  CurrencyMismatch(:final message) =>
+    message.contains('Same-currency')
+        ? '同币种转账的转出与转入金额必须相等。'
+        : '账户币种不匹配或已被历史引用锁定，请核对双方原币。',
+  SameAccountTransfer() => '转出与转入必须选择不同账户。',
+  InvalidOpeningBoundary() => '交易发生时间必须严格晚于双方账户期初时刻；期初时刻不可修改。',
+  IdempotencyConflict() => '该交易 ID 已用于另一笔提交，请返回核对交易详情。',
+  ReferenceInUse(:final message) => '仍有交易、模板或未完成计划引用，不能执行此操作。$message',
+  ReferenceNotFound() => '引用的账户或分类不存在，请重新选择。',
+  ReferenceDeleted() => '该账户或分类已删除，请返回列表。',
+  InvalidCategory(:final message) => '分类必须保持同类型的两级结构。$message',
+  AmountOverflow() => '单笔金额不能超过 ±9999999999999.99。',
+  BalanceOverflow() => '修改后的余额超过整数范围，本次操作未保存。',
+  RestoreTargetNotEmpty() => '账本已有数据（包括已删除记录），不能再次初始化。',
+  ValidationFailure(:final field, :final message) => switch (field) {
+    'amount' => '金额请使用纯十进制数字，最多两位小数；不支持分组符或指数。',
+    'timezone' => '请输入有效的 IANA 时区，例如 Asia/Shanghai 或 Etc/UTC。',
+    'date' => '日期无效：请使用 yyyy-MM-dd，并确保开始日期不晚于结束日期。',
+    'dateRange' => '开始日期不能晚于结束日期。',
+    'dateSelection' => '请选择开始日期和结束日期。',
+    'time' => '时间无效：请使用 24 小时制 HH:mm。',
+    'rate' =>
+      message.contains('distinct currencies')
+          ? '同币种不能录入手工报价，请选择不同币种。'
+          : '报价须为大于 0 的纯十进制数，最多 12 位小数；不支持负号、分组符或科学计数法。',
+    'currencyPair' => message,
+    'note' => '备注最多 1000 个字符，且不能包含空字符。',
+    'setting' => '偏好内容无效：$message',
+    'name' =>
+      message.contains('exist') || message.contains('used')
+          ? '名称已被使用，请更换名称。'
+          : '名称须为 1～64 个字符，不能全为空白。',
+    'currency' => '请选择支持的三位大写币种代码。',
+    _ => '输入未通过校验：$message',
+  },
+  IntegrityFailure(:final message) => '账本完整性检查未通过：$message',
+  StorageFailure(:final message) => '本地数据库操作失败：$message',
+  _ => '无法完成本地操作：$error',
+};
+
+class ErrorNotice extends StatelessWidget {
+  const ErrorNotice(this.error, {super.key});
+  final Object error;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 12),
+    child: Semantics(
+      liveRegion: true,
+      child: Text(
+        failureMessage(error),
+        style: TextStyle(color: Theme.of(context).colorScheme.error),
+      ),
+    ),
+  );
+}
+
+Widget asyncContent<T>(
+  AsyncValue<T> value,
+  Widget Function(T) data, {
+  String? title,
+}) {
+  Widget pending(Widget body) => title == null
+      ? body
+      : Scaffold(
+          appBar: AppBar(title: Text(title)),
+          body: body,
+        );
+  return value.when(
+    data: data,
+    error: (error, _) => pending(
+      SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: ErrorNotice(error),
+      ),
+    ),
+    loading: () => pending(const Center(child: CircularProgressIndicator())),
+  );
+}
+
+class PageList extends StatelessWidget {
+  const PageList({super.key, required this.children});
+  final List<Widget> children;
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    child: Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 680),
+        child: ListView(padding: const EdgeInsets.all(20), children: children),
+      ),
+    ),
+  );
+}
+
+Future<bool> confirmAction(
+  BuildContext context,
+  String title,
+  String message, {
+  String confirm = '确认',
+}) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: SingleChildScrollView(child: Text(message)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(confirm),
+          ),
+        ],
+      ),
+    ) ??
+    false;
