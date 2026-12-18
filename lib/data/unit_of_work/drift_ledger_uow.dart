@@ -173,6 +173,10 @@ final class DriftLedgerTx implements LedgerTx {
   Future<domain.LogicalTransaction?> transaction(String id) =>
       dao.transaction(id);
   @override
+  Future<List<domain.LogicalTransaction>> liveTransactionsTouchingAccount(
+    String accountId,
+  ) => dao.liveTransactionsTouchingAccount(accountId);
+  @override
   Future<LedgerSnapshot> auditSnapshot() => dao.auditSnapshot();
   @override
   Future<void> replaceProjections(

@@ -239,6 +239,24 @@ final class AccountService {
         }),
       );
 
+  Future<AccountMigrationPreview> inspectMigration(
+    String sourceAccountId,
+    String targetAccountId,
+  ) =>
+      _AccountTransactionOperations(this)
+          .inspectMigration(sourceAccountId, targetAccountId);
+
+  Future<Result<AccountMigrationResult, LedgerFailure>> migrateTransactions(
+    MigrateAccountTransactions command,
+  ) => _AccountTransactionOperations(this).migrateTransactions(command);
+
+  Future<AccountClearPreview> inspectClear(String accountId) =>
+      _AccountTransactionOperations(this).inspectClear(accountId);
+
+  Future<Result<AccountClearResult, LedgerFailure>> clearTransactions(
+    ClearAccountTransactions command,
+  ) => _AccountTransactionOperations(this).clearTransactions(command);
+
   Future<Account> _account(LedgerTx tx, String id) async {
     UuidV7.parse(id);
     final value = await tx.account(id);
@@ -320,7 +338,7 @@ Future<AccountId> createAccountInTransaction(
   return accountId;
 }
 
-extension AccountTransactionOperations on AccountService {
+extension _AccountTransactionOperations on AccountService {
   Future<AccountMigrationPreview> inspectMigration(
     String sourceAccountId,
     String targetAccountId,
@@ -737,15 +755,14 @@ extension AccountTransactionOperations on AccountService {
     if (sourceProjection == null || targetProjection == null) {
       throw const IntegrityFailure('Affected account projection is missing.');
     }
-    final counterAccountIds = <String>{
-      for (final transaction in ordinary)
-        if (transaction.details.kind == TransactionKind.transfer)
-          if (transaction.details.accountId == source.id)
-            if (transaction.details.counterAccountId != target.id)
-              transaction.details.counterAccountId!
-            else if (transaction.details.accountId != target.id)
-              transaction.details.accountId,
-    };
+    final counterAccountIds = <String>{};
+    for (final transaction in ordinary) {
+      if (transaction.details.kind != TransactionKind.transfer) continue;
+      final other = transaction.details.accountId == source.id
+          ? transaction.details.counterAccountId
+          : transaction.details.accountId;
+      if (other != null && other != target.id) counterAccountIds.add(other);
+    }
     return _MigrationPlan(
       preview: AccountMigrationPreview(
         source: source,
