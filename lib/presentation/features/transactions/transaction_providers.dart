@@ -51,6 +51,8 @@ TransactionQuery queryPage(
             : {}),
   categoryIds: q.categoryIds,
   excludedCategoryIds: q.excludedCategoryIds,
+  tagFilters: q.tagFilters,
+  noTags: q.noTags,
   amount: q.amount,
   noteKeyword: q.noteKeyword,
   cursor: cursor,

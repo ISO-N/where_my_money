@@ -8,7 +8,9 @@ import '../../../core/time/ledger_calendar.dart';
 import '../../../domain/entities/account.dart';
 import '../../../domain/entities/category.dart';
 import '../../../domain/entities/logical_transaction.dart';
+import '../../../domain/entities/tag.dart';
 import '../../shared/feedback.dart';
+import '../../shared/tag_selector.dart';
 import 'transaction_editor_controller.dart';
 import 'transaction_widgets.dart';
 
@@ -22,11 +24,15 @@ class TransactionEditorPage extends ConsumerWidget {
       ref.watch(accountsProvider),
       (accounts) => asyncContent(
         ref.watch(categoriesProvider),
-        (categories) => _EditorForm(
-          key: ValueKey(editor),
-          editor: editor,
-          accounts: accounts.map((r) => r.account).toList(),
-          categories: categories,
+        (categories) => asyncContent(
+          ref.watch(tagsProvider),
+          (tags) => _EditorForm(
+            key: ValueKey(editor),
+            editor: editor,
+            accounts: accounts.map((r) => r.account).toList(),
+            categories: categories,
+            tags: tags,
+          ),
         ),
       ),
     ),
@@ -40,10 +46,12 @@ class _EditorForm extends StatefulWidget {
     required this.editor,
     required this.accounts,
     required this.categories,
+    required this.tags,
   });
   final TransactionEditorController editor;
   final List<Account> accounts;
   final List<Category> categories;
+  final List<Tag> tags;
   @override
   State<_EditorForm> createState() => _EditorFormState();
 }
@@ -315,6 +323,17 @@ class _EditorFormState extends State<_EditorForm> {
                       ? null
                       : (value) => change(() => e.categoryId = value),
                 ),
+              TagSelector(
+                keyPrefix: 'tx-tag',
+                tags: widget.tags,
+                selected: e.tagIds,
+                enabled: !e.locked,
+                onChanged: (next) => change(() {
+                  e.tagIds
+                    ..clear()
+                    ..addAll(next);
+                }),
+              ),
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 title: Text(localTimestamp(e.occurredAt, e.timezone)),

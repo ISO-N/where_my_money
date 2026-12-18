@@ -21,6 +21,8 @@ final class DriftLedgerQueries implements LedgerQueries {
           database.transactions,
           database.transactionCategories,
           database.appSettings,
+          database.transactionTags,
+          database.tags,
         },
       )
       .watch()

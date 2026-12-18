@@ -36,10 +36,12 @@ final class UpdateOpening {
     required this.accountId,
     required this.expectedRevision,
     required this.amountMinor,
+    this.tagIds,
   });
   final AccountId accountId;
   final Revision expectedRevision;
   final int amountMinor;
+  final Set<String>? tagIds;
 }
 
 final class CreateCategory {

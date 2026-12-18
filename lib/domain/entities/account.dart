@@ -46,12 +46,14 @@ final class Account {
     required this.nameKey,
     this.kind = 'leaf',
     this.parentId,
+    this.reconciledUntilAt,
   });
   final RowMetadata metadata;
   final AccountDetails details;
   final String nameKey;
   final String kind;
   final String? parentId;
+  final int? reconciledUntilAt;
   AccountId get id => metadata.id;
 }
 

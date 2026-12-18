@@ -1,6 +1,7 @@
 import 'account.dart';
 import 'category.dart';
 import 'logical_transaction.dart';
+import 'tag.dart';
 
 final class AuditIssue {
   const AuditIssue(
@@ -53,11 +54,13 @@ final class LedgerSnapshot {
     required this.categories,
     required this.transactions,
     required this.projections,
+    this.tags = const [],
     this.issues = const [],
   });
   final List<Account> accounts;
   final List<Category> categories;
   final List<LogicalTransaction> transactions;
   final List<BalanceProjection> projections;
+  final List<Tag> tags;
   final List<AuditIssue> issues;
 }

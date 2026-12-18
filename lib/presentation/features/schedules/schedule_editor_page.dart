@@ -9,6 +9,7 @@ import '../../../core/time/ledger_calendar.dart';
 import '../../../domain/entities/account.dart';
 import '../../../domain/entities/category.dart';
 import '../../../domain/entities/logical_transaction.dart';
+import '../../../domain/entities/tag.dart';
 import '../../../domain/entities/template.dart';
 import '../../../domain/value_objects/ledger_validation.dart';
 import '../../../domain/value_objects/revision.dart';
@@ -19,6 +20,7 @@ import '../../shared/draft_guard.dart';
 import '../../shared/feedback.dart';
 import '../../shared/formatting.dart';
 import '../../shared/local_preferences.dart';
+import '../../shared/tag_selector.dart';
 import '../templates/template_controller.dart';
 import '../templates/template_formatting.dart';
 import '../transactions/transaction_widgets.dart';
@@ -29,11 +31,13 @@ class ScheduleEditorPage extends ConsumerWidget {
   final String? id;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) =>
-      asyncContent(ref.watch(settingsProvider), (settings) {
-        final preferences = LocalPreferences(settings);
-        return asyncContent(ref.watch(accountsProvider), (accountRows) {
-          return asyncContent(ref.watch(categoriesProvider), (categories) {
+  Widget build(BuildContext context, WidgetRef ref) => asyncContent(
+    ref.watch(settingsProvider),
+    (settings) {
+      final preferences = LocalPreferences(settings);
+      return asyncContent(ref.watch(accountsProvider), (accountRows) {
+        return asyncContent(ref.watch(categoriesProvider), (categories) {
+          return asyncContent(ref.watch(tagsProvider), (tags) {
             final templates =
                 ref.watch(scheduledTemplatesProvider).asData?.value ?? const [];
             final old = id == null
@@ -53,7 +57,7 @@ class ScheduleEditorPage extends ConsumerWidget {
                 ),
               );
             }
-            return _ScheduleForm(
+            Widget form(Set<String> tagIds) => _ScheduleForm(
               key: ValueKey(
                 old == null
                     ? 'new-schedule-editor'
@@ -64,10 +68,21 @@ class ScheduleEditorPage extends ConsumerWidget {
               templates: templates,
               accounts: accountRows.map((row) => row.account).toList(),
               categories: categories,
+              tags: tags,
+              initialTagIds: tagIds,
+            );
+            if (old == null) return form(const {});
+            return asyncContent(
+              ref.watch(templateTagIdsProvider(old.id)),
+              form,
+              title: '计划交易',
             );
           });
-        }, title: '计划交易');
+        });
       }, title: '计划交易');
+    },
+    title: '计划交易',
+  );
 }
 
 class _ScheduleForm extends ConsumerStatefulWidget {
@@ -77,6 +92,8 @@ class _ScheduleForm extends ConsumerStatefulWidget {
     required this.accounts,
     required this.categories,
     required this.templates,
+    required this.tags,
+    required this.initialTagIds,
     this.old,
   });
 
@@ -84,6 +101,8 @@ class _ScheduleForm extends ConsumerStatefulWidget {
   final List<Account> accounts;
   final List<Category> categories;
   final List<Template> templates;
+  final List<Tag> tags;
+  final Set<String> initialTagIds;
   final Template? old;
 
   @override
@@ -102,6 +121,7 @@ class _ScheduleFormState extends ConsumerState<_ScheduleForm> {
   String? _counterAccountId;
   String? _categoryId;
   late bool _hidden;
+  late final Set<String> _tagIds = {...widget.initialTagIds};
   late LocalDate _startDate;
   LocalDate? _endDate;
   late TimeOfDay _time;
@@ -297,13 +317,14 @@ class _ScheduleFormState extends ConsumerState<_ScheduleForm> {
     }
     final controller = ref.read(templateControllerProvider.notifier);
     final ok = old == null
-        ? (await controller.create(details)) != null
+        ? (await controller.create(details, tagIds: _tagIds)) != null
         : await controller.update(
             UpdateTemplate(
               id: old!.id,
               expectedRevision: Revision(old!.metadata.revision),
               details: details,
               pendingOccurrenceAction: _pendingAction,
+              tagIds: _tagIds,
             ),
           );
     if (ok && mounted) {
@@ -452,6 +473,17 @@ class _ScheduleFormState extends ConsumerState<_ScheduleForm> {
               onChanged: state.busy
                   ? null
                   : (value) => change(() => _categoryId = value),
+            ),
+            TagSelector(
+              keyPrefix: 'schedule-tag',
+              tags: widget.tags,
+              selected: _tagIds,
+              enabled: !state.busy,
+              onChanged: (next) => change(() {
+                _tagIds
+                  ..clear()
+                  ..addAll(next);
+              }),
             ),
             TextField(
               key: const Key('schedule-note'),

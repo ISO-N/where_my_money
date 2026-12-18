@@ -11,13 +11,21 @@ final class CreateTransaction {
     required this.details,
     String? creationHash,
     this.draftId,
-  }) : creationHash =
+    Set<String> tagIds = const {},
+  }) : tagIds = Set.unmodifiable(tagIds),
+       creationHash =
            creationHash ??
-           transactionCreationHash(id, details, draftId: draftId);
+           transactionCreationHash(
+             id,
+             details,
+             draftId: draftId,
+             tagIds: tagIds,
+           );
   final String id;
   final TransactionDetails details;
   final String creationHash;
   final String? draftId;
+  final Set<String> tagIds;
 }
 
 typedef ReplaceTransaction = TransactionDetails;
@@ -28,6 +36,7 @@ String transactionCreationHash(
   String id,
   TransactionDetails d, {
   String? draftId,
+  Set<String> tagIds = const {},
 }) => sha256
     .convert(
       utf8.encode(
@@ -48,6 +57,7 @@ String transactionCreationHash(
           'hideAmount': d.hideAmount,
           'scheduledOccurrenceId': d.scheduledOccurrenceId,
           'draftId': ?draftId,
+          if (tagIds.isNotEmpty) 'tagIds': (tagIds.toList()..sort()),
         }),
       ),
     )

@@ -3,6 +3,7 @@ import '../../core/errors/result.dart';
 import '../../core/ids/uuid_v7_generator.dart';
 import '../../core/text/name_normalizer.dart';
 import '../entities/account.dart';
+import '../entities/tag.dart';
 import '../ports/id_generator.dart';
 import '../ports/ledger_unit_of_work.dart';
 import '../value_objects/ledger_commands.dart';
@@ -11,6 +12,7 @@ import '../value_objects/opening_creation_hash.dart';
 import '../value_objects/reference_report.dart';
 import '../value_objects/revision.dart';
 import 'ledger_result.dart';
+import 'tag_references.dart';
 
 final class AccountService {
   AccountService(this.unitOfWork, {required this.ids});
@@ -175,18 +177,41 @@ final class AccountService {
           }
           requireRevision(opening.metadata, command.expectedRevision);
           validateAmount(command.amountMinor);
+          final currentLinks = command.tagIds == null
+              ? const <TagRelation>[]
+              : await tx.transactionTagLinks(opening.metadata.id);
+          if (command.tagIds != null) {
+            await validateTagSelection(
+              tx,
+              command.tagIds!,
+              previous: {for (final link in currentLinks) link.tagId},
+            );
+          }
           final balance = checkedBalance(
             BigInt.from(projection.balanceMinor) +
                 BigInt.from(command.amountMinor) -
                 BigInt.from(opening.amountMinor),
           );
-          final stamp = tx.prepareMutation([opening.metadata]);
+          final stamp = tx.prepareMutation([
+            opening.metadata,
+            ...relationMetadata(currentLinks),
+          ]);
           await tx.updateOpening(
             opening,
             command.amountMinor,
             command.expectedRevision,
             stamp,
           );
+          if (command.tagIds != null) {
+            await replaceTransactionTags(
+              tx: tx,
+              ids: ids,
+              transactionId: opening.metadata.id,
+              current: currentLinks,
+              next: command.tagIds!,
+              stamp: stamp,
+            );
+          }
           if (balance != projection.balanceMinor) {
             await tx.writeProjection(
               command.accountId,

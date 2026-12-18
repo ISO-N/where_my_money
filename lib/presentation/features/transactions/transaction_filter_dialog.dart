@@ -6,12 +6,14 @@ import '../../../core/errors/app_failure.dart';
 import '../../../core/money/money_parser.dart';
 import '../../../core/time/ledger_calendar.dart';
 import '../../../domain/entities/logical_transaction.dart';
+import '../../../domain/entities/tag.dart';
 import '../../../domain/value_objects/transaction_query.dart';
 import '../../../domain/value_objects/currency.dart';
 import '../../shared/date_picker_field.dart';
 import '../../shared/feedback.dart';
 import '../../shared/formatting.dart';
 import '../../shared/local_preferences.dart';
+import '../../shared/tag_selector.dart';
 import 'transaction_widgets.dart';
 
 class TransactionQueryResult {
@@ -51,6 +53,12 @@ class _TransactionFilterDialogState
   late final _accounts = {...widget.query.accountIds};
   late final _categories = {...widget.query.categoryIds};
   late final _excluded = {...widget.query.excludedCategoryIds};
+  late final List<TransactionTagFilter> _tagFilters = [
+    ...widget.query.tagFilters,
+  ];
+  late final Set<String> _tagSelection = {};
+  late TransactionTagMatch _tagMode = TransactionTagMatch.hasAny;
+  late bool _noTags = widget.query.noTags;
   late bool _matchNone = widget.query.matchNone;
   late String? _currency = widget.query.amount?.currencyCode;
   late TransferAmountSide _side =
@@ -128,6 +136,10 @@ class _TransactionFilterDialogState
     _accounts.clear();
     _categories.clear();
     _excluded.clear();
+    _tagFilters.clear();
+    _tagSelection.clear();
+    _tagMode = TransactionTagMatch.hasAny;
+    _noTags = false;
     _matchNone = false;
     _currency = null;
     _side = TransferAmountSide.either;
@@ -161,6 +173,8 @@ class _TransactionFilterDialogState
         accountIds: _accounts,
         categoryIds: _categories,
         excludedCategoryIds: _excluded,
+        tagFilters: _tagFilters,
+        noTags: _noTags,
         amount: _currency == null
             ? null
             : OriginalAmountRange(
@@ -181,6 +195,7 @@ class _TransactionFilterDialogState
   Widget build(BuildContext context) {
     final accounts = ref.watch(accountsProvider).asData?.value ?? [];
     final categories = ref.watch(categoriesProvider).asData?.value ?? [];
+    final tags = ref.watch(tagsProvider).asData?.value ?? const <Tag>[];
     final preferences = LocalPreferences(
       ref.watch(settingsProvider).asData?.value ?? const [],
     );
@@ -285,6 +300,98 @@ class _TransactionFilterDialogState
               ),
             if (_excluded.isNotEmpty)
               Text('保留当前排除分类 ${_excluded.length} 项；如需调整请到统计范围筛选。'),
+            const Divider(height: 28),
+            const Text('标签条件（无标签与标签条件互斥；多组标签条件按 AND 组合）'),
+            SwitchListTile(
+              key: const Key('filter-no-tags'),
+              contentPadding: EdgeInsets.zero,
+              title: const Text('无标签'),
+              subtitle: const Text('只匹配没有任何存活标签关系的交易。'),
+              value: _noTags,
+              onChanged: (value) => setState(() {
+                _noTags = value;
+                if (value) {
+                  _tagFilters.clear();
+                  _tagSelection.clear();
+                }
+                _error = null;
+              }),
+            ),
+            if (!_noTags) ...[
+              KeyedSubtree(
+                key: ValueKey('filter-tag-mode-${_tagMode.name}'),
+                child: DropdownButtonFormField<TransactionTagMatch>(
+                  key: const Key('filter-tag-mode'),
+                  initialValue: _tagMode,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: '标签匹配方式'),
+                  items: [
+                    for (final mode in TransactionTagMatch.values)
+                      DropdownMenuItem(
+                        value: mode,
+                        child: Text(_tagModeLabel(mode)),
+                      ),
+                  ],
+                  onChanged: (value) =>
+                      setState(() => _tagMode = value ?? _tagMode),
+                ),
+              ),
+              const SizedBox(height: 8),
+              TagSelector(
+                keyPrefix: 'filter-tag',
+                title: '选择标签',
+                helpText: '隐藏标签仍可用于筛选历史交易；添加后形成一条独立条件。',
+                tags: tags,
+                selected: _tagSelection,
+                allowHiddenOptions: true,
+                onChanged: (next) => setState(() {
+                  _tagSelection
+                    ..clear()
+                    ..addAll(next);
+                  _error = null;
+                }),
+              ),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  key: const Key('filter-add-tag'),
+                  onPressed: _tagSelection.isEmpty
+                      ? null
+                      : () => setState(() {
+                          _tagFilters.add(
+                            TransactionTagFilter(
+                              tagIds: {..._tagSelection},
+                              mode: _tagMode,
+                            ),
+                          );
+                          _tagSelection.clear();
+                          _error = null;
+                        }),
+                  icon: const Icon(Icons.add),
+                  label: const Text('添加标签条件'),
+                ),
+              ),
+            ],
+            if (_tagFilters.isNotEmpty)
+              Card(
+                child: Column(
+                  children: [
+                    for (var index = 0; index < _tagFilters.length; index++)
+                      ListTile(
+                        key: Key('active-tag-filter-$index'),
+                        title: Text(_tagFilterLabel(_tagFilters[index], tags)),
+                        trailing: TextButton(
+                          key: Key('remove-tag-filter-$index'),
+                          onPressed: () => setState(() {
+                            _tagFilters.removeAt(index);
+                            _error = null;
+                          }),
+                          child: const Text('移除'),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
             DropdownButtonFormField<String>(
               key: ValueKey('filter-currency-$_currency'),
               initialValue: _currency ?? '',
@@ -363,4 +470,21 @@ class _TransactionFilterDialogState
       ),
     );
   }
+}
+
+String _tagModeLabel(TransactionTagMatch mode) => switch (mode) {
+  TransactionTagMatch.hasAny => '含任一选中标签',
+  TransactionTagMatch.hasAll => '含全部选中标签',
+  TransactionTagMatch.notHasAny => '不含任一选中标签',
+  TransactionTagMatch.notHasAll => '不含全部选中标签',
+};
+
+String _tagFilterLabel(TransactionTagFilter filter, List<Tag> tags) {
+  final names = filter.tagIds
+      .map((id) {
+        return tags.where((tag) => tag.id == id).firstOrNull?.details.name ??
+            id;
+      })
+      .join('、');
+  return '${_tagModeLabel(filter.mode)}：$names';
 }

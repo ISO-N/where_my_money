@@ -27,6 +27,36 @@ final class OriginalAmountRange {
   final TransferAmountSide transferSide;
 }
 
+enum TransactionTagMatch { hasAny, hasAll, notHasAny, notHasAll }
+
+final class TransactionTagFilter {
+  TransactionTagFilter({required Set<String> tagIds, required this.mode})
+    : tagIds = Set.unmodifiable(tagIds) {
+    if (this.tagIds.isEmpty) {
+      throw const ValidationFailure(
+        'A tag filter requires at least one tag.',
+        field: 'tag',
+      );
+    }
+    for (final id in this.tagIds) {
+      UuidV7.parse(id);
+    }
+  }
+
+  final Set<String> tagIds;
+  final TransactionTagMatch mode;
+
+  @override
+  bool operator ==(Object other) =>
+      other is TransactionTagFilter &&
+      other.mode == mode &&
+      other.tagIds.length == tagIds.length &&
+      other.tagIds.containsAll(tagIds);
+
+  @override
+  int get hashCode => Object.hash(mode, Object.hashAllUnordered(tagIds));
+}
+
 final class TransactionCursor {
   TransactionCursor(this.occurredAt, this.id) {
     UuidV7.parse(id);
@@ -48,6 +78,8 @@ final class TransactionQuery {
     Set<String> accountIds = const {},
     Set<String> categoryIds = const {},
     Set<String> excludedCategoryIds = const {},
+    List<TransactionTagFilter> tagFilters = const [],
+    this.noTags = false,
     this.amount,
     this.noteKeyword,
     this.cursor,
@@ -55,7 +87,8 @@ final class TransactionQuery {
   }) : kinds = Set.unmodifiable(kinds),
        accountIds = Set.unmodifiable(accountIds),
        categoryIds = Set.unmodifiable(categoryIds),
-       excludedCategoryIds = Set.unmodifiable(excludedCategoryIds) {
+       excludedCategoryIds = Set.unmodifiable(excludedCategoryIds),
+       tagFilters = List.unmodifiable(tagFilters) {
     if (timezone != null) LedgerCalendar.validateTimezone(timezone!);
     if (limit < 1 || limit > 500) {
       throw const ValidationFailure('Page size must be 1..500.');
@@ -71,11 +104,19 @@ final class TransactionQuery {
     if (noteKeyword?.contains(String.fromCharCode(0)) == true) {
       throw const ValidationFailure('Search cannot contain NUL.');
     }
+    if (noTags && this.tagFilters.isNotEmpty) {
+      throw const ValidationFailure(
+        'No-tag filter cannot be combined with tag clauses.',
+        field: 'tag',
+      );
+    }
   }
   final LocalDate? startDate;
   final String? timezone;
   final bool matchNone;
   final Set<String> excludedCategoryIds;
+  final List<TransactionTagFilter> tagFilters;
+  final bool noTags;
   final LocalDate? endDateExclusive;
   final Set<TransactionKind> kinds;
   final Set<String> accountIds;

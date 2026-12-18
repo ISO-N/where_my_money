@@ -12,6 +12,7 @@ import '../../presentation/features/settings/settings_page.dart';
 import '../../presentation/features/settings/balance_check_page.dart';
 import '../../presentation/features/settings/data_management_page.dart';
 import '../../presentation/features/accounts/account_detail_page.dart';
+import '../../presentation/features/accounts/reconciliation_statement_page.dart';
 import '../../presentation/features/exchange_rates/exchange_rate_editor_page.dart';
 import '../../presentation/features/exchange_rates/exchange_rates_page.dart';
 import '../../presentation/features/overview/overview_page.dart';
@@ -20,6 +21,7 @@ import '../../presentation/features/schedules/schedule_editor_page.dart';
 import '../../presentation/features/schedules/schedules_page.dart';
 import '../../presentation/features/templates/template_editor_page.dart';
 import '../../presentation/features/templates/templates_page.dart';
+import '../../presentation/features/tags/tags_page.dart';
 import '../../presentation/features/transactions/transactions_page.dart';
 import '../../presentation/features/transactions/transaction_editor_page.dart';
 import '../../presentation/features/transactions/transaction_detail_page.dart';
@@ -214,6 +216,16 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                     parentNavigatorKey: root,
                     builder: (context, state) =>
                         _validatedId(state, (id) => AccountDetailPage(id: id)),
+                    routes: [
+                      GoRoute(
+                        path: 'reconciliation',
+                        parentNavigatorKey: root,
+                        builder: (context, state) => _validatedId(
+                          state,
+                          (id) => ReconciliationStatementPage(accountId: id),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -273,6 +285,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                         ),
                       ),
                     ],
+                  ),
+                  GoRoute(
+                    path: 'tags',
+                    parentNavigatorKey: root,
+                    builder: (context, state) => const TagsPage(),
                   ),
                 ],
               ),

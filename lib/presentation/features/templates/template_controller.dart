@@ -15,8 +15,13 @@ class TemplateController extends CommandController {
         ref.read(templateServiceProvider).loadNormalTemplateAsDraft(templateId),
   );
 
-  Future<String?> create(TemplateDetails details) => execute(
-    () => ref.read(templateServiceProvider).create(CreateTemplate(details)),
+  Future<String?> create(
+    TemplateDetails details, {
+    Set<String> tagIds = const {},
+  }) => execute(
+    () => ref
+        .read(templateServiceProvider)
+        .create(CreateTemplate(details, tagIds: tagIds)),
   );
 
   Future<bool> update(UpdateTemplate command) =>

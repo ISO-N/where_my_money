@@ -11,6 +11,7 @@ import '../../domain/entities/exchange_rate.dart' as domain;
 import '../../domain/entities/app_setting.dart' as domain;
 import '../../domain/entities/category.dart' as domain;
 import '../../domain/entities/logical_transaction.dart' as domain;
+import '../../domain/entities/tag.dart' as domain;
 import '../../domain/entities/template.dart' as domain;
 import '../../domain/entities/balance_audit.dart';
 import '../../domain/ports/ledger_unit_of_work.dart';
@@ -294,6 +295,62 @@ final class DriftLedgerTx implements LedgerTx {
   @override
   Future<ReferenceReport> categoryReferences(Set<String> ids) =>
       dao.categoryReferences(ids);
+  @override
+  Future<domain.Tag?> tag(String id) => dao.tag(id);
+  @override
+  Future<List<domain.Tag>> tags({bool includeDeleted = false}) =>
+      dao.tags(includeDeleted: includeDeleted);
+  @override
+  Future<List<domain.TagRelation>> transactionTagLinks(String transactionId) =>
+      dao.transactionTagLinks(transactionId);
+  @override
+  Future<List<String>> transactionTagIds(String transactionId) =>
+      dao.transactionTagIds(transactionId);
+  @override
+  Future<List<domain.TagRelation>> templateTagLinks(String templateId) =>
+      dao.templateTagLinks(templateId);
+  @override
+  Future<TagReferenceReport> tagReferences(String tagId) =>
+      dao.tagReferences(tagId);
+
+  Map<String, Object?> _tagFields(domain.TagDetails value) => {
+    'name': validateName(value.name),
+    'name_key': nameKey(value.name),
+    'sort_order': value.sortOrder,
+    'is_hidden': value.isHidden ? 1 : 0,
+  };
+  @override
+  Future<void> insertTag(
+    String id,
+    domain.TagDetails details,
+    MutationStamp stamp,
+  ) => writer.insert(BusinessTable.tags, id, _tagFields(details), stamp);
+  @override
+  Future<void> updateTag(
+    domain.Tag tag,
+    domain.TagDetails details,
+    Revision expected,
+    MutationStamp stamp,
+  ) => writer.update(
+    BusinessTable.tags,
+    tag.id,
+    expected,
+    _tagFields(details),
+    stamp,
+  );
+  @override
+  Future<void> deleteTag(
+    domain.Tag tag,
+    Revision expected,
+    MutationStamp stamp,
+  ) => writer.update(
+    BusinessTable.tags,
+    tag.id,
+    expected,
+    {},
+    stamp,
+    deleted: true,
+  );
 
   Map<String, Object?> _accountFields(domain.AccountDetails value) => {
     'name': validateName(value.name),
@@ -356,6 +413,15 @@ final class DriftLedgerTx implements LedgerTx {
     stamp,
     deleted: true,
   );
+  @override
+  Future<void> updateAccountReconciledUntil(
+    domain.Account account,
+    int reconciledUntilAt,
+    Revision expected,
+    MutationStamp stamp,
+  ) => writer.update(BusinessTable.accounts, account.id, expected, {
+    'reconciled_until_at': reconciledUntilAt,
+  }, stamp);
   @override
   Future<void> insertOpening(
     domain.OpeningTransaction opening,
@@ -575,6 +641,16 @@ final class DriftLedgerTx implements LedgerTx {
   @override
   Future<List<String>> templateTagIds(String templateId) =>
       dao.templateTagIds(templateId);
+  @override
+  Future<void> insertTemplateTag(
+    String id,
+    String templateId,
+    String tagId,
+    MutationStamp stamp,
+  ) => writer.insert(BusinessTable.templateTags, id, {
+    'template_id': templateId,
+    'tag_id': tagId,
+  }, stamp);
   @override
   Future<void> deleteTemplateTag(RowMetadata relation, MutationStamp stamp) =>
       writer.update(

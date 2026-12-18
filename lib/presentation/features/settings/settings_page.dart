@@ -35,6 +35,13 @@ class SettingsPage extends ConsumerWidget {
             onTap: () => context.push('/categories'),
           ),
           ListTile(
+            key: const Key('settings-tags'),
+            title: const Text('标签管理'),
+            subtitle: const Text('维护扁平标签、隐藏与同级排序，查看引用状态'),
+            trailing: const Icon(Icons.sell_outlined),
+            onTap: () => context.push('/settings/tags'),
+          ),
+          ListTile(
             key: const Key('settings-templates'),
             title: const Text('普通模板'),
             subtitle: const Text('维护常用记账模板，并一键加载为待确认草稿'),
