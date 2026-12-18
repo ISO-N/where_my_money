@@ -198,7 +198,7 @@ void main() {
   });
 
   test(
-    'creation hash is order-independent for tag IDs and changes with tag set',
+    'creation hash preserves legacy no-tag commands and incorporates tag sets',
     () {
       final details = TransactionDetails(
         kind: TransactionKind.expense,
@@ -208,6 +208,10 @@ void main() {
         categoryId: _tagA,
         occurredAt: 200,
         utcOffsetMinutes: 480,
+      );
+      expect(
+        transactionCreationHash(_accountId, details),
+        'df4eab5aa17976151fe0a74984207ba96a513073fe123c8eb5b82bf05302a8fc',
       );
       final left = transactionCreationHash(
         _accountId,

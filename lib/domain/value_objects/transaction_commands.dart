@@ -57,7 +57,7 @@ String transactionCreationHash(
           'hideAmount': d.hideAmount,
           'scheduledOccurrenceId': d.scheduledOccurrenceId,
           'draftId': ?draftId,
-          'tagIds': (tagIds.toList()..sort()),
+          if (tagIds.isNotEmpty) 'tagIds': (tagIds.toList()..sort()),
         }),
       ),
     )
