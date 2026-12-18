@@ -3,16 +3,25 @@ import '../../core/errors/result.dart';
 import '../../core/ids/uuid_v7_generator.dart';
 import '../../core/text/name_normalizer.dart';
 import '../entities/account.dart';
+import '../entities/account_operations.dart';
+import '../entities/category.dart';
+import '../entities/logical_transaction.dart';
 import '../entities/tag.dart';
+import '../entities/template.dart';
 import '../ports/id_generator.dart';
 import '../ports/ledger_unit_of_work.dart';
+import '../value_objects/account_operation_commands.dart';
 import '../value_objects/ledger_commands.dart';
 import '../value_objects/ledger_validation.dart';
 import '../value_objects/opening_creation_hash.dart';
 import '../value_objects/reference_report.dart';
 import '../value_objects/revision.dart';
+import '../value_objects/transaction_validation.dart';
+import 'balance_projection_service.dart';
 import 'ledger_result.dart';
 import 'tag_references.dart';
+import 'transaction_mutation_support.dart';
+import 'transaction_references.dart';
 
 final class AccountService {
   AccountService(this.unitOfWork, {required this.ids});
@@ -176,6 +185,13 @@ final class AccountService {
             throw const ReferenceDeleted('Opening is deleted.');
           }
           requireRevision(opening.metadata, command.expectedRevision);
+          final editPolicy = await loadTransactionEditScopePolicy(tx);
+          await requireTransactionEditable(
+            tx,
+            editPolicy,
+            openingAsTransaction(opening).details,
+            transactionId: opening.metadata.id,
+          );
           validateAmount(command.amountMinor);
           final currentLinks = command.tagIds == null
               ? const <TagRelation>[]
@@ -302,4 +318,604 @@ Future<AccountId> createAccountInTransaction(
   await tx.insertOpening(opening, time);
   await tx.writeProjection(accountId, command.openingAmountMinor, time);
   return accountId;
+}
+
+extension AccountTransactionOperations on AccountService {
+  Future<AccountMigrationPreview> inspectMigration(
+    String sourceAccountId,
+    String targetAccountId,
+  ) => unitOfWork.run(
+    (tx) async => (await _planMigration(
+      tx,
+      sourceAccountId,
+      targetAccountId,
+      enforceEditScope: false,
+    )).preview,
+  );
+
+  Future<Result<AccountMigrationResult, LedgerFailure>> migrateTransactions(
+    MigrateAccountTransactions command,
+  ) => ledgerResult(
+    () => unitOfWork.run((tx) async {
+      final source = await _account(tx, command.sourceAccountId);
+      final target = await _account(tx, command.targetAccountId);
+      requireRevision(source.metadata, command.expectedSourceRevision);
+      requireRevision(target.metadata, command.expectedTargetRevision);
+      final plan = await _planMigration(
+        tx,
+        command.sourceAccountId,
+        command.targetAccountId,
+        enforceEditScope: true,
+      );
+      _ensureRevisionPlanMatches(
+        'Migration',
+        command.expectedTransactionRevisions,
+        plan.preview.expectedTransactionRevisions,
+      );
+
+      final delta = <String, BigInt>{};
+      final targetOpening = plan.preview.targetOpening;
+      final sourceOpening = plan.preview.sourceOpening;
+      if (sourceOpening != null) {
+        addContributionDelta(delta, openingAsTransaction(sourceOpening), null);
+        addContributionDelta(
+          delta,
+          openingAsTransaction(targetOpening),
+          openingAsTransaction(
+            _mergedOpeningTransaction(
+              targetOpening,
+              plan.preview.mergedOpeningAmountMinor!,
+            ),
+          ),
+        );
+      }
+      for (final moved in plan.moved) {
+        addContributionDelta(delta, moved.transaction, moved.next);
+      }
+      for (final internal in plan.internalTransfers) {
+        addContributionDelta(delta, internal, null);
+      }
+      final beforeBalances = await computeFinalBalances(tx, delta);
+
+      final internalLinks = <TagRelation>[];
+      final occurrences = <String, Occurrence>{};
+      for (final internal in plan.internalTransfers) {
+        internalLinks.addAll(await tx.transactionTagLinks(internal.id));
+        final occurrence = await liveOccurrenceForTransaction(tx, internal);
+        if (occurrence != null) occurrences[occurrence.id] = occurrence;
+      }
+      final sourceOpeningLinks = sourceOpening == null
+          ? const <TagRelation>[]
+          : await tx.transactionTagLinks(sourceOpening.metadata.id);
+      final targetOpeningTagIds = sourceOpening == null
+          ? const <String>{}
+          : (await tx.transactionTagIds(targetOpening.metadata.id)).toSet();
+      final toCancel = [
+        for (final occurrence in occurrences.values)
+          if (occurrence.details.status != OccurrenceStatus.cancelled)
+            occurrence,
+      ];
+
+      final stamp = tx.prepareMutation([
+        ...plan.moved.map((item) => item.transaction.metadata),
+        ...plan.internalTransfers.map((item) => item.metadata),
+        if (sourceOpening != null) sourceOpening.metadata,
+        if (sourceOpening != null) targetOpening.metadata,
+        ...relationMetadata(internalLinks),
+        ...relationMetadata(sourceOpeningLinks),
+        ...toCancel.map((occurrence) => occurrence.metadata),
+      ]);
+
+      for (final moved in plan.moved) {
+        await tx.updateTransaction(
+          moved.transaction,
+          moved.next.details,
+          Revision(moved.transaction.metadata.revision),
+          stamp,
+        );
+      }
+      for (final internal in plan.internalTransfers) {
+        await tx.deleteTransaction(
+          internal,
+          Revision(internal.metadata.revision),
+          stamp,
+        );
+      }
+      for (final relation in internalLinks) {
+        await tx.deleteTransactionTag(relation.metadata, stamp);
+      }
+      for (final occurrence in occurrences.values) {
+        await cancelOccurrenceIfNeeded(tx, occurrence, stamp);
+      }
+      if (sourceOpening != null) {
+        for (final relation in sourceOpeningLinks) {
+          if (!targetOpeningTagIds.add(relation.tagId)) {
+            await tx.deleteTransactionTag(relation.metadata, stamp);
+            continue;
+          }
+          await tx.insertTransactionTag(
+            ids.generate().value,
+            targetOpening.metadata.id,
+            relation.tagId,
+            stamp,
+          );
+          await tx.deleteTransactionTag(relation.metadata, stamp);
+        }
+        await tx.updateOpening(
+          targetOpening,
+          plan.preview.mergedOpeningAmountMinor!,
+          Revision(targetOpening.metadata.revision),
+          stamp,
+        );
+        await tx.deleteOpening(sourceOpening, stamp);
+      }
+      await writeFinalBalances(tx, beforeBalances, stamp);
+      await ensureAuditClean(tx, 'Account transaction migration');
+      return AccountMigrationResult(
+        migratedTransactions: plan.moved.length,
+        deletedInternalTransfers: plan.internalTransfers.length,
+        cancelledOccurrences: toCancel.length,
+        sourceBalanceAfterMinor: _finalBalance(
+          command.sourceAccountId,
+          beforeBalances,
+          plan.preview.sourceBalanceMinor,
+        ),
+        targetBalanceAfterMinor: _finalBalance(
+          command.targetAccountId,
+          beforeBalances,
+          plan.preview.targetBalanceMinor,
+        ),
+        mergedOpeningAmountMinor: plan.preview.mergedOpeningAmountMinor,
+      );
+    }),
+  );
+
+  Future<AccountClearPreview> inspectClear(String accountId) =>
+      unitOfWork.run((tx) => _planClear(tx, accountId));
+
+  Future<Result<AccountClearResult, LedgerFailure>> clearTransactions(
+    ClearAccountTransactions command,
+  ) => ledgerResult(
+    () => unitOfWork.run((tx) async {
+      final account = await _account(tx, command.accountId);
+      requireRevision(account.metadata, command.expectedAccountRevision);
+      final preview = await _planClear(tx, command.accountId);
+      _ensureRevisionPlanMatches(
+        'Account cleanup',
+        command.expectedTransactionRevisions,
+        preview.expectedTransactionRevisions,
+      );
+      final editPolicy = await loadTransactionEditScopePolicy(tx);
+      for (final transaction in preview.transactions) {
+        await requireTransactionEditable(
+          tx,
+          editPolicy,
+          transaction.details,
+          transactionId: transaction.id,
+        );
+      }
+
+      final delta = <String, BigInt>{};
+      final relations = <TagRelation>[];
+      final occurrences = <String, Occurrence>{};
+      for (final transaction in preview.transactions) {
+        for (final entry in contributionDelta(transaction, null).entries) {
+          delta[entry.key] = (delta[entry.key] ?? BigInt.zero) + entry.value;
+        }
+        relations.addAll(await tx.transactionTagLinks(transaction.id));
+        final occurrence = await liveOccurrenceForTransaction(tx, transaction);
+        if (occurrence != null) occurrences[occurrence.id] = occurrence;
+      }
+      final beforeBalances = await computeFinalBalances(tx, delta);
+      final toCancel = [
+        for (final occurrence in occurrences.values)
+          if (occurrence.details.status != OccurrenceStatus.cancelled)
+            occurrence,
+      ];
+      final stamp = tx.prepareMutation([
+        ...preview.transactions.map((transaction) => transaction.metadata),
+        ...relationMetadata(relations),
+        ...toCancel.map((occurrence) => occurrence.metadata),
+      ]);
+      final linksByTransaction = <String, List<TagRelation>>{};
+      for (final transaction in preview.transactions) {
+        linksByTransaction[transaction.id] = await tx.transactionTagLinks(
+          transaction.id,
+        );
+      }
+      for (final transaction in preview.transactions) {
+        await tx.deleteTransaction(
+          transaction,
+          Revision(transaction.metadata.revision),
+          stamp,
+        );
+        for (final relation in linksByTransaction[transaction.id]!) {
+          await tx.deleteTransactionTag(relation.metadata, stamp);
+        }
+        final occurrence =
+            occurrences[transaction.details.scheduledOccurrenceId];
+        if (occurrence != null) {
+          await cancelOccurrenceIfNeeded(tx, occurrence, stamp);
+        }
+      }
+      await writeFinalBalances(tx, beforeBalances, stamp);
+      await ensureAuditClean(tx, 'Account transaction cleanup');
+      return AccountClearResult(
+        deletedTransactions: preview.transactions.length,
+        crossAccountTransfers: preview.crossAccountTransferCount,
+        changedCounterAccounts: preview.counterAccountIds.length,
+        cleanedTagRelations: relations.length,
+        cancelledOccurrences: toCancel.length,
+        retainedOpeningId: preview.opening.metadata.id,
+        balanceAfterMinor: _finalBalance(
+          command.accountId,
+          beforeBalances,
+          preview.balanceMinor,
+        ),
+      );
+    }),
+  );
+
+  Future<_MigrationPlan> _planMigration(
+    LedgerTx tx,
+    String sourceAccountId,
+    String targetAccountId, {
+    required bool enforceEditScope,
+  }) async {
+    final source = await _account(tx, sourceAccountId);
+    final target = await _account(tx, targetAccountId);
+    if (source.id == target.id) {
+      throw const ValidationFailure(
+        'Source and target accounts must differ.',
+        field: 'account',
+      );
+    }
+    if (target.details.isHidden) {
+      throw const ValidationFailure(
+        'Target account is hidden and cannot receive migrated transactions.',
+        field: 'account',
+      );
+    }
+    if (source.details.currencyCode != target.details.currencyCode) {
+      throw const CurrencyMismatch(
+        'Source and target accounts must have the same currency.',
+      );
+    }
+    final targetOpening = await tx.opening(target.id);
+    if (targetOpening == null) {
+      throw const IntegrityFailure('Target account has no lifetime opening.');
+    }
+    final sourceOpeningRecord = await tx.opening(source.id);
+    if (sourceOpeningRecord == null) {
+      throw const IntegrityFailure('Source account has no lifetime opening.');
+    }
+    final sourceOpening = sourceOpeningRecord.metadata.isDeleted
+        ? null
+        : sourceOpeningRecord;
+    if (sourceOpening != null && targetOpening.metadata.isDeleted) {
+      throw const ReferenceDeleted(
+        'Target opening is deleted and cannot accept the merged source opening.',
+        field: 'opening',
+      );
+    }
+    final touching = await tx.liveTransactionsTouchingAccount(source.id);
+    final ordinary = [
+      for (final transaction in touching)
+        if (transaction.details.kind != TransactionKind.opening) transaction,
+    ];
+    if (ordinary.isEmpty) {
+      throw const ValidationFailure(
+        'Source account has no live ordinary transactions to migrate.',
+        field: 'account',
+      );
+    }
+
+    final internalTransfers = <LogicalTransaction>[];
+    final moved = <_MigratedTransaction>[];
+    for (final transaction in ordinary) {
+      final details = transaction.details;
+      final isInternal =
+          details.kind == TransactionKind.transfer &&
+          ((details.accountId == source.id &&
+                  details.counterAccountId == target.id) ||
+              (details.accountId == target.id &&
+                  details.counterAccountId == source.id));
+      if (isInternal) {
+        internalTransfers.add(transaction);
+        continue;
+      }
+      final TransactionDetails nextDetails;
+      if (details.kind == TransactionKind.transfer) {
+        if (details.accountId == source.id) {
+          nextDetails = details.copyWith(
+            accountId: target.id,
+            currencyCode: target.details.currencyCode,
+          );
+        } else if (details.counterAccountId == source.id) {
+          nextDetails = details.copyWith(
+            counterAccountId: target.id,
+            counterCurrencyCode: target.details.currencyCode,
+          );
+        } else {
+          throw const IntegrityFailure(
+            'Transfer does not reference the source account.',
+          );
+        }
+      } else {
+        nextDetails = details.copyWith(
+          accountId: target.id,
+          currencyCode: target.details.currencyCode,
+        );
+      }
+      if (nextDetails.occurredAt <= targetOpening.occurredAt) {
+        throw InvalidOpeningBoundary(
+          'Transaction ${transaction.id} must occur strictly after the target '
+          'account opening time ${targetOpening.occurredAt}.',
+        );
+      }
+      await _validateMigratedTransaction(tx, nextDetails);
+      moved.add(
+        _MigratedTransaction(
+          transaction: transaction,
+          next: LogicalTransaction(
+            metadata: transaction.metadata,
+            details: nextDetails,
+            creationHash: transaction.creationHash,
+          ),
+        ),
+      );
+    }
+
+    final mergedAmount = sourceOpening == null
+        ? null
+        : checkedOpeningMergeAmount(
+            BigInt.from(targetOpening.amountMinor) +
+                BigInt.from(sourceOpening.amountMinor),
+          );
+
+    var tagRelationsToClean = 0;
+    final occurrences = <String, Occurrence>{};
+    for (final internal in internalTransfers) {
+      tagRelationsToClean += (await tx.transactionTagLinks(internal.id)).length;
+      final occurrence = await liveOccurrenceForTransaction(tx, internal);
+      if (occurrence != null) occurrences[occurrence.id] = occurrence;
+    }
+    final sourceOpeningLinks = sourceOpening == null
+        ? const <TagRelation>[]
+        : await tx.transactionTagLinks(sourceOpening.metadata.id);
+    final targetOpeningTagIds = sourceOpening == null
+        ? const <String>{}
+        : (await tx.transactionTagIds(targetOpening.metadata.id)).toSet();
+
+    final expectedRevisions = <String, Revision>{
+      for (final transaction in ordinary)
+        transaction.id: Revision(transaction.metadata.revision),
+      if (sourceOpeningRecord.metadata.isDeleted == false)
+        sourceOpeningRecord.metadata.id: Revision(
+          sourceOpeningRecord.metadata.revision,
+        ),
+      if (!targetOpening.metadata.isDeleted)
+        targetOpening.metadata.id: Revision(targetOpening.metadata.revision),
+    };
+
+    if (enforceEditScope) {
+      final editPolicy = await loadTransactionEditScopePolicy(tx);
+      if (sourceOpening != null) {
+        await requireTransactionEditable(
+          tx,
+          editPolicy,
+          openingAsTransaction(sourceOpening).details,
+          transactionId: sourceOpening.metadata.id,
+        );
+        await requireTransactionEditable(
+          tx,
+          editPolicy,
+          openingAsTransaction(targetOpening).details,
+          transactionId: targetOpening.metadata.id,
+        );
+      }
+      for (final transaction in ordinary) {
+        await requireTransactionEditable(
+          tx,
+          editPolicy,
+          transaction.details,
+          transactionId: transaction.id,
+        );
+      }
+      for (final item in moved) {
+        await requireTransactionEditable(
+          tx,
+          editPolicy,
+          item.next.details,
+          transactionId: item.transaction.id,
+        );
+      }
+    }
+
+    final sourceProjection = await tx.projection(source.id);
+    final targetProjection = await tx.projection(target.id);
+    if (sourceProjection == null || targetProjection == null) {
+      throw const IntegrityFailure('Affected account projection is missing.');
+    }
+    final counterAccountIds = <String>{
+      for (final transaction in ordinary)
+        if (transaction.details.kind == TransactionKind.transfer)
+          if (transaction.details.accountId == source.id)
+            if (transaction.details.counterAccountId != target.id)
+              transaction.details.counterAccountId!
+            else if (transaction.details.accountId != target.id)
+              transaction.details.accountId,
+    };
+    return _MigrationPlan(
+      preview: AccountMigrationPreview(
+        source: source,
+        target: target,
+        sourceOpening: sourceOpening,
+        targetOpening: targetOpening,
+        ordinaryTransactions: ordinary,
+        internalTransfers: internalTransfers,
+        movedTransactions: [for (final item in moved) item.transaction],
+        tagRelationsToClean: tagRelationsToClean,
+        sourceOpeningTagRelations: sourceOpeningLinks.length,
+        targetOpeningTagIds: targetOpeningTagIds,
+        occurrencesToCancel: [
+          for (final occurrence in occurrences.values)
+            if (occurrence.details.status != OccurrenceStatus.cancelled) 1,
+        ].length,
+        counterAccountIds: counterAccountIds,
+        expectedTransactionRevisions: Map.unmodifiable(expectedRevisions),
+        mergeOpenings: sourceOpening != null,
+        mergedOpeningAmountMinor: mergedAmount,
+        sourceBalanceMinor: sourceProjection.balanceMinor,
+        targetBalanceMinor: targetProjection.balanceMinor,
+      ),
+      moved: moved,
+      internalTransfers: internalTransfers,
+    );
+  }
+
+  Future<AccountClearPreview> _planClear(LedgerTx tx, String accountId) async {
+    final account = await _account(tx, accountId);
+    final opening = await tx.opening(account.id);
+    if (opening == null) {
+      throw const IntegrityFailure('Account has no lifetime opening identity.');
+    }
+    final projection = await tx.projection(account.id);
+    if (projection == null) {
+      throw const IntegrityFailure('Account projection is missing.');
+    }
+    final touching = await tx.liveTransactionsTouchingAccount(account.id);
+    final transactions = [
+      for (final transaction in touching)
+        if (transaction.details.kind != TransactionKind.opening) transaction,
+    ];
+    final counterAccountIds = <String>{};
+    var crossAccountTransfers = 0;
+    var tagRelationCount = 0;
+    final occurrences = <String, Occurrence>{};
+    for (final transaction in transactions) {
+      if (transaction.details.kind == TransactionKind.transfer) {
+        crossAccountTransfers++;
+        final counter = transaction.details.accountId == account.id
+            ? transaction.details.counterAccountId
+            : transaction.details.accountId;
+        if (counter != null) counterAccountIds.add(counter);
+      }
+      tagRelationCount += (await tx.transactionTagLinks(transaction.id)).length;
+      final occurrence = await liveOccurrenceForTransaction(tx, transaction);
+      if (occurrence != null) occurrences[occurrence.id] = occurrence;
+    }
+    return AccountClearPreview(
+      account: account,
+      opening: opening,
+      transactions: transactions,
+      crossAccountTransferCount: crossAccountTransfers,
+      counterAccountIds: counterAccountIds,
+      tagRelationCount: tagRelationCount,
+      occurrencesToCancel: [
+        for (final occurrence in occurrences.values)
+          if (occurrence.details.status != OccurrenceStatus.cancelled) 1,
+      ].length,
+      expectedTransactionRevisions: Map.unmodifiable({
+        for (final transaction in transactions)
+          transaction.id: Revision(transaction.metadata.revision),
+      }),
+      balanceMinor: projection.balanceMinor,
+    );
+  }
+
+  Future<void> _validateMigratedTransaction(
+    LedgerTx tx,
+    TransactionDetails details,
+  ) async {
+    validateTransactionDetails(details);
+    final accounts = <String, Account>{};
+    final openings = <String, LogicalTransaction>{};
+    for (final id in details.accountIds) {
+      final account = await tx.account(id);
+      if (account != null) accounts[id] = account;
+      final opening = await tx.opening(id);
+      if (opening != null) {
+        openings[id] = openingAsTransaction(opening);
+      }
+    }
+    final categories = <String, Category>{};
+    if (details.categoryId != null) {
+      final category = await tx.category(details.categoryId!);
+      if (category != null) {
+        categories[category.id] = category;
+        if (category.details.parentId != null) {
+          final parent = await tx.category(category.details.parentId!);
+          if (parent != null) categories[parent.id] = parent;
+        }
+      }
+    }
+    validateTransactionReferences(
+      details,
+      accounts,
+      categories,
+      openings,
+      previousAccounts: details.accountIds,
+      previousCategory: details.categoryId,
+      checkVisibility: false,
+    );
+  }
+
+  OpeningTransaction _mergedOpeningTransaction(
+    OpeningTransaction opening,
+    int amountMinor,
+  ) => OpeningTransaction(
+    metadata: opening.metadata,
+    accountId: opening.accountId,
+    currencyCode: opening.currencyCode,
+    amountMinor: amountMinor,
+    occurredAt: opening.occurredAt,
+    utcOffsetMinutes: opening.utcOffsetMinutes,
+    creationHash: opening.creationHash,
+  );
+
+  void _ensureRevisionPlanMatches(
+    String operation,
+    Map<String, Revision> expected,
+    Map<String, Revision> current,
+  ) {
+    if (expected.length != current.length) {
+      throw RevisionConflict(
+        '$operation aborted: affected transaction set is stale. Refresh and retry.',
+      );
+    }
+    for (final entry in current.entries) {
+      final wanted = expected[entry.key];
+      if (wanted == null || wanted.value != entry.value.value) {
+        throw RevisionConflict(
+          '$operation aborted: transaction ${entry.key} is stale. Refresh and retry.',
+        );
+      }
+    }
+  }
+
+  int _finalBalance(
+    String accountId,
+    Map<String, (int, int)> balances,
+    int before,
+  ) => balances[accountId]?.$2 ?? before;
+}
+
+final class _MigratedTransaction {
+  const _MigratedTransaction({required this.transaction, required this.next});
+
+  final LogicalTransaction transaction;
+  final LogicalTransaction next;
+}
+
+final class _MigrationPlan {
+  const _MigrationPlan({
+    required this.preview,
+    required this.moved,
+    required this.internalTransfers,
+  });
+
+  final AccountMigrationPreview preview;
+  final List<_MigratedTransaction> moved;
+  final List<LogicalTransaction> internalTransfers;
 }

@@ -65,6 +65,11 @@ final class RevisionConflict extends AppFailure {
   const RevisionConflict(String message) : super('revision_conflict', message);
 }
 
+final class TransactionEditScopeRestricted extends AppFailure {
+  const TransactionEditScopeRestricted(String message, {super.field})
+    : super('transaction_edit_scope_restricted', message);
+}
+
 final class IdempotencyConflict extends AppFailure {
   const IdempotencyConflict(String message)
     : super('idempotency_conflict', message);

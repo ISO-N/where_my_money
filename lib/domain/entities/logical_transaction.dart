@@ -35,6 +35,36 @@ final class TransactionDetails {
   final bool hideAmount;
   final String? scheduledOccurrenceId;
   Set<String> get accountIds => {accountId, ?counterAccountId};
+
+  TransactionDetails copyWith({
+    TransactionKind? kind,
+    String? accountId,
+    String? currencyCode,
+    int? amountMinor,
+    String? counterAccountId,
+    String? counterCurrencyCode,
+    int? counterAmountMinor,
+    String? categoryId,
+    int? occurredAt,
+    int? utcOffsetMinutes,
+    String? note,
+    bool? hideAmount,
+    String? scheduledOccurrenceId,
+  }) => TransactionDetails(
+    kind: kind ?? this.kind,
+    accountId: accountId ?? this.accountId,
+    currencyCode: currencyCode ?? this.currencyCode,
+    amountMinor: amountMinor ?? this.amountMinor,
+    counterAccountId: counterAccountId ?? this.counterAccountId,
+    counterCurrencyCode: counterCurrencyCode ?? this.counterCurrencyCode,
+    counterAmountMinor: counterAmountMinor ?? this.counterAmountMinor,
+    categoryId: categoryId ?? this.categoryId,
+    occurredAt: occurredAt ?? this.occurredAt,
+    utcOffsetMinutes: utcOffsetMinutes ?? this.utcOffsetMinutes,
+    note: note ?? this.note,
+    hideAmount: hideAmount ?? this.hideAmount,
+    scheduledOccurrenceId: scheduledOccurrenceId ?? this.scheduledOccurrenceId,
+  );
 }
 
 final class LogicalTransaction {

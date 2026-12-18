@@ -4,6 +4,7 @@ import '../../core/errors/app_failure.dart';
 import '../../core/ids/uuid_v7_generator.dart';
 import '../../core/time/ledger_calendar.dart';
 import 'currency.dart';
+import 'transaction_edit_scope.dart';
 
 final class SettingsPolicy {
   const SettingsPolicy();
@@ -24,6 +25,7 @@ final class SettingsPolicy {
     },
     'ui.preferences': {'hideAmounts': false, 'themeMode': 'system'},
     'entry.preferences': <String, Object?>{},
+    'edit_scope': TransactionEditScope.all.wireName,
     'reports.default_scope': {
       'accountIds': null,
       'excludedCategoryIds': <String>[],
@@ -88,6 +90,13 @@ final class SettingsPolicy {
         }
         for (final field in ['accountId', 'counterAccountId', 'categoryId']) {
           if (object[field] != null) _id(object[field]);
+        }
+      case 'edit_scope':
+        if (value is! String ||
+            !TransactionEditScope.values.any(
+              (scope) => scope.wireName == value,
+            )) {
+          _invalid('Unsupported transaction edit scope.');
         }
       case 'reports.default_scope':
         final object = _object(value, {'accountIds', 'excludedCategoryIds'});

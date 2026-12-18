@@ -56,7 +56,23 @@ void validateTransactionReferences(
     }
   }
   if (d.kind == TransactionKind.opening) return;
-  final category = categories[d.categoryId];
+  validateTransactionCategoryReference(
+    d.kind,
+    categories,
+    d.categoryId,
+    previousCategory: previousCategory,
+    checkVisibility: checkVisibility,
+  );
+}
+
+Category validateTransactionCategoryReference(
+  TransactionKind kind,
+  Map<String, Category> categories,
+  String? categoryId, {
+  String? previousCategory,
+  bool checkVisibility = true,
+}) {
+  final category = categories[categoryId];
   if (category == null) {
     throw const ReferenceNotFound('Category is missing.', field: 'category');
   }
@@ -69,7 +85,7 @@ void validateTransactionReferences(
       parent.metadata.isDeleted ||
       parent.details.level != 1 ||
       parent.details.kind != category.details.kind ||
-      category.details.kind.name != d.kind.name) {
+      category.details.kind.name != kind.name) {
     throw const InvalidCategory(
       'A live second-level category with a matching root and kind is required.',
     );
@@ -82,4 +98,5 @@ void validateTransactionReferences(
       field: 'category',
     );
   }
+  return category;
 }
