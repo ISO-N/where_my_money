@@ -11,7 +11,7 @@ import 'ledger_harness.dart';
 
 final class AccountingHarness {
   final ledger = LedgerHarness();
-  late final service = TransactionService(ledger.uow);
+  late final service = TransactionService(ledger.uow, ids: ledger.ids);
   late final audit = BalanceProjectionService(ledger.uow);
   late final queries = DriftLedgerQueries(ledger.db);
   final accounts = <String>[];

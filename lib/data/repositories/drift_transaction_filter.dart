@@ -71,6 +71,39 @@ Future<TransactionFilterSql> buildTransactionFilterSql(
       [...query.excludedCategoryIds, ...query.excludedCategoryIds],
     );
   }
+  if (query.noTags) {
+    clauses.add(
+      'NOT EXISTS (SELECT 1 FROM transaction_tags r JOIN tags g ON g.id = r.tag_id '
+      'WHERE r.transaction_id = t.id AND r.deleted_at IS NULL AND g.deleted_at IS NULL)',
+    );
+  }
+  for (final filter in query.tagFilters) {
+    final ids = filter.tagIds.toList()..sort();
+    final marks = placeholders(ids.length);
+    final relation =
+        'FROM transaction_tags r JOIN tags g ON g.id = r.tag_id '
+        'WHERE r.transaction_id = t.id AND r.deleted_at IS NULL '
+        'AND g.deleted_at IS NULL AND r.tag_id IN ($marks)';
+    final variables = ids.map(Variable<String>.new);
+    switch (filter.mode) {
+      case TransactionTagMatch.hasAny:
+        clauses.add('EXISTS (SELECT 1 $relation)');
+        args.addAll(variables);
+      case TransactionTagMatch.hasAll:
+        clauses.add(
+          '(SELECT COUNT(DISTINCT r.tag_id) $relation) = ${ids.length}',
+        );
+        args.addAll(variables);
+      case TransactionTagMatch.notHasAny:
+        clauses.add('NOT EXISTS (SELECT 1 $relation)');
+        args.addAll(variables);
+      case TransactionTagMatch.notHasAll:
+        clauses.add(
+          '(SELECT COUNT(DISTINCT r.tag_id) $relation) < ${ids.length}',
+        );
+        args.addAll(variables);
+    }
+  }
   final range = query.amount;
   if (range != null) {
     String leg(String prefix) {

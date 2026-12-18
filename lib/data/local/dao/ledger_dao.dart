@@ -8,6 +8,7 @@ import '../../../domain/value_objects/positive_rational.dart';
 import '../../../domain/entities/app_setting.dart' as domain;
 import '../../../domain/entities/category.dart' as domain;
 import '../../../domain/entities/logical_transaction.dart' as domain;
+import '../../../domain/entities/tag.dart' as domain;
 import '../../../domain/entities/template.dart' as domain;
 import '../../../domain/entities/balance_audit.dart';
 import '../../../domain/value_objects/reference_report.dart';
@@ -42,6 +43,7 @@ domain.Account readAccount(QueryRow row) => domain.Account(
   nameKey: row.read<String>('name_key'),
   kind: row.read<String>('kind'),
   parentId: row.readNullable<String>('parent_id'),
+  reconciledUntilAt: row.readNullable<int>('reconciled_until_at'),
   details: domain.AccountDetails(
     name: row.read<String>('name'),
     currencyCode: row.readNullable<String>('currency_code') ?? '',
@@ -55,6 +57,16 @@ domain.Account readAccount(QueryRow row) => domain.Account(
     isHidden: row.read<int>('is_hidden') == 1,
     includeInStatistics: row.read<int>('include_in_statistics') == 1,
     note: row.read<String>('note'),
+  ),
+);
+
+domain.Tag readTag(QueryRow row) => domain.Tag(
+  metadata: readMetadata(row),
+  nameKey: row.read<String>('name_key'),
+  details: domain.TagDetails(
+    name: row.read<String>('name'),
+    sortOrder: row.read<int>('sort_order'),
+    isHidden: row.read<int>('is_hidden') == 1,
   ),
 );
 
@@ -277,6 +289,53 @@ final class LedgerDao {
     [templateId],
   )).map((row) => row.read<String>('tag_id')).toList();
 
+  Future<List<domain.TagRelation>> templateTagLinks(String templateId) async =>
+      (await _rows(
+            'SELECT * FROM template_tags WHERE template_id = ? AND deleted_at IS NULL ORDER BY tag_id, id',
+            [templateId],
+          ))
+          .map(
+            (row) => domain.TagRelation(
+              ownerId: templateId,
+              tagId: row.read<String>('tag_id'),
+              metadata: readMetadata(row),
+            ),
+          )
+          .toList();
+
+  Future<List<domain.TagRelation>> transactionTagLinks(
+    String transactionId,
+  ) async =>
+      (await _rows(
+            'SELECT * FROM transaction_tags WHERE transaction_id = ? AND deleted_at IS NULL ORDER BY tag_id, id',
+            [transactionId],
+          ))
+          .map(
+            (row) => domain.TagRelation(
+              ownerId: transactionId,
+              tagId: row.read<String>('tag_id'),
+              metadata: readMetadata(row),
+            ),
+          )
+          .toList();
+
+  Future<List<String>> transactionTagIds(String transactionId) async =>
+      (await _rows(
+        'SELECT r.tag_id FROM transaction_tags r JOIN tags g ON g.id = r.tag_id WHERE r.transaction_id = ? AND r.deleted_at IS NULL AND g.deleted_at IS NULL ORDER BY r.tag_id',
+        [transactionId],
+      )).map((row) => row.read<String>('tag_id')).toList();
+
+  Future<domain.Tag?> tag(String id) async {
+    final rows = await _rows('SELECT * FROM tags WHERE id = ?', [id]);
+    return rows.isEmpty ? null : readTag(rows.single);
+  }
+
+  Future<List<domain.Tag>> tags({
+    bool includeDeleted = false,
+  }) async => (await _rows(
+    'SELECT * FROM tags ${includeDeleted ? '' : 'WHERE deleted_at IS NULL '}ORDER BY sort_order, id',
+  )).map(readTag).toList();
+
   Future<LedgerSnapshot> auditSnapshot() async {
     _ensureActive();
     final issues = <AuditIssue>[];
@@ -307,6 +366,7 @@ final class LedgerDao {
 
     final accounts = await load('accounts', readAccount);
     final categories = await load('transaction_categories', readCategory);
+    final tags = await load('tags', readTag);
     final transactions = await load('transactions', readTransaction);
     final projections = await load(
       'account_balance_projections',
@@ -394,6 +454,7 @@ final class LedgerDao {
       categories: categories,
       transactions: transactions,
       projections: projections,
+      tags: tags,
       issues: issues,
     );
   }
@@ -558,6 +619,31 @@ final class LedgerDao {
       transactions: tx,
       templates: templates,
       pendingOccurrences: pending,
+    );
+  }
+
+  Future<TagReferenceReport> tagReferences(String id) async {
+    final transactions = await _count(
+      'SELECT COUNT(*) AS n FROM transaction_tags r JOIN transactions t ON t.id = r.transaction_id WHERE r.tag_id = ? AND r.deleted_at IS NULL AND t.deleted_at IS NULL',
+      [id],
+    );
+    final templates = await _count(
+      'SELECT COUNT(*) AS n FROM template_tags r JOIN templates t ON t.id = r.template_id WHERE r.tag_id = ? AND r.deleted_at IS NULL AND t.deleted_at IS NULL',
+      [id],
+    );
+    final orphanTransactions = await _count(
+      'SELECT COUNT(*) AS n FROM transaction_tags r LEFT JOIN transactions t ON t.id = r.transaction_id WHERE r.tag_id = ? AND r.deleted_at IS NULL AND (t.id IS NULL OR t.deleted_at IS NOT NULL)',
+      [id],
+    );
+    final orphanTemplates = await _count(
+      'SELECT COUNT(*) AS n FROM template_tags r LEFT JOIN templates t ON t.id = r.template_id WHERE r.tag_id = ? AND r.deleted_at IS NULL AND (t.id IS NULL OR t.deleted_at IS NOT NULL)',
+      [id],
+    );
+    return TagReferenceReport(
+      transactions: transactions,
+      templates: templates,
+      orphanTransactionRelations: orphanTransactions,
+      orphanTemplateRelations: orphanTemplates,
     );
   }
 }

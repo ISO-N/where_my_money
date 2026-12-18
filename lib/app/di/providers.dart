@@ -14,6 +14,8 @@ import '../../data/backup/backup_service.dart';
 import '../../data/export/csv_exporter.dart';
 import '../../data/repositories/drift_app_settings_repository.dart';
 import '../../data/repositories/drift_ledger_repositories.dart';
+import '../../data/repositories/drift_account_reconciliation_repository.dart';
+import '../../data/repositories/drift_tag_repository.dart';
 import '../../data/repositories/drift_template_repository.dart';
 import '../../data/unit_of_work/drift_ledger_uow.dart';
 import '../../domain/entities/account_snapshot.dart';
@@ -24,6 +26,7 @@ import '../../domain/entities/exchange_rate.dart';
 import '../../domain/entities/template.dart';
 import '../../domain/ports/ledger_unit_of_work.dart';
 import '../../domain/repositories/account_repository.dart';
+import '../../domain/repositories/account_reconciliation_repository.dart';
 import '../../domain/repositories/app_settings_repository.dart';
 import '../../domain/repositories/category_repository.dart';
 import '../../domain/services/account_service.dart';
@@ -39,11 +42,14 @@ import '../../data/repositories/drift_report_repository.dart';
 import '../../domain/repositories/exchange_rate_repository.dart';
 import '../../domain/repositories/report_repository.dart';
 import '../../domain/repositories/template_repository.dart';
+import '../../domain/repositories/tag_repository.dart';
+import '../../domain/services/account_reconciliation_service.dart';
 import '../../domain/services/exchange_rate_service.dart';
 import '../../domain/services/valuation_service.dart';
 import '../../domain/services/statistics_service.dart';
 import '../../domain/services/schedule_service.dart';
 import '../../domain/services/template_service.dart';
+import '../../domain/services/tag_service.dart';
 import '../../domain/entities/statistics.dart';
 import '../../domain/value_objects/report_request.dart';
 
@@ -134,7 +140,10 @@ final accountServiceProvider = Provider<AccountService>(
   ),
 );
 final transactionServiceProvider = Provider<TransactionService>(
-  (ref) => TransactionService(ref.watch(ledgerUnitOfWorkProvider)),
+  (ref) => TransactionService(
+    ref.watch(ledgerUnitOfWorkProvider),
+    ids: ref.watch(idGeneratorProvider),
+  ),
 );
 final balanceProjectionServiceProvider = Provider<BalanceProjectionService>(
   (ref) => BalanceProjectionService(ref.watch(ledgerUnitOfWorkProvider)),
@@ -174,6 +183,27 @@ final categoryRepositoryProvider = Provider<CategoryRepository>(
 final templateRepositoryProvider = Provider<TemplateRepository>(
   (ref) => DriftTemplateRepository(ref.watch(appDatabaseProvider)),
 );
+final tagRepositoryProvider = Provider<TagRepository>(
+  (ref) => DriftTagRepository(ref.watch(appDatabaseProvider)),
+);
+final tagServiceProvider = Provider<TagService>(
+  (ref) => TagService(
+    ref.watch(ledgerUnitOfWorkProvider),
+    ids: ref.watch(idGeneratorProvider),
+  ),
+);
+final accountReconciliationRepositoryProvider =
+    Provider<AccountReconciliationRepository>(
+      (ref) =>
+          DriftAccountReconciliationRepository(ref.watch(appDatabaseProvider)),
+    );
+final accountReconciliationServiceProvider =
+    Provider<AccountReconciliationService>(
+      (ref) => AccountReconciliationService(
+        ref.watch(ledgerUnitOfWorkProvider),
+        repository: ref.watch(accountReconciliationRepositoryProvider),
+      ),
+    );
 final templateServiceProvider = Provider<TemplateService>(
   (ref) => TemplateService(
     ref.watch(ledgerUnitOfWorkProvider),

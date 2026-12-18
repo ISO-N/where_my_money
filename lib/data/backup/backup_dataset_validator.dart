@@ -254,6 +254,7 @@ void _validateAccounts(Map<String, Map<String, Object?>> rows) {
     }
     final statementDay = _nullableInteger(row, 'statement_day');
     final creditLimit = _nullableInteger(row, 'credit_limit_minor');
+    final reconciledUntilAt = _nullableInteger(row, 'reconciled_until_at');
     if (statementDay != null && (statementDay < 1 || statementDay > 31)) {
       throw BackupIncompatible('Account $id has invalid statement day.');
     }
@@ -262,6 +263,11 @@ void _validateAccounts(Map<String, Map<String, Object?>> rows) {
         throw BackupIncompatible('Account $id has negative credit limit.');
       }
       _amount(creditLimit, 'accounts.credit_limit_minor');
+    }
+    if (reconciledUntilAt != null && reconciledUntilAt < 0) {
+      throw BackupIncompatible(
+        'Account $id has a negative reconciliation watermark.',
+      );
     }
   }
 }
@@ -387,6 +393,7 @@ void _validateRates(Map<String, Map<String, Object?>> rows) {
 }
 
 void _validateTags(Map<String, Map<String, Object?>> rows) {
+  final liveNameKeys = <String>{};
   for (final row in rows.values) {
     final id = _string(row, 'id');
     final name = _string(row, 'name');
@@ -401,6 +408,9 @@ void _validateTags(Map<String, Map<String, Object?>> rows) {
     final hidden = _integer(row, 'is_hidden');
     if (hidden != 0 && hidden != 1) {
       throw BackupIncompatible('Tag $id has an invalid hidden flag.');
+    }
+    if (_live(row) && !liveNameKeys.add(_string(row, 'name_key'))) {
+      throw BackupIncompatible('Duplicate live tag name_key.');
     }
   }
 }
