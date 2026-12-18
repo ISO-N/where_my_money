@@ -5,6 +5,7 @@ import '../../core/money/money_parser.dart';
 import '../../core/time/ledger_calendar.dart';
 import '../entities/account.dart';
 import '../entities/category.dart';
+import '../entities/tag.dart';
 import '../entities/template.dart';
 import '../ports/id_generator.dart';
 import '../ports/ledger_unit_of_work.dart';
@@ -15,6 +16,7 @@ import '../value_objects/settings_policy.dart';
 import '../value_objects/template_commands.dart';
 import '../value_objects/template_validation.dart';
 import 'ledger_result.dart';
+import 'tag_references.dart';
 import 'template_references.dart';
 
 final class TemplateService {
@@ -28,6 +30,9 @@ final class TemplateService {
         () => unitOfWork.run((tx) async {
           validateTemplateDetails(command.details);
           await _validateReferences(tx, command.details);
+          if (command.tagIds.isNotEmpty) {
+            await validateTagSelection(tx, command.tagIds);
+          }
           final stamp = tx.prepareMutation([]);
           final normalized = _normalizedForCreate(
             command.details,
@@ -35,6 +40,9 @@ final class TemplateService {
           );
           final id = ids.generate().value;
           await tx.insertTemplate(id, normalized, stamp);
+          for (final tagId in command.tagIds.toList()..sort()) {
+            await tx.insertTemplateTag(ids.generate().value, id, tagId, stamp);
+          }
           return id;
         }),
       );
@@ -53,6 +61,16 @@ final class TemplateService {
         );
       }
       await _validateReferences(tx, command.details, previous: old);
+      final currentLinks = command.tagIds == null
+          ? const <TagRelation>[]
+          : await tx.templateTagLinks(old.id);
+      if (command.tagIds != null) {
+        await validateTagSelection(
+          tx,
+          command.tagIds!,
+          previous: {for (final link in currentLinks) link.tagId},
+        );
+      }
 
       final normalized = _normalizedForUpdate(old, command.details);
       final scheduleChanged = _scheduleChanged(old.details, normalized);
@@ -67,8 +85,19 @@ final class TemplateService {
       final stamp = tx.prepareMutation([
         old.metadata,
         ...occurrencesToSkip.map((row) => row.metadata),
+        ...relationMetadata(currentLinks),
       ]);
       await tx.updateTemplate(old, normalized, command.expectedRevision, stamp);
+      if (command.tagIds != null) {
+        await replaceTemplateTags(
+          tx: tx,
+          ids: ids,
+          templateId: old.id,
+          current: currentLinks,
+          next: command.tagIds!,
+          stamp: stamp,
+        );
+      }
       for (final occurrence in occurrencesToSkip) {
         await tx.updateOccurrenceStatus(
           occurrence,
@@ -221,6 +250,7 @@ final class TemplateService {
         'note': template.details.note,
         'hideAmount': false,
         'templateId': template.id,
+        'tagIds': await tx.templateTagIds(template.id),
       }..removeWhere((_, entry) => entry == null);
       final encoded = const SettingsPolicy().encode(
         'draft.transaction.$draftId',

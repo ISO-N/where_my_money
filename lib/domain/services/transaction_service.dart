@@ -5,7 +5,9 @@ import '../entities/account.dart';
 import '../entities/app_setting.dart';
 import '../entities/category.dart';
 import '../entities/logical_transaction.dart';
+import '../entities/tag.dart';
 import '../entities/template.dart';
+import '../ports/id_generator.dart';
 import '../ports/ledger_unit_of_work.dart';
 import '../value_objects/ledger_validation.dart';
 import '../value_objects/revision.dart';
@@ -13,11 +15,14 @@ import '../value_objects/transaction_commands.dart';
 import '../value_objects/transaction_validation.dart';
 import 'balance_projection_service.dart';
 import 'ledger_result.dart';
+import 'tag_references.dart';
 import 'transaction_references.dart';
 
 final class TransactionService {
-  const TransactionService(this.unitOfWork);
+  TransactionService(this.unitOfWork, {IdGenerator? ids})
+    : ids = ids ?? UuidV7Generator();
   final LedgerUnitOfWork unitOfWork;
+  final IdGenerator ids;
 
   Future<Result<MutationReceipt, LedgerFailure>> create(
     CreateTransaction command,
@@ -67,6 +72,7 @@ final class TransactionService {
           command.id,
           command.details,
           draftId: command.draftId,
+          tagIds: command.tagIds,
         )) {
       throw const ValidationFailure(
         'Creation hash does not match the canonical command.',
@@ -90,6 +96,13 @@ final class TransactionService {
       );
     }
     await _validate(tx, command.details, checkVisibility: !allowScheduled);
+    if (command.tagIds.isNotEmpty) {
+      await validateTagSelection(
+        tx,
+        command.tagIds,
+        checkVisibility: !allowScheduled,
+      );
+    }
     AppSetting? draft;
     if (consumeDraft && command.draftId != null) {
       UuidV7.parse(command.draftId!);
@@ -110,6 +123,14 @@ final class TransactionService {
     );
     final balances = await _balances(tx, contributionDelta(null, next));
     await tx.insertTransaction(next, stamp);
+    for (final tagId in command.tagIds.toList()..sort()) {
+      await tx.insertTransactionTag(
+        ids.generate().value,
+        command.id,
+        tagId,
+        stamp,
+      );
+    }
     await _writeBalances(tx, balances, stamp);
     if (draft != null) {
       await tx.deleteSetting(draft, Revision(draft.metadata.revision), stamp);
@@ -120,8 +141,9 @@ final class TransactionService {
   Future<Result<MutationReceipt, LedgerFailure>> update(
     String id,
     Revision expectedRevision,
-    ReplaceTransaction command,
-  ) => ledgerResult(
+    ReplaceTransaction command, {
+    Set<String>? tagIds,
+  }) => ledgerResult(
     () => unitOfWork.run((tx) async {
       final old = await _existing(tx, id);
       if (old.metadata.isDeleted) {
@@ -150,14 +172,37 @@ final class TransactionService {
         );
       }
       await _validate(tx, command, previous: previous);
+      final currentLinks = tagIds == null
+          ? const <TagRelation>[]
+          : await tx.transactionTagLinks(id);
+      if (tagIds != null) {
+        await validateTagSelection(
+          tx,
+          tagIds,
+          previous: {for (final link in currentLinks) link.tagId},
+        );
+      }
       final next = LogicalTransaction(
         metadata: old.metadata,
         details: command,
         creationHash: old.creationHash,
       );
       final balances = await _balances(tx, contributionDelta(old, next));
-      final stamp = tx.prepareMutation([old.metadata]);
+      final stamp = tx.prepareMutation([
+        old.metadata,
+        ...relationMetadata(currentLinks),
+      ]);
       await tx.updateTransaction(old, command, expectedRevision, stamp);
+      if (tagIds != null) {
+        await replaceTransactionTags(
+          tx: tx,
+          ids: ids,
+          transactionId: id,
+          current: currentLinks,
+          next: tagIds,
+          stamp: stamp,
+        );
+      }
       await _writeBalances(tx, balances, stamp);
       return MutationReceipt(
         id,

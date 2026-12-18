@@ -5,6 +5,7 @@ import '../entities/category.dart';
 import '../entities/balance_audit.dart';
 import '../entities/logical_transaction.dart';
 import '../entities/template.dart';
+import '../entities/tag.dart';
 import '../../core/time/ledger_calendar.dart';
 import '../value_objects/reference_report.dart';
 import '../value_objects/revision.dart';
@@ -67,6 +68,26 @@ abstract interface class LedgerTx {
   Future<bool> accountCurrencyReferenced(AccountId id);
   Future<ReferenceReport> accountReferences(AccountId id);
   Future<ReferenceReport> categoryReferences(Set<CategoryId> ids);
+  Future<Tag?> tag(String id);
+  Future<List<Tag>> tags({bool includeDeleted = false});
+  Future<void> insertTag(String id, TagDetails details, MutationStamp stamp);
+  Future<void> updateTag(
+    Tag tag,
+    TagDetails details,
+    Revision expected,
+    MutationStamp stamp,
+  );
+  Future<void> deleteTag(Tag tag, Revision expected, MutationStamp stamp);
+  Future<List<TagRelation>> transactionTagLinks(String transactionId);
+  Future<List<String>> transactionTagIds(String transactionId);
+  Future<List<TagRelation>> templateTagLinks(String templateId);
+  Future<void> insertTemplateTag(
+    String id,
+    String templateId,
+    String tagId,
+    MutationStamp stamp,
+  );
+  Future<TagReferenceReport> tagReferences(String tagId);
   Future<void> insertAccount(
     AccountId id,
     AccountDetails details,
@@ -80,6 +101,12 @@ abstract interface class LedgerTx {
   );
   Future<void> deleteAccount(
     Account account,
+    Revision expected,
+    MutationStamp stamp,
+  );
+  Future<void> updateAccountReconciledUntil(
+    Account account,
+    int reconciledUntilAt,
     Revision expected,
     MutationStamp stamp,
   );

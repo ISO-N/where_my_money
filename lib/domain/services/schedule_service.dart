@@ -490,8 +490,10 @@ final class ScheduleService {
       ),
     );
     final stamp = tx.prepareMutation([occurrence.metadata]);
-    await TransactionService(unitOfWork)
-        .createOccurrenceInTransaction(tx, transaction, stamp);
+    await TransactionService(
+      unitOfWork,
+      ids: ids,
+    ).createOccurrenceInTransaction(tx, transaction, stamp);
     for (final tagId in await tx.templateTagIds(template.id)) {
       await tx.insertTransactionTag(
         ids.generate().value,

@@ -4,9 +4,11 @@ import 'revision.dart';
 enum PendingOccurrenceAction { keep, skip }
 
 final class CreateTemplate {
-  const CreateTemplate(this.details);
+  CreateTemplate(this.details, {Set<String> tagIds = const {}})
+    : tagIds = Set.unmodifiable(tagIds);
 
   final TemplateDetails details;
+  final Set<String> tagIds;
 }
 
 typedef ReplaceTemplate = TemplateDetails;
@@ -17,12 +19,14 @@ final class UpdateTemplate {
     required this.expectedRevision,
     required this.details,
     this.pendingOccurrenceAction = PendingOccurrenceAction.keep,
+    this.tagIds,
   });
 
   final String id;
   final Revision expectedRevision;
   final TemplateDetails details;
   final PendingOccurrenceAction pendingOccurrenceAction;
+  final Set<String>? tagIds;
 }
 
 final class SetTemplateHidden {

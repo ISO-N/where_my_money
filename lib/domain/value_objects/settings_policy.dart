@@ -143,6 +143,7 @@ final class SettingsPolicy {
       'note',
       'hideAmount',
       'templateId',
+      'tagIds',
     });
     for (final field in [
       'accountId',
@@ -154,6 +155,13 @@ final class SettingsPolicy {
     }
     for (final field in ['amount', 'counterAmount']) {
       _optionalString(object, field, maxLength: 128);
+    }
+    final tagIds = object['tagIds'];
+    if (tagIds != null) {
+      if (tagIds is! List) _invalid('Draft tag IDs must be a list.');
+      for (final id in tagIds) {
+        _id(id);
+      }
     }
     for (final field in ['currencyCode', 'counterCurrencyCode']) {
       if (object[field] != null) {

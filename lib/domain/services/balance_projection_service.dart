@@ -7,6 +7,7 @@ import '../entities/logical_transaction.dart';
 import '../ports/ledger_unit_of_work.dart';
 import '../value_objects/ledger_validation.dart';
 import '../value_objects/revision.dart';
+import '../value_objects/tag_validation.dart';
 import '../value_objects/transaction_validation.dart';
 import 'ledger_result.dart';
 import 'transaction_references.dart';
@@ -104,6 +105,11 @@ BalanceAudit auditSnapshot(LedgerSnapshot snapshot) {
           'Account name key differs from its normalized name.',
         );
       }
+      if (a.reconciledUntilAt != null && a.reconciledUntilAt! < 0) {
+        throw const IntegrityFailure(
+          'Account reconciliation time is negative.',
+        );
+      }
       if (a.parentId != null) {
         final parent = accounts[a.parentId];
         if (a.kind != 'leaf' ||
@@ -115,6 +121,21 @@ BalanceAudit auditSnapshot(LedgerSnapshot snapshot) {
         }
       }
     }, accountId: a.id);
+  }
+  final liveTagNames = <String>{};
+  for (final tag in snapshot.tags) {
+    check(() {
+      metadata(tag.metadata);
+      validateTagDetails(tag.details);
+      if (tag.nameKey != nameKey(tag.details.name)) {
+        throw const IntegrityFailure(
+          'Tag name key differs from its normalized name.',
+        );
+      }
+      if (!tag.metadata.isDeleted && !liveTagNames.add(tag.nameKey)) {
+        throw const IntegrityFailure('Live tag name key is duplicated.');
+      }
+    });
   }
   for (final c in snapshot.categories) {
     check(() {
