@@ -1,0 +1,100 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../domain/entities/logical_transaction.dart';
+import '../../../domain/value_objects/transaction_query.dart';
+import '../../shared/formatting.dart';
+
+const transactionLabels = {
+  TransactionKind.opening: '期初',
+  TransactionKind.income: '收入',
+  TransactionKind.expense: '支出',
+  TransactionKind.transfer: '转账',
+};
+String localTimestamp(
+  int ms,
+  String zone, {
+  String dateFormat = 'yyyy-MM-dd',
+}) => formatLocalDateTime(
+  ms,
+  zone,
+  dateFormat: dateFormat,
+  includeMilliseconds: true,
+);
+
+String bigMoney(BigInt value, {bool grouping = true}) =>
+    formatMinor(value, grouping: grouping);
+
+String transactionMoney(
+  LogicalTransaction t, {
+  bool hide = false,
+  bool reveal = false,
+  bool grouping = true,
+}) {
+  final d = t.details;
+  String amount(String currency, int value) =>
+      '$currency ${visibleMinor(BigInt.from(value), hidden: !reveal && (hide || d.hideAmount), grouping: grouping)}';
+  return d.kind == TransactionKind.transfer
+      ? '${amount(d.currencyCode, d.amountMinor)} → ${amount(d.counterCurrencyCode!, d.counterAmountMinor!)}'
+      : amount(d.currencyCode, d.amountMinor);
+}
+
+class TransactionTile extends StatelessWidget {
+  const TransactionTile({
+    super.key,
+    required this.transaction,
+    required this.timezone,
+    required this.hideAmounts,
+    this.posting,
+    this.dateFormat = 'yyyy-MM-dd',
+    this.useGrouping = true,
+    this.revealAmounts = false,
+  });
+  final LogicalTransaction transaction;
+  final String timezone;
+  final bool hideAmounts;
+  final AccountPosting? posting;
+  final String dateFormat;
+  final bool useGrouping;
+  final bool revealAmounts;
+  @override
+  Widget build(BuildContext context) {
+    final direction = posting == null
+        ? transactionLabels[transaction.details.kind]!
+        : switch (posting!.direction) {
+            PostingDirection.transferOut => '转出',
+            PostingDirection.transferIn => '转入',
+            _ => transactionLabels[transaction.details.kind]!,
+          };
+    final amount = posting == null
+        ? transactionMoney(
+            transaction,
+            hide: hideAmounts,
+            reveal: revealAmounts,
+            grouping: useGrouping,
+          )
+        : '${posting!.currencyCode} ${visibleMinor(BigInt.from(posting!.deltaMinor), hidden: !revealAmounts && (hideAmounts || transaction.details.hideAmount), grouping: useGrouping)}';
+    return Card(
+      child: ListTile(
+        key: Key('transaction-${transaction.id}'),
+        title: Text('$direction · $amount'),
+        subtitle: Text(
+          localTimestamp(
+                transaction.details.occurredAt,
+                timezone,
+                dateFormat: dateFormat,
+              ) +
+              (posting != null &&
+                      transaction.details.kind == TransactionKind.transfer
+                  ? '\n${transactionMoney(transaction, hide: hideAmounts, reveal: revealAmounts, grouping: useGrouping)}'
+                  : '') +
+              (transaction.details.note.isEmpty
+                  ? ''
+                  : String.fromCharCode(10) + transaction.details.note),
+        ),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => context.push('/transactions/${transaction.id}'),
+      ),
+    );
+  }
+}

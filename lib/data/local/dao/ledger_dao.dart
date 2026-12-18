@@ -1,8 +1,12 @@
 import 'package:drift/drift.dart';
 
 import '../../../domain/entities/account.dart' as domain;
+import '../../../domain/entities/exchange_rate.dart' as domain;
+import '../../../domain/value_objects/positive_rational.dart';
 import '../../../domain/entities/app_setting.dart' as domain;
 import '../../../domain/entities/category.dart' as domain;
+import '../../../domain/entities/logical_transaction.dart' as domain;
+import '../../../domain/entities/balance_audit.dart';
 import '../../../domain/value_objects/reference_report.dart';
 import '../../../domain/value_objects/revision.dart';
 import '../app_database.dart';
@@ -13,6 +17,20 @@ RowMetadata readMetadata(QueryRow row) => RowMetadata(
   updatedAt: row.read<int>('updated_at'),
   revision: row.read<int>('revision'),
   deletedAt: row.readNullable<int>('deleted_at'),
+);
+
+domain.ExchangeRate readExchangeRate(QueryRow row) => domain.ExchangeRate(
+  metadata: readMetadata(row),
+  baseCurrency: row.read<String>('base_currency'),
+  quoteCurrency: row.read<String>('quote_currency'),
+  ratio: PositiveRational(
+    BigInt.from(row.read<int>('numerator')),
+    BigInt.from(row.read<int>('denominator')),
+  ),
+  quotedAt: row.read<int>('quoted_at'),
+  source: row.read<String>('source'),
+  sourceRef: row.readNullable<String>('source_ref'),
+  note: row.read<String>('note'),
 );
 
 domain.Account readAccount(QueryRow row) => domain.Account(
@@ -58,6 +76,29 @@ domain.AppSetting readSetting(QueryRow row) => domain.AppSetting(
   valueVersion: row.read<int>('value_version'),
 );
 
+domain.LogicalTransaction readTransaction(QueryRow row) =>
+    domain.LogicalTransaction(
+      metadata: readMetadata(row),
+      creationHash: row.read<String>('creation_hash'),
+      details: domain.TransactionDetails(
+        kind: domain.TransactionKind.values.byName(row.read<String>('kind')),
+        accountId: row.read<String>('account_id'),
+        currencyCode: row.read<String>('currency_code'),
+        amountMinor: row.read<int>('amount_minor'),
+        counterAccountId: row.readNullable<String>('counter_account_id'),
+        counterCurrencyCode: row.readNullable<String>('counter_currency_code'),
+        counterAmountMinor: row.readNullable<int>('counter_amount_minor'),
+        categoryId: row.readNullable<String>('category_id'),
+        occurredAt: row.read<int>('occurred_at'),
+        utcOffsetMinutes: row.read<int>('utc_offset_minutes'),
+        note: row.read<String>('note'),
+        hideAmount: row.read<int>('hide_amount') == 1,
+        scheduledOccurrenceId: row.readNullable<String>(
+          'scheduled_occurrence_id',
+        ),
+      ),
+    );
+
 /// Raw bound reads and row mapping. No business mutations are exposed here.
 final class LedgerDao {
   LedgerDao(this.db, {void Function()? ensureActive})
@@ -65,6 +106,132 @@ final class LedgerDao {
   final AppDatabase db;
   final void Function() _ensureActive;
   static void _noop() {}
+
+  Future<domain.LogicalTransaction?> transaction(String id) async {
+    final rows = await _rows('SELECT * FROM transactions WHERE id = ?', [id]);
+    return rows.isEmpty ? null : readTransaction(rows.single);
+  }
+
+  Future<LedgerSnapshot> auditSnapshot() async {
+    _ensureActive();
+    final issues = <AuditIssue>[];
+    Future<List<T>> load<T>(
+      String table,
+      T Function(QueryRow) map, {
+      bool projection = false,
+    }) async {
+      final result = <T>[];
+      for (final row in await _rows('SELECT * FROM $table')) {
+        try {
+          result.add(map(row));
+        } catch (error) {
+          issues.add(
+            AuditIssue(
+              'unreadable_row',
+              '$table: $error',
+              transactionId: table == 'transactions'
+                  ? row.data['id']?.toString()
+                  : null,
+              repairable: projection,
+            ),
+          );
+        }
+      }
+      return result;
+    }
+
+    final accounts = await load('accounts', readAccount);
+    final categories = await load('transaction_categories', readCategory);
+    final transactions = await load('transactions', readTransaction);
+    final projections = await load(
+      'account_balance_projections',
+      (row) => domain.BalanceProjection(
+        row.read<String>('account_id'),
+        row.read<int>('balance_minor'),
+        row.read<int>('calculated_at'),
+      ),
+      projection: true,
+    );
+    for (final row in await _rows('PRAGMA foreign_key_check')) {
+      final table = row.read<String>('table');
+      issues.add(
+        AuditIssue(
+          'foreign_key',
+          'Foreign key violation in $table: ${row.data}',
+          repairable: table == 'account_balance_projections',
+        ),
+      );
+    }
+    for (final row in await _rows('PRAGMA integrity_check')) {
+      final message = row.data.values.single.toString();
+      if (message != 'ok') {
+        issues.add(
+          AuditIssue(
+            'sqlite_integrity',
+            message,
+            repairable: message.contains('account_balance_projections'),
+          ),
+        );
+      }
+    }
+    for (final (table, ownerTable, ownerKey) in [
+      ('transaction_tags', 'transactions', 'transaction_id'),
+      ('template_tags', 'templates', 'template_id'),
+    ]) {
+      final broken = await _rows(
+        'SELECT r.id FROM $table r LEFT JOIN $ownerTable o ON o.id = r.$ownerKey LEFT JOIN tags g ON g.id = r.tag_id WHERE r.deleted_at IS NULL AND (o.id IS NULL OR o.deleted_at IS NOT NULL OR g.id IS NULL OR g.deleted_at IS NOT NULL)',
+      );
+      for (final row in broken) {
+        issues.add(
+          AuditIssue(
+            'orphan_relation',
+            '$table live relation points to a missing/deleted object: ${row.read<String>('id')}',
+          ),
+        );
+      }
+    }
+    // P1 rows may already exist in a restored ledger. Audit their references
+    // conservatively without implementing template or scheduling workflows.
+    final invalidTemplates = await _rows(
+      "SELECT t.id FROM templates t LEFT JOIN accounts a ON a.id = t.account_id "
+      'LEFT JOIN accounts b ON b.id = t.counter_account_id '
+      'LEFT JOIN transaction_categories c ON c.id = t.category_id '
+      'LEFT JOIN transaction_categories p ON p.id = c.parent_id '
+      "WHERE t.deleted_at IS NULL AND (a.id IS NULL OR a.deleted_at IS NOT NULL OR a.kind <> 'leaf' "
+      'OR a.currency_code <> t.currency_code OR c.id IS NULL OR c.deleted_at IS NOT NULL '
+      'OR c.kind <> t.transaction_kind OR c.level <> 2 OR p.id IS NULL OR p.level <> 1 '
+      'OR p.deleted_at IS NOT NULL OR p.kind <> c.kind '
+      "OR (t.transaction_kind = 'transfer' AND (b.id IS NULL OR b.deleted_at IS NOT NULL "
+      "OR b.kind <> 'leaf' OR b.currency_code <> t.counter_currency_code)))",
+    );
+    for (final row in invalidTemplates) {
+      issues.add(
+        AuditIssue(
+          'template_reference',
+          'Live template has invalid references: ${row.read<String>('id')}',
+        ),
+      );
+    }
+    final invalidOccurrences = await _rows(
+      'SELECT o.id FROM scheduled_occurrences o LEFT JOIN templates t ON t.id = o.template_id '
+      "WHERE o.deleted_at IS NULL AND o.status IN ('pending', 'failed') AND (t.id IS NULL OR t.deleted_at IS NOT NULL)",
+    );
+    for (final row in invalidOccurrences) {
+      issues.add(
+        AuditIssue(
+          'occurrence_reference',
+          'Pending occurrence has invalid template: ${row.read<String>('id')}',
+        ),
+      );
+    }
+    return LedgerSnapshot(
+      accounts: accounts,
+      categories: categories,
+      transactions: transactions,
+      projections: projections,
+      issues: issues,
+    );
+  }
 
   Future<List<QueryRow>> _rows(String sql, [List<String> values = const []]) {
     _ensureActive();

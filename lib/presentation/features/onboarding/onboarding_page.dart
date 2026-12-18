@@ -33,23 +33,6 @@ class BootstrapPage extends ConsumerWidget {
   }
 }
 
-class RestorePlaceholder extends StatelessWidget {
-  const RestorePlaceholder({super.key});
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('从完整备份恢复')),
-    body: PageList(
-      children: [
-        const Text('完整备份恢复将在 M4 开放。当前仍为空账本，尚未写入初始设置或分类。'),
-        TextButton(
-          onPressed: () => context.go('/onboarding'),
-          child: const Text('返回创建账本'),
-        ),
-      ],
-    ),
-  );
-}
-
 class OnboardingPage extends ConsumerStatefulWidget {
   const OnboardingPage({super.key});
   @override

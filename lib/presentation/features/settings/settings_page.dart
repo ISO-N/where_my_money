@@ -3,11 +3,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/di/providers.dart';
+import '../../../core/time/ledger_calendar.dart';
+import '../../../domain/entities/account.dart';
 import '../../../domain/entities/app_setting.dart';
+import '../../../domain/entities/category.dart';
 import '../../controllers/ledger_controllers.dart';
 import '../../shared/currency_field.dart';
 import '../../shared/draft_guard.dart';
 import '../../shared/feedback.dart';
+import '../../shared/formatting.dart';
 import '../../shared/local_preferences.dart';
 
 class SettingsPage extends ConsumerWidget {
@@ -31,11 +35,30 @@ class SettingsPage extends ConsumerWidget {
             onTap: () => context.push('/categories'),
           ),
           ListTile(
+            key: const Key('settings-data'),
+            title: const Text('数据管理'),
+            subtitle: const Text('CSV 导出、完整备份、空库恢复与完整性诊断'),
+            trailing: const Icon(Icons.folder_copy_outlined),
+            onTap: () => context.push('/settings/data'),
+          ),
+          ListTile(
+            key: const Key('settings-exchange-rates'),
+            title: const Text('手工报价管理'),
+            subtitle: const Text('本地离线汇率；缺失报价时总览与统计会标明已折算部分'),
+            trailing: const Icon(Icons.currency_exchange),
+            onTap: () => context.push('/settings/exchange-rates'),
+          ),
+          ListTile(
             title: const Text('SQLite 引擎版本'),
             subtitle: SelectableText(
               ref.watch(appBootstrapProvider).asData?.value.sqliteVersion ??
                   '正在读取',
             ),
+          ),
+          ListTile(
+            title: const Text('余额一致性检查'),
+            trailing: const Icon(Icons.fact_check_outlined),
+            onTap: () => context.push('/settings/balance-check'),
           ),
           const ListTile(
             title: Text('本地账本'),
@@ -53,13 +76,27 @@ class PreferencesPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) =>
       asyncContent(ref.watch(settingsProvider), (rows) {
         final preferences = LocalPreferences(rows);
-        return _PreferencesForm(preferences: preferences);
+        return asyncContent(ref.watch(accountsProvider), (accountRows) {
+          return asyncContent(ref.watch(categoriesProvider), (categories) {
+            return _PreferencesForm(
+              preferences: preferences,
+              accounts: accountRows.map((row) => row.account).toList(),
+              categories: categories,
+            );
+          });
+        });
       }, title: '本地偏好');
 }
 
 class _PreferencesForm extends ConsumerStatefulWidget {
-  const _PreferencesForm({required this.preferences});
+  const _PreferencesForm({
+    required this.preferences,
+    required this.accounts,
+    required this.categories,
+  });
   final LocalPreferences preferences;
+  final List<Account> accounts;
+  final List<Category> categories;
   @override
   ConsumerState<_PreferencesForm> createState() => _PreferencesFormState();
 }
@@ -98,6 +135,77 @@ class _PreferencesFormState extends ConsumerState<_PreferencesForm> {
       }, preferences.settings['ui.preferences']);
     }
 
+    Future<void> saveFormat(Map<String, Object?> change) async {
+      await controller.save('format.preferences', {
+        ...preferences.format,
+        ...change,
+      }, preferences.settings['format.preferences']);
+    }
+
+    Future<void> saveDefaultScope({
+      required Set<String>? accountIds,
+      required Set<String> excludedCategoryIds,
+    }) async {
+      final sortedAccounts = accountIds == null
+          ? null
+          : (accountIds.toList()..sort());
+      final sortedExcluded = excludedCategoryIds.toList()..sort();
+      await controller.save('reports.default_scope', {
+        'accountIds': sortedAccounts,
+        'excludedCategoryIds': sortedExcluded,
+      }, preferences.settings['reports.default_scope']);
+    }
+
+    final liveAccounts =
+        widget.accounts.where((account) => account.kind == 'leaf').toList()
+          ..sort((a, b) {
+            final order = a.details.sortOrder.compareTo(b.details.sortOrder);
+            return order != 0
+                ? order
+                : a.details.name.compareTo(b.details.name);
+          });
+    final savedAccountScope = preferences.defaultAccountIds;
+    final selectedAccounts = {
+      for (final account in liveAccounts)
+        if (savedAccountScope == null
+            ? account.details.includeInStatistics
+            : savedAccountScope.contains(account.id))
+          account.id,
+    };
+    final excludedCategories = preferences.defaultExcludedCategoryIds;
+    final categoryRoots =
+        widget.categories
+            .where(
+              (category) =>
+                  category.details.parentId == null &&
+                  category.details.kind != CategoryKind.transfer,
+            )
+            .toList()
+          ..sort((a, b) {
+            final kind = a.details.kind.index.compareTo(b.details.kind.index);
+            if (kind != 0) return kind;
+            final order = a.details.sortOrder.compareTo(b.details.sortOrder);
+            return order != 0
+                ? order
+                : a.details.name.compareTo(b.details.name);
+          });
+    List<Category> childrenOf(String rootId) =>
+        widget.categories
+            .where((category) => category.details.parentId == rootId)
+            .toList()
+          ..sort((a, b) {
+            final order = a.details.sortOrder.compareTo(b.details.sortOrder);
+            return order != 0
+                ? order
+                : a.details.name.compareTo(b.details.name);
+          });
+
+    final dateFormats = {
+      ...supportedDateFormats,
+      preferences.dateFormat,
+    }.toList();
+    final sampleDate = LocalDate(2024, 2, 29);
+
     return DraftGuard(
       dirty: _dirty,
       busy: state.busy,
@@ -105,7 +213,7 @@ class _PreferencesFormState extends ConsumerState<_PreferencesForm> {
         appBar: AppBar(title: const Text('本地偏好')),
         body: PageList(
           children: [
-            const Text('币种、显隐与主题选择后立即保存；时区编辑后单独保存。'),
+            const Text('币种、主题、格式与默认统计范围选择后立即按 CAS 保存；时区编辑后单独保存。'),
             CurrencyField(
               key: ValueKey('display-${preferences.currency}'),
               value: preferences.currency,
@@ -173,6 +281,143 @@ class _PreferencesFormState extends ConsumerState<_PreferencesForm> {
                   : (value) => saveUi({'themeMode': value}),
             ),
             if (state.error != null) ErrorNotice(state.error!),
+            const Divider(height: 36),
+            Text('日期与数字格式', style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 8),
+            DropdownButtonFormField<String>(
+              key: ValueKey('date-format-${preferences.dateFormat}'),
+              initialValue: preferences.dateFormat,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: '日期格式'),
+              items: [
+                for (final format in dateFormats)
+                  DropdownMenuItem(
+                    value: format,
+                    child: Text(
+                      formatDate(sampleDate, pattern: format),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+              ],
+              onChanged: state.busy
+                  ? null
+                  : (value) => saveFormat({'dateFormat': value}),
+            ),
+            SwitchListTile(
+              key: const Key('use-grouping'),
+              contentPadding: EdgeInsets.zero,
+              title: const Text('数字分组'),
+              subtitle: const Text('开启时金额显示为 1,234.56；关闭时显示为 1234.56'),
+              value: preferences.useGrouping,
+              onChanged: state.busy
+                  ? null
+                  : (value) => saveFormat({'useGrouping': value}),
+            ),
+            DropdownButtonFormField<int>(
+              key: ValueKey('week-starts-on-${preferences.weekStartsOn}'),
+              initialValue: preferences.weekStartsOn,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: '每周起始日'),
+              items: [
+                for (var day = 1; day <= 7; day++)
+                  DropdownMenuItem(
+                    value: day,
+                    child: Text(
+                      '${weekStartLabel(day)}（$day）',
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+              ],
+              onChanged: state.busy
+                  ? null
+                  : (value) => saveFormat({'weekStartsOn': value}),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              '格式预览：${formatDate(sampleDate, pattern: preferences.dateFormat)} · ${preferences.useGrouping ? '1,234.56' : '1234.56'} · 周视图从${weekStartLabel(preferences.weekStartsOn)}开始',
+              key: const Key('format-preview'),
+            ),
+            const Divider(height: 36),
+            Text('默认统计范围', style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 6),
+            const Text(
+              '该范围在总览与统计未手动覆盖时生效。账户是否隐藏（is_hidden）与是否计入统计（include_in_statistics）相互独立，不会互相推导。',
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                OutlinedButton(
+                  key: const Key('pref-accounts-none'),
+                  onPressed: state.busy
+                      ? null
+                      : () => saveDefaultScope(
+                          accountIds: const {},
+                          excludedCategoryIds: excludedCategories,
+                        ),
+                  child: const Text('明确空账户范围'),
+                ),
+                TextButton(
+                  key: const Key('pref-accounts-restore'),
+                  onPressed: state.busy || savedAccountScope == null
+                      ? null
+                      : () => saveDefaultScope(
+                          accountIds: null,
+                          excludedCategoryIds: excludedCategories,
+                        ),
+                  child: const Text('恢复默认账户规则'),
+                ),
+              ],
+            ),
+            Text(
+              savedAccountScope == null
+                  ? '当前：未自定义，默认包含所有“计入统计”的存活账户'
+                  : savedAccountScope.isEmpty
+                  ? '当前：明确空集合（0 个账户），不会回退全选'
+                  : '当前：显式选择 ${savedAccountScope.length} 个账户 ID',
+            ),
+            for (final account in liveAccounts)
+              CheckboxListTile(
+                key: Key('pref-account-${account.id}'),
+                contentPadding: EdgeInsets.zero,
+                value: selectedAccounts.contains(account.id),
+                title: Text(
+                  '${account.details.name}${account.details.isHidden ? '（隐藏）' : ''}',
+                ),
+                subtitle: Text(
+                  '${account.details.currencyCode} · ${account.details.includeInStatistics ? '计入统计' : '不默认计入统计'}',
+                ),
+                onChanged: state.busy
+                    ? null
+                    : (selected) {
+                        final next = {...selectedAccounts};
+                        if (selected == true) {
+                          next.add(account.id);
+                        } else {
+                          next.remove(account.id);
+                        }
+                        saveDefaultScope(
+                          accountIds: next,
+                          excludedCategoryIds: excludedCategories,
+                        );
+                      },
+              ),
+            const SizedBox(height: 12),
+            Text('默认排除分类', style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 4),
+            const Text('排除一级分类时自动包含全部二级分类；分类是否隐藏不改变历史统计。'),
+            for (final root in categoryRoots)
+              ..._categoryExclusionRows(
+                root,
+                childrenOf(root.id),
+                excludedCategories,
+                state.busy,
+                (next) => saveDefaultScope(
+                  accountIds: savedAccountScope,
+                  excludedCategoryIds: next,
+                ),
+              ),
             const SizedBox(height: 16),
             Text(
               '实际 SQLite 引擎：${ref.watch(appBootstrapProvider).asData?.value.sqliteVersion ?? '正在读取'}',
@@ -181,5 +426,67 @@ class _PreferencesFormState extends ConsumerState<_PreferencesForm> {
         ),
       ),
     );
+  }
+
+  List<Widget> _categoryExclusionRows(
+    Category root,
+    List<Category> children,
+    Set<String> excluded,
+    bool busy,
+    ValueChanged<Set<String>> onChanged,
+  ) {
+    final rootExcluded = excluded.contains(root.id);
+    final kindLabel = root.details.kind == CategoryKind.expense ? '支出' : '收入';
+    return [
+      CheckboxListTile(
+        key: Key('pref-exclude-${root.id}'),
+        contentPadding: EdgeInsets.zero,
+        value: rootExcluded,
+        title: Text(
+          '$kindLabel · ${root.details.name}${root.details.isHidden ? '（隐藏）' : ''}',
+        ),
+        onChanged: busy
+            ? null
+            : (selected) {
+                final next = {...excluded};
+                if (selected == true) {
+                  next.add(root.id);
+                  for (final child in children) {
+                    next.add(child.id);
+                  }
+                } else {
+                  next.remove(root.id);
+                  for (final child in children) {
+                    next.remove(child.id);
+                  }
+                }
+                onChanged(next);
+              },
+      ),
+      for (final child in children)
+        Padding(
+          padding: const EdgeInsets.only(left: 20),
+          child: CheckboxListTile(
+            key: Key('pref-exclude-${child.id}'),
+            contentPadding: EdgeInsets.zero,
+            value: rootExcluded || excluded.contains(child.id),
+            title: Text(
+              '${child.details.name}${child.details.isHidden ? '（隐藏）' : ''}',
+            ),
+            onChanged: busy || rootExcluded
+                ? null
+                : (selected) {
+                    final next = {...excluded};
+                    if (selected == true) {
+                      next.add(child.id);
+                    } else {
+                      next.remove(child.id);
+                      next.remove(root.id);
+                    }
+                    onChanged(next);
+                  },
+          ),
+        ),
+    ];
   }
 }

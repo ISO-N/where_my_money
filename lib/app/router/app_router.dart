@@ -7,7 +7,21 @@ import '../../presentation/features/accounts/accounts_page.dart';
 import '../../presentation/features/accounts/account_editor_page.dart';
 import '../../presentation/features/categories/categories_page.dart';
 import '../../presentation/features/onboarding/onboarding_page.dart';
+import '../../presentation/features/restore/restore_page.dart';
 import '../../presentation/features/settings/settings_page.dart';
+import '../../presentation/features/settings/balance_check_page.dart';
+import '../../presentation/features/settings/data_management_page.dart';
+import '../../presentation/features/accounts/account_detail_page.dart';
+import '../../presentation/features/exchange_rates/exchange_rate_editor_page.dart';
+import '../../presentation/features/exchange_rates/exchange_rates_page.dart';
+import '../../presentation/features/overview/overview_page.dart';
+import '../../presentation/features/statistics/statistics_page.dart';
+import '../../presentation/features/transactions/transactions_page.dart';
+import '../../presentation/features/transactions/transaction_editor_page.dart';
+import '../../presentation/features/transactions/transaction_detail_page.dart';
+import '../../presentation/features/transactions/transaction_query_route.dart';
+import '../../domain/entities/logical_transaction.dart';
+import '../../domain/value_objects/transaction_query.dart';
 import '../../presentation/shared/feedback.dart';
 import '../di/providers.dart';
 
@@ -29,7 +43,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             ? null
             : '/onboarding';
       }
-      if ({'/', '/bootstrap', '/onboarding', '/restore'}.contains(path)) {
+      if ({'/', '/bootstrap', '/onboarding'}.contains(path)) {
         return '/overview';
       }
       return null;
@@ -46,7 +60,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/restore',
-        builder: (context, state) => const RestorePlaceholder(),
+        builder: (context, state) => const RestorePage(),
       ),
       GoRoute(
         path: '/categories',
@@ -59,10 +73,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: '/overview',
-                builder: (context, state) => const PlaceholderPage(
-                  title: '总览',
-                  message: '账本已就绪。你可以先添加账户、整理分类和设置偏好。',
-                ),
+                builder: (context, state) => const OverviewPage(),
               ),
             ],
           ),
@@ -70,10 +81,73 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: '/transactions',
-                builder: (context, state) => const PlaceholderPage(
-                  title: '账单',
-                  message: '账单列表与普通交易录入将在 M2 开放。',
-                ),
+                builder: (context, state) {
+                  try {
+                    return TransactionsPage(
+                      initialQuery: decodeTransactionQuery(
+                        state.uri.queryParameters,
+                      ),
+                    );
+                  } catch (_) {
+                    return const _RouteError();
+                  }
+                },
+                routes: [
+                  GoRoute(
+                    path: 'new',
+                    parentNavigatorKey: root,
+                    builder: (context, state) {
+                      try {
+                        final query = state.uri.queryParameters;
+                        final accountId = query['accountId'];
+                        final draftId = query['draftId'];
+                        if (accountId != null) UuidV7.parse(accountId);
+                        if (draftId != null) UuidV7.parse(draftId);
+                        final kind = query['kind'] == null
+                            ? null
+                            : TransactionKind.values.byName(query['kind']!);
+                        if (kind == TransactionKind.opening) {
+                          return const _RouteError();
+                        }
+                        return TransactionEditorPage(
+                          request: (
+                            id: null,
+                            draftId: draftId,
+                            accountId: accountId,
+                            kind: kind,
+                          ),
+                        );
+                      } catch (_) {
+                        return const _RouteError();
+                      }
+                    },
+                  ),
+                  GoRoute(
+                    path: ':id',
+                    parentNavigatorKey: root,
+                    builder: (context, state) => _validatedId(
+                      state,
+                      (id) => TransactionDetailPage(id: id),
+                    ),
+                    routes: [
+                      GoRoute(
+                        path: 'edit',
+                        parentNavigatorKey: root,
+                        builder: (context, state) => _validatedId(
+                          state,
+                          (id) => TransactionEditorPage(
+                            request: (
+                              id: id,
+                              draftId: null,
+                              accountId: null,
+                              kind: null,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ],
           ),
@@ -101,6 +175,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                       return AccountEditorPage(id: id);
                     },
                   ),
+                  GoRoute(
+                    path: ':id',
+                    parentNavigatorKey: root,
+                    builder: (context, state) =>
+                        _validatedId(state, (id) => AccountDetailPage(id: id)),
+                  ),
                 ],
               ),
             ],
@@ -109,10 +189,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: '/statistics',
-                builder: (context, state) => const PlaceholderPage(
-                  title: '统计',
-                  message: '统计报表将在 M3 开放。',
-                ),
+                builder: (context, state) => const StatisticsPage(),
               ),
             ],
           ),
@@ -126,6 +203,42 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                     path: 'preferences',
                     parentNavigatorKey: root,
                     builder: (context, state) => const PreferencesPage(),
+                  ),
+                  GoRoute(
+                    path: 'data',
+                    parentNavigatorKey: root,
+                    builder: (context, state) {
+                      final extra = state.extra;
+                      return DataManagementPage(
+                        initialQuery: extra is TransactionQuery ? extra : null,
+                      );
+                    },
+                  ),
+                  GoRoute(
+                    path: 'balance-check',
+                    parentNavigatorKey: root,
+                    builder: (context, state) => const BalanceCheckPage(),
+                  ),
+                  GoRoute(
+                    path: 'exchange-rates',
+                    parentNavigatorKey: root,
+                    builder: (context, state) => const ExchangeRatesPage(),
+                    routes: [
+                      GoRoute(
+                        path: 'new',
+                        parentNavigatorKey: root,
+                        builder: (context, state) =>
+                            const ExchangeRateEditorPage(),
+                      ),
+                      GoRoute(
+                        path: ':id/edit',
+                        parentNavigatorKey: root,
+                        builder: (context, state) => _validatedId(
+                          state,
+                          (id) => ExchangeRateEditorPage(id: id),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -141,6 +254,16 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   });
   return router;
 });
+
+Widget _validatedId(GoRouterState state, Widget Function(String) page) {
+  try {
+    final id = state.pathParameters['id']!;
+    UuidV7.parse(id);
+    return page(id);
+  } catch (_) {
+    return const _RouteError();
+  }
+}
 
 class _RouterRefresh extends ChangeNotifier {
   void changed() => notifyListeners();

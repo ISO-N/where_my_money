@@ -76,7 +76,7 @@ final class IntegrityFailure extends AppFailure {
 }
 
 final class BackupIncompatible extends AppFailure {
-  const BackupIncompatible(String message)
+  const BackupIncompatible(String message, {super.cause})
     : super('backup_incompatible', message);
 }
 

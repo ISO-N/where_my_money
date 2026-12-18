@@ -111,9 +111,9 @@ void main() {
       expect(find.text('创建本地账本'), findsOneWidget);
       expect(await tester.runAsync(h.bootstrap.isEmpty), isTrue);
       await tap(tester, find.byKey(const Key('restore-entry')));
-      expect(find.textContaining('将在 M4 开放'), findsOneWidget);
+      expect(find.byKey(const Key('pick-restore-backup')), findsOneWidget);
       expect(await tester.runAsync(h.bootstrap.isEmpty), isTrue);
-      await tap(tester, find.text('返回创建账本'));
+      await tap(tester, find.byKey(const Key('restore-back')));
       expect(find.text('创建本地账本'), findsOneWidget);
     },
   );
@@ -286,6 +286,7 @@ void main() {
         isTrue,
       );
       await tap(tester, find.text('现金'));
+      await tap(tester, find.text('编辑账户'));
       await tap(tester, find.text('删除账户'));
       await tap(tester, find.widgetWithText(FilledButton, '删除账户'));
       expect(await tester.runAsync(() => h.accountReads.get(id)), isNull);

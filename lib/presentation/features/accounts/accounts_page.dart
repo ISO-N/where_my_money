@@ -3,9 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/di/providers.dart';
-import '../../../core/money/money_parser.dart';
 import '../../../domain/entities/account.dart';
 import '../../shared/feedback.dart';
+import '../../shared/formatting.dart';
 import '../../shared/local_preferences.dart';
 
 class AccountsPage extends ConsumerStatefulWidget {
@@ -46,10 +46,10 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
                   key: Key('account-${row.account.id}'),
                   title: Text(row.account.details.name),
                   subtitle: Text(
-                    '${row.account.details.nature == AccountNature.asset ? '资产' : '负债'}${row.account.details.isHidden ? ' · 已隐藏' : ''} · ${row.account.details.currencyCode} ${preferences.hideAmounts ? '••••' : const MoneyParser().format(row.projection.balanceMinor)}',
+                    '${row.account.details.nature == AccountNature.asset ? '资产' : '负债'}${row.account.details.isHidden ? ' · 已隐藏' : ''} · ${row.account.details.currencyCode} ${visibleMinor(BigInt.from(row.projection.balanceMinor), hidden: preferences.hideAmounts, grouping: preferences.useGrouping)}',
                   ),
                   trailing: const Icon(Icons.chevron_right),
-                  onTap: () => context.push('/accounts/${row.account.id}/edit'),
+                  onTap: () => context.push('/accounts/${row.account.id}'),
                 ),
               ),
           ],

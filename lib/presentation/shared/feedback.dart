@@ -5,7 +5,13 @@ import '../../core/errors/app_failure.dart';
 
 String failureMessage(Object error) => switch (error) {
   RevisionConflict() => '数据已更新，请返回列表重新打开后再试。',
-  CurrencyMismatch() => '账户已被交易或模板引用，币种已锁定（包括期初和历史墓碑）。',
+  CurrencyMismatch(:final message) =>
+    message.contains('Same-currency')
+        ? '同币种转账的转出与转入金额必须相等。'
+        : '账户币种不匹配或已被历史引用锁定，请核对双方原币。',
+  SameAccountTransfer() => '转出与转入必须选择不同账户。',
+  InvalidOpeningBoundary() => '交易发生时间必须严格晚于双方账户期初时刻；期初时刻不可修改。',
+  IdempotencyConflict() => '该交易 ID 已用于另一笔提交，请返回核对交易详情。',
   ReferenceInUse(:final message) => '仍有交易、模板或未完成计划引用，不能执行此操作。$message',
   ReferenceNotFound() => '引用的账户或分类不存在，请重新选择。',
   ReferenceDeleted() => '该账户或分类已删除，请返回列表。',
@@ -16,6 +22,15 @@ String failureMessage(Object error) => switch (error) {
   ValidationFailure(:final field, :final message) => switch (field) {
     'amount' => '金额请使用纯十进制数字，最多两位小数；不支持分组符或指数。',
     'timezone' => '请输入有效的 IANA 时区，例如 Asia/Shanghai 或 Etc/UTC。',
+    'date' => '日期无效：请使用 yyyy-MM-dd，并确保开始日期不晚于结束日期。',
+    'time' => '时间无效：请使用 24 小时制 HH:mm。',
+    'rate' =>
+      message.contains('distinct currencies')
+          ? '同币种不能录入手工报价，请选择不同币种。'
+          : '报价须为大于 0 的纯十进制数，最多 12 位小数；不支持负号、分组符或科学计数法。',
+    'currencyPair' => message,
+    'note' => '备注最多 1000 个字符，且不能包含空字符。',
+    'setting' => '偏好内容无效：$message',
     'name' =>
       message.contains('exist') || message.contains('used')
           ? '名称已被使用，请更换名称。'

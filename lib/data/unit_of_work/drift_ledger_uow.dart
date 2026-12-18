@@ -6,8 +6,11 @@ import '../../core/errors/app_failure.dart';
 import '../../core/text/name_normalizer.dart';
 import '../../core/time/clock.dart';
 import '../../domain/entities/account.dart' as domain;
+import '../../domain/entities/exchange_rate.dart' as domain;
 import '../../domain/entities/app_setting.dart' as domain;
 import '../../domain/entities/category.dart' as domain;
+import '../../domain/entities/logical_transaction.dart' as domain;
+import '../../domain/entities/balance_audit.dart';
 import '../../domain/ports/ledger_unit_of_work.dart';
 import '../../domain/value_objects/reference_report.dart';
 import '../../domain/value_objects/revision.dart';
@@ -60,10 +63,90 @@ final class DriftLedgerUnitOfWork implements LedgerUnitOfWork {
       ),
     );
   }
+
+  /// Holds the shared maintenance queue and one SQLite read transaction for
+  /// every read in [body]. No ledger mutation can enter while it is open.
+  Future<T> runReadSnapshot<T>(Future<T> Function(AppDatabase db) body) {
+    if (identical(Zone.current[_zoneKey], _queue)) {
+      throw StateError('Nested maintenance operation would deadlock.');
+    }
+    return _queue.run(
+      () => runZoned(
+        () => database.transaction(() => body(database)),
+        zoneValues: {_zoneKey: _queue},
+      ),
+    );
+  }
+
+  /// Runs an infrastructure transaction (for example empty-ledger restore)
+  /// under the same queue used by ordinary ledger mutations.
+  Future<T> runMaintenanceWrite<T>(Future<T> Function(AppDatabase db) body) {
+    if (identical(Zone.current[_zoneKey], _queue)) {
+      throw StateError('Nested maintenance operation would deadlock.');
+    }
+    return _queue.run(
+      () => runZoned(
+        () => database.transaction(() => body(database)),
+        zoneValues: {_zoneKey: _queue},
+      ),
+    );
+  }
 }
 
 /// Data adapter: its writer is available to infrastructure jobs inside this tx.
 final class DriftLedgerTx implements LedgerTx {
+  @override
+  Future<domain.ExchangeRate?> exchangeRate(String id) async {
+    _ensureActive();
+    final rows = await _db
+        .customSelect(
+          'SELECT * FROM exchange_rates WHERE id = ?',
+          variables: [Variable(id)],
+        )
+        .get();
+    return rows.isEmpty ? null : readExchangeRate(rows.single);
+  }
+
+  Map<String, Object?> _rateFields(domain.ExchangeRate value) => {
+    'base_currency': value.baseCurrency,
+    'quote_currency': value.quoteCurrency,
+    'numerator': value.ratio.numerator,
+    'denominator': value.ratio.denominator,
+    'quoted_at': value.quotedAt,
+    'source': value.source,
+    'source_ref': value.sourceRef,
+    'note': value.note,
+  };
+  @override
+  Future<void> insertExchangeRate(
+    domain.ExchangeRate value,
+    MutationStamp stamp,
+  ) => writer.insert(BusinessTable.rates, value.id, _rateFields(value), stamp);
+  @override
+  Future<void> updateExchangeRate(
+    domain.ExchangeRate value,
+    Revision expected,
+    MutationStamp stamp,
+  ) => writer.update(
+    BusinessTable.rates,
+    value.id,
+    expected,
+    _rateFields(value),
+    stamp,
+  );
+  @override
+  Future<void> deleteExchangeRate(
+    domain.ExchangeRate value,
+    Revision expected,
+    MutationStamp stamp,
+  ) => writer.update(
+    BusinessTable.rates,
+    value.id,
+    expected,
+    {},
+    stamp,
+    deleted: true,
+  );
   DriftLedgerTx(this._db, Clock clock) {
     dao = LedgerDao(_db, ensureActive: _ensureActive);
     writer = MutationWriter(_db, clock, _ensureActive);
@@ -83,6 +166,75 @@ final class DriftLedgerTx implements LedgerTx {
       writer.prepare(existing);
   @override
   Future<bool> isEmpty() => dao.isEmpty();
+  @override
+  Future<domain.LogicalTransaction?> transaction(String id) =>
+      dao.transaction(id);
+  @override
+  Future<LedgerSnapshot> auditSnapshot() => dao.auditSnapshot();
+  @override
+  Future<void> replaceProjections(
+    Map<String, int> balances,
+    MutationStamp stamp,
+  ) async {
+    _ensureActive();
+    await _db.customUpdate(
+      'DELETE FROM account_balance_projections',
+      updates: {_db.accountBalanceProjections},
+    );
+    for (final id in balances.keys.toList()..sort()) {
+      await writeProjection(id, balances[id]!, stamp);
+    }
+  }
+
+  Map<String, Object?> _transactionFields(domain.TransactionDetails d) => {
+    'kind': d.kind.name,
+    'account_id': d.accountId,
+    'currency_code': d.currencyCode,
+    'amount_minor': d.amountMinor,
+    'counter_account_id': d.counterAccountId,
+    'counter_currency_code': d.counterCurrencyCode,
+    'counter_amount_minor': d.counterAmountMinor,
+    'category_id': d.categoryId,
+    'occurred_at': d.occurredAt,
+    'utc_offset_minutes': d.utcOffsetMinutes,
+    'note': d.note,
+    'hide_amount': d.hideAmount ? 1 : 0,
+    'scheduled_occurrence_id': d.scheduledOccurrenceId,
+  };
+  @override
+  Future<void> insertTransaction(
+    domain.LogicalTransaction value,
+    MutationStamp stamp,
+  ) => writer.insert(BusinessTable.transactions, value.id, {
+    ..._transactionFields(value.details),
+    'creation_hash': value.creationHash,
+  }, stamp);
+  @override
+  Future<void> updateTransaction(
+    domain.LogicalTransaction old,
+    domain.TransactionDetails details,
+    Revision expected,
+    MutationStamp stamp,
+  ) => writer.update(
+    BusinessTable.transactions,
+    old.id,
+    expected,
+    _transactionFields(details),
+    stamp,
+  );
+  @override
+  Future<void> deleteTransaction(
+    domain.LogicalTransaction old,
+    Revision expected,
+    MutationStamp stamp,
+  ) => writer.update(
+    BusinessTable.transactions,
+    old.id,
+    expected,
+    {},
+    stamp,
+    deleted: true,
+  );
   @override
   Future<domain.Account?> account(String id) => dao.account(id);
   @override

@@ -1,6 +1,9 @@
 import '../entities/account.dart';
+import '../entities/exchange_rate.dart';
 import '../entities/app_setting.dart';
 import '../entities/category.dart';
+import '../entities/balance_audit.dart';
+import '../entities/logical_transaction.dart';
 import '../value_objects/reference_report.dart';
 import '../value_objects/revision.dart';
 
@@ -10,8 +13,38 @@ abstract interface class LedgerUnitOfWork {
 
 /// Only valid during run(). Contains typed operations, never SQL or a database.
 abstract interface class LedgerTx {
+  Future<ExchangeRate?> exchangeRate(String id);
+  Future<void> insertExchangeRate(ExchangeRate value, MutationStamp stamp);
+  Future<void> updateExchangeRate(
+    ExchangeRate value,
+    Revision expected,
+    MutationStamp stamp,
+  );
+  Future<void> deleteExchangeRate(
+    ExchangeRate value,
+    Revision expected,
+    MutationStamp stamp,
+  );
   MutationStamp prepareMutation(Iterable<RowMetadata> existing);
   Future<bool> isEmpty();
+  Future<LogicalTransaction?> transaction(String id);
+  Future<LedgerSnapshot> auditSnapshot();
+  Future<void> replaceProjections(
+    Map<String, int> balances,
+    MutationStamp stamp,
+  );
+  Future<void> insertTransaction(LogicalTransaction value, MutationStamp stamp);
+  Future<void> updateTransaction(
+    LogicalTransaction old,
+    TransactionDetails details,
+    Revision expected,
+    MutationStamp stamp,
+  );
+  Future<void> deleteTransaction(
+    LogicalTransaction old,
+    Revision expected,
+    MutationStamp stamp,
+  );
   Future<Account?> account(AccountId id);
   Future<List<Account>> accounts({bool includeDeleted = false});
   Future<Category?> category(CategoryId id);
