@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:where_my_money/core/errors/app_failure.dart';
 import 'package:where_my_money/core/time/ledger_calendar.dart';
@@ -323,5 +325,73 @@ void main() {
       ),
     );
     expect(await h.ledger.reconciliationReads.unreconciledCount(accountId), 0);
+  });
+
+  test('statement and unreconciled watchers refresh after transaction and watermark changes', () async {
+    final h = AccountingHarness();
+    await h.initialize();
+    addTearDown(h.ledger.close);
+    success(await h.ledger.settings.set('ledger.timezone', 'Etc/UTC'));
+    final accountId = h.accounts[0];
+    final statements = StreamIterator(
+      h.ledger.reconciliation.watchStatement(
+        AccountStatementQuery(accountId: accountId),
+      ),
+    );
+    final counts = StreamIterator(
+      h.ledger.reconciliation.watchUnreconciledCount(accountId),
+    );
+    addTearDown(() async {
+      await statements.cancel();
+      await counts.cancel();
+    });
+
+    Future<void> nextBoth() async {
+      expect(
+        await Future.wait([
+          statements.moveNext().timeout(const Duration(seconds: 5)),
+          counts.moveNext().timeout(const Duration(seconds: 5)),
+        ]),
+        [isTrue, isTrue],
+      );
+    }
+
+    await nextBoth();
+    expect(statements.current.entries, hasLength(1));
+    expect(statements.current.unreconciledCount, 1);
+    expect(counts.current, 1);
+
+    final pendingStatement = statements.moveNext();
+    final pendingCount = counts.moveNext();
+    final id = h.ledger.ids.generate().value;
+    success(
+      await h.service.create(
+        CreateTransaction(id: id, details: h.details(time: 20000, amount: 100)),
+      ),
+    );
+    expect(await pendingStatement.timeout(const Duration(seconds: 5)), isTrue);
+    expect(await pendingCount.timeout(const Duration(seconds: 5)), isTrue);
+    expect(statements.current.entries, hasLength(2));
+    expect(statements.current.closingBalance, BigInt.from(100100));
+    expect(statements.current.unreconciledCount, 2);
+    expect(counts.current, 2);
+
+    final afterCreate = (await h.ledger.accountReads.get(accountId))!;
+    final nextStatement = statements.moveNext();
+    final nextCount = counts.moveNext();
+    success(
+      await h.ledger.reconciliation.advance(
+        AdvanceAccountReconciliation(
+          accountId: accountId,
+          expectedRevision: Revision(afterCreate.metadata.revision),
+          reconciledUntilAt: 20000,
+        ),
+      ),
+    );
+    expect(await nextStatement.timeout(const Duration(seconds: 5)), isTrue);
+    expect(await nextCount.timeout(const Duration(seconds: 5)), isTrue);
+    expect(statements.current.reconciledUntilAt, 20000);
+    expect(statements.current.unreconciledCount, 0);
+    expect(counts.current, 0);
   });
 }
