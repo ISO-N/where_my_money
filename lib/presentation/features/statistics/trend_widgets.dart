@@ -111,11 +111,12 @@ class TrendBarChart extends StatelessWidget {
         ? '金额已隐藏'
         : '${formatMinor(minValue, grouping: preferences.useGrouping)} ~ '
               '${formatMinor(maxValue, grouping: preferences.useGrouping)} $targetCurrency';
+    final incomplete = data.any((datum) => !datum.isComplete);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          '纵轴范围：$legendValue（零线基准，不把周期值相加）',
+          '纵轴范围${incomplete ? '（已折算部分）' : ''}：$legendValue（零线基准，不把周期值相加）',
           key: Key('$keyPrefix-legend'),
           style: theme.textTheme.bodySmall,
         ),

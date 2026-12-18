@@ -933,6 +933,9 @@ class _CashFlowTrendView extends StatelessWidget {
     final metric = options.cashFlowMetric;
     final points = report.points;
     final incompleteCount = points.where((point) => !point.isComplete).length;
+    final selectedIncomplete = points.any(
+      (point) => !point.valueFor(metric).isComplete,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -974,7 +977,9 @@ class _CashFlowTrendView extends StatelessWidget {
                     style: theme.textTheme.titleLarge,
                   ),
                   const SizedBox(height: 6),
-                  Text('当前指标：${metric.label}。${metric.explanation}'),
+                  Text(
+                    '当前指标：${metric.label}${selectedIncomplete ? '（已折算部分）' : ''}。${metric.explanation}',
+                  ),
                   const SizedBox(height: 4),
                   const Text(
                     '范围边界口径：内部转账双边均在所选账户范围内时从流入/流出同时剔除，仅一侧在范围内才计入边界流量。',
@@ -1099,6 +1104,9 @@ class _AssetTrendView extends StatelessWidget {
     final metric = options.assetMetric;
     final points = report.points;
     final incompleteCount = points.where((point) => !point.isComplete).length;
+    final selectedIncomplete = points.any(
+      (point) => !point.valueFor(metric).isComplete,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1140,7 +1148,9 @@ class _AssetTrendView extends StatelessWidget {
                     style: theme.textTheme.titleLarge,
                   ),
                   const SizedBox(height: 6),
-                  Text('当前指标：${metric.label}。'),
+                  Text(
+                    '当前指标：${metric.label}${selectedIncomplete ? '（已折算部分）' : ''}。',
+                  ),
                   const SizedBox(height: 4),
                   const Text(
                     '全部历史存活流水（含期初、收支、转账双侧）按账户用 BigInt 重建日终余额后折算；周期严格取期末 Last，绝不将多日余额相加，空白周期延续前值。资产按 nature=asset 汇总，负债按 nature=liability 有符号求和后取反，净资产 = 资产 − 负债。',
