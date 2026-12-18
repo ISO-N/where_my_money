@@ -35,6 +35,20 @@ class SettingsPage extends ConsumerWidget {
             onTap: () => context.push('/categories'),
           ),
           ListTile(
+            key: const Key('settings-templates'),
+            title: const Text('普通模板'),
+            subtitle: const Text('维护常用记账模板，并一键加载为待确认草稿'),
+            trailing: const Icon(Icons.bookmarks_outlined),
+            onTap: () => context.push('/templates'),
+          ),
+          ListTile(
+            key: const Key('settings-schedules'),
+            title: const Text('计划交易'),
+            subtitle: const Text('周期规则、未来预测、到期补记与失败/跳过处理'),
+            trailing: const Icon(Icons.event_repeat),
+            onTap: () => context.push('/schedules'),
+          ),
+          ListTile(
             key: const Key('settings-data'),
             title: const Text('数据管理'),
             subtitle: const Text('CSV 导出、完整备份、空库恢复与完整性诊断'),

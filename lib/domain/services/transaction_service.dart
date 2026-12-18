@@ -2,8 +2,10 @@ import '../../core/errors/app_failure.dart';
 import '../../core/errors/result.dart';
 import '../../core/ids/uuid_v7_generator.dart';
 import '../entities/account.dart';
+import '../entities/app_setting.dart';
 import '../entities/category.dart';
 import '../entities/logical_transaction.dart';
+import '../entities/template.dart';
 import '../ports/ledger_unit_of_work.dart';
 import '../value_objects/ledger_validation.dart';
 import '../value_objects/revision.dart';
@@ -20,68 +22,100 @@ final class TransactionService {
   Future<Result<MutationReceipt, LedgerFailure>> create(
     CreateTransaction command,
   ) => ledgerResult(
-    () => unitOfWork.run((tx) async {
-      UuidV7.parse(command.id);
-      final old = await tx.transaction(command.id);
-      if (old != null && old.creationHash != command.creationHash) {
-        throw const IdempotencyConflict(
-          'ID already belongs to a different creation command.',
-        );
-      }
-      if (old != null) {
-        return MutationReceipt(
-          old.id,
-          old.metadata.revision,
-          MutationStatus.alreadyApplied,
-          isDeleted: old.metadata.isDeleted,
-        );
-      }
-      if (command.creationHash !=
-          transactionCreationHash(
-            command.id,
-            command.details,
-            draftId: command.draftId,
-          )) {
-        throw const ValidationFailure(
-          'Creation hash does not match the canonical command.',
-          field: 'creationHash',
-        );
-      }
-      if (command.details.kind == TransactionKind.opening) {
-        throw const ValidationFailure(
-          'Opening is created only with its account.',
-        );
-      }
-      if (command.details.scheduledOccurrenceId != null) {
-        throw const ValidationFailure(
-          'Scheduled creation requires the future occurrence workflow.',
-        );
-      }
-      await _validate(tx, command.details);
-      if (command.draftId != null) UuidV7.parse(command.draftId!);
-      final draft = command.draftId == null
-          ? null
-          : await tx.setting('draft.transaction.${command.draftId!}');
-      final stamp = tx.prepareMutation([if (draft != null) draft.metadata]);
-      final next = LogicalTransaction(
-        metadata: RowMetadata(
-          id: command.id,
-          createdAt: stamp.timeMs,
-          updatedAt: stamp.timeMs,
-          revision: 1,
-        ),
-        details: command.details,
-        creationHash: command.creationHash,
-      );
-      final balances = await _balances(tx, contributionDelta(null, next));
-      await tx.insertTransaction(next, stamp);
-      await _writeBalances(tx, balances, stamp);
-      if (draft != null) {
-        await tx.deleteSetting(draft, Revision(draft.metadata.revision), stamp);
-      }
-      return MutationReceipt(command.id, 1, MutationStatus.created);
-    }),
+    () => unitOfWork.run(
+      (tx) => _create(tx, command, allowScheduled: false, consumeDraft: true),
+    ),
   );
+
+  /// Used by the schedule posting transaction with an already prepared stamp.
+  Future<MutationReceipt> createOccurrenceInTransaction(
+    LedgerTx tx,
+    CreateTransaction command,
+    MutationStamp stamp,
+  ) => _create(
+    tx,
+    command,
+    allowScheduled: true,
+    existingStamp: stamp,
+    consumeDraft: false,
+  );
+
+  Future<MutationReceipt> _create(
+    LedgerTx tx,
+    CreateTransaction command, {
+    required bool allowScheduled,
+    MutationStamp? existingStamp,
+    required bool consumeDraft,
+  }) async {
+    UuidV7.parse(command.id);
+    final old = await tx.transaction(command.id);
+    if (old != null && old.creationHash != command.creationHash) {
+      throw const IdempotencyConflict(
+        'ID already belongs to a different creation command.',
+      );
+    }
+    if (old != null) {
+      return MutationReceipt(
+        old.id,
+        old.metadata.revision,
+        MutationStatus.alreadyApplied,
+        isDeleted: old.metadata.isDeleted,
+      );
+    }
+    if (command.creationHash !=
+        transactionCreationHash(
+          command.id,
+          command.details,
+          draftId: command.draftId,
+        )) {
+      throw const ValidationFailure(
+        'Creation hash does not match the canonical command.',
+        field: 'creationHash',
+      );
+    }
+    if (command.details.kind == TransactionKind.opening) {
+      throw const ValidationFailure(
+        'Opening is created only with its account.',
+      );
+    }
+    if (allowScheduled) {
+      if (command.details.scheduledOccurrenceId == null) {
+        throw const ValidationFailure(
+          'Scheduled posting requires an occurrence identity.',
+        );
+      }
+    } else if (command.details.scheduledOccurrenceId != null) {
+      throw const ValidationFailure(
+        'Scheduled creation requires the occurrence workflow.',
+      );
+    }
+    await _validate(tx, command.details, checkVisibility: !allowScheduled);
+    AppSetting? draft;
+    if (consumeDraft && command.draftId != null) {
+      UuidV7.parse(command.draftId!);
+      draft = await tx.setting('draft.transaction.${command.draftId!}');
+    }
+    final stamp =
+        existingStamp ??
+        tx.prepareMutation([if (draft != null) draft.metadata]);
+    final next = LogicalTransaction(
+      metadata: RowMetadata(
+        id: command.id,
+        createdAt: stamp.timeMs,
+        updatedAt: stamp.timeMs,
+        revision: 1,
+      ),
+      details: command.details,
+      creationHash: command.creationHash,
+    );
+    final balances = await _balances(tx, contributionDelta(null, next));
+    await tx.insertTransaction(next, stamp);
+    await _writeBalances(tx, balances, stamp);
+    if (draft != null) {
+      await tx.deleteSetting(draft, Revision(draft.metadata.revision), stamp);
+    }
+    return MutationReceipt(command.id, 1, MutationStatus.created);
+  }
 
   Future<Result<MutationReceipt, LedgerFailure>> update(
     String id,
@@ -150,12 +184,36 @@ final class TransactionService {
       requireRevision(old.metadata, expectedRevision);
       final balances = await _balances(tx, contributionDelta(old, null));
       final relations = await tx.transactionTagRelations(id);
-      final stamp = tx.prepareMutation([old.metadata, ...relations]);
+      Occurrence? occurrence;
+      if (old.details.scheduledOccurrenceId != null) {
+        occurrence = await tx.occurrence(old.details.scheduledOccurrenceId!);
+        if (occurrence == null || occurrence.metadata.isDeleted) {
+          throw const IntegrityFailure(
+            'Generated transaction has no live occurrence identity.',
+          );
+        }
+      }
+      final stamp = tx.prepareMutation([
+        old.metadata,
+        ...relations,
+        if (occurrence != null &&
+            occurrence.details.status != OccurrenceStatus.cancelled)
+          occurrence.metadata,
+      ]);
       await tx.deleteTransaction(old, expectedRevision, stamp);
       for (final relation in relations) {
         await tx.deleteTransactionTag(relation, stamp);
       }
       await _writeBalances(tx, balances, stamp);
+      if (occurrence != null &&
+          occurrence.details.status != OccurrenceStatus.cancelled) {
+        await tx.updateOccurrenceStatus(
+          occurrence,
+          OccurrenceStatus.cancelled,
+          lastErrorCode: 'transaction_deleted',
+          stamp: stamp,
+        );
+      }
       return MutationReceipt(
         id,
         old.metadata.revision + 1,
@@ -176,6 +234,7 @@ final class TransactionService {
     LedgerTx tx,
     TransactionDetails d, {
     TransactionDetails? previous,
+    bool checkVisibility = true,
   }) async {
     validateTransactionDetails(d);
     final accounts = <String, Account>{};
@@ -207,6 +266,7 @@ final class TransactionService {
       openings,
       previousAccounts: previous?.accountIds ?? const {},
       previousCategory: previous?.categoryId,
+      checkVisibility: checkVisibility,
     );
   }
 

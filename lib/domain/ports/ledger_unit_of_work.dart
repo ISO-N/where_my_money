@@ -4,6 +4,8 @@ import '../entities/app_setting.dart';
 import '../entities/category.dart';
 import '../entities/balance_audit.dart';
 import '../entities/logical_transaction.dart';
+import '../entities/template.dart';
+import '../../core/time/ledger_calendar.dart';
 import '../value_objects/reference_report.dart';
 import '../value_objects/revision.dart';
 
@@ -55,6 +57,13 @@ abstract interface class LedgerTx {
   Future<BalanceProjection?> projection(AccountId id);
   Future<List<RowMetadata>> transactionTagRelations(String transactionId);
   Future<void> deleteTransactionTag(RowMetadata relation, MutationStamp stamp);
+  Future<LogicalTransaction?> transactionByOccurrence(String occurrenceId);
+  Future<void> insertTransactionTag(
+    String id,
+    String transactionId,
+    String tagId,
+    MutationStamp stamp,
+  );
   Future<bool> accountCurrencyReferenced(AccountId id);
   Future<ReferenceReport> accountReferences(AccountId id);
   Future<ReferenceReport> categoryReferences(Set<CategoryId> ids);
@@ -123,4 +132,50 @@ abstract interface class LedgerTx {
     Revision expected,
     MutationStamp stamp,
   );
+  Future<Template?> template(String id);
+  Future<List<Template>> templates({bool includeDeleted = false});
+  Future<void> insertTemplate(
+    String id,
+    TemplateDetails details,
+    MutationStamp stamp,
+  );
+  Future<void> updateTemplate(
+    Template old,
+    TemplateDetails details,
+    Revision expected,
+    MutationStamp stamp,
+  );
+  Future<void> deleteTemplate(
+    Template old,
+    Revision expected,
+    MutationStamp stamp,
+  );
+  Future<List<RowMetadata>> templateTagRelations(String templateId);
+  Future<List<String>> templateTagIds(String templateId);
+  Future<void> deleteTemplateTag(RowMetadata relation, MutationStamp stamp);
+  Future<Occurrence?> occurrence(String id);
+  Future<Occurrence?> occurrenceByKey(
+    String templateId,
+    LocalDate scheduledLocalDate,
+    String slotKey,
+  );
+  Future<List<Occurrence>> occurrences({
+    String? templateId,
+    bool includeDeleted = false,
+    Set<OccurrenceStatus>? statuses,
+  });
+  Future<List<Occurrence>> dueOccurrences(int nowMs);
+  Future<void> insertOccurrence(
+    String id,
+    OccurrenceDetails details,
+    MutationStamp stamp,
+  );
+  Future<void> updateOccurrenceStatus(
+    Occurrence occurrence,
+    OccurrenceStatus status, {
+    int? attemptCount,
+    String? lastErrorCode,
+    Revision? expected,
+    required MutationStamp stamp,
+  });
 }

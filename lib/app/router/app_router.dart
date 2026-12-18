@@ -16,6 +16,10 @@ import '../../presentation/features/exchange_rates/exchange_rate_editor_page.dar
 import '../../presentation/features/exchange_rates/exchange_rates_page.dart';
 import '../../presentation/features/overview/overview_page.dart';
 import '../../presentation/features/statistics/statistics_page.dart';
+import '../../presentation/features/schedules/schedule_editor_page.dart';
+import '../../presentation/features/schedules/schedules_page.dart';
+import '../../presentation/features/templates/template_editor_page.dart';
+import '../../presentation/features/templates/templates_page.dart';
 import '../../presentation/features/transactions/transactions_page.dart';
 import '../../presentation/features/transactions/transaction_editor_page.dart';
 import '../../presentation/features/transactions/transaction_detail_page.dart';
@@ -65,6 +69,36 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/categories',
         builder: (context, state) => const CategoriesPage(),
+      ),
+      GoRoute(
+        path: '/templates',
+        builder: (context, state) => const TemplatesPage(),
+        routes: [
+          GoRoute(
+            path: 'new',
+            builder: (context, state) => const TemplateEditorPage(),
+          ),
+          GoRoute(
+            path: ':id/edit',
+            builder: (context, state) =>
+                _validatedId(state, (id) => TemplateEditorPage(id: id)),
+          ),
+        ],
+      ),
+      GoRoute(
+        path: '/schedules',
+        builder: (context, state) => const SchedulesPage(),
+        routes: [
+          GoRoute(
+            path: 'new',
+            builder: (context, state) => const ScheduleEditorPage(),
+          ),
+          GoRoute(
+            path: ':id/edit',
+            builder: (context, state) =>
+                _validatedId(state, (id) => ScheduleEditorPage(id: id)),
+          ),
+        ],
       ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, shell) => _MainShell(shell: shell),

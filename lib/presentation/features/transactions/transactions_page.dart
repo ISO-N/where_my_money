@@ -4,10 +4,12 @@ import 'package:go_router/go_router.dart';
 
 import '../../../app/di/providers.dart';
 import '../../../core/time/ledger_calendar.dart';
+import '../../../domain/entities/template.dart';
 import '../../../domain/value_objects/transaction_query.dart';
 import '../../shared/feedback.dart';
 import '../../shared/formatting.dart';
 import '../../shared/local_preferences.dart';
+import '../templates/template_controller.dart';
 import 'transaction_providers.dart';
 import 'transaction_widgets.dart';
 import 'transaction_filter_dialog.dart';
@@ -54,6 +56,14 @@ class _TransactionsPageState extends ConsumerState<TransactionsPage> {
     });
   }
 
+  Future<void> _applyTemplate(Template template) async {
+    final draftId = await ref
+        .read(templateControllerProvider.notifier)
+        .createDraft(template.id);
+    if (!mounted || draftId == null) return;
+    context.push('/transactions/new?draftId=$draftId');
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
@@ -77,6 +87,13 @@ class _TransactionsPageState extends ConsumerState<TransactionsPage> {
     body: asyncContent(ref.watch(settingsProvider), (rows) {
       final preferences = LocalPreferences(rows);
       final drafts = rows.where((s) => s.key.startsWith('draft.transaction.'));
+      final templates =
+          ref.watch(normalTemplatesProvider).asData?.value ??
+          const <Template>[];
+      final visibleTemplates = templates
+          .where((template) => !template.details.isHidden)
+          .toList();
+      final templateState = ref.watch(templateControllerProvider);
       return TransactionFeedView(
         header: [
           FilledButton.icon(
@@ -85,6 +102,30 @@ class _TransactionsPageState extends ConsumerState<TransactionsPage> {
             icon: const Icon(Icons.add),
             label: const Text('记一笔'),
           ),
+          OutlinedButton.icon(
+            key: const Key('manage-templates'),
+            onPressed: () => context.push('/templates'),
+            icon: const Icon(Icons.bookmarks_outlined),
+            label: const Text('普通模板'),
+          ),
+          if (visibleTemplates.isNotEmpty) ...[
+            const Text('一键模板（加载为待确认草稿，不直接入账）'),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final template in visibleTemplates)
+                  OutlinedButton(
+                    key: Key('quick-apply-template-${template.id}'),
+                    onPressed: templateState.busy
+                        ? null
+                        : () => _applyTemplate(template),
+                    child: Text(template.details.name),
+                  ),
+              ],
+            ),
+          ],
+          if (templateState.error != null) ErrorNotice(templateState.error!),
           for (final draft in drafts)
             ListTile(
               key: Key(draft.key),

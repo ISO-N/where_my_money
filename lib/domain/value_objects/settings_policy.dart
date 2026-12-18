@@ -142,8 +142,14 @@ final class SettingsPolicy {
       'utcOffsetMinutes',
       'note',
       'hideAmount',
+      'templateId',
     });
-    for (final field in ['accountId', 'counterAccountId', 'categoryId']) {
+    for (final field in [
+      'accountId',
+      'counterAccountId',
+      'categoryId',
+      'templateId',
+    ]) {
       if (object[field] != null) _id(object[field]);
     }
     for (final field in ['amount', 'counterAmount']) {

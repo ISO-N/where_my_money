@@ -1,15 +1,75 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../presentation/features/schedules/schedule_controller.dart';
 import '../presentation/shared/local_preferences.dart';
 import 'di/providers.dart';
 import 'router/app_router.dart';
 
-class LedgerApp extends ConsumerWidget {
+class LedgerApp extends ConsumerStatefulWidget {
   const LedgerApp({super.key});
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<LedgerApp> createState() => _LedgerAppState();
+}
+
+class _LedgerAppState extends ConsumerState<LedgerApp>
+    with WidgetsBindingObserver {
+  bool _initialScanRequested = false;
+  bool _initialScanQueued = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) _runScan();
+  }
+
+  void _queueInitialScan() {
+    if (_initialScanQueued) return;
+    _initialScanQueued = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final ready = ref.read(appBootstrapProvider).asData?.value;
+      if (ready == null || ready.isEmpty) {
+        _initialScanQueued = false;
+        return;
+      }
+      _runScan();
+    });
+  }
+
+  void _runScan() {
+    final ready = ref.read(appBootstrapProvider).asData?.value;
+    if (ready == null || ready.isEmpty) return;
+    final notifier = ref.read(scheduleScanControllerProvider.notifier);
+    Zone.root.run(() {
+      unawaited(notifier.scan());
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final ready = ref.watch(appBootstrapProvider).asData?.value;
+    if (ready != null && ready.isEmpty) {
+      _initialScanRequested = false;
+      _initialScanQueued = false;
+    } else if (ready != null && !_initialScanRequested) {
+      _initialScanRequested = true;
+      _queueInitialScan();
+    }
     final preferences = LocalPreferences(
       ready != null && !ready.isEmpty
           ? ref.watch(settingsProvider).asData?.value ?? []
