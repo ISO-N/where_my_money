@@ -1,4 +1,5 @@
 import '../../domain/entities/account.dart';
+import '../../domain/entities/tag.dart';
 import '../../domain/repositories/report_repository.dart';
 import '../local/app_database.dart' show AppDatabase;
 import '../local/dao/ledger_dao.dart';
@@ -38,6 +39,27 @@ final class DriftReportRepository implements ReportRepository {
                 .get())
             .map(readExchangeRate)
             .toList();
+    final tags =
+        (await database
+                .customSelect('SELECT * FROM tags WHERE deleted_at IS NULL')
+                .get())
+            .map(readTag)
+            .toList();
+    final transactionTags =
+        (await database
+                .customSelect(
+                  'SELECT r.* FROM transaction_tags r JOIN tags g ON g.id = r.tag_id '
+                  'WHERE r.deleted_at IS NULL AND g.deleted_at IS NULL',
+                )
+                .get())
+            .map(
+              (row) => TagRelation(
+                ownerId: row.read<String>('transaction_id'),
+                tagId: row.read<String>('tag_id'),
+                metadata: readMetadata(row),
+              ),
+            )
+            .toList();
     final transactions =
         (await database
                 .customSelect(
@@ -65,6 +87,8 @@ final class DriftReportRepository implements ReportRepository {
       projections: projections,
       settings: settings,
       rates: rates,
+      tags: tags,
+      transactionTags: transactionTags,
     );
   }
 
@@ -79,6 +103,8 @@ final class DriftReportRepository implements ReportRepository {
           database.accountBalanceProjections,
           database.appSettings,
           database.exchangeRates,
+          database.tags,
+          database.transactionTags,
         },
       )
       .watch()
