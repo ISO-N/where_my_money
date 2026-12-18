@@ -5,10 +5,13 @@ import '../../../core/time/ledger_calendar.dart';
 import '../../../domain/entities/account.dart';
 import '../../../domain/entities/category.dart';
 import '../../../domain/entities/statistics.dart';
+import '../../../domain/entities/tag.dart';
+import '../../../domain/value_objects/transaction_query.dart';
 import '../../shared/date_picker_field.dart';
 import '../../shared/feedback.dart';
 import '../../shared/formatting.dart';
 import '../../shared/local_preferences.dart';
+import '../../shared/tag_selector.dart';
 
 List<Color> statisticsPalette(BuildContext context, int count) {
   final scheme = Theme.of(context).colorScheme;
@@ -157,10 +160,14 @@ final class StatisticsScopeResult {
   const StatisticsScopeResult({
     this.accountIds = const {},
     this.excludedCategoryIds = const {},
+    this.tagFilters = const [],
+    this.noTags = false,
     this.resetToDefault = false,
   });
   final Set<String> accountIds;
   final Set<String> excludedCategoryIds;
+  final List<TransactionTagFilter> tagFilters;
+  final bool noTags;
   final bool resetToDefault;
 }
 
@@ -171,11 +178,19 @@ class StatisticsScopeDialog extends StatefulWidget {
     required this.categories,
     required this.initialAccountIds,
     required this.initialExcludedCategoryIds,
+    this.tags = const [],
+    this.initialTagFilters = const [],
+    this.initialNoTags = false,
+    this.showTransactionFilters = true,
   });
   final List<Account> accounts;
   final List<Category> categories;
+  final List<Tag> tags;
   final Set<String> initialAccountIds;
   final Set<String> initialExcludedCategoryIds;
+  final List<TransactionTagFilter> initialTagFilters;
+  final bool initialNoTags;
+  final bool showTransactionFilters;
   @override
   State<StatisticsScopeDialog> createState() => _StatisticsScopeDialogState();
 }
@@ -183,6 +198,13 @@ class StatisticsScopeDialog extends StatefulWidget {
 class _StatisticsScopeDialogState extends State<StatisticsScopeDialog> {
   late final Set<String> _accounts = {...widget.initialAccountIds};
   late final Set<String> _excluded = {...widget.initialExcludedCategoryIds};
+  late final List<TransactionTagFilter> _tagFilters = [
+    ...widget.initialTagFilters,
+  ];
+  late bool _noTags = widget.initialNoTags;
+  TransactionTagMatch _tagMode = TransactionTagMatch.hasAny;
+  final Set<String> _tagSelection = {};
+  Object? _tagError;
 
   List<Account> get _liveAccounts {
     final rows = widget.accounts
@@ -281,14 +303,23 @@ class _StatisticsScopeDialogState extends State<StatisticsScopeDialog> {
                   }
                 }),
               ),
-            const Divider(height: 32),
-            Text(
-              '分类排除（一级分类会展开到全部二级分类）',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: 6),
-            const Text('分类隐藏不改变历史统计；此处只决定是否从当前统计范围排除。'),
-            for (final root in _roots()) ..._categoryRows(root),
+            if (!widget.showTransactionFilters) ...[
+              const Divider(height: 32),
+              const Text(
+                '资产趋势基于全部历史存活流水（含期初、收支与转账双侧）重建每个账户的日终余额，因此不使用分类排除或标签筛选；账户范围仍然生效。',
+              ),
+            ] else ...[
+              const Divider(height: 32),
+              Text(
+                '分类排除（一级分类会展开到全部二级分类）',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 6),
+              const Text('分类隐藏不改变历史统计；此处只决定是否从当前统计范围排除。'),
+              for (final root in _roots()) ..._categoryRows(root),
+              const Divider(height: 32),
+              ..._tagFilterRows(context),
+            ],
             const SizedBox(height: 20),
             Wrap(
               spacing: 8,
@@ -301,6 +332,8 @@ class _StatisticsScopeDialogState extends State<StatisticsScopeDialog> {
                     StatisticsScopeResult(
                       accountIds: Set.unmodifiable(_accounts),
                       excludedCategoryIds: Set.unmodifiable(_excluded),
+                      tagFilters: List.unmodifiable(_tagFilters),
+                      noTags: _noTags,
                     ),
                   ),
                   child: const Text('应用范围'),
@@ -375,6 +408,119 @@ class _StatisticsScopeDialogState extends State<StatisticsScopeDialog> {
         ),
     ];
   }
+
+  List<Widget> _tagFilterRows(BuildContext context) => [
+    Text('标签筛选（多组条件按 AND 组合）', style: Theme.of(context).textTheme.titleMedium),
+    const SizedBox(height: 6),
+    const Text('隐藏标签不影响历史筛选；无标签条件与标签子句互斥。'),
+    SwitchListTile(
+      key: const Key('stats-no-tags'),
+      contentPadding: EdgeInsets.zero,
+      title: const Text('仅无标签交易'),
+      value: _noTags,
+      onChanged: (value) => setState(() {
+        _noTags = value;
+        _tagError = null;
+        if (value) {
+          _tagFilters.clear();
+          _tagSelection.clear();
+        }
+      }),
+    ),
+    if (!_noTags) ...[
+      DropdownButtonFormField<TransactionTagMatch>(
+        key: const Key('stats-tag-mode'),
+        initialValue: _tagMode,
+        isExpanded: true,
+        decoration: const InputDecoration(labelText: '标签条件模式'),
+        items: [
+          for (final mode in TransactionTagMatch.values)
+            DropdownMenuItem(value: mode, child: Text(_tagModeLabel(mode))),
+        ],
+        onChanged: (value) {
+          if (value != null) setState(() => _tagMode = value);
+        },
+      ),
+      const SizedBox(height: 8),
+      TagSelector(
+        keyPrefix: 'stats-tag-select',
+        tags: widget.tags,
+        selected: _tagSelection,
+        allowHiddenOptions: true,
+        title: '选择标签',
+        helpText: '可筛选历史隐藏标签。',
+        onChanged: (selected) => setState(() {
+          _tagSelection
+            ..clear()
+            ..addAll(selected);
+          _tagError = null;
+        }),
+      ),
+      const SizedBox(height: 8),
+      OutlinedButton.icon(
+        key: const Key('stats-add-tag-filter'),
+        onPressed: _tagSelection.isEmpty
+            ? null
+            : () => setState(() {
+                _tagFilters.add(
+                  TransactionTagFilter(
+                    tagIds: {..._tagSelection},
+                    mode: _tagMode,
+                  ),
+                );
+                _tagSelection.clear();
+                _tagError = null;
+              }),
+        icon: const Icon(Icons.add),
+        label: const Text('添加标签条件'),
+      ),
+      if (_tagError != null)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Text(
+            '$_tagError',
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+        ),
+      if (_tagFilters.isNotEmpty)
+        Card(
+          child: Column(
+            children: [
+              for (var index = 0; index < _tagFilters.length; index++)
+                ListTile(
+                  key: Key('stats-active-tag-filter-$index'),
+                  title: Text(_tagFilterLabel(_tagFilters[index], widget.tags)),
+                  trailing: TextButton(
+                    key: Key('stats-remove-tag-filter-$index'),
+                    onPressed: () => setState(() {
+                      _tagFilters.removeAt(index);
+                      _tagError = null;
+                    }),
+                    child: const Text('移除'),
+                  ),
+                ),
+            ],
+          ),
+        ),
+    ],
+  ];
+}
+
+String _tagModeLabel(TransactionTagMatch mode) => switch (mode) {
+  TransactionTagMatch.hasAny => '含任一选中标签',
+  TransactionTagMatch.hasAll => '含全部选中标签',
+  TransactionTagMatch.notHasAny => '不含任一选中标签',
+  TransactionTagMatch.notHasAll => '不含全部选中标签',
+};
+
+String _tagFilterLabel(TransactionTagFilter filter, List<Tag> tags) {
+  final names = filter.tagIds
+      .map(
+        (id) =>
+            tags.where((tag) => tag.id == id).firstOrNull?.details.name ?? id,
+      )
+      .join('、');
+  return '${_tagModeLabel(filter.mode)}：$names';
 }
 
 final class StatisticsCustomRange {
