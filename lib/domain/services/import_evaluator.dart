@@ -89,8 +89,11 @@ Future<ImportPreflightReport> evaluateImportInTransaction(
           !_isLogicalKind(draft.kind)) {
         continue;
       }
-      final key = '${context.identityHash}|main';
-      activeIdentityCounts[key] = (activeIdentityCounts[key] ?? 0) + 1;
+      for (final spec in draft.effectiveEffectSpecs) {
+        if (!_isLogicalKind(spec.kind)) continue;
+        final key = '${context.identityHash}|${spec.effectKey}';
+        activeIdentityCounts[key] = (activeIdentityCounts[key] ?? 0) + 1;
+      }
       continue;
     }
     final prepared = preparedByKey[context.draft.rowKey]!;
@@ -1807,6 +1810,13 @@ Future<(ImportPreflightRow, ImportPreflightRow)> _evaluateTransferPair({
     issues.add(ImportRowIssue(code: code, message: message, field: 'transfer'));
   }
 
+  if (out.feeIncludedInAmount || incoming.feeIncludedInAmount) {
+    addPairIssue(
+      'transfer_fee_split_unsupported',
+      '转账本金或双方金额不得被手续费拆分改写；请核对来源转账金额，并将手续费作为独立记录导入或排除该行。',
+    );
+  }
+
   final outLink = state.existingLink(outContext.identityHash, 'main');
   final inLink = state.existingLink(inContext.identityHash, 'main');
   if (evaluated.action == ImportRowAction.definiteDuplicate) {
@@ -1912,10 +1922,52 @@ Future<(ImportPreflightRow, ImportPreflightRow)> _evaluateTransferPair({
     transactionGroupKey: plan.groupKey,
     primaryInGroup: false,
   );
+  Future<List<ImportPreflightEffect>> evaluateExtraEffects(
+    ImportRowDraft source,
+    String identityHash,
+  ) async {
+    final extras = <ImportPreflightEffect>[];
+    for (final spec in source.effectiveEffectSpecs.skip(1)) {
+      final view = _draftForEffect(source, spec, [...source.issues]);
+      final prepared = _PreparedImportEffect(
+        draft: view,
+        mapping: pairMapping,
+        spec: spec,
+      );
+      final extraEvaluated = await _evaluateRow(
+        tx: tx,
+        document: document,
+        mapping: pairMapping,
+        policy: policy,
+        state: state,
+        context: _RowContext(
+          draft: view,
+          identityHash: identityHash,
+          effectKey: spec.effectKey,
+        ),
+        activeIdentityCounts: activeIdentityCounts,
+        mappingChecks: mappingChecks,
+        evidence: evidence,
+      );
+      extras.add(
+        _effectFromEvaluatedRow(extraEvaluated, preparedEffect: prepared),
+      );
+    }
+    return extras;
+  }
+
+  final outExtraEffects = await evaluateExtraEffects(
+    out,
+    outContext.identityHash,
+  );
+  final inExtraEffects = await evaluateExtraEffects(
+    incoming,
+    inContext.identityHash,
+  );
   final outRow = _assemblePreflightRow(
     draft: out,
     identityHash: outContext.identityHash,
-    effects: [outEffect],
+    effects: [outEffect, ...outExtraEffects],
     rowIssues: const [],
     specialKinds: {
       ...out.specialKinds,
@@ -1929,7 +1981,7 @@ Future<(ImportPreflightRow, ImportPreflightRow)> _evaluateTransferPair({
   final inRow = _assemblePreflightRow(
     draft: incoming,
     identityHash: inContext.identityHash,
-    effects: [inEffect],
+    effects: [inEffect, ...inExtraEffects],
     rowIssues: const [],
     specialKinds: {
       ...incoming.specialKinds,

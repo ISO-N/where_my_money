@@ -1400,6 +1400,190 @@ void main() {
     );
   });
 
+  test(
+    'paired transfer rows keep exact fees as independent linked expenses',
+    () async {
+      final bank = await h.ledger.createAccount(
+        name: '招商银行(1234)',
+        currency: 'CNY',
+        amount: 100000,
+        openingTime: 1000,
+      );
+      final wallet = await h.ledger.createAccount(
+        name: '微信零钱',
+        currency: 'CNY',
+        amount: 100000,
+        openingTime: 1000,
+      );
+      await h.createCategoryPath('转账', '内部转账', kind: CategoryKind.transfer);
+      await h.createCategoryPath('手续费', '服务费');
+
+      ImportRowDraft pairedDraft({
+        required String rowKey,
+        required int recordIndex,
+        required String accountName,
+        required String sourceId,
+        required ImportTransferSide side,
+        required bool withFee,
+      }) => ImportRowDraft(
+        rowKey: rowKey,
+        recordIndex: recordIndex,
+        startLine: recordIndex,
+        rawContent: 'paired-fee-$sourceId',
+        kind: ImportRowKind.transfer,
+        accountName: accountName,
+        currencyCode: 'CNY',
+        amountMinor: 5000,
+        categoryParentName: '转账',
+        categoryChildName: '内部转账',
+        note: '配对转账',
+        localDateTime: const ImportLocalDateTime(
+          year: 2026,
+          month: 6,
+          day: 1,
+          hour: 12,
+          minute: 0,
+          second: 0,
+        ),
+        sourceTimezoneName: 'Asia/Shanghai',
+        timezoneRequiresConfirmation: true,
+        effectSpecs: [
+          ImportRowEffectSpec(
+            effectKey: 'main',
+            kind: ImportRowKind.transfer,
+            accountName: accountName,
+            currencyCode: 'CNY',
+            amountMinor: 5000,
+            categoryParentName: '转账',
+            categoryChildName: '内部转账',
+            note: '配对转账',
+          ),
+          if (withFee)
+            ImportRowEffectSpec(
+              effectKey: 'fee',
+              kind: ImportRowKind.expense,
+              accountName: accountName,
+              currencyCode: 'CNY',
+              amountMinor: 200,
+              categoryParentName: '手续费',
+              categoryChildName: '服务费',
+              note: '服务费',
+              isFee: true,
+            ),
+        ],
+        specialKinds: {
+          ImportRowSpecialKind.transferSingleSide,
+          if (withFee) ImportRowSpecialKind.fee,
+        },
+        requiresExplicitAccountMapping: true,
+        isTransferSideRecord: true,
+        transferSide: side,
+        transferLinkKey: 'merchant:PAIR-FEE-1',
+      );
+
+      final document = ImportParsedDocument(
+        displayName: 'paired-fee.csv',
+        byteLength: 128,
+        sha256: 'a' * 64,
+        encoding: ImportTextEncoding.utf8,
+        format: ImportSourceFormat.wechatPayCsvV1,
+        delimiter: ',',
+        timezoneName: 'Asia/Shanghai',
+        rows: [
+          pairedDraft(
+            rowKey: 'record:1',
+            recordIndex: 1,
+            accountName: '招商银行(1234)',
+            sourceId: 'OUT-1',
+            side: ImportTransferSide.outgoing,
+            withFee: true,
+          ),
+          pairedDraft(
+            rowKey: 'record:2',
+            recordIndex: 2,
+            accountName: '微信零钱',
+            sourceId: 'IN-1',
+            side: ImportTransferSide.incoming,
+            withFee: false,
+          ),
+        ],
+      );
+      final mapping = success(await h.importer.suggestMapping(document)).mapping
+          .copyWith(timezoneConfirmed: true);
+      final report = success(await h.importer.preflight(document, mapping));
+      expect(report.canCommit, isTrue);
+      expect(report.rows[0].action, ImportRowAction.readyCreate);
+      expect(report.rows[1].action, ImportRowAction.readyCreate);
+      expect(
+        report.rows[0].effectiveEffects.map((effect) => effect.effectKey),
+        ['main', 'fee'],
+      );
+      expect(
+        report.rows[1].effectiveEffects.map((effect) => effect.effectKey),
+        ['main'],
+      );
+      expect(report.summary.logicalEffects, 2);
+
+      final committed = success(
+        await h.importer.commit(
+          ImportCommitCommand(
+            document: document,
+            mapping: mapping,
+            expectedPlanToken: report.planToken,
+            batchId: h.ledger.ids.generate().value,
+          ),
+        ),
+      );
+      expect(committed.createdTransactionIds, hasLength(2));
+      final transactions = await h.ledger.uow.run(
+        (tx) => tx.transactionsByIds(committed.createdTransactionIds),
+      );
+      final transferTx = transactions.singleWhere(
+        (transaction) => transaction.details.kind == TransactionKind.transfer,
+      );
+      final feeTx = transactions.singleWhere(
+        (transaction) => transaction.details.kind == TransactionKind.expense,
+      );
+      expect(transferTx.details.accountId, bank);
+      expect(transferTx.details.counterAccountId, wallet);
+      expect(transferTx.details.amountMinor, 5000);
+      expect(transferTx.details.counterAmountMinor, 5000);
+      expect(feeTx.details.accountId, bank);
+      expect(feeTx.details.amountMinor, 200);
+      final links = await h.ledger.uow.run(
+        (tx) => tx.importLinksForBatch(committed.batch.id),
+      );
+      expect(links, hasLength(3));
+      expect(
+        links.where((link) => link.transactionId == transferTx.id),
+        hasLength(2),
+      );
+      final feeLink = links.singleWhere(
+        (link) => link.transactionId == feeTx.id,
+      );
+      expect(feeLink.effectKey, 'fee');
+      expect(
+        feeLink.sourceIdentityHash,
+        report.rows[0].effectiveEffects
+            .singleWhere((effect) => effect.effectKey == 'fee')
+            .sourceIdentityHash,
+      );
+      expect(
+        await h.ledger.uow.run(
+          (tx) async => (await tx.projection(bank))!.balanceMinor,
+        ),
+        94800,
+      );
+      expect(
+        await h.ledger.uow.run(
+          (tx) async => (await tx.projection(wallet))!.balanceMinor,
+        ),
+        105000,
+      );
+      expect((await h.ledger.uow.run((tx) => auditLedger(tx))).isClean, isTrue);
+    },
+  );
+
   test('included-fee split rejects transfer amount rewriting, full-amount fees and non-positive totals without guessing', () async {
     final bank = await h.ledger.createAccount(
       name: '招商银行(1234)',
@@ -1413,9 +1597,18 @@ void main() {
       amount: 100000,
       openingTime: 1000,
     );
-    await h.createCategoryPath(
+    final transferRoot = await h.ledger.createCategory(
       '转账',
+      kind: CategoryKind.transfer,
+    );
+    await h.ledger.createCategory(
       '微信转账转出-含手续费',
+      parent: transferRoot,
+      kind: CategoryKind.transfer,
+    );
+    await h.ledger.createCategory(
+      '微信转账转入',
+      parent: transferRoot,
       kind: CategoryKind.transfer,
     );
     await h.createCategoryPath('支付宝支出', '餐饮美食');
@@ -1448,6 +1641,54 @@ void main() {
     expect(transferReport.rows.single.action, ImportRowAction.blocked);
     expect(
       transferReport.rows.single.issues.map((issue) => issue.code),
+      contains('transfer_fee_split_unsupported'),
+    );
+    await h.ledger.createAccount(
+      name: '微信零钱',
+      currency: 'CNY',
+      amount: 100000,
+      openingTime: 1000,
+    );
+    final pairedIncludedDoc = await h.parseText(
+      'paired-transfer-fee-included.csv',
+      _wechatDocument([
+        _wechatRow(
+          type: '微信转账转出-含手续费',
+          payment: '招商银行(1234)',
+          counterparty: '/',
+          product: '/',
+          direction: '/',
+          amount: '￥100.00',
+          status: '已转账',
+          txNo: 'W-PAIR-FEE-OUT',
+          merchantNo: 'M-PAIR-FEE-INC',
+          remark: '/',
+        ),
+        _wechatRow(
+          type: '微信转账转入',
+          payment: '微信零钱',
+          counterparty: '/',
+          product: '/',
+          direction: '/',
+          amount: '￥100.00',
+          status: '已转账',
+          txNo: 'W-PAIR-FEE-IN',
+          merchantNo: 'M-PAIR-FEE-INC',
+          remark: '/',
+        ),
+      ]),
+    );
+    final pairedIncludedMapping = success(
+      await h.importer.suggestMapping(pairedIncludedDoc),
+    ).mapping.copyWith(timezoneConfirmed: true);
+    final pairedIncluded = success(
+      await h.importer.preflight(pairedIncludedDoc, pairedIncludedMapping),
+    );
+    expect(pairedIncluded.summary.blocked, 2);
+    expect(
+      pairedIncluded.rows
+          .expand((row) => row.issues)
+          .map((issue) => issue.code),
       contains('transfer_fee_split_unsupported'),
     );
 
