@@ -1,4 +1,5 @@
 import '../../domain/entities/app_setting.dart';
+import '../../domain/value_objects/transaction_edit_scope.dart';
 
 final class LocalPreferences {
   LocalPreferences(List<AppSetting> rows)
@@ -27,6 +28,14 @@ final class LocalPreferences {
   );
   bool get hideAmounts => ui['hideAmounts'] == true;
   String get themeMode => ui['themeMode'] as String? ?? 'system';
+  AppSetting? get editScopeSetting => settings['edit_scope'];
+  TransactionEditScope get editScope {
+    final setting = editScopeSetting;
+    return setting == null
+        ? TransactionEditScope.all
+        : TransactionEditScope.decode(setting.value);
+  }
+
   Map<String, Object?> get defaultScope => Map<String, Object?>.from(
     settings['reports.default_scope']?.value as Map? ?? const {},
   );

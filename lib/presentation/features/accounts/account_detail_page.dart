@@ -69,6 +69,24 @@ class AccountDetailPage extends ConsumerWidget {
                 onTap: () => context.push('/accounts/$id/reconciliation'),
               ),
             ),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                OutlinedButton.icon(
+                  key: const Key('account-migrate-transactions'),
+                  onPressed: () => context.push('/accounts/$id/migrate'),
+                  icon: const Icon(Icons.swap_horiz),
+                  label: const Text('迁移交易'),
+                ),
+                OutlinedButton.icon(
+                  key: const Key('account-clear-transactions'),
+                  onPressed: () => context.push('/accounts/$id/clear'),
+                  icon: const Icon(Icons.delete_sweep_outlined),
+                  label: const Text('清理交易'),
+                ),
+              ],
+            ),
             TextButton(
               onPressed: () => context.push('/accounts/$id/edit'),
               child: const Text('编辑账户'),

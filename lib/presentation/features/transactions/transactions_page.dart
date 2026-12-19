@@ -3,13 +3,23 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/di/providers.dart';
+import '../../../core/errors/app_failure.dart';
+import '../../../core/errors/result.dart';
 import '../../../core/time/ledger_calendar.dart';
+import '../../../domain/entities/account_operations.dart';
+import '../../../domain/entities/category.dart';
+import '../../../domain/entities/logical_transaction.dart';
+import '../../../domain/entities/tag.dart';
 import '../../../domain/entities/template.dart';
+import '../../../domain/value_objects/revision.dart';
+import '../../../domain/value_objects/transaction_batch_commands.dart';
 import '../../../domain/value_objects/transaction_query.dart';
 import '../../shared/feedback.dart';
 import '../../shared/formatting.dart';
 import '../../shared/local_preferences.dart';
 import '../templates/template_controller.dart';
+import 'batch_selection_toolbar.dart';
+import 'batch_transaction_dialogs.dart';
 import 'transaction_providers.dart';
 import 'transaction_widgets.dart';
 import 'transaction_filter_dialog.dart';
@@ -145,7 +155,7 @@ class _TransactionsPageState extends ConsumerState<TransactionsPage> {
   );
 }
 
-class TransactionFeedView extends ConsumerWidget {
+class TransactionFeedView extends ConsumerStatefulWidget {
   const TransactionFeedView({
     super.key,
     this.accountId,
@@ -155,57 +165,256 @@ class TransactionFeedView extends ConsumerWidget {
   final String? accountId;
   final List<Widget> header;
   final LocalPreferences preferences;
+
+  @override
+  ConsumerState<TransactionFeedView> createState() =>
+      _TransactionFeedViewState();
+}
+
+class _TransactionFeedViewState extends ConsumerState<TransactionFeedView> {
+  final _selected = <String, LogicalTransaction>{};
+  bool _selectionMode = false;
+  bool _busy = false;
+  Object? _selectionError;
+
+  @override
+  void didUpdateWidget(covariant TransactionFeedView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.accountId != widget.accountId) {
+      _selected.clear();
+      _selectionMode = false;
+      _selectionError = null;
+    }
+  }
+
+  bool _selectable(LogicalTransaction transaction) =>
+      !transaction.metadata.isDeleted &&
+      transaction.details.kind != TransactionKind.opening;
+
+  Map<String, Revision> get _expectedRevisions => {
+    for (final entry in _selected.entries)
+      entry.key: Revision(entry.value.metadata.revision),
+  };
+
+  void _toggle(LogicalTransaction transaction, bool selected) {
+    if (_busy) return;
+    setState(() {
+      _selectionError = null;
+      if (selected) {
+        _selected[transaction.id] = transaction;
+      } else {
+        _selected.remove(transaction.id);
+      }
+    });
+  }
+
+  void _exitSelection() {
+    if (_busy) return;
+    setState(() {
+      _selectionMode = false;
+      _selected.clear();
+      _selectionError = null;
+    });
+  }
+
+  Future<void> _executeBatch(
+    Future<Result<TransactionBatchReport, AppFailure>> Function() action,
+    String Function(TransactionBatchReport report) message,
+  ) async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _selectionError = null;
+    });
+    final result = await action();
+    if (!mounted) return;
+    result.fold(
+      success: (report) {
+        setState(() {
+          _busy = false;
+          _selectionMode = false;
+          _selected.clear();
+          _selectionError = null;
+        });
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(message(report))));
+      },
+      failure: (error) {
+        setState(() {
+          _busy = false;
+          _selectionError = error;
+        });
+      },
+    );
+  }
+
+  Future<void> _batchCategory(List<Category> categories) async {
+    final kinds = {
+      for (final transaction in _selected.values) transaction.details.kind,
+    };
+    final categoryId = await showBatchCategoryDialog(
+      context,
+      categories: categories,
+      kinds: kinds,
+    );
+    if (categoryId == null || !mounted) return;
+    await _executeBatch(
+      () => ref
+          .read(transactionServiceProvider)
+          .batchUpdateCategory(
+            BatchUpdateTransactionsCategory(
+              expectedRevisions: _expectedRevisions,
+              categoryId: categoryId,
+            ),
+          ),
+      (report) => '已更新 ${report.changedTransactionCount} 笔交易分类',
+    );
+  }
+
+  Future<void> _batchTags({required bool add}) async {
+    final tags = ref.read(tagsProvider).asData?.value ?? const <Tag>[];
+    final tagIds = await showBatchTagDialog(
+      context,
+      title: add ? '批量添加标签' : '批量移除标签',
+      tags: tags,
+      allowHidden: !add,
+    );
+    if (tagIds == null || !mounted) return;
+    await _executeBatch(
+      () => add
+          ? ref
+                .read(transactionServiceProvider)
+                .batchAddTags(
+                  BatchAddTransactionsTags(
+                    expectedRevisions: _expectedRevisions,
+                    tagIds: tagIds,
+                  ),
+                )
+          : ref
+                .read(transactionServiceProvider)
+                .batchRemoveTags(
+                  BatchRemoveTransactionsTags(
+                    expectedRevisions: _expectedRevisions,
+                    tagIds: tagIds,
+                  ),
+                ),
+      (report) => '${add ? '添加' : '移除'}标签关系 ${report.changedRelationCount} 条',
+    );
+  }
+
+  Future<void> _batchDelete() async {
+    final count = _selected.length;
+    if (!await confirmAction(
+          context,
+          '批量删除 $count 笔交易？',
+          '整批将在单一写事务内提交；任一校验失败或 CAS 版本冲突都会全部回滚。跨账户转账会同步冲销对侧余额，标签关系一并清理，已生成计划交易会转为 cancelled。',
+          confirm: '确认删除',
+        ) ||
+        !mounted) {
+      return;
+    }
+    await _executeBatch(
+      () => ref
+          .read(transactionServiceProvider)
+          .batchDelete(
+            BatchDeleteTransactions(expectedRevisions: _expectedRevisions),
+          ),
+      (report) => '已批量删除 ${report.changedTransactionCount} 笔交易',
+    );
+  }
+
   @override
   Widget build(
     BuildContext context,
-    WidgetRef ref,
-  ) => asyncContent(ref.watch(transactionFeedProvider(accountId)), (feed) {
-    final categories = {
-      for (final category in ref.watch(categoriesProvider).asData?.value ?? [])
+  ) => asyncContent(ref.watch(transactionFeedProvider(widget.accountId)), (
+    feed,
+  ) {
+    final categories = <String, Category>{
+      for (final category
+          in ref.watch(categoriesProvider).asData?.value ?? const <Category>[])
         category.id: category,
     };
     final accounts = {
       for (final row in ref.watch(accountsProvider).asData?.value ?? [])
         row.account.id: row.account,
     };
-    final activeQuery = ref.watch(feedOptionsProvider(accountId)).query;
-    final calendar = LedgerCalendar(preferences.timezone);
+    final activeQuery = ref.watch(feedOptionsProvider(widget.accountId)).query;
+    final calendar = LedgerCalendar(widget.preferences.timezone);
+    final selectableRows = feed.rows.where(_selectable).toList();
     String? previousDate;
     final children = <Widget>[
-      ...header,
+      ...widget.header,
       OutlinedButton.icon(
         key: const Key('filter-transactions'),
         onPressed: () async {
           final query = await showDialog<TransactionQueryResult>(
             context: context,
             builder: (_) => TransactionFilterDialog(
-              query: ref.read(feedOptionsProvider(accountId)).query,
-              accountId: accountId,
+              query: ref.read(feedOptionsProvider(widget.accountId)).query,
+              accountId: widget.accountId,
             ),
           );
           if (query != null) {
             ref
-                .read(feedOptionsProvider(accountId).notifier)
+                .read(feedOptionsProvider(widget.accountId).notifier)
                 .filter(query.query);
           }
         },
         icon: const Icon(Icons.filter_list),
         label: const Text('筛选账单'),
       ),
-      if (accountId == null && _hasFilters(activeQuery))
+      if (_selectionMode)
+        BatchSelectionToolbar(
+          selectedCount: _selected.length,
+          selectableCount: selectableRows.length,
+          busy: _busy,
+          error: _selectionError,
+          onSelectAll: () => setState(() {
+            _selectionError = null;
+            for (final row in selectableRows) {
+              _selected[row.id] = row;
+            }
+          }),
+          onClear: () => setState(() {
+            _selectionError = null;
+            _selected.clear();
+          }),
+          onCancel: _exitSelection,
+          onCategory: () => _batchCategory(categories.values.toList()),
+          onAddTags: () => _batchTags(add: true),
+          onRemoveTags: () => _batchTags(add: false),
+          onDelete: _batchDelete,
+        )
+      else
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton.icon(
+            key: const Key('toggle-batch-selection'),
+            onPressed: _busy || selectableRows.isEmpty
+                ? null
+                : () => setState(() {
+                    _selectionMode = true;
+                    _selected.clear();
+                    _selectionError = null;
+                  }),
+            icon: const Icon(Icons.checklist),
+            label: const Text('多选整理'),
+          ),
+        ),
+      if (widget.accountId == null && _hasFilters(activeQuery))
         Card(
           key: const Key('active-transaction-filter'),
           child: Padding(
             padding: const EdgeInsets.all(12),
-            child: Text(_filterSummary(activeQuery, preferences)),
+            child: Text(_filterSummary(activeQuery, widget.preferences)),
           ),
         ),
-      if (accountId == null) ...[
+      if (widget.accountId == null) ...[
         const Text('月合计 · 当前筛选范围，按原币分别计算，仅含收入与支出'),
         for (final key
             in feed.totals.keys.toList()..sort((a, b) => b.compareTo(a)))
           Text(
-            '${_formatMonthTotalKey(key, preferences)} 收入 ${preferences.hideAmounts ? '••••' : bigMoney(feed.totals[key]!.income, grouping: preferences.useGrouping)} · 支出 ${preferences.hideAmounts ? '••••' : bigMoney(feed.totals[key]!.expense, grouping: preferences.useGrouping)}',
+            '${_formatMonthTotalKey(key, widget.preferences)} 收入 ${widget.preferences.hideAmounts ? '••••' : bigMoney(feed.totals[key]!.income, grouping: widget.preferences.useGrouping)} · 支出 ${widget.preferences.hideAmounts ? '••••' : bigMoney(feed.totals[key]!.expense, grouping: widget.preferences.useGrouping)}',
           ),
       ],
       if (feed.rows.isEmpty) const Text('没有符合条件的账单。'),
@@ -218,7 +427,7 @@ class TransactionFeedView extends ConsumerWidget {
           Padding(
             padding: const EdgeInsets.only(top: 16),
             child: Text(
-              '${formatDate(localDate, pattern: preferences.dateFormat)} · ${weekdayLabel(localDate)}',
+              '${formatDate(localDate, pattern: widget.preferences.dateFormat)} · ${weekdayLabel(localDate)}',
               key: Key('date-$date'),
               style: Theme.of(context).textTheme.titleMedium,
             ),
@@ -229,13 +438,19 @@ class TransactionFeedView extends ConsumerWidget {
       children.add(
         TransactionTile(
           transaction: transaction,
-          timezone: preferences.timezone,
-          hideAmounts: preferences.hideAmounts,
+          timezone: widget.preferences.timezone,
+          hideAmounts: widget.preferences.hideAmounts,
           posting: feed.postings[transaction.id],
-          dateFormat: preferences.dateFormat,
-          useGrouping: preferences.useGrouping,
+          dateFormat: widget.preferences.dateFormat,
+          useGrouping: widget.preferences.useGrouping,
           category: categories[transaction.details.categoryId],
           account: accounts[transaction.details.accountId],
+          selectionMode: _selectionMode,
+          selected: _selected.containsKey(transaction.id),
+          selectable: _selectable(transaction),
+          onSelectionChanged: _selectionMode && _selectable(transaction)
+              ? (value) => _toggle(transaction, value)
+              : null,
         ),
       );
     }
@@ -244,7 +459,7 @@ class TransactionFeedView extends ConsumerWidget {
         OutlinedButton(
           key: const Key('load-more-transactions'),
           onPressed: () =>
-              ref.read(feedOptionsProvider(accountId).notifier).more(),
+              ref.read(feedOptionsProvider(widget.accountId).notifier).more(),
           child: const Text('加载更多'),
         ),
       );
