@@ -67,26 +67,40 @@ Future<void> validateTransactionInTransaction(
   TransactionDetails details, {
   TransactionDetails? previous,
   bool checkVisibility = true,
+  Map<String, Account>? knownAccounts,
+  Map<String, Category>? knownCategories,
+  Map<String, LogicalTransaction>? knownOpenings,
 }) async {
   validateTransactionDetails(details);
   final accounts = <String, Account>{};
   final openings = <String, LogicalTransaction>{};
   for (final id in details.accountIds) {
-    final account = await tx.account(id);
+    final account = knownAccounts == null
+        ? await tx.account(id)
+        : knownAccounts[id];
     if (account != null) accounts[id] = account;
-    final opening = await tx.opening(id);
-    if (opening != null) {
-      final transaction = await tx.transaction(opening.metadata.id);
-      if (transaction != null) openings[id] = transaction;
+    if (knownOpenings != null) {
+      final opening = knownOpenings[id];
+      if (opening != null) openings[id] = opening;
+    } else {
+      final opening = await tx.opening(id);
+      if (opening != null) {
+        final transaction = await tx.transaction(opening.metadata.id);
+        if (transaction != null) openings[id] = transaction;
+      }
     }
   }
   final categories = <String, Category>{};
   if (details.categoryId != null) {
-    final category = await tx.category(details.categoryId!);
+    final category = knownCategories == null
+        ? await tx.category(details.categoryId!)
+        : knownCategories[details.categoryId!];
     if (category != null) {
       categories[category.id] = category;
       if (category.details.parentId != null) {
-        final root = await tx.category(category.details.parentId!);
+        final root = knownCategories == null
+            ? await tx.category(category.details.parentId!)
+            : knownCategories[category.details.parentId!];
         if (root != null) categories[root.id] = root;
       }
     }

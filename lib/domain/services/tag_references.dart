@@ -10,11 +10,12 @@ Future<Map<String, Tag>> validateTagSelection(
   Set<String> requested, {
   Set<String> previous = const {},
   bool checkVisibility = true,
+  Map<String, Tag>? knownTags,
 }) async {
   final selected = <String, Tag>{};
   for (final id in requested.toList()..sort()) {
     UuidV7.parse(id);
-    final tag = await tx.tag(id);
+    final tag = knownTags == null ? await tx.tag(id) : knownTags[id];
     if (tag == null) {
       throw const ReferenceNotFound('Tag is missing.', field: 'tag');
     }

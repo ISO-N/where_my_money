@@ -445,6 +445,51 @@ final class ImportService {
     final seenLinkedIds = <String>{};
     final delta = <String, BigInt>{};
     final policy = await loadTransactionEditScopePolicy(tx);
+    final linkedTargetIds = {
+      for (final work in readyLinkEffects) work.effect.linkTransactionId!,
+    };
+    final linkedTargets = {
+      for (final target in await tx.transactionsByIds(linkedTargetIds))
+        target.id: target,
+    };
+    final knownAccounts = {
+      for (final account in await tx.accounts(includeDeleted: true))
+        account.id: account,
+    };
+    final knownCategories = {
+      for (final category in await tx.categories(includeDeleted: true))
+        category.id: category,
+    };
+    final knownTags = {
+      for (final tag in await tx.tags(includeDeleted: true)) tag.id: tag,
+    };
+    final involvedAccountIds = <String>{};
+    involvedAccountIds.addAll(createdAccountIds.values);
+    for (final work in readyCreateEffects) {
+      if (work.effect.accountId != null) {
+        involvedAccountIds.add(work.effect.accountId!);
+      }
+      if (work.effect.counterAccountId != null) {
+        involvedAccountIds.add(work.effect.counterAccountId!);
+      }
+    }
+    for (final target in linkedTargets.values) {
+      involvedAccountIds.add(target.details.accountId);
+      if (target.details.counterAccountId != null) {
+        involvedAccountIds.add(target.details.counterAccountId!);
+      }
+    }
+    final knownOpenings = <String, LogicalTransaction>{};
+    for (final accountId in involvedAccountIds) {
+      final opening = await tx.opening(accountId);
+      if (opening != null) {
+        knownOpenings[accountId] = openingAsTransaction(opening);
+      }
+    }
+
+    final transactionRows = <LogicalTransaction>[];
+    final tagRows = <TransactionTagInsert>[];
+    final linkRows = <TransactionImportLink>[];
     final groups = <String, List<_ImportEffectWork>>{};
     for (final work in readyCreateEffects) {
       groups.putIfAbsent(_effectGroupKey(work), () => []).add(work);
@@ -510,11 +555,22 @@ final class ImportService {
         utcOffsetMinutes: effect.utcOffsetMinutes!,
         note: effect.note ?? draft.note,
       );
-      await validateTransactionInTransaction(tx, details);
+      await validateTransactionInTransaction(
+        tx,
+        details,
+        knownAccounts: knownAccounts,
+        knownCategories: knownCategories,
+        knownOpenings: knownOpenings,
+      );
       if (tagIds.isNotEmpty) {
-        await validateTagSelection(tx, tagIds);
+        await validateTagSelection(tx, tagIds, knownTags: knownTags);
       }
-      await requireTransactionEditable(tx, policy, details);
+      await requireTransactionEditable(
+        tx,
+        policy,
+        details,
+        knownAccounts: knownAccounts,
+      );
       final transactionId = ids.generate().value;
       final next = LogicalTransaction(
         metadata: RowMetadata(
@@ -530,14 +586,13 @@ final class ImportService {
           tagIds: tagIds,
         ),
       );
-      await tx.insertTransaction(next, stamp);
+      transactionRows.add(next);
       for (final tagId in tagIds.toList()..sort()) {
-        await tx.insertTransactionTag(
-          ids.generate().value,
-          transactionId,
-          tagId,
-          stamp,
-        );
+        tagRows.add((
+          id: ids.generate().value,
+          transactionId: transactionId,
+          tagId: tagId,
+        ));
       }
       final fingerprint = importContentFingerprintHash(
         kind: details.kind.name,
@@ -551,7 +606,7 @@ final class ImportService {
       );
       for (var index = 0; index < works.length; index++) {
         final work = works[index];
-        await tx.insertImportLink(
+        linkRows.add(
           TransactionImportLink(
             metadata: RowMetadata(
               id: ids.generate().value,
@@ -567,7 +622,6 @@ final class ImportService {
                 work.effect.contentFingerprintHash ?? fingerprint,
             createdTransaction: index == 0,
           ),
-          stamp,
         );
       }
       addContributionDelta(delta, null, next);
@@ -576,15 +630,20 @@ final class ImportService {
 
     for (final work in readyLinkEffects) {
       final effect = work.effect;
-      final target = await tx.transaction(effect.linkTransactionId!);
+      final target = linkedTargets[effect.linkTransactionId!];
       if (target == null || target.metadata.isDeleted) {
         throw const ImportPreviewStale('预检后相似交易已被删除，整批未写入，请重新预检。');
       }
       if (target.metadata.revision != effect.linkExpectedRevision) {
         throw const ImportPreviewStale('预检后相似交易 revision 已变化，整批未写入，请重新预检。');
       }
-      await requireTransactionEditable(tx, policy, target.details);
-      await tx.insertImportLink(
+      await requireTransactionEditable(
+        tx,
+        policy,
+        target.details,
+        knownAccounts: knownAccounts,
+      );
+      linkRows.add(
         TransactionImportLink(
           metadata: RowMetadata(
             id: ids.generate().value,
@@ -599,11 +658,17 @@ final class ImportService {
           contentFingerprintHash: effect.contentFingerprintHash!,
           createdTransaction: false,
         ),
-        stamp,
       );
       if (seenLinkedIds.add(target.id)) linkedIds.add(target.id);
     }
 
+    await tx.insertTransactions(transactionRows, stamp);
+    if (tagRows.isNotEmpty) {
+      await tx.insertTransactionTags(tagRows, stamp);
+    }
+    if (linkRows.isNotEmpty) {
+      await tx.insertImportLinks(linkRows, stamp);
+    }
     final balances = await computeFinalBalances(tx, delta);
     await writeFinalBalances(tx, balances, stamp);
     await ensureAuditClean(tx, 'Import commit');
@@ -919,20 +984,18 @@ final class ImportService {
       throw ImportRevertBlocked(blockers.join('；'));
     }
     final stamp = tx.prepareMutation(existingMetadata);
-    for (final link in links) {
-      await tx.deleteImportLink(link, Revision(link.metadata.revision), stamp);
-    }
+    await tx.deleteImportLinks(links, stamp);
     final deletedIds = <String>[];
+    final tagRelations = <RowMetadata>[];
     for (final (target, tags) in toDelete) {
-      await tx.deleteTransaction(
-        target,
-        Revision(target.metadata.revision),
-        stamp,
-      );
-      for (final relation in tags) {
-        await tx.deleteTransactionTag(relation.metadata, stamp);
-      }
+      tagRelations.addAll(tags.map((relation) => relation.metadata));
       deletedIds.add(target.id);
+    }
+    if (tagRelations.isNotEmpty) {
+      await tx.deleteTransactionTags(tagRelations, stamp);
+    }
+    if (toDelete.isNotEmpty) {
+      await tx.deleteTransactions(toDelete.map((entry) => entry.$1), stamp);
     }
     final balances = await computeFinalBalances(tx, delta);
     await writeFinalBalances(tx, balances, stamp);

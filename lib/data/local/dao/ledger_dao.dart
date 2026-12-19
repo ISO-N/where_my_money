@@ -315,6 +315,23 @@ final class LedgerDao implements LedgerAuditPageReader {
     return rows.isEmpty ? null : readImportLink(rows.single);
   }
 
+  Future<List<import_domain.TransactionImportLink>> importLinksByIdentities(
+    Iterable<String> sourceIdentityHashes,
+  ) async {
+    final result = <import_domain.TransactionImportLink>[];
+    for (final chunk in _chunkIds(sourceIdentityHashes)) {
+      final placeholders = List.filled(chunk.length, '?').join(',');
+      final rows = await _rows(
+        'SELECT * FROM transaction_import_links '
+        'WHERE deleted_at IS NULL AND source_identity_hash IN ($placeholders) '
+        'ORDER BY source_identity_hash, effect_key, id',
+        chunk,
+      );
+      result.addAll(rows.map(readImportLink));
+    }
+    return result;
+  }
+
   Future<List<import_domain.TransactionImportLink>> importLinksForBatch(
     String batchId, {
     bool includeDeleted = false,
@@ -363,6 +380,18 @@ final class LedgerDao implements LedgerAuditPageReader {
     'AND kind = ? AND account_id = ? AND currency_code = ? '
     'AND amount_minor = ? ORDER BY occurred_at, id',
     [startMs, endMs, kind, accountId, currencyCode, amountMinor],
+  )).map(readTransaction).toList();
+
+  Future<List<domain.LogicalTransaction>> findImportSimilarTransactionsInRange({
+    required int startMs,
+    required int endMs,
+    required String accountId,
+  }) async => (await _rows(
+    'SELECT * FROM transactions '
+    'WHERE deleted_at IS NULL AND kind <> \'opening\' '
+    'AND occurred_at >= ? AND occurred_at < ? AND account_id = ? '
+    'ORDER BY occurred_at, id',
+    [startMs, endMs, accountId],
   )).map(readTransaction).toList();
 
   Future<domain.LogicalTransaction?> transactionByOccurrence(

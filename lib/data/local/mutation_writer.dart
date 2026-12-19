@@ -67,15 +67,22 @@ final class MutationWriter {
   TableInfo<Table, dynamic> _table(BusinessTable table) => db.allTables
       .singleWhere((value) => value.actualTableName == table.sqlName);
 
-  void _validateFields(BusinessTable table, Map<String, Object?> fields) {
-    final allowed = _table(table).$columns
-        .map((column) => column.$name)
-        .toSet();
+  void _validateFieldsAgainst(
+    Set<String> allowed,
+    Map<String, Object?> fields,
+  ) {
     if (fields.keys.any(
       (key) => _metadata.contains(key) || !allowed.contains(key),
     )) {
       throw const ValidationFailure('Unknown or immutable mutation field.');
     }
+  }
+
+  void _validateFields(BusinessTable table, Map<String, Object?> fields) {
+    _validateFieldsAgainst(
+      _table(table).$columns.map((column) => column.$name).toSet(),
+      fields,
+    );
   }
 
   Future<RowMetadata?> metadata(BusinessTable table, String id) async {
@@ -123,6 +130,144 @@ final class MutationWriter {
       variables: row.values.map((value) => Variable(value)).toList(),
       updates: {_table(table)},
     );
+  }
+
+  Future<void> insertMany(
+    BusinessTable table,
+    Iterable<({String id, Map<String, Object?> fields})> entries,
+    MutationStamp stamp,
+  ) async {
+    ensureActive();
+    if (stamp.timeMs < 0) {
+      throw const IntegrityFailure('Invalid mutation time.');
+    }
+    final tableInfo = _table(table);
+    final allowed = tableInfo.$columns.map((column) => column.$name).toSet();
+    final rows = <Map<String, Object?>>[];
+    final seenIds = <String>{};
+    for (final entry in entries) {
+      UuidV7.parse(entry.id);
+      if (!seenIds.add(entry.id)) {
+        throw const ValidationFailure('Batch insert contains a duplicate ID.');
+      }
+      _validateFieldsAgainst(allowed, entry.fields);
+      if (table == BusinessTable.transactionAttachments &&
+          entry.fields['purged_at'] != null) {
+        throw const ValidationFailure(
+          'A newly inserted attachment cannot already be purged.',
+          field: 'purged_at',
+        );
+      }
+      rows.add({
+        ...entry.fields,
+        'id': entry.id,
+        'created_at': stamp.timeMs,
+        'updated_at': stamp.timeMs,
+        'deleted_at': null,
+        'revision': 1,
+      });
+    }
+    if (rows.isEmpty) return;
+    final names = rows.first.keys.map((key) => '"$key"').join(',');
+    final placeholders = List.filled(rows.first.length, '?').join(',');
+    final sql =
+        'INSERT INTO "${table.sqlName}" ($names) VALUES ($placeholders)';
+    await db.batch((batch) {
+      for (final row in rows) {
+        batch.customStatement(sql, row.values.toList());
+      }
+    });
+    db.markTablesUpdated([tableInfo]);
+  }
+
+  Future<void> tombstoneMany(
+    BusinessTable table,
+    Iterable<RowMetadata> rows,
+    MutationStamp stamp,
+  ) async {
+    ensureActive();
+    if (table == BusinessTable.importBatches) {
+      throw const ValidationFailure(
+        'Import batches cannot be deleted; mark them reverted instead.',
+        field: 'status',
+      );
+    }
+    if (stamp.timeMs < 0) {
+      throw const IntegrityFailure('Invalid mutation time.');
+    }
+    final entries = rows.toList();
+    if (entries.isEmpty) return;
+    final seenIds = <String>{};
+    for (final row in entries) {
+      UuidV7.parse(row.id);
+      if (!seenIds.add(row.id)) {
+        throw const ValidationFailure(
+          'Batch tombstone contains a duplicate ID.',
+        );
+      }
+      if (row.isDeleted) {
+        throw const RevisionConflict(
+          'CAS row is missing, changed, or deleted.',
+        );
+      }
+      if (row.revision == maxInt64 ||
+          row.updatedAt == maxInt64 ||
+          stamp.timeMs <= row.updatedAt) {
+        throw const IntegrityFailure(
+          'Mutation metadata is exhausted or not monotonic.',
+        );
+      }
+    }
+    final tableInfo = _table(table);
+    final sql =
+        'UPDATE "${table.sqlName}" '
+        'SET updated_at = ?, revision = ?, deleted_at = ? '
+        'WHERE id = ? AND revision = ? AND deleted_at IS NULL';
+    await db.batch((batch) {
+      for (final row in entries) {
+        batch.customStatement(sql, [
+          stamp.timeMs,
+          row.revision + 1,
+          stamp.timeMs,
+          row.id,
+          row.revision,
+        ]);
+      }
+    });
+    const chunkSize = 400;
+    for (var offset = 0; offset < entries.length; offset += chunkSize) {
+      final end = offset + chunkSize < entries.length
+          ? offset + chunkSize
+          : entries.length;
+      final chunk = entries.sublist(offset, end);
+      final placeholders = List.filled(chunk.length, '?').join(',');
+      final stored = await db
+          .customSelect(
+            'SELECT id, revision, updated_at, deleted_at '
+            'FROM "${table.sqlName}" WHERE id IN ($placeholders)',
+            variables: chunk.map((row) => Variable(row.id)).toList(),
+          )
+          .get();
+      final storedById = {
+        for (final row in stored) row.read<String>('id'): row,
+      };
+      if (storedById.length != chunk.length) {
+        throw const RevisionConflict(
+          'CAS tombstone batch could not verify every row.',
+        );
+      }
+      for (final expected in chunk) {
+        final actual = storedById[expected.id]!;
+        if (actual.read<int>('revision') != expected.revision + 1 ||
+            actual.read<int>('updated_at') != stamp.timeMs ||
+            actual.readNullable<int>('deleted_at') != stamp.timeMs) {
+          throw const RevisionConflict(
+            'CAS tombstone batch changed an unexpected row.',
+          );
+        }
+      }
+    }
+    db.markTablesUpdated([tableInfo]);
   }
 
   Future<void> update(

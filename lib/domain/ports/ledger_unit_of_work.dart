@@ -13,6 +13,12 @@ import '../value_objects/reference_report.dart';
 import '../value_objects/revision.dart';
 import 'ledger_audit_reader.dart';
 
+typedef TransactionTagInsert = ({
+  String id,
+  String transactionId,
+  String tagId,
+});
+
 abstract interface class LedgerUnitOfWork {
   Future<T> run<T>(Future<T> Function(LedgerTx tx) body);
 }
@@ -43,6 +49,11 @@ abstract interface class LedgerTx implements LedgerAuditPageReader {
     required String currencyCode,
     required int amountMinor,
   });
+  Future<List<LogicalTransaction>> findImportSimilarTransactionsInRange({
+    required int startMs,
+    required int endMs,
+    required String accountId,
+  });
   Future<List<LogicalTransaction>> liveTransactionsTouchingAccount(
     AccountId accountId,
   );
@@ -52,6 +63,10 @@ abstract interface class LedgerTx implements LedgerAuditPageReader {
     MutationStamp stamp,
   );
   Future<void> insertTransaction(LogicalTransaction value, MutationStamp stamp);
+  Future<void> insertTransactions(
+    Iterable<LogicalTransaction> values,
+    MutationStamp stamp,
+  );
   Future<void> updateTransaction(
     LogicalTransaction old,
     TransactionDetails details,
@@ -61,6 +76,10 @@ abstract interface class LedgerTx implements LedgerAuditPageReader {
   Future<void> deleteTransaction(
     LogicalTransaction old,
     Revision expected,
+    MutationStamp stamp,
+  );
+  Future<void> deleteTransactions(
+    Iterable<LogicalTransaction> values,
     MutationStamp stamp,
   );
   Future<Account?> account(AccountId id);
@@ -76,11 +95,19 @@ abstract interface class LedgerTx implements LedgerAuditPageReader {
     Iterable<String> transactionIds,
   );
   Future<void> deleteTransactionTag(RowMetadata relation, MutationStamp stamp);
+  Future<void> deleteTransactionTags(
+    Iterable<RowMetadata> relations,
+    MutationStamp stamp,
+  );
   Future<LogicalTransaction?> transactionByOccurrence(String occurrenceId);
   Future<void> insertTransactionTag(
     String id,
     String transactionId,
     String tagId,
+    MutationStamp stamp,
+  );
+  Future<void> insertTransactionTags(
+    Iterable<TransactionTagInsert> values,
     MutationStamp stamp,
   );
   Future<bool> accountCurrencyReferenced(AccountId id);
@@ -275,6 +302,9 @@ abstract interface class LedgerTx implements LedgerAuditPageReader {
     String sourceIdentityHash,
     String effectKey,
   );
+  Future<List<TransactionImportLink>> importLinksByIdentities(
+    Iterable<String> sourceIdentityHashes,
+  );
   Future<List<TransactionImportLink>> importLinksForBatch(
     String batchId, {
     bool includeDeleted = false,
@@ -289,9 +319,17 @@ abstract interface class LedgerTx implements LedgerAuditPageReader {
     TransactionImportLink link,
     MutationStamp stamp,
   );
+  Future<void> insertImportLinks(
+    Iterable<TransactionImportLink> links,
+    MutationStamp stamp,
+  );
   Future<void> deleteImportLink(
     TransactionImportLink link,
     Revision expected,
+    MutationStamp stamp,
+  );
+  Future<void> deleteImportLinks(
+    Iterable<TransactionImportLink> links,
     MutationStamp stamp,
   );
 

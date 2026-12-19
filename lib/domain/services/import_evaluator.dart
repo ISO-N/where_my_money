@@ -54,6 +54,15 @@ Future<ImportPreflightReport> evaluateImportInTransaction(
       _RowContext(draft: draft, identityHash: identityHash, effectKey: 'main'),
     );
   }
+  await state.preloadLinks(
+    contexts
+        .where(
+          (context) =>
+              !context.draft.automaticallyExcluded &&
+              !mapping.excludedRowKeys.contains(context.draft.rowKey),
+        )
+        .map((context) => context.identityHash),
+  );
 
   final pairPlanning = _planTransferPairs(
     drafts: document.rows,
@@ -711,6 +720,10 @@ final class _LiveImportState {
   final Map<String, Tag> tagsById;
   final Map<String, OpeningTransaction?> _openings = {};
   final Map<String, BalanceProjection?> _projections = {};
+  final Map<String, TransactionImportLink> _linksByIdentity = {};
+  final Map<String, List<LogicalTransaction>> _similarWindows = {};
+
+  static const _similarWindowMs = 6 * 60 * 60 * 1000;
 
   List<Account> get liveAccounts =>
       accountsById.values.where((row) => !row.metadata.isDeleted).toList();
@@ -738,12 +751,98 @@ final class _LiveImportState {
     return value;
   }
 
+  bool hasCachedOpening(String accountId) => _openings.containsKey(accountId);
+
+  OpeningTransaction? cachedOpening(String accountId) =>
+      hasCachedOpening(accountId) ? _openings[accountId] : null;
+
   Future<BalanceProjection?> projection(String accountId) async {
     if (_projections.containsKey(accountId)) return _projections[accountId];
     final value = await tx.projection(accountId);
     _projections[accountId] = value;
     return value;
   }
+
+  Future<void> preloadLinks(Iterable<String> identityHashes) async {
+    final links = await tx.importLinksByIdentities(identityHashes);
+    for (final link in links) {
+      _linksByIdentity['${link.sourceIdentityHash}|${link.effectKey}'] = link;
+    }
+  }
+
+  TransactionImportLink? existingLink(String identityHash, String effectKey) =>
+      _linksByIdentity['$identityHash|$effectKey'];
+
+  Future<List<LogicalTransaction>> findSimilarTransactions({
+    required int startMs,
+    required int endMs,
+    required String kind,
+    required String accountId,
+    required String currencyCode,
+    required int amountMinor,
+  }) async {
+    final bucketStart = (startMs ~/ _similarWindowMs) * _similarWindowMs;
+    final bucketEnd =
+        (((endMs - 1) ~/ _similarWindowMs) + 1) * _similarWindowMs;
+    final key = '$accountId|$bucketStart|$bucketEnd';
+    var bucket = _similarWindows[key];
+    if (bucket == null) {
+      bucket = await tx.findImportSimilarTransactionsInRange(
+        startMs: bucketStart,
+        endMs: bucketEnd,
+        accountId: accountId,
+      );
+      _similarWindows[key] = bucket;
+    }
+    return _filterSimilar(
+      bucket,
+      startMs: startMs,
+      endMs: endMs,
+      kind: kind,
+      currencyCode: currencyCode,
+      amountMinor: amountMinor,
+    );
+  }
+
+  List<LogicalTransaction>? cachedSimilarTransactions({
+    required int startMs,
+    required int endMs,
+    required String kind,
+    required String accountId,
+    required String currencyCode,
+    required int amountMinor,
+  }) {
+    final bucketStart = (startMs ~/ _similarWindowMs) * _similarWindowMs;
+    final bucketEnd =
+        (((endMs - 1) ~/ _similarWindowMs) + 1) * _similarWindowMs;
+    final bucket = _similarWindows['$accountId|$bucketStart|$bucketEnd'];
+    if (bucket == null) return null;
+    return _filterSimilar(
+      bucket,
+      startMs: startMs,
+      endMs: endMs,
+      kind: kind,
+      currencyCode: currencyCode,
+      amountMinor: amountMinor,
+    );
+  }
+
+  List<LogicalTransaction> _filterSimilar(
+    List<LogicalTransaction> bucket, {
+    required int startMs,
+    required int endMs,
+    required String kind,
+    required String currencyCode,
+    required int amountMinor,
+  }) => [
+    for (final transaction in bucket)
+      if (transaction.details.occurredAt >= startMs &&
+          transaction.details.occurredAt < endMs &&
+          transaction.details.kind.name == kind &&
+          transaction.details.currencyCode == currencyCode &&
+          transaction.details.amountMinor == amountMinor)
+        transaction,
+  ];
 }
 
 extension on _LiveImportState {
@@ -1694,11 +1793,8 @@ Future<(ImportPreflightRow, ImportPreflightRow)> _evaluateTransferPair({
     issues.add(ImportRowIssue(code: code, message: message, field: 'transfer'));
   }
 
-  final outLink = await tx.importLinkByIdentity(
-    outContext.identityHash,
-    'main',
-  );
-  final inLink = await tx.importLinkByIdentity(inContext.identityHash, 'main');
+  final outLink = state.existingLink(outContext.identityHash, 'main');
+  final inLink = state.existingLink(inContext.identityHash, 'main');
   if (evaluated.action == ImportRowAction.definiteDuplicate) {
     if (outLink == null ||
         inLink == null ||
@@ -2062,7 +2158,7 @@ Future<ImportPreflightRow> _evaluateRow({
     );
   }
   if (draft.issues.isNotEmpty) issues.addAll(draft.issues);
-  final existingLink = await tx.importLinkByIdentity(
+  final existingLink = state.existingLink(
     context.identityHash,
     context.effectKey,
   );
@@ -2370,14 +2466,23 @@ Future<ImportPreflightRow> _evaluateRow({
       );
       if (primaryAccount.existingId != null) {
         final minuteStart = (occurredAt ~/ 60000) * 60000;
-        final similar = await tx.findImportSimilarTransactions(
-          startMs: minuteStart,
-          endMs: minuteStart + 60000,
-          kind: draft.kind.name,
-          accountId: primaryAccount.existingId!,
-          currencyCode: draft.currencyCode!,
-          amountMinor: draft.amountMinor!,
-        );
+        final similar =
+            state.cachedSimilarTransactions(
+              startMs: minuteStart,
+              endMs: minuteStart + 60000,
+              kind: draft.kind.name,
+              accountId: primaryAccount.existingId!,
+              currencyCode: draft.currencyCode!,
+              amountMinor: draft.amountMinor!,
+            ) ??
+            await state.findSimilarTransactions(
+              startMs: minuteStart,
+              endMs: minuteStart + 60000,
+              kind: draft.kind.name,
+              accountId: primaryAccount.existingId!,
+              currencyCode: draft.currencyCode!,
+              amountMinor: draft.amountMinor!,
+            );
         for (final candidate in similar) {
           final candidateFingerprint = importContentFingerprintHash(
             kind: candidate.details.kind.name,
@@ -2773,7 +2878,9 @@ Future<_ResolvedAccount> _checkOpeningBoundary({
   if (account.existingId == null) {
     return account;
   }
-  final opening = await state.opening(account.existingId!);
+  final opening = state.hasCachedOpening(account.existingId!)
+      ? state.cachedOpening(account.existingId!)
+      : await state.opening(account.existingId!);
   if (opening == null) {
     issues.add(
       ImportRowIssue(

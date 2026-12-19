@@ -207,6 +207,16 @@ final class DriftLedgerTx implements LedgerTx {
     amountMinor: amountMinor,
   );
   @override
+  Future<List<domain.LogicalTransaction>> findImportSimilarTransactionsInRange({
+    required int startMs,
+    required int endMs,
+    required String accountId,
+  }) => dao.findImportSimilarTransactionsInRange(
+    startMs: startMs,
+    endMs: endMs,
+    accountId: accountId,
+  );
+  @override
   Future<List<domain.LogicalTransaction>> liveTransactionsTouchingAccount(
     String accountId,
   ) => dao.liveTransactionsTouchingAccount(accountId);
@@ -258,6 +268,20 @@ final class DriftLedgerTx implements LedgerTx {
     'creation_hash': value.creationHash,
   }, stamp);
   @override
+  Future<void> insertTransactions(
+    Iterable<domain.LogicalTransaction> values,
+    MutationStamp stamp,
+  ) => writer.insertMany(BusinessTable.transactions, [
+    for (final value in values)
+      (
+        id: value.id,
+        fields: {
+          ..._transactionFields(value.details),
+          'creation_hash': value.creationHash,
+        },
+      ),
+  ], stamp);
+  @override
   Future<void> updateTransaction(
     domain.LogicalTransaction old,
     domain.TransactionDetails details,
@@ -282,6 +306,15 @@ final class DriftLedgerTx implements LedgerTx {
     {},
     stamp,
     deleted: true,
+  );
+  @override
+  Future<void> deleteTransactions(
+    Iterable<domain.LogicalTransaction> values,
+    MutationStamp stamp,
+  ) => writer.tombstoneMany(
+    BusinessTable.transactions,
+    values.map((value) => value.metadata),
+    stamp,
   );
   @override
   Future<domain.Account?> account(String id) => dao.account(id);
@@ -335,6 +368,22 @@ final class DriftLedgerTx implements LedgerTx {
     stamp,
     deleted: true,
   );
+  @override
+  Future<void> deleteTransactionTags(
+    Iterable<RowMetadata> relations,
+    MutationStamp stamp,
+  ) => writer.tombstoneMany(BusinessTable.transactionTags, relations, stamp);
+  @override
+  Future<void> insertTransactionTags(
+    Iterable<TransactionTagInsert> values,
+    MutationStamp stamp,
+  ) => writer.insertMany(BusinessTable.transactionTags, [
+    for (final value in values)
+      (
+        id: value.id,
+        fields: {'transaction_id': value.transactionId, 'tag_id': value.tagId},
+      ),
+  ], stamp);
   @override
   Future<bool> accountCurrencyReferenced(String id) =>
       dao.accountCurrencyReferenced(id);
@@ -973,6 +1022,10 @@ final class DriftLedgerTx implements LedgerTx {
     String effectKey,
   ) => dao.importLinkByIdentity(sourceIdentityHash, effectKey);
   @override
+  Future<List<import_models.TransactionImportLink>> importLinksByIdentities(
+    Iterable<String> sourceIdentityHashes,
+  ) => dao.importLinksByIdentities(sourceIdentityHashes);
+  @override
   Future<List<import_models.TransactionImportLink>> importLinksForBatch(
     String batchId, {
     bool includeDeleted = false,
@@ -998,6 +1051,24 @@ final class DriftLedgerTx implements LedgerTx {
     'created_transaction': link.createdTransaction ? 1 : 0,
   }, stamp);
   @override
+  Future<void> insertImportLinks(
+    Iterable<import_models.TransactionImportLink> links,
+    MutationStamp stamp,
+  ) => writer.insertMany(BusinessTable.transactionImportLinks, [
+    for (final link in links)
+      (
+        id: link.id,
+        fields: {
+          'batch_id': link.batchId,
+          'transaction_id': link.transactionId,
+          'source_identity_hash': link.sourceIdentityHash,
+          'effect_key': link.effectKey,
+          'content_fingerprint_hash': link.contentFingerprintHash,
+          'created_transaction': link.createdTransaction ? 1 : 0,
+        },
+      ),
+  ], stamp);
+  @override
   Future<void> deleteImportLink(
     import_models.TransactionImportLink link,
     Revision expected,
@@ -1009,6 +1080,15 @@ final class DriftLedgerTx implements LedgerTx {
     {},
     stamp,
     deleted: true,
+  );
+  @override
+  Future<void> deleteImportLinks(
+    Iterable<import_models.TransactionImportLink> links,
+    MutationStamp stamp,
+  ) => writer.tombstoneMany(
+    BusinessTable.transactionImportLinks,
+    links.map((link) => link.metadata),
+    stamp,
   );
 
   @override
