@@ -1581,6 +1581,34 @@ void main() {
         105000,
       );
       expect((await h.ledger.uow.run((tx) => auditLedger(tx))).isClean, isTrue);
+      final revertPreview = success(
+        await h.importer.previewRevert(committed.batch.id),
+      );
+      expect(revertPreview.canRevert, isTrue);
+      expect(revertPreview.expectedTransactionRevisions, hasLength(2));
+      success(
+        await h.importer.revert(
+          ImportRevertCommand(
+            batchId: committed.batch.id,
+            expectedBatchRevision: revertPreview.batch.metadata.revision,
+            expectedTransactionRevisions:
+                revertPreview.expectedTransactionRevisions,
+          ),
+        ),
+      );
+      expect(
+        await h.ledger.uow.run(
+          (tx) async => (await tx.projection(bank))!.balanceMinor,
+        ),
+        100000,
+      );
+      expect(
+        await h.ledger.uow.run(
+          (tx) async => (await tx.projection(wallet))!.balanceMinor,
+        ),
+        100000,
+      );
+      expect((await h.ledger.uow.run((tx) => auditLedger(tx))).isClean, isTrue);
     },
   );
 
