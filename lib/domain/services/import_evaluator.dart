@@ -1312,7 +1312,7 @@ _PreparedImportRow _prepareImportRow({
       }
     }
     var view = _draftForEffect(draft, spec, [...rowIssues, ...draft.issues]);
-    if (selectedCounterAccount != null) {
+    if (selectedCounterAccount != null && spec.kind == ImportRowKind.transfer) {
       final counterCurrency = selectedCounterAccount.details.currencyCode;
       effectiveMappingAccounts[ImportScenarioKey.account(
             selectedCounterAccount.details.name,

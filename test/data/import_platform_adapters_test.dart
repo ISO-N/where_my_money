@@ -1523,6 +1523,8 @@ void main() {
       openingTime: 1000,
     );
     await h.createCategoryPath('支付宝支出', '余额宝+银行卡');
+    await h.createCategoryPath('手续费', '服务费');
+    await h.createCategoryPath('转账', '转入', kind: CategoryKind.transfer);
 
     final splitDoc = await h.parseText(
       'split.csv',
@@ -1618,6 +1620,68 @@ void main() {
         (tx) async => (await tx.projection(wallet))!.balanceMinor,
       ),
       96000,
+    );
+
+    final singleFeeDoc = await h.parseText(
+      'single-transfer-fee.csv',
+      _alipayWebDocument([
+        _alipayWebRow(
+          tradeNo: 'A-SINGLE-FEE',
+          merchantNo: 'MA-SINGLE-FEE',
+          type: '转入',
+          counterparty: '/',
+          product: '转入',
+          direction: '不计收支',
+          amount: '100.00',
+          status: '交易成功',
+          fee: '2.00',
+        ),
+      ]),
+    );
+    final singleFeeBase = success(await h.importer.suggestMapping(singleFeeDoc))
+        .mapping
+        .copyWith(timezoneConfirmed: true);
+    final singleFeeMapping = singleFeeBase.copyWith(
+      transferCounterAccountMappings: {singleFeeDoc.rows.single.rowKey: bank},
+    );
+    final singleFeeReport = success(
+      await h.importer.preflight(singleFeeDoc, singleFeeMapping),
+    );
+    expect(singleFeeReport.rows.single.action, ImportRowAction.readyCreate);
+    final singleFeeEffects = singleFeeReport.rows.single.effectiveEffects;
+    expect(singleFeeEffects.map((effect) => effect.effectKey), ['main', 'fee']);
+    final feeEffect = singleFeeEffects.singleWhere(
+      (effect) => effect.effectKey == 'fee',
+    );
+    expect(feeEffect.accountId, alipay);
+    expect(feeEffect.counterAccountId, isNull);
+    final mainEffect = singleFeeEffects.singleWhere(
+      (effect) => effect.effectKey == 'main',
+    );
+    expect(mainEffect.accountId, bank);
+    expect(mainEffect.counterAccountId, alipay);
+    final singleFeeCommit = success(
+      await h.importer.commit(
+        ImportCommitCommand(
+          document: singleFeeDoc,
+          mapping: singleFeeMapping,
+          expectedPlanToken: singleFeeReport.planToken,
+          batchId: h.ledger.ids.generate().value,
+        ),
+      ),
+    );
+    expect(singleFeeCommit.createdTransactionIds, hasLength(2));
+    expect(
+      await h.ledger.uow.run(
+        (tx) async => (await tx.projection(bank))!.balanceMinor,
+      ),
+      84000,
+    );
+    expect(
+      await h.ledger.uow.run(
+        (tx) async => (await tx.projection(alipay))!.balanceMinor,
+      ),
+      109800,
     );
 
     final splitRefundDoc = await h.parseText(
