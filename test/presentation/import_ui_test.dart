@@ -2064,6 +2064,152 @@ void main() {
   );
 
   testWidgets(
+    'WeChat duplicate issuer numbers show a conflict card and commit after explicit exclusion',
+    (tester) async {
+      final accounts = (await tester.runAsync(seedWechatPlatformData))!;
+      final file = (await tester.runAsync(
+        () => writeTextFile(
+          'wechat-conflict.csv',
+          _wechatUiCsv([
+            _wechatUiRow(
+              time: '2026-06-01 10:00:00',
+              type: '商户消费',
+              payment: '微信零钱',
+              amount: '￥10.00',
+              txNo: 'W-UI-DUP',
+              merchantNo: 'M-UI-DUP-1',
+              product: '冲突一',
+            ),
+            _wechatUiRow(
+              time: '2026-06-01 10:01:00',
+              type: '商户消费',
+              payment: '微信零钱',
+              amount: '￥20.00',
+              txNo: 'W-UI-DUP',
+              merchantNo: 'M-UI-DUP-2',
+              product: '冲突二',
+            ),
+            _wechatUiRow(
+              time: '2026-06-01 10:02:00',
+              type: '商户消费',
+              payment: '微信零钱',
+              amount: '￥30.00',
+              txNo: 'W-UI-UNIQUE',
+              merchantNo: 'M-UI-UNIQUE',
+              product: '正常消费',
+            ),
+          ]),
+        ),
+      ))!;
+      adapter.nextFile = file;
+      adapter.nextName = 'wechat-conflict.csv';
+      await showApp(tester);
+      await pressImportWidget(
+        tester,
+        find.byKey(const Key('open-import-wizard')),
+      );
+      await pressImportWidget(
+        tester,
+        find.byKey(const Key('wizard-pick-file')),
+      );
+      await waitForImportWidget(
+        tester,
+        find.byKey(const Key('wizard-file-card')),
+      );
+      await pressImportWidget(
+        tester,
+        find.byKey(const Key('wizard-next-format')),
+      );
+      await pressImportWidget(
+        tester,
+        find.byKey(const Key('wizard-confirm-timezone')),
+      );
+      await pressImportWidget(
+        tester,
+        find.byKey(const Key('confirm-timezone-override')),
+      );
+      await pressImportWidget(
+        tester,
+        find.byKey(const Key('wizard-parse-next')),
+      );
+      await waitForImportWidget(
+        tester,
+        find.byKey(const Key('wizard-mapping-search')),
+      );
+      await pressImportWidget(
+        tester,
+        find.byKey(const Key('wizard-run-preflight')),
+      );
+      await waitForImportWidget(
+        tester,
+        find.byKey(const Key('preflight-summary')),
+      );
+      expect(find.textContaining('待新建 1'), findsOneWidget);
+      expect(find.textContaining('已阻断 2'), findsOneWidget);
+      await pressImportWidget(
+        tester,
+        find.byKey(const Key('wizard-next-decisions')),
+      );
+      await waitForImportWidget(
+        tester,
+        find.byKey(const Key('decision-filter-blocked')),
+      );
+      await revealImportWidget(
+        tester,
+        find.byKey(const Key('decision-row-record:1')),
+      );
+      expect(find.text('同号冲突'), findsWidgets);
+      expect(find.textContaining('同一发行方交易号在本文件中异常重复'), findsWidgets);
+      await pressImportWidget(
+        tester,
+        find.byKey(const Key('decision-toggle-exclude-record:1')),
+      );
+      await waitForImportCondition(tester, () {
+        final button = tester.widget<FilledButton>(
+          find.byKey(const Key('wizard-next-confirm')),
+        );
+        return button.onPressed != null;
+      }, reason: 'duplicate conflict resolved by exclusion');
+      await pressImportWidget(
+        tester,
+        find.byKey(const Key('wizard-next-confirm')),
+      );
+      await pressImportWidget(
+        tester,
+        find.byKey(const Key('wizard-commit-confirm-check')),
+      );
+      await pressImportWidget(
+        tester,
+        find.byKey(const Key('wizard-submit-import')),
+      );
+      await waitForImportWidget(
+        tester,
+        find.byKey(const Key('wizard-result-title')),
+      );
+      expect(find.textContaining('新建 2 条'), findsOneWidget);
+      expect(find.textContaining('排除 1 条'), findsOneWidget);
+      expect(await tester.runAsync(() => ledger.count('transactions')), 5);
+      expect(
+        await tester.runAsync(() => ledger.count('transaction_import_links')),
+        2,
+      );
+      expect(
+        (await tester.runAsync(
+          () => ledger.uow.run(
+            (tx) async => (await tx.projection(accounts.wallet))!.balanceMinor,
+          ),
+        ))!,
+        95000,
+      );
+      expect(
+        (await tester.runAsync(() => ledger.uow.run((tx) => auditLedger(tx))))!
+            .isClean,
+        isTrue,
+      );
+    },
+  );
+
+  testWidgets(
     'WeChat special decision cards and fee/split/pair dialogs fit 360x800 at 2.5x in light and dark themes',
     (tester) async {
       await tester.runAsync(seedWechatPlatformData);
