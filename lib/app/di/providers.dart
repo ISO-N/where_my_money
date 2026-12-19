@@ -9,9 +9,11 @@ import '../../core/time/ledger_calendar.dart';
 import '../../data/backup/data_transfer_service.dart';
 import '../../data/backup/platform_file_adapter.dart';
 import '../../data/backup/private_file_io.dart';
+import '../../data/attachments/file_attachment_blob_store.dart';
 import '../../data/local/app_database.dart' show AppDatabase;
 import '../../data/backup/backup_service.dart';
 import '../../data/export/csv_exporter.dart';
+import '../../data/repositories/drift_attachment_repository.dart';
 import '../../data/repositories/drift_app_settings_repository.dart';
 import '../../data/repositories/drift_ledger_repositories.dart';
 import '../../data/repositories/drift_account_reconciliation_repository.dart';
@@ -28,6 +30,8 @@ import '../../domain/entities/exchange_rate.dart';
 import '../../domain/entities/tag.dart';
 import '../../domain/entities/template.dart';
 import '../../domain/ports/ledger_unit_of_work.dart';
+import '../../domain/ports/attachment_blob_store.dart';
+import '../../domain/repositories/attachment_repository.dart';
 import '../../domain/repositories/account_repository.dart';
 import '../../domain/repositories/account_reconciliation_repository.dart';
 import '../../domain/repositories/app_settings_repository.dart';
@@ -47,6 +51,7 @@ import '../../domain/repositories/report_repository.dart';
 import '../../domain/repositories/template_repository.dart';
 import '../../domain/repositories/tag_repository.dart';
 import '../../domain/services/account_reconciliation_service.dart';
+import '../../domain/services/attachment_service.dart';
 import '../../domain/services/exchange_rate_service.dart';
 import '../../domain/services/valuation_service.dart';
 import '../../domain/services/statistics_service.dart';
@@ -112,6 +117,19 @@ final ledgerUnitOfWorkProvider = Provider<LedgerUnitOfWork>(
 );
 final backupTempDirectoryFactoryProvider =
     Provider<PrivateTempDirectoryFactory>((ref) => createPrivateTempDirectory);
+final attachmentBlobStoreProvider = Provider<AttachmentBlobStore>(
+  (ref) => FileAttachmentBlobStore.production(),
+);
+final attachmentRepositoryProvider = Provider<AttachmentRepository>(
+  (ref) => DriftAttachmentRepository(ref.watch(appDatabaseProvider)),
+);
+final attachmentServiceProvider = Provider<AttachmentService>(
+  (ref) => AttachmentService(
+    ref.watch(ledgerUnitOfWorkProvider),
+    ids: ref.watch(idGeneratorProvider),
+    blobs: ref.watch(attachmentBlobStoreProvider),
+  ),
+);
 final platformFileAdapterProvider = Provider<PlatformFileAdapter>(
   (ref) => AndroidSafFileAdapter(
     createTempDirectory: ref.watch(backupTempDirectoryFactoryProvider),
@@ -127,6 +145,7 @@ final backupServiceProvider = Provider<BackupService>(
     ref.watch(driftLedgerUnitOfWorkProvider),
     createTempDirectory: ref.watch(backupTempDirectoryFactoryProvider),
     csvExporter: ref.watch(csvExporterProvider),
+    blobStore: ref.watch(attachmentBlobStoreProvider),
   ),
 );
 final dataTransferServiceProvider = Provider<DataTransferService>(

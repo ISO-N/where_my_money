@@ -4,6 +4,7 @@ import '../../core/ids/uuid_v7_generator.dart';
 import '../entities/account.dart';
 import '../entities/app_setting.dart';
 import '../entities/account_operations.dart';
+import '../entities/attachment.dart';
 import '../entities/category.dart';
 import '../entities/logical_transaction.dart';
 import '../entities/tag.dart';
@@ -259,6 +260,7 @@ final class TransactionService {
       );
       final balances = await _balances(tx, contributionDelta(old, null));
       final relations = await tx.transactionTagRelations(id);
+      final attachments = await tx.attachments(transactionId: id);
       Occurrence? occurrence;
       if (old.details.scheduledOccurrenceId != null) {
         occurrence = await tx.occurrence(old.details.scheduledOccurrenceId!);
@@ -271,11 +273,13 @@ final class TransactionService {
       final stamp = tx.prepareMutation([
         old.metadata,
         ...relations,
+        ...attachments.map((attachment) => attachment.metadata),
         if (occurrence != null &&
             occurrence.details.status != OccurrenceStatus.cancelled)
           occurrence.metadata,
       ]);
       await tx.deleteTransaction(old, expectedRevision, stamp);
+      await deleteTransactionAttachments(tx, attachments, stamp);
       for (final relation in relations) {
         await tx.deleteTransactionTag(relation, stamp);
       }
@@ -457,7 +461,9 @@ final class TransactionService {
     () => unitOfWork.run((tx) async {
       final transactions = await _loadBatch(tx, command.expectedRevisions);
       final linksByTransaction = <String, List<RowMetadata>>{};
+      final attachmentsByTransaction = <String, List<Attachment>>{};
       final relations = <TagRelation>[];
+      final attachments = <Attachment>[];
       final occurrences = <String, Occurrence>{};
       final delta = <String, BigInt>{};
       for (final transaction in transactions) {
@@ -465,6 +471,11 @@ final class TransactionService {
         linksByTransaction[transaction.id] = [
           for (final link in links) link.metadata,
         ];
+        final transactionAttachments = await tx.attachments(
+          transactionId: transaction.id,
+        );
+        attachmentsByTransaction[transaction.id] = transactionAttachments;
+        attachments.addAll(transactionAttachments);
         relations.addAll(links);
         final occurrence = await liveOccurrenceForTransaction(tx, transaction);
         if (occurrence != null) occurrences[occurrence.id] = occurrence;
@@ -481,12 +492,18 @@ final class TransactionService {
       final stamp = tx.prepareMutation([
         ...transactions.map((transaction) => transaction.metadata),
         ...relationMetadata(relations),
+        ...attachments.map((attachment) => attachment.metadata),
         ...toCancel.map((occurrence) => occurrence.metadata),
       ]);
       for (final transaction in transactions) {
         await tx.deleteTransaction(
           transaction,
           Revision(transaction.metadata.revision),
+          stamp,
+        );
+        await deleteTransactionAttachments(
+          tx,
+          attachmentsByTransaction[transaction.id]!,
           stamp,
         );
         for (final relation in linksByTransaction[transaction.id]!) {

@@ -18,7 +18,11 @@ enum BusinessTable {
   occurrences('scheduled_occurrences'),
   transactions('transactions'),
   transactionTags('transaction_tags'),
-  templateTags('template_tags');
+  templateTags('template_tags'),
+  importPresets('import_presets'),
+  importBatches('import_batches'),
+  transactionImportLinks('transaction_import_links'),
+  transactionAttachments('transaction_attachments');
 
   const BusinessTable(this.sqlName);
   final String sqlName;
@@ -94,6 +98,13 @@ final class MutationWriter {
     ensureActive();
     UuidV7.parse(id);
     _validateFields(table, fields);
+    if (table == BusinessTable.transactionAttachments &&
+        fields['purged_at'] != null) {
+      throw const ValidationFailure(
+        'A newly inserted attachment cannot already be purged.',
+        field: 'purged_at',
+      );
+    }
     if (stamp.timeMs < 0) {
       throw const IntegrityFailure('Invalid mutation time.');
     }
@@ -123,6 +134,27 @@ final class MutationWriter {
     bool deleted = false,
   }) async {
     ensureActive();
+    if (deleted && table == BusinessTable.importBatches) {
+      throw const ValidationFailure(
+        'Import batches cannot be deleted; mark them reverted instead.',
+        field: 'status',
+      );
+    }
+    if (table == BusinessTable.importBatches &&
+        fields.containsKey('status') &&
+        fields['status'] != 'reverted') {
+      throw const ValidationFailure(
+        'Import batch status can only advance to reverted.',
+        field: 'status',
+      );
+    }
+    if (table == BusinessTable.transactionAttachments &&
+        fields.containsKey('purged_at')) {
+      throw const ValidationFailure(
+        'Attachment purge metadata must use the dedicated tombstone operation.',
+        field: 'purged_at',
+      );
+    }
     _validateFields(table, fields);
     final current = await metadata(table, id);
     if (current == null ||
@@ -155,6 +187,72 @@ final class MutationWriter {
     );
     if (count != 1) {
       throw const RevisionConflict('CAS must change exactly one live row.');
+    }
+  }
+
+  /// Explicit tombstone-only maintenance operation for attachment blob purge.
+  ///
+  /// This cannot update a live row and is intentionally separate from [update]
+  /// so it cannot become a generic way to mutate soft-deleted business rows.
+  Future<void> purgeAttachment(
+    String id,
+    Revision expected,
+    MutationStamp stamp,
+  ) async {
+    ensureActive();
+    UuidV7.parse(id);
+    final rows = await db
+        .customSelect(
+          'SELECT deleted_at, purged_at, updated_at, revision '
+          'FROM transaction_attachments WHERE id = ?',
+          variables: [Variable(id)],
+        )
+        .get();
+    if (rows.isEmpty) {
+      throw const RevisionConflict('Attachment tombstone is missing.');
+    }
+    final row = rows.single;
+    final deletedAt = row.readNullable<int>('deleted_at');
+    final purgedAt = row.readNullable<int>('purged_at');
+    final updatedAt = row.read<int>('updated_at');
+    final revision = row.read<int>('revision');
+    if (deletedAt == null) {
+      throw const ValidationFailure(
+        'Only soft-deleted attachments can be purged.',
+        field: 'deleted_at',
+      );
+    }
+    if (purgedAt != null || revision != expected.value) {
+      throw const RevisionConflict(
+        'Attachment purge CAS row is missing, changed, or already purged.',
+      );
+    }
+    if (revision == maxInt64 ||
+        updatedAt == maxInt64 ||
+        stamp.timeMs <= updatedAt ||
+        stamp.timeMs < deletedAt) {
+      throw const IntegrityFailure(
+        'Attachment purge metadata is exhausted or not monotonic.',
+      );
+    }
+    final count = await db.customUpdate(
+      'UPDATE transaction_attachments '
+      'SET purged_at = ?, updated_at = ?, revision = ? '
+      'WHERE id = ? AND revision = ? AND deleted_at IS NOT NULL '
+      'AND purged_at IS NULL',
+      variables: [
+        Variable(stamp.timeMs),
+        Variable(stamp.timeMs),
+        Variable(revision + 1),
+        Variable(id),
+        Variable(expected.value),
+      ],
+      updates: {_table(BusinessTable.transactionAttachments)},
+    );
+    if (count != 1) {
+      throw const RevisionConflict(
+        'Attachment purge CAS must change exactly one tombstone.',
+      );
     }
   }
 }

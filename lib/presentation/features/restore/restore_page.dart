@@ -23,6 +23,13 @@ const _restoreTableOrder = [
   ('template_tags', '模板标签关系'),
 ];
 
+const _restoreV2TableOrder = [
+  ('import_presets', '导入预设'),
+  ('import_batches', '导入批次'),
+  ('transaction_import_links', '来源链接'),
+  ('transaction_attachments', '附件'),
+];
+
 class RestorePage extends ConsumerStatefulWidget {
   const RestorePage({super.key});
 
@@ -282,13 +289,35 @@ class _RestorePageState extends ConsumerState<RestorePage> {
           ),
           Text('统计预检：${preview.reportsVerified ? '通过（固定请求、缺报价与指纹一致）' : '未通过'}'),
           const SizedBox(height: 12),
-          Text('10 张业务表', style: Theme.of(context).textTheme.titleMedium),
+          Text(
+            '${preview.databaseSchemaVersion >= 2 ? 14 : 10} 张业务表',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
           for (final (name, label) in _restoreTableOrder)
             _tableSummary(name, label, preview.tables[name]),
+          if (preview.databaseSchemaVersion >= 2)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                _restoreV2Summary(preview),
+                key: const Key('restore-v2-table-summary'),
+              ),
+            ),
         ],
       ),
     ),
   );
+
+  String _restoreV2Summary(RestorePreview preview) {
+    var rows = 0;
+    var tombstones = 0;
+    for (final (name, _) in _restoreV2TableOrder) {
+      final summary = preview.tables[name];
+      rows += summary?.rowCount ?? 0;
+      tombstones += summary?.tombstoneCount ?? 0;
+    }
+    return 'v2 导入与附件 4 张表：$rows 行，墓碑 $tombstones 行';
+  }
 
   Widget _tableSummary(
     String name,

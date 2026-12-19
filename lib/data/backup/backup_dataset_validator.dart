@@ -5,10 +5,12 @@ import '../../core/ids/uuid_v7_generator.dart';
 import '../../core/text/name_normalizer.dart';
 import '../../core/time/ledger_calendar.dart';
 import '../../domain/value_objects/currency.dart';
+import '../../domain/value_objects/attachment_image.dart';
 import '../../domain/value_objects/ledger_validation.dart';
 import '../../domain/value_objects/schedule_rule.dart';
 import '../../domain/value_objects/settings_policy.dart';
 import 'backup_codec.dart';
+import 'backup_manifest.dart';
 import 'backup_table_specs.dart';
 
 final class ValidatedBackupFacts {
@@ -35,9 +37,14 @@ const _requiredSettingKeys = {
 ValidatedBackupFacts validateBackupDataset(
   BackupDataset dataset, {
   String? expectedLedgerId,
+  int schemaVersion = databaseSchemaVersion,
 }) {
   try {
-    return _validateBackupDataset(dataset, expectedLedgerId: expectedLedgerId);
+    return _validateBackupDataset(
+      dataset,
+      expectedLedgerId: expectedLedgerId,
+      schemaVersion: schemaVersion,
+    );
   } on BackupIncompatible {
     rethrow;
   } on AppFailure catch (error) {
@@ -53,8 +60,15 @@ ValidatedBackupFacts validateBackupDataset(
 ValidatedBackupFacts _validateBackupDataset(
   BackupDataset dataset, {
   String? expectedLedgerId,
+  required int schemaVersion,
 }) {
-  for (final spec in backupTableSpecs) {
+  if (schemaVersion != legacyDatabaseSchemaVersion &&
+      schemaVersion != databaseSchemaVersion) {
+    throw BackupIncompatible(
+      'Unsupported backup schema version $schemaVersion.',
+    );
+  }
+  for (final spec in backupTableSpecsForVersion(schemaVersion)) {
     final rows = dataset.tables[spec.name]!;
     final ids = <String>{};
     for (final row in rows) {
@@ -64,6 +78,13 @@ ValidatedBackupFacts _validateBackupDataset(
         throw BackupIncompatible('Duplicate ${spec.name} id: $id');
       }
       _metadata(spec.name, row);
+    }
+  }
+  if (schemaVersion == legacyDatabaseSchemaVersion) {
+    for (final spec in v2AddedBackupTableSpecs) {
+      if (dataset.tables[spec.name]!.isNotEmpty) {
+        throw BackupIncompatible('v1 backup must keep ${spec.name} empty.');
+      }
     }
   }
 
@@ -106,10 +127,232 @@ ValidatedBackupFacts _validateBackupDataset(
     'template_id',
   );
   _validateUniqueFacts(occurrences, transactionTags, templateTags);
+  if (schemaVersion == databaseSchemaVersion) {
+    final presets = _index('import_presets', dataset);
+    final batches = _index('import_batches', dataset);
+    final links = _index('transaction_import_links', dataset);
+    final attachments = _index('transaction_attachments', dataset);
+    _validateImportPresets(presets);
+    _validateImportBatches(batches);
+    _validateImportLinks(links, batches, transactions);
+    _validateAttachments(attachments, transactions);
+  }
   return ValidatedBackupFacts(
     ledgerId: identities.$1,
     ledgerTimezone: identities.$2,
   );
+}
+
+final _lowerSha256 = RegExp(r'^[0-9a-f]{64}$');
+
+void _hash(String value, String field) {
+  if (!_lowerSha256.hasMatch(value)) {
+    throw BackupIncompatible(
+      '$field must be 64 lowercase hexadecimal characters.',
+    );
+  }
+}
+
+Object? _jsonDocument(String value, String field) {
+  try {
+    return jsonDecode(value);
+  } on FormatException catch (error) {
+    throw BackupIncompatible('$field is not valid JSON.', cause: error);
+  }
+}
+
+void _validateImportPresets(Map<String, Map<String, Object?>> rows) {
+  final liveNames = <String>{};
+  for (final row in rows.values) {
+    final id = _string(row, 'id');
+    final name = _string(row, 'name');
+    try {
+      validateName(name);
+    } on AppFailure catch (error) {
+      throw BackupIncompatible('Invalid import preset $id.', cause: error);
+    }
+    final key = _string(row, 'name_key');
+    if (key != nameKey(name)) {
+      throw BackupIncompatible('Import preset $id has invalid name_key.');
+    }
+    if (_live(row) && !liveNames.add(key)) {
+      throw const BackupIncompatible('Duplicate live import preset name_key.');
+    }
+    final sourceFormat = _string(row, 'source_format');
+    final config = _string(row, 'config_json');
+    if (sourceFormat.runes.isEmpty ||
+        sourceFormat.runes.length > 64 ||
+        sourceFormat.contains(String.fromCharCode(0)) ||
+        _integer(row, 'config_version') < 1 ||
+        config.runes.length < 2 ||
+        config.runes.length > 65536) {
+      throw BackupIncompatible('Import preset $id has invalid fields.');
+    }
+    _jsonDocument(config, 'import_presets.config_json');
+  }
+}
+
+void _validateImportBatches(Map<String, Map<String, Object?>> rows) {
+  for (final row in rows.values) {
+    final id = _string(row, 'id');
+    if (_nullableInteger(row, 'deleted_at') != null) {
+      throw BackupIncompatible(
+        'Import batch $id must remain live when reverted.',
+      );
+    }
+    final format = _string(row, 'source_format');
+    final encoding = _string(row, 'source_encoding');
+    final timezone = _string(row, 'source_timezone');
+    final config = _string(row, 'configuration_json');
+    final status = _string(row, 'status');
+    final created = _integer(row, 'created_transaction_count');
+    final linked = _integer(row, 'linked_existing_transaction_count');
+    final emitted = _integer(row, 'emitted_transaction_count');
+    if (format.runes.isEmpty ||
+        format.runes.length > 64 ||
+        _integer(row, 'parser_version') < 1 ||
+        _integer(row, 'normalization_version') < 1 ||
+        _integer(row, 'source_file_bytes') < 1 ||
+        encoding.runes.isEmpty ||
+        encoding.runes.length > 32 ||
+        timezone.runes.isEmpty ||
+        timezone.runes.length > 64 ||
+        config.runes.length < 2 ||
+        config.runes.length > 262144 ||
+        !{'committed', 'reverted'}.contains(status) ||
+        _integer(row, 'source_row_count') < 1 ||
+        created < 0 ||
+        linked < 0 ||
+        emitted != created + linked ||
+        _integer(row, 'skipped_source_row_count') < 0 ||
+        _integer(row, 'excluded_source_row_count') < 0) {
+      throw BackupIncompatible('Import batch $id has invalid summary fields.');
+    }
+    final name = _nullableString(row, 'source_file_name');
+    if (name != null &&
+        (name.runes.isEmpty ||
+            name.runes.length > 255 ||
+            name.contains(String.fromCharCode(0)))) {
+      throw BackupIncompatible(
+        'Import batch $id has invalid source_file_name.',
+      );
+    }
+    _hash(
+      _string(row, 'source_file_sha256'),
+      'import_batches.source_file_sha256',
+    );
+    _jsonDocument(config, 'import_batches.configuration_json');
+    try {
+      LedgerCalendar(timezone);
+    } on AppFailure catch (error) {
+      throw BackupIncompatible(
+        'Import batch $id has invalid source_timezone.',
+        cause: error,
+      );
+    }
+  }
+}
+
+void _validateImportLinks(
+  Map<String, Map<String, Object?>> rows,
+  Map<String, Map<String, Object?>> batches,
+  Map<String, Map<String, Object?>> transactions,
+) {
+  final liveIdentities = <String>{};
+  for (final row in rows.values) {
+    final id = _string(row, 'id');
+    final batchId = _string(row, 'batch_id');
+    final transactionId = _string(row, 'transaction_id');
+    _uuid(batchId, 'transaction_import_links.batch_id');
+    _uuid(transactionId, 'transaction_import_links.transaction_id');
+    final batch = batches[batchId];
+    final transaction = transactions[transactionId];
+    if (batch == null || transaction == null) {
+      throw BackupIncompatible('Import link $id has a missing reference.');
+    }
+    if (_live(row) && !_live(transaction)) {
+      throw BackupIncompatible(
+        'Live import link $id references a deleted transaction.',
+      );
+    }
+    final identity = _string(row, 'source_identity_hash');
+    _hash(identity, 'transaction_import_links.source_identity_hash');
+    _hash(
+      _string(row, 'content_fingerprint_hash'),
+      'transaction_import_links.content_fingerprint_hash',
+    );
+    final effectKey = _string(row, 'effect_key');
+    if (effectKey.runes.isEmpty ||
+        effectKey.runes.length > 32 ||
+        effectKey.contains(String.fromCharCode(0))) {
+      throw BackupIncompatible('Import link $id has invalid effect_key.');
+    }
+    if (_integer(row, 'created_transaction') != 0 &&
+        _integer(row, 'created_transaction') != 1) {
+      throw BackupIncompatible('Import link $id has invalid origin flag.');
+    }
+    if (_live(row) && !liveIdentities.add('$identity|$effectKey')) {
+      throw const BackupIncompatible('Duplicate live import identity.');
+    }
+  }
+}
+
+void _validateAttachments(
+  Map<String, Map<String, Object?>> rows,
+  Map<String, Map<String, Object?>> transactions,
+) {
+  final livePairs = <String>{};
+  const supportedTypes = {pngMediaType, jpegMediaType, webpMediaType};
+  for (final row in rows.values) {
+    final id = _string(row, 'id');
+    final transactionId = _string(row, 'transaction_id');
+    _uuid(transactionId, 'transaction_attachments.transaction_id');
+    final transaction = transactions[transactionId];
+    if (transaction == null) {
+      throw BackupIncompatible('Attachment $id has a missing transaction.');
+    }
+    if (_live(row) && !_live(transaction)) {
+      throw BackupIncompatible(
+        'Live attachment $id references a deleted transaction.',
+      );
+    }
+    final name = _string(row, 'original_name');
+    final mediaType = _string(row, 'media_type');
+    final byteLength = _integer(row, 'byte_length');
+    final sha256 = _string(row, 'sha256');
+    final width = _integer(row, 'width_px');
+    final height = _integer(row, 'height_px');
+    final deleted = _nullableInteger(row, 'deleted_at');
+    final purged = _nullableInteger(row, 'purged_at');
+    final updated = _integer(row, 'updated_at');
+    if (name.runes.length > 255 ||
+        name.contains(String.fromCharCode(0)) ||
+        !supportedTypes.contains(mediaType) ||
+        byteLength < 1 ||
+        width < 1 ||
+        height < 1 ||
+        (purged != null &&
+            (deleted == null || purged < deleted || purged > updated))) {
+      throw BackupIncompatible('Attachment $id has invalid metadata.');
+    }
+    _hash(sha256, 'transaction_attachments.sha256');
+    try {
+      validateAttachmentNameForMediaType(name, mediaType);
+    } on AppFailure catch (error) {
+      throw BackupIncompatible(
+        'Attachment $id has an invalid filename.',
+        cause: error,
+      );
+    }
+    if (_live(row) && !livePairs.add('$transactionId|$sha256')) {
+      throw const BackupIncompatible(
+        'Duplicate live attachment for transaction and blob.',
+      );
+    }
+    if (_live(row) && purged != null) {
+      throw BackupIncompatible('Live attachment $id cannot be purged.');
+    }
+  }
 }
 
 Map<String, Map<String, Object?>> _index(String table, BackupDataset dataset) =>

@@ -626,7 +626,7 @@ void main() {
       final raw = sqlite3.open(file.path);
       raw.execute('CREATE TABLE sentinel (value TEXT)');
       raw.execute("INSERT INTO sentinel VALUES ('preserved')");
-      raw.execute('PRAGMA user_version = 2');
+      raw.execute('PRAGMA user_version = 3');
       raw.close();
       final db = (await tester.runAsync(() async {
         await h.close();
@@ -663,7 +663,7 @@ void main() {
         check.select('SELECT value FROM sentinel').single['value'],
         'preserved',
       );
-      expect(check.userVersion, 2);
+      expect(check.userVersion, 3);
       check.close();
     },
   );

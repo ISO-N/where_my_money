@@ -1,6 +1,6 @@
 # Flutter 离线优先技术架构与本地数据库 Schema 设计文档
 
-版本：设计稿 v1.0；日期：2026-12-16；项目：`where_my_money`；首发平台：Android。
+版本：设计稿 v1.1（Schema v2 / P1-5A）；日期：2026-12-19；项目：`where_my_money`；首发平台：Android。
 
 本文定义新项目的实现目标，当前仓库仍是 Flutter 起始工程，以下目录、表、接口和验收用例不代表已经实现。依据为仓库中的《开源参考项目功能矩阵-ezBookkeeping.md》第 3、5、6、7 节。用户提及的“(2)”后缀文件在当前工作区未找到，使用这份包含所需章节的文件；后续如出现另一版本，应先核对差异。
 
@@ -34,7 +34,7 @@
 3. **事实与投影分离。** 余额以存活交易的贡献和为准，`account_balance_projections` 是本机可重建缓存；账户元数据不保存另一个可编辑余额。
 4. **一次业务命令一个本地写事务。** 交易、双方余额、P1 标签关系/计划发生记录一起提交或一起回滚。事务内重新读旧值和引用，不能依赖编辑页打开时的快照。
 5. **整数金额。** 每种币种均固定两位存储尺度，`12345` 表示 `123.45`；不用 double/REAL 写金额或汇率。暂不支持第三位小数或按币种变换尺度。
-6. **同步基础字段从首版建立。** 所有核心业务表（含关系表和 P1 预留表）均有 `created_at / updated_at / deleted_at / revision`；软删除写墓碑，并推进 `updated_at` 和 `revision`。
+6. **同步基础字段从首版建立。** 所有核心业务表（含关系表、P1 预留表和 v2 新表）均有 `created_at / updated_at / deleted_at / revision`；软删除写墓碑，并推进 `updated_at` 和 `revision`。`import_batches` 整批撤销只把 `status` 改为 `reverted` 并保持 `deleted_at IS NULL`；唯一允许更新墓碑的专用维护操作是 `transaction_attachments.purged_at`，且只能作用于已软删行。
 7. **隐藏只影响可见性。** `is_hidden` 与 `include_in_statistics` 独立；首页与统计页复用显式范围，缺汇率始终返回不完整标志。
 8. **可带走、可验证。** CSV 可读；完整备份保留全部账务、墓碑、引用和必要设置，空库恢复后重建余额并验证统计。
 
@@ -204,6 +204,10 @@ PRAGMA busy_timeout = 5000;
 | templates / template_tags | P1 预留 | 普通/计划模板及标签关系 |
 | scheduled_occurrences | P1 预留 | 逐次发生身份、执行状态、防重记录 |
 | account_postings（VIEW） | P0 | 从单行交易派生账户视角的金额贡献 |
+| import_presets | v2 / P1-5A | 可复用、纯声明式的导入配置；无业务外键，不阻塞账户/分类删除 |
+| import_batches | v2 / P1-5A | 成功提交或撤销的导入批次摘要、来源文件散列与计数 |
+| transaction_import_links | v2 / P1-5A | 来源身份到本地交易的多对多/拆分/合并链接与去重身份 |
+| transaction_attachments | v2 / P1-5A | 交易图片元数据、内容寻址散列与 blob 生命周期 |
 
 下列 DDL 按出现顺序可在新库建立；P1 预留表在 v1 一并建立空表，P0 不开放操作入口。预留表示数据契约，不表示已实现功能。全部业务表都显式包含四个公共字段和基本时间约束。投影表和 VIEW 是可再生结构，不属于待同步业务事实，无业务 revision/墓碑。
 
@@ -663,6 +667,149 @@ P0 备注关键词使用绑定参数的 `LIKE ... ESCAPE`，转义 `%/_/\`；普
 
 初始化设置和恢复的 INSERT 可以保留历史元数据；普通修改不得通过 UPSERT 绕过 CAS 或软删除规则。
 
+### 4.11 Schema v2：导入溯源与附件元数据
+
+v2 只新增以下四张 `STRICT` 表及索引，不修改 v1 已发布的十张业务表、`account_balance_projections` 或 `account_postings` 视图；因此升级不需要回填旧行或重建投影。完整 DDL 与设计依据见 `docs/Schema v2 与多来源账单导入技术方案.md`，仓库中的唯一可执行 schema 来源为 `lib/data/local/schema/ledger.drift`。
+
+```sql
+CREATE TABLE import_presets (
+  id TEXT NOT NULL PRIMARY KEY
+    CHECK (length(id)=36 AND substr(id,15,1)='7'
+      AND substr(id,20,1) IN ('8','9','a','b')),
+  name TEXT NOT NULL CHECK (length(trim(name)) BETWEEN 1 AND 64),
+  name_key TEXT NOT NULL CHECK (length(name_key)>0),
+  source_format TEXT NOT NULL CHECK (length(source_format) BETWEEN 1 AND 64),
+  config_version INTEGER NOT NULL CHECK (config_version>=1),
+  config_json TEXT NOT NULL CHECK (length(config_json) BETWEEN 2 AND 65536),
+  created_at INTEGER NOT NULL CHECK (created_at>=0),
+  updated_at INTEGER NOT NULL CHECK (updated_at>=created_at),
+  deleted_at INTEGER CHECK (deleted_at IS NULL OR
+    (deleted_at>=created_at AND updated_at>=deleted_at)),
+  revision INTEGER NOT NULL DEFAULT 1 CHECK (revision>=1)
+) STRICT;
+CREATE UNIQUE INDEX ux_import_presets_live_name
+  ON import_presets(name_key) WHERE deleted_at IS NULL;
+CREATE INDEX ix_import_presets_changes ON import_presets(updated_at, id);
+
+CREATE TABLE import_batches (
+  id TEXT NOT NULL PRIMARY KEY
+    CHECK (length(id)=36 AND substr(id,15,1)='7'
+      AND substr(id,20,1) IN ('8','9','a','b')),
+  source_format TEXT NOT NULL CHECK (length(source_format) BETWEEN 1 AND 64),
+  parser_version INTEGER NOT NULL CHECK (parser_version>=1),
+  normalization_version INTEGER NOT NULL CHECK (normalization_version>=1),
+  source_file_sha256 TEXT NOT NULL CHECK
+    (length(source_file_sha256)=64
+      AND source_file_sha256 NOT GLOB '*[^0-9a-f]*'),
+  source_file_bytes INTEGER NOT NULL CHECK (source_file_bytes>0),
+  source_file_name TEXT CHECK
+    (source_file_name IS NULL OR length(source_file_name) BETWEEN 1 AND 255),
+  source_encoding TEXT NOT NULL CHECK (length(source_encoding) BETWEEN 1 AND 32),
+  source_timezone TEXT NOT NULL CHECK (length(source_timezone) BETWEEN 1 AND 64),
+  configuration_json TEXT NOT NULL CHECK
+    (length(configuration_json) BETWEEN 2 AND 262144),
+  status TEXT NOT NULL CHECK (status IN ('committed','reverted')),
+  source_row_count INTEGER NOT NULL CHECK (source_row_count>=1),
+  created_transaction_count INTEGER NOT NULL CHECK (created_transaction_count>=0),
+  linked_existing_transaction_count INTEGER NOT NULL
+    CHECK (linked_existing_transaction_count>=0),
+  emitted_transaction_count INTEGER NOT NULL
+    CHECK (emitted_transaction_count=
+      created_transaction_count+linked_existing_transaction_count),
+  skipped_source_row_count INTEGER NOT NULL CHECK (skipped_source_row_count>=0),
+  excluded_source_row_count INTEGER NOT NULL CHECK (excluded_source_row_count>=0),
+  created_at INTEGER NOT NULL CHECK (created_at>=0),
+  updated_at INTEGER NOT NULL CHECK (updated_at>=created_at),
+  deleted_at INTEGER CHECK (deleted_at IS NULL OR
+    (deleted_at>=created_at AND updated_at>=deleted_at)),
+  revision INTEGER NOT NULL DEFAULT 1 CHECK (revision>=1)
+) STRICT;
+CREATE INDEX ix_import_batches_file
+  ON import_batches(source_file_sha256, created_at DESC, id DESC);
+CREATE INDEX ix_import_batches_changes ON import_batches(updated_at, id);
+
+CREATE TABLE transaction_import_links (
+  id TEXT NOT NULL PRIMARY KEY
+    CHECK (length(id)=36 AND substr(id,15,1)='7'
+      AND substr(id,20,1) IN ('8','9','a','b')),
+  batch_id TEXT NOT NULL REFERENCES import_batches(id) ON DELETE RESTRICT,
+  transaction_id TEXT NOT NULL REFERENCES transactions(id) ON DELETE RESTRICT,
+  source_identity_hash TEXT NOT NULL CHECK
+    (length(source_identity_hash)=64
+      AND source_identity_hash NOT GLOB '*[^0-9a-f]*'),
+  effect_key TEXT NOT NULL CHECK (length(effect_key) BETWEEN 1 AND 32),
+  content_fingerprint_hash TEXT NOT NULL CHECK
+    (length(content_fingerprint_hash)=64
+      AND content_fingerprint_hash NOT GLOB '*[^0-9a-f]*'),
+  created_transaction INTEGER NOT NULL CHECK (created_transaction IN (0,1)),
+  created_at INTEGER NOT NULL CHECK (created_at>=0),
+  updated_at INTEGER NOT NULL CHECK (updated_at>=created_at),
+  deleted_at INTEGER CHECK (deleted_at IS NULL OR
+    (deleted_at>=created_at AND updated_at>=deleted_at)),
+  revision INTEGER NOT NULL DEFAULT 1 CHECK (revision>=1)
+) STRICT;
+CREATE UNIQUE INDEX ux_import_links_live_identity
+  ON transaction_import_links(source_identity_hash, effect_key)
+  WHERE deleted_at IS NULL;
+CREATE INDEX ix_import_links_live_batch
+  ON transaction_import_links(batch_id, transaction_id)
+  WHERE deleted_at IS NULL;
+CREATE INDEX ix_import_links_live_transaction
+  ON transaction_import_links(transaction_id) WHERE deleted_at IS NULL;
+CREATE INDEX ix_import_links_live_fingerprint
+  ON transaction_import_links(content_fingerprint_hash, transaction_id)
+  WHERE deleted_at IS NULL;
+CREATE INDEX ix_import_links_changes ON transaction_import_links(updated_at, id);
+
+CREATE TABLE transaction_attachments (
+  id TEXT NOT NULL PRIMARY KEY
+    CHECK (length(id)=36 AND substr(id,15,1)='7'
+      AND substr(id,20,1) IN ('8','9','a','b')),
+  transaction_id TEXT NOT NULL REFERENCES transactions(id) ON DELETE RESTRICT,
+  original_name TEXT NOT NULL CHECK (length(original_name)<=255),
+  media_type TEXT NOT NULL CHECK (length(media_type) BETWEEN 3 AND 127),
+  byte_length INTEGER NOT NULL CHECK (byte_length>0),
+  sha256 TEXT NOT NULL CHECK
+    (length(sha256)=64 AND sha256 NOT GLOB '*[^0-9a-f]*'),
+  width_px INTEGER NOT NULL CHECK (width_px>0),
+  height_px INTEGER NOT NULL CHECK (height_px>0),
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  purged_at INTEGER,
+  created_at INTEGER NOT NULL CHECK (created_at>=0),
+  updated_at INTEGER NOT NULL CHECK (updated_at>=created_at),
+  deleted_at INTEGER CHECK (deleted_at IS NULL OR
+    (deleted_at>=created_at AND updated_at>=deleted_at)),
+  revision INTEGER NOT NULL DEFAULT 1 CHECK (revision>=1),
+  CHECK (purged_at IS NULL OR
+    (deleted_at IS NOT NULL AND purged_at>=deleted_at
+      AND purged_at<=updated_at))
+) STRICT;
+CREATE UNIQUE INDEX ux_attachment_live_transaction_blob
+  ON transaction_attachments(transaction_id, sha256)
+  WHERE deleted_at IS NULL;
+CREATE INDEX ix_attachment_live_transaction
+  ON transaction_attachments(transaction_id, sort_order, id)
+  WHERE deleted_at IS NULL;
+CREATE INDEX ix_attachment_retained_blob
+  ON transaction_attachments(sha256) WHERE purged_at IS NULL;
+CREATE INDEX ix_attachments_changes ON transaction_attachments(updated_at, id);
+```
+
+**默认值、空值与回填语义**
+
+- v2 迁移只建空表，不回填、不播种预设、历史批次或附件；旧行和新表字段全部保持默认值语义：`revision=1`、`transaction_attachments.sort_order=0`，可空列为 `deleted_at`、`source_file_name`、`purged_at`。
+- 时间均为 UTC 毫秒。`deleted_at IS NULL` 表示存活；`import_batches` 不进入墓碑，撤销只更新 `status='reverted'`、`updated_at` 与 `revision`。
+- 附件 `purged_at IS NULL` 表示仍保留 blob（包括“已软删但未 purge”的行）；`purged_at` 非空必须是墓碑且满足 `deleted_at <= purged_at <= updated_at`。正常删除先软删元数据，只有没有任何其他保留引用时才由维护操作 CAS 写 `purged_at` 并推进 `revision/updated_at`，随后回收物理 blob。
+- 交易或期初软删时，同一写事务内软删其全部存活附件元数据；附件 blob 继续保留到 GC 确认无任何 `purged_at IS NULL` 引用后再回收。
+- `source_format` 与 `media_type` 在 DDL 中不枚举，领域层当前白名单为 PNG / JPEG / WebP；历史预设或来源格式在备份恢复时原样保留，不由恢复器自动改写。
+
+**附件 blob 与失败语义**
+
+- blob 只存于应用私有目录 `attachments/sha256/<前2位>/<64位小写hex>.bin`，由 SHA-256 内容寻址；数据库不保存绝对路径或 URI。相同内容去重共享；读取必须完整校验长度与散列。
+- 写入顺序为先原子落 blob、后在同一共享写队列事务写元数据；数据库回滚最多留下无引用 blob，由 GC 按 `purged_at` / 元数据引用回收，不能出现已提交元数据缺文件。
+- 删除是软删元数据且不立即删除物理文件；GC 在共享维护队列中按散列成组处理，只有不存在存活引用时可批量 CAS 全部墓碑的 `purged_at`，提交后再删除物理文件（事务失败不提前毁坏保留 blob）。
+- 附件审计检查每个 `purged_at IS NULL` 引用均有完整、头部匹配的 blob，且 `purged_at` 非空行不再指向现存 blob；孤儿、缺失、损坏、尺寸/媒体类型/扩展名不符均报告完整性错误。
+
 ## 5. 核心领域服务、事务规则与余额校验
 
 ### 5.1 接口契约
@@ -992,6 +1139,32 @@ P1 附件的相对路径/大小/散列（v1 为空）
 
 投影表不作为可导入业务数据；`checks/balances.jsonl` 只存校验值。恢复必须从 transactions 重建投影。P1 预留表即使为空也写文件/行数 0，避免恢复器把缺文件与空表混淆。未来 P1 附件的 SQLite 元数据及文件必须同一备份批次引用，缺文件时不能声称完整备份成功。
 
+#### 7.2.1 `.wmmbackup` v2（P1-5A）
+
+当前应用导出 `backupFormatVersion=2`、`databaseSchemaVersion=2`。v1 包继续按第 7.2 节冻结语义只读；v2 应用先完整执行 v1 manifest、十张表、空附件列表和事实审计，再把旧行原样导入空 v2 库，四张 v2 新表保持为空，不得补造批次、预设或默认设置。
+
+v2 包在 v1 结构上增加四张表的 `data/*.jsonl` 与结构化附件清单：
+
+```json
+{
+  "backupFormatVersion": 2,
+  "databaseSchemaVersion": 2,
+  "attachments": [
+    {
+      "path": "attachments/sha256/ab/<64位hash>.bin",
+      "bytes": 123456,
+      "sha256": "<64位hash>"
+    }
+  ]
+}
+```
+
+- 每个 `purged_at IS NULL` 的不同 `sha256` 必须在清单中出现且最多一次，并对应包内唯一规范路径文件；`purged_at` 非空的墓碑不得对应 blob；清单集合必须恰好等于保留散列集合，既不能缺文件，也不能出现无引用 blob。
+- 包内所有文件集合必须恰好等于 `manifest.json`、16 个规范 JSONL/检查文件与清单附件路径的并集；任何未知文件、缺件、重复项、绝对路径、穿越路径、符号链接、超过数量/单文件/总解压上限的包都在触碰目标库前拒绝。
+- 每个 blob 校验清单长度与 SHA-256，再用纯 Dart 解析 PNG / JPEG / WebP 魔数、完整头部结构、宽高与文件名扩展名，并逐行核对 `media_type`、`byte_length`、`width_px`、`height_px`、`sha256`。畸形、伪造扩展名或元数据不符均拒绝。
+- 恢复仍在目标库外完成 staging SQLite 外键、约束、余额与统计指纹校验。合法包进入共享维护队列后先复核目标为空，再把 blob 原子安装到私有内容寻址目录；随后在同一个目标写事务内再次复核空库，导入全部 14 张表、重建投影并复核外键/完整性/余额/统计/附件引用；提交失败只可能留下无引用 blob，由 GC 回收。
+- 严格拒斥 `backupFormatVersion > 2`、`databaseSchemaVersion > 2`、两版本不一致、v1 外的降级伪造或任何篡改；拒斥后目标库仍为空且不安装目标 blob。WMM CSV 仍只是交换格式，不承担完整恢复。
+
 ### 7.3 生成一致快照
 
 1. 进入共享维护队列，等待已授权写事务结束，阻止新写任务进入。记录快照时点，并在同一个只读事务内执行全量事实校验、投影比对和全部表快照读取。
@@ -1003,7 +1176,7 @@ P1 附件的相对路径/大小/散列（v1 为空）
 
 ### 7.4 空库恢复：预检、校验、原子提交
 
-**空库定义：** 10 张业务表和余额投影表均无行，只有 schema/索引/迁移系统信息；含墓碑也不算空库。首次引导先提供“创建新账本 / 从备份恢复”，只有选择创建才初始化预设和设置。恢复不覆盖已有账本、不按名称合并、不补写一套重复预设。
+**空库定义：** 全部业务表（v1 为 10 张，v2 为 14 张）和余额投影表均无行，只有 schema/索引/迁移系统信息；含墓碑也不算空库。首次引导先提供“创建新账本 / 从备份恢复”，只有选择创建才初始化预设和设置。恢复不覆盖已有账本、不按名称合并、不补写一套重复预设。
 
 恢复步骤：
 
@@ -1015,13 +1188,15 @@ P1 附件的相对路径/大小/散列（v1 为空）
 6. 进入共享维护队列，在**目标库同一个写事务内再次检查空库条件**；按依赖顺序导入全部业务事实，保留原始元数据；重建投影；再次运行 `foreign_key_check`、`integrity_check`、余额和统计指纹校验。全部通过才 commit，任一失败 rollback，目标仍为空。
 7. 关闭 staging、清理临时资源；SQLite 查询重新发出恢复后的快照。断电/进程终止由本地事务保证目标只出现“仍为空 / 全部恢复”两种业务状态。重试已提交恢复时返回目标非空，不能重复导入。
 
-依赖顺序：账户 group→leaf、分类一级→二级、报价/设置/标签、模板、发生记录、交易、标签关系。即使所有行最终都有，导入顺序仍需满足外键；不得通过永久关闭外键来跳过坏引用。
+依赖顺序：账户 group→leaf、分类一级→二级、报价/设置/标签、模板、发生记录、交易、标签关系；v2 再导入导入预设、导入批次，随后导入来源链接与附件元数据。即使所有行最终都有，导入顺序仍需满足外键；不得通过永久关闭外键来跳过坏引用。
 
 ### 7.5 数据库迁移
 
 v1 导出 Drift schema 快照，建立逐版本迁移和迁移验证；Drift 提供迁移测试和结构验证工具，可用于新旧 schema 的比较。[S13]
 
 新增/修改字段必须定义历史默认值、回填和空值语义；涉及金额贡献或账户结构时，在迁移事务内校验事实并重建投影。迁移失败保持旧库可恢复，不删除数据库重新创建。应用遇到更高 schema 的数据库/备份应明确拒绝读取写入，不把未知表忽略后继续记账。
+
+**v1 → v2（P1-5A）：** 当前 `schemaVersion=2`，`drift_schema_v1.json` 与 v1 生成快照保持冻结，`drift_schema_v2.json` 为新增结构快照。`onUpgrade` 只接受 `1 → 2`：先在事务外配置并复验连接 PRAGMA，再在迁移事务内按依赖顺序固定执行四张表与全部索引 DDL；迁移前后均运行 `foreign_key_check`、`integrity_check` 与全量事实/投影审计，发现旧投影缺陷直接失败而不是静默修复。v2 是纯追加结构，不重建投影、不修改旧行；任何 DDL/校验失败使迁移事务整体回滚且 `user_version` 保持 1，修复冲突后可重试。任何降级（如 `2 → 1`）或未知高版本（`>=3`）均明确拒绝，不改写原库。
 
 ## 8. P1/P2 扩展边界
 
