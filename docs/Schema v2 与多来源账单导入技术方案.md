@@ -261,7 +261,7 @@ CREATE INDEX ix_attachments_changes
 
 **六个边界问题的明确裁决**
 
-1. **早于期初**：一律拒绝，不自动前移或重建 opening。普通导入行不得生成、修改或删除 `opening`；`occurred_at == opening.occurred_at` 可以，早于即阻断。用户只能改选已有账户，或在向导中明确新建一个带真实期初日期和余额的账户。转账双方都必须通过各自期初边界。WMM 的 opening 和 ezBookkeeping 的余额修改行只展示为“不导入”。
+1. **期初边界**：交易必须严格晚于期初（`occurred_at > opening.occurred_at`），等于或早于期初均阻断，不自动前移或重建 opening。普通导入行不得生成、修改或删除 `opening`。用户只能改选已有账户，或在向导中明确新建一个带真实期初日期和余额的账户。转账双方都必须通过各自期初边界。WMM 的 opening 和 ezBookkeeping 的余额修改行只展示为“不导入”。
 
 2. **编辑范围与对账水位**：导入创建和整批撤销都直接调用现有 `TransactionEditScopePolicy`，不能另写一套。`all` 下对账水位不额外阻断；其他范围按今日、滚动七天、本月边界判断；`lastReconciled` 下普通交易看账户水位，转账看双方较晚水位，采用严格大于。任一必需行超出范围就整批阻止，用户可在预检中明确排除该行，但不能在导入页绕过策略。导入绝不自动推进或回退 `reconciled_until_at`。
 
