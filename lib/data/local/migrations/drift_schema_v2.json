@@ -1,0 +1,3722 @@
+{
+  "_meta": {
+    "description": "This file contains a serialized version of schema entities for drift.",
+    "version": "1.3.0"
+  },
+  "options": {
+    "store_date_time_values_as_text": false
+  },
+  "entities": [
+    {
+      "id": 0,
+      "references": [],
+      "type": "table",
+      "data": {
+        "name": "accounts",
+        "was_declared_in_moor": true,
+        "columns": [
+          {
+            "name": "id",
+            "getter_name": "id",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL PRIMARY KEY CHECK (length(id) = 36 AND substr(id, 15, 1) = '7' AND substr(id, 20, 1) IN ('8', '9', 'a', 'b'))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [
+              "primary-key"
+            ]
+          },
+          {
+            "name": "name",
+            "getter_name": "name",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (length(trim(name)) BETWEEN 1 AND 64)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "name_key",
+            "getter_name": "nameKey",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (length(name_key) > 0)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "kind",
+            "getter_name": "kind",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 'leaf' CHECK (kind IN ('leaf', 'group'))",
+            "default_dart": "const CustomExpression('\\'leaf\\'')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "parent_id",
+            "getter_name": "parentId",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "REFERENCES accounts(id) ON DELETE RESTRICT",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [
+              {
+                "foreign_key": {
+                  "to": {
+                    "table": "accounts",
+                    "column": "id"
+                  },
+                  "initially_deferred": false,
+                  "on_update": null,
+                  "on_delete": "restrict"
+                }
+              }
+            ]
+          },
+          {
+            "name": "account_type",
+            "getter_name": "accountType",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (account_type IN ('cash', 'bank', 'credit_card', 'investment', 'receivable', 'payable', 'other'))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "nature",
+            "getter_name": "nature",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (nature IN ('asset', 'liability'))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "currency_code",
+            "getter_name": "currencyCode",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "CHECK (currency_code IS NULL OR (length(currency_code) = 3 AND currency_code NOT GLOB '*[^A-Z]*'))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "icon_key",
+            "getter_name": "iconKey",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 'wallet'",
+            "default_dart": "const CustomExpression('\\'wallet\\'')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "color_argb",
+            "getter_name": "colorArgb",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 4283215696 CHECK (color_argb BETWEEN 0 AND 4294967295)",
+            "default_dart": "const CustomExpression('4283215696')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "sort_order",
+            "getter_name": "sortOrder",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 0",
+            "default_dart": "const CustomExpression('0')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "is_hidden",
+            "getter_name": "isHidden",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 0 CHECK (is_hidden IN (0, 1))",
+            "default_dart": "const CustomExpression('0')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "include_in_statistics",
+            "getter_name": "includeInStatistics",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 1 CHECK (include_in_statistics IN (0, 1))",
+            "default_dart": "const CustomExpression('1')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "note",
+            "getter_name": "note",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT '' CHECK (length(note) <= 1000)",
+            "default_dart": "const CustomExpression('\\'\\'')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "statement_day",
+            "getter_name": "statementDay",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "CHECK (statement_day BETWEEN 1 AND 31)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "credit_limit_minor",
+            "getter_name": "creditLimitMinor",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "CHECK (credit_limit_minor >= 0)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "reconciled_until_at",
+            "getter_name": "reconciledUntilAt",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "CHECK (reconciled_until_at >= 0)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "created_at",
+            "getter_name": "createdAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (created_at >= 0)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "updated_at",
+            "getter_name": "updatedAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (updated_at >= created_at)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "deleted_at",
+            "getter_name": "deletedAt",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "CHECK (deleted_at IS NULL OR (deleted_at >= created_at AND updated_at >= deleted_at))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "revision",
+            "getter_name": "revision",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 1 CHECK (revision >= 1)",
+            "default_dart": "const CustomExpression('1')",
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ],
+        "is_virtual": false,
+        "without_rowid": false,
+        "constraints": [
+          "UNIQUE (id, currency_code)",
+          "CHECK (parent_id IS NULL OR parent_id <> id)",
+          "CHECK ((kind = 'leaf' AND currency_code IS NOT NULL) OR (kind = 'group' AND currency_code IS NULL AND parent_id IS NULL))"
+        ],
+        "strict": true,
+        "unique_keys": [
+          [
+            "id",
+            "currency_code"
+          ]
+        ]
+      }
+    },
+    {
+      "id": 1,
+      "references": [
+        0
+      ],
+      "type": "index",
+      "data": {
+        "on": 0,
+        "name": "ux_accounts_live_name",
+        "sql": "CREATE UNIQUE INDEX ux_accounts_live_name\n  ON accounts(COALESCE(parent_id,''), name_key) WHERE deleted_at IS NULL;",
+        "unique": true,
+        "columns": []
+      }
+    },
+    {
+      "id": 2,
+      "references": [
+        0
+      ],
+      "type": "index",
+      "data": {
+        "on": 0,
+        "name": "ix_accounts_live_order",
+        "sql": "CREATE INDEX ix_accounts_live_order\n  ON accounts(parent_id, sort_order, id) WHERE deleted_at IS NULL;",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 3,
+      "references": [],
+      "type": "table",
+      "data": {
+        "name": "transaction_categories",
+        "was_declared_in_moor": true,
+        "columns": [
+          {
+            "name": "id",
+            "getter_name": "id",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL PRIMARY KEY CHECK (length(id) = 36 AND substr(id, 15, 1) = '7' AND substr(id, 20, 1) IN ('8', '9', 'a', 'b'))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [
+              "primary-key"
+            ]
+          },
+          {
+            "name": "kind",
+            "getter_name": "kind",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (kind IN ('income', 'expense', 'transfer'))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "level",
+            "getter_name": "level",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (level IN (1, 2))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "parent_id",
+            "getter_name": "parentId",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "name",
+            "getter_name": "name",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (length(trim(name)) BETWEEN 1 AND 64)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "name_key",
+            "getter_name": "nameKey",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (length(name_key) > 0)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "icon_key",
+            "getter_name": "iconKey",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 'category'",
+            "default_dart": "const CustomExpression('\\'category\\'')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "color_argb",
+            "getter_name": "colorArgb",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 4283215696 CHECK (color_argb BETWEEN 0 AND 4294967295)",
+            "default_dart": "const CustomExpression('4283215696')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "sort_order",
+            "getter_name": "sortOrder",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 0",
+            "default_dart": "const CustomExpression('0')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "is_hidden",
+            "getter_name": "isHidden",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 0 CHECK (is_hidden IN (0, 1))",
+            "default_dart": "const CustomExpression('0')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "note",
+            "getter_name": "note",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT '' CHECK (length(note) <= 1000)",
+            "default_dart": "const CustomExpression('\\'\\'')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "created_at",
+            "getter_name": "createdAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (created_at >= 0)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "updated_at",
+            "getter_name": "updatedAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (updated_at >= created_at)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "deleted_at",
+            "getter_name": "deletedAt",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "CHECK (deleted_at IS NULL OR (deleted_at >= created_at AND updated_at >= deleted_at))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "revision",
+            "getter_name": "revision",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 1 CHECK (revision >= 1)",
+            "default_dart": "const CustomExpression('1')",
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ],
+        "is_virtual": false,
+        "without_rowid": false,
+        "constraints": [
+          "UNIQUE (id, kind)",
+          "FOREIGN KEY (parent_id, kind) REFERENCES transaction_categories(id, kind) ON DELETE RESTRICT",
+          "CHECK ((level = 1 AND parent_id IS NULL) OR (level = 2 AND parent_id IS NOT NULL AND parent_id <> id))"
+        ],
+        "strict": true,
+        "unique_keys": [
+          [
+            "id",
+            "kind"
+          ]
+        ]
+      }
+    },
+    {
+      "id": 4,
+      "references": [
+        3
+      ],
+      "type": "index",
+      "data": {
+        "on": 3,
+        "name": "ux_categories_live_name",
+        "sql": "CREATE UNIQUE INDEX ux_categories_live_name\n  ON transaction_categories(kind, COALESCE(parent_id,''), name_key)\n  WHERE deleted_at IS NULL;",
+        "unique": true,
+        "columns": []
+      }
+    },
+    {
+      "id": 5,
+      "references": [
+        3
+      ],
+      "type": "index",
+      "data": {
+        "on": 3,
+        "name": "ix_categories_live_tree",
+        "sql": "CREATE INDEX ix_categories_live_tree\n  ON transaction_categories(kind, parent_id, sort_order, id)\n  WHERE deleted_at IS NULL;",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 6,
+      "references": [],
+      "type": "table",
+      "data": {
+        "name": "exchange_rates",
+        "was_declared_in_moor": true,
+        "columns": [
+          {
+            "name": "id",
+            "getter_name": "id",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL PRIMARY KEY CHECK (length(id) = 36 AND substr(id, 15, 1) = '7' AND substr(id, 20, 1) IN ('8', '9', 'a', 'b'))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [
+              "primary-key"
+            ]
+          },
+          {
+            "name": "base_currency",
+            "getter_name": "baseCurrency",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (length(base_currency) = 3 AND base_currency NOT GLOB '*[^A-Z]*')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "quote_currency",
+            "getter_name": "quoteCurrency",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (length(quote_currency) = 3 AND quote_currency NOT GLOB '*[^A-Z]*')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "numerator",
+            "getter_name": "numerator",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (numerator > 0)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "denominator",
+            "getter_name": "denominator",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (denominator > 0)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "quoted_at",
+            "getter_name": "quotedAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (quoted_at >= 0)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "source",
+            "getter_name": "source",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (source IN ('manual', 'provider'))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "source_ref",
+            "getter_name": "sourceRef",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "note",
+            "getter_name": "note",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT '' CHECK (length(note) <= 1000)",
+            "default_dart": "const CustomExpression('\\'\\'')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "created_at",
+            "getter_name": "createdAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (created_at >= 0)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "updated_at",
+            "getter_name": "updatedAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (updated_at >= created_at)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "deleted_at",
+            "getter_name": "deletedAt",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "CHECK (deleted_at IS NULL OR (deleted_at >= created_at AND updated_at >= deleted_at))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "revision",
+            "getter_name": "revision",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 1 CHECK (revision >= 1)",
+            "default_dart": "const CustomExpression('1')",
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ],
+        "is_virtual": false,
+        "without_rowid": false,
+        "constraints": [
+          "CHECK (base_currency <> quote_currency)"
+        ],
+        "strict": true
+      }
+    },
+    {
+      "id": 7,
+      "references": [
+        6
+      ],
+      "type": "index",
+      "data": {
+        "on": 6,
+        "name": "ix_rates_live_pair_time",
+        "sql": "CREATE INDEX ix_rates_live_pair_time\n  ON exchange_rates(base_currency, quote_currency,\n    quoted_at DESC, updated_at DESC, id DESC) WHERE deleted_at IS NULL;",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 8,
+      "references": [],
+      "type": "table",
+      "data": {
+        "name": "app_settings",
+        "was_declared_in_moor": true,
+        "columns": [
+          {
+            "name": "id",
+            "getter_name": "id",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL PRIMARY KEY CHECK (length(id) = 36 AND substr(id, 15, 1) = '7' AND substr(id, 20, 1) IN ('8', '9', 'a', 'b'))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [
+              "primary-key"
+            ]
+          },
+          {
+            "name": "setting_key",
+            "getter_name": "settingKey",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (length(setting_key) BETWEEN 1 AND 128)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "value_json",
+            "getter_name": "valueJson",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "value_version",
+            "getter_name": "valueVersion",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 1 CHECK (value_version >= 1)",
+            "default_dart": "const CustomExpression('1')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "created_at",
+            "getter_name": "createdAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (created_at >= 0)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "updated_at",
+            "getter_name": "updatedAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (updated_at >= created_at)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "deleted_at",
+            "getter_name": "deletedAt",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "CHECK (deleted_at IS NULL OR (deleted_at >= created_at AND updated_at >= deleted_at))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "revision",
+            "getter_name": "revision",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 1 CHECK (revision >= 1)",
+            "default_dart": "const CustomExpression('1')",
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ],
+        "is_virtual": false,
+        "without_rowid": false,
+        "constraints": [],
+        "strict": true
+      }
+    },
+    {
+      "id": 9,
+      "references": [
+        8
+      ],
+      "type": "index",
+      "data": {
+        "on": 8,
+        "name": "ux_settings_live_key",
+        "sql": "CREATE UNIQUE INDEX ux_settings_live_key ON app_settings(setting_key)\n  WHERE deleted_at IS NULL;",
+        "unique": true,
+        "columns": []
+      }
+    },
+    {
+      "id": 10,
+      "references": [],
+      "type": "table",
+      "data": {
+        "name": "tags",
+        "was_declared_in_moor": true,
+        "columns": [
+          {
+            "name": "id",
+            "getter_name": "id",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL PRIMARY KEY CHECK (length(id) = 36 AND substr(id, 15, 1) = '7' AND substr(id, 20, 1) IN ('8', '9', 'a', 'b'))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [
+              "primary-key"
+            ]
+          },
+          {
+            "name": "name",
+            "getter_name": "name",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (length(trim(name)) BETWEEN 1 AND 64)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "name_key",
+            "getter_name": "nameKey",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (length(name_key) > 0)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "sort_order",
+            "getter_name": "sortOrder",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 0",
+            "default_dart": "const CustomExpression('0')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "is_hidden",
+            "getter_name": "isHidden",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 0 CHECK (is_hidden IN (0, 1))",
+            "default_dart": "const CustomExpression('0')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "created_at",
+            "getter_name": "createdAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (created_at >= 0)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "updated_at",
+            "getter_name": "updatedAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (updated_at >= created_at)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "deleted_at",
+            "getter_name": "deletedAt",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "CHECK (deleted_at IS NULL OR (deleted_at >= created_at AND updated_at >= deleted_at))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "revision",
+            "getter_name": "revision",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 1 CHECK (revision >= 1)",
+            "default_dart": "const CustomExpression('1')",
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ],
+        "is_virtual": false,
+        "without_rowid": false,
+        "constraints": [],
+        "strict": true
+      }
+    },
+    {
+      "id": 11,
+      "references": [
+        10
+      ],
+      "type": "index",
+      "data": {
+        "on": 10,
+        "name": "ux_tags_live_name",
+        "sql": "CREATE UNIQUE INDEX ux_tags_live_name ON tags(name_key)\n  WHERE deleted_at IS NULL;",
+        "unique": true,
+        "columns": []
+      }
+    },
+    {
+      "id": 12,
+      "references": [
+        3,
+        0
+      ],
+      "type": "table",
+      "data": {
+        "name": "templates",
+        "was_declared_in_moor": true,
+        "columns": [
+          {
+            "name": "id",
+            "getter_name": "id",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL PRIMARY KEY CHECK (length(id) = 36 AND substr(id, 15, 1) = '7' AND substr(id, 20, 1) IN ('8', '9', 'a', 'b'))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [
+              "primary-key"
+            ]
+          },
+          {
+            "name": "name",
+            "getter_name": "name",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (length(trim(name)) BETWEEN 1 AND 64)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "template_kind",
+            "getter_name": "templateKind",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (template_kind IN ('normal', 'scheduled'))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "transaction_kind",
+            "getter_name": "transactionKind",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (transaction_kind IN ('income', 'expense', 'transfer'))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "account_id",
+            "getter_name": "accountId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "currency_code",
+            "getter_name": "currencyCode",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "amount_minor",
+            "getter_name": "amountMinor",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (amount_minor BETWEEN -999999999999999 AND 999999999999999)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "counter_account_id",
+            "getter_name": "counterAccountId",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "counter_currency_code",
+            "getter_name": "counterCurrencyCode",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "counter_amount_minor",
+            "getter_name": "counterAmountMinor",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "category_id",
+            "getter_name": "categoryId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL REFERENCES transaction_categories(id) ON DELETE RESTRICT",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [
+              {
+                "foreign_key": {
+                  "to": {
+                    "table": "transaction_categories",
+                    "column": "id"
+                  },
+                  "initially_deferred": false,
+                  "on_update": null,
+                  "on_delete": "restrict"
+                }
+              }
+            ]
+          },
+          {
+            "name": "note",
+            "getter_name": "note",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT '' CHECK (length(note) <= 1000)",
+            "default_dart": "const CustomExpression('\\'\\'')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "sort_order",
+            "getter_name": "sortOrder",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 0",
+            "default_dart": "const CustomExpression('0')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "is_hidden",
+            "getter_name": "isHidden",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 0 CHECK (is_hidden IN (0, 1))",
+            "default_dart": "const CustomExpression('0')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "schedule_enabled",
+            "getter_name": "scheduleEnabled",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 0 CHECK (schedule_enabled IN (0, 1))",
+            "default_dart": "const CustomExpression('0')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "schedule_rule_json",
+            "getter_name": "scheduleRuleJson",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "schedule_timezone",
+            "getter_name": "scheduleTimezone",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "starts_at",
+            "getter_name": "startsAt",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "CHECK (starts_at >= 0)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "ends_at",
+            "getter_name": "endsAt",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "CHECK (ends_at >= 0)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "rule_version",
+            "getter_name": "ruleVersion",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 1 CHECK (rule_version >= 1)",
+            "default_dart": "const CustomExpression('1')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "scanned_through_local_date",
+            "getter_name": "scannedThroughLocalDate",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "created_at",
+            "getter_name": "createdAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (created_at >= 0)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "updated_at",
+            "getter_name": "updatedAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (updated_at >= created_at)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "deleted_at",
+            "getter_name": "deletedAt",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "CHECK (deleted_at IS NULL OR (deleted_at >= created_at AND updated_at >= deleted_at))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "revision",
+            "getter_name": "revision",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 1 CHECK (revision >= 1)",
+            "default_dart": "const CustomExpression('1')",
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ],
+        "is_virtual": false,
+        "without_rowid": false,
+        "constraints": [
+          "FOREIGN KEY (account_id, currency_code) REFERENCES accounts(id, currency_code) ON DELETE RESTRICT",
+          "FOREIGN KEY (counter_account_id, counter_currency_code) REFERENCES accounts(id, currency_code) ON DELETE RESTRICT",
+          "CHECK ((transaction_kind IN ('income', 'expense') AND counter_account_id IS NULL AND counter_currency_code IS NULL AND counter_amount_minor IS NULL) OR (transaction_kind = 'transfer' AND amount_minor >= 0 AND counter_account_id IS NOT NULL AND counter_account_id <> account_id AND counter_currency_code IS NOT NULL AND counter_amount_minor IS NOT NULL AND counter_amount_minor BETWEEN 0 AND 999999999999999 AND (currency_code <> counter_currency_code OR amount_minor = counter_amount_minor)))",
+          "CHECK (ends_at IS NULL OR (starts_at IS NOT NULL AND ends_at >= starts_at))",
+          "CHECK ((template_kind = 'normal' AND schedule_enabled = 0 AND schedule_rule_json IS NULL AND schedule_timezone IS NULL AND starts_at IS NULL AND ends_at IS NULL AND scanned_through_local_date IS NULL) OR (template_kind = 'scheduled' AND schedule_rule_json IS NOT NULL AND schedule_timezone IS NOT NULL AND starts_at IS NOT NULL))"
+        ],
+        "strict": true
+      }
+    },
+    {
+      "id": 13,
+      "references": [
+        12
+      ],
+      "type": "index",
+      "data": {
+        "on": 12,
+        "name": "ix_templates_live_account",
+        "sql": "CREATE INDEX ix_templates_live_account ON templates(account_id)\n  WHERE deleted_at IS NULL;",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 14,
+      "references": [
+        12
+      ],
+      "type": "index",
+      "data": {
+        "on": 12,
+        "name": "ix_templates_live_counter",
+        "sql": "CREATE INDEX ix_templates_live_counter ON templates(counter_account_id)\n  WHERE deleted_at IS NULL AND counter_account_id IS NOT NULL;",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 15,
+      "references": [
+        12
+      ],
+      "type": "index",
+      "data": {
+        "on": 12,
+        "name": "ix_templates_live_category",
+        "sql": "CREATE INDEX ix_templates_live_category ON templates(category_id)\n  WHERE deleted_at IS NULL;",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 16,
+      "references": [
+        12
+      ],
+      "type": "table",
+      "data": {
+        "name": "scheduled_occurrences",
+        "was_declared_in_moor": true,
+        "columns": [
+          {
+            "name": "id",
+            "getter_name": "id",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL PRIMARY KEY CHECK (length(id) = 36 AND substr(id, 15, 1) = '7' AND substr(id, 20, 1) IN ('8', '9', 'a', 'b'))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [
+              "primary-key"
+            ]
+          },
+          {
+            "name": "template_id",
+            "getter_name": "templateId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL REFERENCES templates(id) ON DELETE RESTRICT",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [
+              {
+                "foreign_key": {
+                  "to": {
+                    "table": "templates",
+                    "column": "id"
+                  },
+                  "initially_deferred": false,
+                  "on_update": null,
+                  "on_delete": "restrict"
+                }
+              }
+            ]
+          },
+          {
+            "name": "scheduled_local_date",
+            "getter_name": "scheduledLocalDate",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (length(scheduled_local_date) = 10)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "slot_key",
+            "getter_name": "slotKey",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 'main' CHECK (length(slot_key) > 0)",
+            "default_dart": "const CustomExpression('\\'main\\'')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "scheduled_at",
+            "getter_name": "scheduledAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (scheduled_at >= 0)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "timezone_name",
+            "getter_name": "timezoneName",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "rule_version",
+            "getter_name": "ruleVersion",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (rule_version >= 1)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "status",
+            "getter_name": "status",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'applied', 'skipped', 'failed', 'cancelled'))",
+            "default_dart": "const CustomExpression('\\'pending\\'')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "attempt_count",
+            "getter_name": "attemptCount",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 0 CHECK (attempt_count >= 0)",
+            "default_dart": "const CustomExpression('0')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "last_error_code",
+            "getter_name": "lastErrorCode",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "created_at",
+            "getter_name": "createdAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (created_at >= 0)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "updated_at",
+            "getter_name": "updatedAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (updated_at >= created_at)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "deleted_at",
+            "getter_name": "deletedAt",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "CHECK (deleted_at IS NULL OR (deleted_at >= created_at AND updated_at >= deleted_at))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "revision",
+            "getter_name": "revision",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 1 CHECK (revision >= 1)",
+            "default_dart": "const CustomExpression('1')",
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ],
+        "is_virtual": false,
+        "without_rowid": false,
+        "constraints": [
+          "UNIQUE (template_id, scheduled_local_date, slot_key)"
+        ],
+        "strict": true,
+        "unique_keys": [
+          [
+            "template_id",
+            "scheduled_local_date",
+            "slot_key"
+          ]
+        ]
+      }
+    },
+    {
+      "id": 17,
+      "references": [
+        16
+      ],
+      "type": "index",
+      "data": {
+        "on": 16,
+        "name": "ix_occurrences_due",
+        "sql": "CREATE INDEX ix_occurrences_due ON scheduled_occurrences(status, scheduled_at)\n  WHERE deleted_at IS NULL AND status IN ('pending','failed');",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 18,
+      "references": [
+        3,
+        16,
+        0
+      ],
+      "type": "table",
+      "data": {
+        "name": "transactions",
+        "was_declared_in_moor": true,
+        "columns": [
+          {
+            "name": "id",
+            "getter_name": "id",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL PRIMARY KEY CHECK (length(id) = 36 AND substr(id, 15, 1) = '7' AND substr(id, 20, 1) IN ('8', '9', 'a', 'b'))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [
+              "primary-key"
+            ]
+          },
+          {
+            "name": "kind",
+            "getter_name": "kind",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (kind IN ('opening', 'income', 'expense', 'transfer'))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "account_id",
+            "getter_name": "accountId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "currency_code",
+            "getter_name": "currencyCode",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "amount_minor",
+            "getter_name": "amountMinor",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (amount_minor BETWEEN -999999999999999 AND 999999999999999)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "counter_account_id",
+            "getter_name": "counterAccountId",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "counter_currency_code",
+            "getter_name": "counterCurrencyCode",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "counter_amount_minor",
+            "getter_name": "counterAmountMinor",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "category_id",
+            "getter_name": "categoryId",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "REFERENCES transaction_categories(id) ON DELETE RESTRICT",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [
+              {
+                "foreign_key": {
+                  "to": {
+                    "table": "transaction_categories",
+                    "column": "id"
+                  },
+                  "initially_deferred": false,
+                  "on_update": null,
+                  "on_delete": "restrict"
+                }
+              }
+            ]
+          },
+          {
+            "name": "occurred_at",
+            "getter_name": "occurredAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (occurred_at >= 0)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "utc_offset_minutes",
+            "getter_name": "utcOffsetMinutes",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (utc_offset_minutes BETWEEN -840 AND 840)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "note",
+            "getter_name": "note",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT '' CHECK (length(note) <= 1000)",
+            "default_dart": "const CustomExpression('\\'\\'')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "hide_amount",
+            "getter_name": "hideAmount",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 0 CHECK (hide_amount IN (0, 1))",
+            "default_dart": "const CustomExpression('0')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "scheduled_occurrence_id",
+            "getter_name": "scheduledOccurrenceId",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "REFERENCES scheduled_occurrences(id) ON DELETE RESTRICT",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [
+              {
+                "foreign_key": {
+                  "to": {
+                    "table": "scheduled_occurrences",
+                    "column": "id"
+                  },
+                  "initially_deferred": false,
+                  "on_update": null,
+                  "on_delete": "restrict"
+                }
+              }
+            ]
+          },
+          {
+            "name": "creation_hash",
+            "getter_name": "creationHash",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (length(creation_hash) = 64)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "created_at",
+            "getter_name": "createdAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (created_at >= 0)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "updated_at",
+            "getter_name": "updatedAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (updated_at >= created_at)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "deleted_at",
+            "getter_name": "deletedAt",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "CHECK (deleted_at IS NULL OR (deleted_at >= created_at AND updated_at >= deleted_at))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "revision",
+            "getter_name": "revision",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 1 CHECK (revision >= 1)",
+            "default_dart": "const CustomExpression('1')",
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ],
+        "is_virtual": false,
+        "without_rowid": false,
+        "constraints": [
+          "FOREIGN KEY (account_id, currency_code) REFERENCES accounts(id, currency_code) ON DELETE RESTRICT",
+          "FOREIGN KEY (counter_account_id, counter_currency_code) REFERENCES accounts(id, currency_code) ON DELETE RESTRICT",
+          "CHECK ((kind = 'opening' AND category_id IS NULL AND scheduled_occurrence_id IS NULL) OR (kind IN ('income', 'expense', 'transfer') AND category_id IS NOT NULL))",
+          "CHECK ((kind IN ('opening', 'income', 'expense') AND counter_account_id IS NULL AND counter_currency_code IS NULL AND counter_amount_minor IS NULL) OR (kind = 'transfer' AND amount_minor >= 0 AND counter_account_id IS NOT NULL AND counter_account_id <> account_id AND counter_currency_code IS NOT NULL AND counter_amount_minor IS NOT NULL AND counter_amount_minor BETWEEN 0 AND 999999999999999 AND (currency_code <> counter_currency_code OR amount_minor = counter_amount_minor)))"
+        ],
+        "strict": true
+      }
+    },
+    {
+      "id": 19,
+      "references": [
+        18
+      ],
+      "type": "index",
+      "data": {
+        "on": 18,
+        "name": "ix_tx_live_time",
+        "sql": "CREATE INDEX ix_tx_live_time ON transactions(occurred_at DESC, id DESC)\n  WHERE deleted_at IS NULL;",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 20,
+      "references": [
+        18
+      ],
+      "type": "index",
+      "data": {
+        "on": 18,
+        "name": "ix_tx_live_account_time",
+        "sql": "CREATE INDEX ix_tx_live_account_time\n  ON transactions(account_id, occurred_at DESC, id DESC) WHERE deleted_at IS NULL;",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 21,
+      "references": [
+        18
+      ],
+      "type": "index",
+      "data": {
+        "on": 18,
+        "name": "ix_tx_live_counter_time",
+        "sql": "CREATE INDEX ix_tx_live_counter_time\n  ON transactions(counter_account_id, occurred_at DESC, id DESC)\n  WHERE deleted_at IS NULL AND counter_account_id IS NOT NULL;",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 22,
+      "references": [
+        18
+      ],
+      "type": "index",
+      "data": {
+        "on": 18,
+        "name": "ix_tx_live_category_time",
+        "sql": "CREATE INDEX ix_tx_live_category_time\n  ON transactions(category_id, occurred_at DESC, id DESC)\n  WHERE deleted_at IS NULL AND category_id IS NOT NULL;",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 23,
+      "references": [
+        18
+      ],
+      "type": "index",
+      "data": {
+        "on": 18,
+        "name": "ix_tx_live_kind_time",
+        "sql": "CREATE INDEX ix_tx_live_kind_time\n  ON transactions(kind, occurred_at DESC, id DESC) WHERE deleted_at IS NULL;",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 24,
+      "references": [
+        18
+      ],
+      "type": "index",
+      "data": {
+        "on": 18,
+        "name": "ux_tx_opening_account",
+        "sql": "CREATE UNIQUE INDEX ux_tx_opening_account ON transactions(account_id)\n  WHERE kind='opening';",
+        "unique": true,
+        "columns": []
+      }
+    },
+    {
+      "id": 25,
+      "references": [
+        18
+      ],
+      "type": "index",
+      "data": {
+        "on": 18,
+        "name": "ux_tx_occurrence",
+        "sql": "CREATE UNIQUE INDEX ux_tx_occurrence ON transactions(scheduled_occurrence_id)\n  WHERE scheduled_occurrence_id IS NOT NULL;",
+        "unique": true,
+        "columns": []
+      }
+    },
+    {
+      "id": 26,
+      "references": [
+        18,
+        10
+      ],
+      "type": "table",
+      "data": {
+        "name": "transaction_tags",
+        "was_declared_in_moor": true,
+        "columns": [
+          {
+            "name": "id",
+            "getter_name": "id",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL PRIMARY KEY CHECK (length(id) = 36 AND substr(id, 15, 1) = '7' AND substr(id, 20, 1) IN ('8', '9', 'a', 'b'))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [
+              "primary-key"
+            ]
+          },
+          {
+            "name": "transaction_id",
+            "getter_name": "transactionId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL REFERENCES transactions(id) ON DELETE RESTRICT",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [
+              {
+                "foreign_key": {
+                  "to": {
+                    "table": "transactions",
+                    "column": "id"
+                  },
+                  "initially_deferred": false,
+                  "on_update": null,
+                  "on_delete": "restrict"
+                }
+              }
+            ]
+          },
+          {
+            "name": "tag_id",
+            "getter_name": "tagId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL REFERENCES tags(id) ON DELETE RESTRICT",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [
+              {
+                "foreign_key": {
+                  "to": {
+                    "table": "tags",
+                    "column": "id"
+                  },
+                  "initially_deferred": false,
+                  "on_update": null,
+                  "on_delete": "restrict"
+                }
+              }
+            ]
+          },
+          {
+            "name": "created_at",
+            "getter_name": "createdAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (created_at >= 0)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "updated_at",
+            "getter_name": "updatedAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (updated_at >= created_at)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "deleted_at",
+            "getter_name": "deletedAt",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "CHECK (deleted_at IS NULL OR (deleted_at >= created_at AND updated_at >= deleted_at))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "revision",
+            "getter_name": "revision",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 1 CHECK (revision >= 1)",
+            "default_dart": "const CustomExpression('1')",
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ],
+        "is_virtual": false,
+        "without_rowid": false,
+        "constraints": [],
+        "strict": true
+      }
+    },
+    {
+      "id": 27,
+      "references": [
+        26
+      ],
+      "type": "index",
+      "data": {
+        "on": 26,
+        "name": "ux_tx_tags_live_pair",
+        "sql": "CREATE UNIQUE INDEX ux_tx_tags_live_pair\n  ON transaction_tags(transaction_id, tag_id) WHERE deleted_at IS NULL;",
+        "unique": true,
+        "columns": []
+      }
+    },
+    {
+      "id": 28,
+      "references": [
+        26
+      ],
+      "type": "index",
+      "data": {
+        "on": 26,
+        "name": "ix_tx_tags_live_tag",
+        "sql": "CREATE INDEX ix_tx_tags_live_tag ON transaction_tags(tag_id, transaction_id)\n  WHERE deleted_at IS NULL;",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 29,
+      "references": [
+        12,
+        10
+      ],
+      "type": "table",
+      "data": {
+        "name": "template_tags",
+        "was_declared_in_moor": true,
+        "columns": [
+          {
+            "name": "id",
+            "getter_name": "id",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL PRIMARY KEY CHECK (length(id) = 36 AND substr(id, 15, 1) = '7' AND substr(id, 20, 1) IN ('8', '9', 'a', 'b'))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [
+              "primary-key"
+            ]
+          },
+          {
+            "name": "template_id",
+            "getter_name": "templateId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL REFERENCES templates(id) ON DELETE RESTRICT",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [
+              {
+                "foreign_key": {
+                  "to": {
+                    "table": "templates",
+                    "column": "id"
+                  },
+                  "initially_deferred": false,
+                  "on_update": null,
+                  "on_delete": "restrict"
+                }
+              }
+            ]
+          },
+          {
+            "name": "tag_id",
+            "getter_name": "tagId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL REFERENCES tags(id) ON DELETE RESTRICT",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [
+              {
+                "foreign_key": {
+                  "to": {
+                    "table": "tags",
+                    "column": "id"
+                  },
+                  "initially_deferred": false,
+                  "on_update": null,
+                  "on_delete": "restrict"
+                }
+              }
+            ]
+          },
+          {
+            "name": "created_at",
+            "getter_name": "createdAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (created_at >= 0)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "updated_at",
+            "getter_name": "updatedAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (updated_at >= created_at)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "deleted_at",
+            "getter_name": "deletedAt",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "CHECK (deleted_at IS NULL OR (deleted_at >= created_at AND updated_at >= deleted_at))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "revision",
+            "getter_name": "revision",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 1 CHECK (revision >= 1)",
+            "default_dart": "const CustomExpression('1')",
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ],
+        "is_virtual": false,
+        "without_rowid": false,
+        "constraints": [],
+        "strict": true
+      }
+    },
+    {
+      "id": 30,
+      "references": [
+        29
+      ],
+      "type": "index",
+      "data": {
+        "on": 29,
+        "name": "ux_template_tags_live_pair",
+        "sql": "CREATE UNIQUE INDEX ux_template_tags_live_pair\n  ON template_tags(template_id, tag_id) WHERE deleted_at IS NULL;",
+        "unique": true,
+        "columns": []
+      }
+    },
+    {
+      "id": 31,
+      "references": [
+        29
+      ],
+      "type": "index",
+      "data": {
+        "on": 29,
+        "name": "ix_template_tags_live_tag",
+        "sql": "CREATE INDEX ix_template_tags_live_tag ON template_tags(tag_id, template_id)\n  WHERE deleted_at IS NULL;",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 32,
+      "references": [
+        0
+      ],
+      "type": "table",
+      "data": {
+        "name": "account_balance_projections",
+        "was_declared_in_moor": true,
+        "columns": [
+          {
+            "name": "account_id",
+            "getter_name": "accountId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL PRIMARY KEY REFERENCES accounts(id) ON DELETE RESTRICT",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [
+              "primary-key",
+              {
+                "foreign_key": {
+                  "to": {
+                    "table": "accounts",
+                    "column": "id"
+                  },
+                  "initially_deferred": false,
+                  "on_update": null,
+                  "on_delete": "restrict"
+                }
+              }
+            ]
+          },
+          {
+            "name": "balance_minor",
+            "getter_name": "balanceMinor",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 0",
+            "default_dart": "const CustomExpression('0')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "calculated_at",
+            "getter_name": "calculatedAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (calculated_at >= 0)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ],
+        "is_virtual": false,
+        "without_rowid": false,
+        "constraints": [],
+        "strict": true
+      }
+    },
+    {
+      "id": 33,
+      "references": [
+        18
+      ],
+      "type": "view",
+      "data": {
+        "name": "account_postings",
+        "sql": "CREATE VIEW account_postings AS SELECT id AS transaction_id, account_id, currency_code, occurred_at, kind, CASE kind WHEN 'expense' THEN -amount_minor WHEN 'transfer' THEN -amount_minor ELSE amount_minor END AS delta_minor, 'primary' AS leg FROM transactions WHERE deleted_at IS NULL UNION ALL SELECT id AS transaction_id, counter_account_id AS account_id, counter_currency_code AS currency_code, occurred_at, kind, counter_amount_minor AS delta_minor, 'counter' AS leg FROM transactions WHERE deleted_at IS NULL AND kind = 'transfer'",
+        "dart_info_name": "AccountPostings",
+        "columns": [
+          {
+            "name": "transaction_id",
+            "getter_name": "transactionId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "account_id",
+            "getter_name": "accountId",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "currency_code",
+            "getter_name": "currencyCode",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "occurred_at",
+            "getter_name": "occurredAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "kind",
+            "getter_name": "kind",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "delta_minor",
+            "getter_name": "deltaMinor",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "leg",
+            "getter_name": "leg",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ]
+      }
+    },
+    {
+      "id": 34,
+      "references": [
+        0
+      ],
+      "type": "index",
+      "data": {
+        "on": 0,
+        "name": "ix_accounts_changes",
+        "sql": "CREATE INDEX ix_accounts_changes ON accounts(updated_at, id);",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 35,
+      "references": [
+        3
+      ],
+      "type": "index",
+      "data": {
+        "on": 3,
+        "name": "ix_transaction_categories_changes",
+        "sql": "CREATE INDEX ix_transaction_categories_changes\n  ON transaction_categories(updated_at, id);",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 36,
+      "references": [
+        6
+      ],
+      "type": "index",
+      "data": {
+        "on": 6,
+        "name": "ix_exchange_rates_changes",
+        "sql": "CREATE INDEX ix_exchange_rates_changes ON exchange_rates(updated_at, id);",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 37,
+      "references": [
+        8
+      ],
+      "type": "index",
+      "data": {
+        "on": 8,
+        "name": "ix_app_settings_changes",
+        "sql": "CREATE INDEX ix_app_settings_changes ON app_settings(updated_at, id);",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 38,
+      "references": [
+        10
+      ],
+      "type": "index",
+      "data": {
+        "on": 10,
+        "name": "ix_tags_changes",
+        "sql": "CREATE INDEX ix_tags_changes ON tags(updated_at, id);",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 39,
+      "references": [
+        12
+      ],
+      "type": "index",
+      "data": {
+        "on": 12,
+        "name": "ix_templates_changes",
+        "sql": "CREATE INDEX ix_templates_changes ON templates(updated_at, id);",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 40,
+      "references": [
+        16
+      ],
+      "type": "index",
+      "data": {
+        "on": 16,
+        "name": "ix_scheduled_occurrences_changes",
+        "sql": "CREATE INDEX ix_scheduled_occurrences_changes\n  ON scheduled_occurrences(updated_at, id);",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 41,
+      "references": [
+        18
+      ],
+      "type": "index",
+      "data": {
+        "on": 18,
+        "name": "ix_transactions_changes",
+        "sql": "CREATE INDEX ix_transactions_changes ON transactions(updated_at, id);",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 42,
+      "references": [
+        26
+      ],
+      "type": "index",
+      "data": {
+        "on": 26,
+        "name": "ix_transaction_tags_changes",
+        "sql": "CREATE INDEX ix_transaction_tags_changes ON transaction_tags(updated_at, id);",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 43,
+      "references": [
+        29
+      ],
+      "type": "index",
+      "data": {
+        "on": 29,
+        "name": "ix_template_tags_changes",
+        "sql": "CREATE INDEX ix_template_tags_changes ON template_tags(updated_at, id);",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 44,
+      "references": [],
+      "type": "table",
+      "data": {
+        "name": "import_presets",
+        "was_declared_in_moor": true,
+        "columns": [
+          {
+            "name": "id",
+            "getter_name": "id",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL PRIMARY KEY CHECK (length(id) = 36 AND substr(id, 15, 1) = '7' AND substr(id, 20, 1) IN ('8', '9', 'a', 'b'))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [
+              "primary-key"
+            ]
+          },
+          {
+            "name": "name",
+            "getter_name": "name",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (length(trim(name)) BETWEEN 1 AND 64)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "name_key",
+            "getter_name": "nameKey",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (length(name_key) > 0)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "source_format",
+            "getter_name": "sourceFormat",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (length(source_format) BETWEEN 1 AND 64)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "config_version",
+            "getter_name": "configVersion",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (config_version >= 1)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "config_json",
+            "getter_name": "configJson",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (length(config_json) BETWEEN 2 AND 65536)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "created_at",
+            "getter_name": "createdAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (created_at >= 0)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "updated_at",
+            "getter_name": "updatedAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (updated_at >= created_at)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "deleted_at",
+            "getter_name": "deletedAt",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "CHECK (deleted_at IS NULL OR (deleted_at >= created_at AND updated_at >= deleted_at))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "revision",
+            "getter_name": "revision",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 1 CHECK (revision >= 1)",
+            "default_dart": "const CustomExpression('1')",
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ],
+        "is_virtual": false,
+        "without_rowid": false,
+        "constraints": [],
+        "strict": true
+      }
+    },
+    {
+      "id": 45,
+      "references": [
+        44
+      ],
+      "type": "index",
+      "data": {
+        "on": 44,
+        "name": "ux_import_presets_live_name",
+        "sql": "CREATE UNIQUE INDEX ux_import_presets_live_name\n  ON import_presets(name_key) WHERE deleted_at IS NULL;",
+        "unique": true,
+        "columns": []
+      }
+    },
+    {
+      "id": 46,
+      "references": [
+        44
+      ],
+      "type": "index",
+      "data": {
+        "on": 44,
+        "name": "ix_import_presets_changes",
+        "sql": "CREATE INDEX ix_import_presets_changes\n  ON import_presets(updated_at, id);",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 47,
+      "references": [],
+      "type": "table",
+      "data": {
+        "name": "import_batches",
+        "was_declared_in_moor": true,
+        "columns": [
+          {
+            "name": "id",
+            "getter_name": "id",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL PRIMARY KEY CHECK (length(id) = 36 AND substr(id, 15, 1) = '7' AND substr(id, 20, 1) IN ('8', '9', 'a', 'b'))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [
+              "primary-key"
+            ]
+          },
+          {
+            "name": "source_format",
+            "getter_name": "sourceFormat",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (length(source_format) BETWEEN 1 AND 64)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "parser_version",
+            "getter_name": "parserVersion",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (parser_version >= 1)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "normalization_version",
+            "getter_name": "normalizationVersion",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (normalization_version >= 1)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "source_file_sha256",
+            "getter_name": "sourceFileSha256",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (length(source_file_sha256) = 64 AND source_file_sha256 NOT GLOB '*[^0-9a-f]*')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "source_file_bytes",
+            "getter_name": "sourceFileBytes",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (source_file_bytes > 0)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "source_file_name",
+            "getter_name": "sourceFileName",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "CHECK (source_file_name IS NULL OR length(source_file_name) BETWEEN 1 AND 255)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "source_encoding",
+            "getter_name": "sourceEncoding",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (length(source_encoding) BETWEEN 1 AND 32)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "source_timezone",
+            "getter_name": "sourceTimezone",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (length(source_timezone) BETWEEN 1 AND 64)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "configuration_json",
+            "getter_name": "configurationJson",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (length(configuration_json) BETWEEN 2 AND 262144)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "status",
+            "getter_name": "status",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (status IN ('committed', 'reverted'))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "source_row_count",
+            "getter_name": "sourceRowCount",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (source_row_count >= 1)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "created_transaction_count",
+            "getter_name": "createdTransactionCount",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (created_transaction_count >= 0)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "linked_existing_transaction_count",
+            "getter_name": "linkedExistingTransactionCount",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (linked_existing_transaction_count >= 0)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "emitted_transaction_count",
+            "getter_name": "emittedTransactionCount",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (emitted_transaction_count = created_transaction_count + linked_existing_transaction_count)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "skipped_source_row_count",
+            "getter_name": "skippedSourceRowCount",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (skipped_source_row_count >= 0)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "excluded_source_row_count",
+            "getter_name": "excludedSourceRowCount",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (excluded_source_row_count >= 0)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "created_at",
+            "getter_name": "createdAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (created_at >= 0)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "updated_at",
+            "getter_name": "updatedAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (updated_at >= created_at)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "deleted_at",
+            "getter_name": "deletedAt",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "CHECK (deleted_at IS NULL OR (deleted_at >= created_at AND updated_at >= deleted_at))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "revision",
+            "getter_name": "revision",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 1 CHECK (revision >= 1)",
+            "default_dart": "const CustomExpression('1')",
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ],
+        "is_virtual": false,
+        "without_rowid": false,
+        "constraints": [],
+        "strict": true
+      }
+    },
+    {
+      "id": 48,
+      "references": [
+        47
+      ],
+      "type": "index",
+      "data": {
+        "on": 47,
+        "name": "ix_import_batches_file",
+        "sql": "CREATE INDEX ix_import_batches_file\n  ON import_batches(source_file_sha256, created_at DESC, id DESC);",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 49,
+      "references": [
+        47
+      ],
+      "type": "index",
+      "data": {
+        "on": 47,
+        "name": "ix_import_batches_changes",
+        "sql": "CREATE INDEX ix_import_batches_changes\n  ON import_batches(updated_at, id);",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 50,
+      "references": [
+        47,
+        18
+      ],
+      "type": "table",
+      "data": {
+        "name": "transaction_import_links",
+        "was_declared_in_moor": true,
+        "columns": [
+          {
+            "name": "id",
+            "getter_name": "id",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL PRIMARY KEY CHECK (length(id) = 36 AND substr(id, 15, 1) = '7' AND substr(id, 20, 1) IN ('8', '9', 'a', 'b'))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [
+              "primary-key"
+            ]
+          },
+          {
+            "name": "batch_id",
+            "getter_name": "batchId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL REFERENCES import_batches(id) ON DELETE RESTRICT",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [
+              {
+                "foreign_key": {
+                  "to": {
+                    "table": "import_batches",
+                    "column": "id"
+                  },
+                  "initially_deferred": false,
+                  "on_update": null,
+                  "on_delete": "restrict"
+                }
+              }
+            ]
+          },
+          {
+            "name": "transaction_id",
+            "getter_name": "transactionId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL REFERENCES transactions(id) ON DELETE RESTRICT",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [
+              {
+                "foreign_key": {
+                  "to": {
+                    "table": "transactions",
+                    "column": "id"
+                  },
+                  "initially_deferred": false,
+                  "on_update": null,
+                  "on_delete": "restrict"
+                }
+              }
+            ]
+          },
+          {
+            "name": "source_identity_hash",
+            "getter_name": "sourceIdentityHash",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (length(source_identity_hash) = 64 AND source_identity_hash NOT GLOB '*[^0-9a-f]*')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "effect_key",
+            "getter_name": "effectKey",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (length(effect_key) BETWEEN 1 AND 32)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "content_fingerprint_hash",
+            "getter_name": "contentFingerprintHash",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (length(content_fingerprint_hash) = 64 AND content_fingerprint_hash NOT GLOB '*[^0-9a-f]*')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "created_transaction",
+            "getter_name": "createdTransaction",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (created_transaction IN (0, 1))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "created_at",
+            "getter_name": "createdAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (created_at >= 0)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "updated_at",
+            "getter_name": "updatedAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (updated_at >= created_at)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "deleted_at",
+            "getter_name": "deletedAt",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "CHECK (deleted_at IS NULL OR (deleted_at >= created_at AND updated_at >= deleted_at))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "revision",
+            "getter_name": "revision",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 1 CHECK (revision >= 1)",
+            "default_dart": "const CustomExpression('1')",
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ],
+        "is_virtual": false,
+        "without_rowid": false,
+        "constraints": [],
+        "strict": true
+      }
+    },
+    {
+      "id": 51,
+      "references": [
+        50
+      ],
+      "type": "index",
+      "data": {
+        "on": 50,
+        "name": "ux_import_links_live_identity",
+        "sql": "CREATE UNIQUE INDEX ux_import_links_live_identity\n  ON transaction_import_links(source_identity_hash, effect_key)\n  WHERE deleted_at IS NULL;",
+        "unique": true,
+        "columns": []
+      }
+    },
+    {
+      "id": 52,
+      "references": [
+        50
+      ],
+      "type": "index",
+      "data": {
+        "on": 50,
+        "name": "ix_import_links_live_batch",
+        "sql": "CREATE INDEX ix_import_links_live_batch\n  ON transaction_import_links(batch_id, transaction_id)\n  WHERE deleted_at IS NULL;",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 53,
+      "references": [
+        50
+      ],
+      "type": "index",
+      "data": {
+        "on": 50,
+        "name": "ix_import_links_live_transaction",
+        "sql": "CREATE INDEX ix_import_links_live_transaction\n  ON transaction_import_links(transaction_id)\n  WHERE deleted_at IS NULL;",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 54,
+      "references": [
+        50
+      ],
+      "type": "index",
+      "data": {
+        "on": 50,
+        "name": "ix_import_links_live_fingerprint",
+        "sql": "CREATE INDEX ix_import_links_live_fingerprint\n  ON transaction_import_links(content_fingerprint_hash, transaction_id)\n  WHERE deleted_at IS NULL;",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 55,
+      "references": [
+        50
+      ],
+      "type": "index",
+      "data": {
+        "on": 50,
+        "name": "ix_import_links_changes",
+        "sql": "CREATE INDEX ix_import_links_changes\n  ON transaction_import_links(updated_at, id);",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 56,
+      "references": [
+        18
+      ],
+      "type": "table",
+      "data": {
+        "name": "transaction_attachments",
+        "was_declared_in_moor": true,
+        "columns": [
+          {
+            "name": "id",
+            "getter_name": "id",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL PRIMARY KEY CHECK (length(id) = 36 AND substr(id, 15, 1) = '7' AND substr(id, 20, 1) IN ('8', '9', 'a', 'b'))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [
+              "primary-key"
+            ]
+          },
+          {
+            "name": "transaction_id",
+            "getter_name": "transactionId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL REFERENCES transactions(id) ON DELETE RESTRICT",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [
+              {
+                "foreign_key": {
+                  "to": {
+                    "table": "transactions",
+                    "column": "id"
+                  },
+                  "initially_deferred": false,
+                  "on_update": null,
+                  "on_delete": "restrict"
+                }
+              }
+            ]
+          },
+          {
+            "name": "original_name",
+            "getter_name": "originalName",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (length(original_name) <= 255)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "media_type",
+            "getter_name": "mediaType",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (length(media_type) BETWEEN 3 AND 127)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "byte_length",
+            "getter_name": "byteLength",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (byte_length > 0)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "sha256",
+            "getter_name": "sha256",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (length(sha256) = 64 AND sha256 NOT GLOB '*[^0-9a-f]*')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "width_px",
+            "getter_name": "widthPx",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (width_px > 0)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "height_px",
+            "getter_name": "heightPx",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (height_px > 0)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "sort_order",
+            "getter_name": "sortOrder",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 0",
+            "default_dart": "const CustomExpression('0')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "purged_at",
+            "getter_name": "purgedAt",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "created_at",
+            "getter_name": "createdAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (created_at >= 0)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "updated_at",
+            "getter_name": "updatedAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (updated_at >= created_at)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "deleted_at",
+            "getter_name": "deletedAt",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "CHECK (deleted_at IS NULL OR (deleted_at >= created_at AND updated_at >= deleted_at))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "revision",
+            "getter_name": "revision",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 1 CHECK (revision >= 1)",
+            "default_dart": "const CustomExpression('1')",
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ],
+        "is_virtual": false,
+        "without_rowid": false,
+        "constraints": [
+          "CHECK (purged_at IS NULL OR (deleted_at IS NOT NULL AND purged_at >= deleted_at AND purged_at <= updated_at))"
+        ],
+        "strict": true
+      }
+    },
+    {
+      "id": 57,
+      "references": [
+        56
+      ],
+      "type": "index",
+      "data": {
+        "on": 56,
+        "name": "ux_attachment_live_transaction_blob",
+        "sql": "CREATE UNIQUE INDEX ux_attachment_live_transaction_blob\n  ON transaction_attachments(transaction_id, sha256)\n  WHERE deleted_at IS NULL;",
+        "unique": true,
+        "columns": []
+      }
+    },
+    {
+      "id": 58,
+      "references": [
+        56
+      ],
+      "type": "index",
+      "data": {
+        "on": 56,
+        "name": "ix_attachment_live_transaction",
+        "sql": "CREATE INDEX ix_attachment_live_transaction\n  ON transaction_attachments(transaction_id, sort_order, id)\n  WHERE deleted_at IS NULL;",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 59,
+      "references": [
+        56
+      ],
+      "type": "index",
+      "data": {
+        "on": 56,
+        "name": "ix_attachment_retained_blob",
+        "sql": "CREATE INDEX ix_attachment_retained_blob\n  ON transaction_attachments(sha256) WHERE purged_at IS NULL;",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 60,
+      "references": [
+        56
+      ],
+      "type": "index",
+      "data": {
+        "on": 56,
+        "name": "ix_attachments_changes",
+        "sql": "CREATE INDEX ix_attachments_changes\n  ON transaction_attachments(updated_at, id);",
+        "unique": false,
+        "columns": []
+      }
+    }
+  ],
+  "fixed_sql": [
+    {
+      "name": "accounts",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE TABLE IF NOT EXISTS \"accounts\" (\"id\" TEXT NOT NULL PRIMARY KEY CHECK (length(id) = 36 AND substr(id, 15, 1) = '7' AND substr(id, 20, 1) IN ('8', '9', 'a', 'b')), \"name\" TEXT NOT NULL CHECK (length(trim(name)) BETWEEN 1 AND 64), \"name_key\" TEXT NOT NULL CHECK (length(name_key) > 0), \"kind\" TEXT NOT NULL DEFAULT 'leaf' CHECK (kind IN ('leaf', 'group')), \"parent_id\" TEXT REFERENCES accounts(id) ON DELETE RESTRICT, \"account_type\" TEXT NOT NULL CHECK (account_type IN ('cash', 'bank', 'credit_card', 'investment', 'receivable', 'payable', 'other')), \"nature\" TEXT NOT NULL CHECK (nature IN ('asset', 'liability')), \"currency_code\" TEXT CHECK (currency_code IS NULL OR (length(currency_code) = 3 AND currency_code NOT GLOB '*[^A-Z]*')), \"icon_key\" TEXT NOT NULL DEFAULT 'wallet', \"color_argb\" INTEGER NOT NULL DEFAULT 4283215696 CHECK (color_argb BETWEEN 0 AND 4294967295), \"sort_order\" INTEGER NOT NULL DEFAULT 0, \"is_hidden\" INTEGER NOT NULL DEFAULT 0 CHECK (is_hidden IN (0, 1)), \"include_in_statistics\" INTEGER NOT NULL DEFAULT 1 CHECK (include_in_statistics IN (0, 1)), \"note\" TEXT NOT NULL DEFAULT '' CHECK (length(note) <= 1000), \"statement_day\" INTEGER CHECK (statement_day BETWEEN 1 AND 31), \"credit_limit_minor\" INTEGER CHECK (credit_limit_minor >= 0), \"reconciled_until_at\" INTEGER CHECK (reconciled_until_at >= 0), \"created_at\" INTEGER NOT NULL CHECK (created_at >= 0), \"updated_at\" INTEGER NOT NULL CHECK (updated_at >= created_at), \"deleted_at\" INTEGER CHECK (deleted_at IS NULL OR (deleted_at >= created_at AND updated_at >= deleted_at)), \"revision\" INTEGER NOT NULL DEFAULT 1 CHECK (revision >= 1), UNIQUE (id, currency_code), CHECK (parent_id IS NULL OR parent_id <> id), CHECK ((kind = 'leaf' AND currency_code IS NOT NULL) OR (kind = 'group' AND currency_code IS NULL AND parent_id IS NULL))) STRICT;"
+        }
+      ]
+    },
+    {
+      "name": "ux_accounts_live_name",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE UNIQUE INDEX ux_accounts_live_name ON accounts (COALESCE(parent_id, ''), name_key) WHERE deleted_at IS NULL"
+        }
+      ]
+    },
+    {
+      "name": "ix_accounts_live_order",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX ix_accounts_live_order ON accounts (parent_id, sort_order, id) WHERE deleted_at IS NULL"
+        }
+      ]
+    },
+    {
+      "name": "transaction_categories",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE TABLE IF NOT EXISTS \"transaction_categories\" (\"id\" TEXT NOT NULL PRIMARY KEY CHECK (length(id) = 36 AND substr(id, 15, 1) = '7' AND substr(id, 20, 1) IN ('8', '9', 'a', 'b')), \"kind\" TEXT NOT NULL CHECK (kind IN ('income', 'expense', 'transfer')), \"level\" INTEGER NOT NULL CHECK (level IN (1, 2)), \"parent_id\" TEXT, \"name\" TEXT NOT NULL CHECK (length(trim(name)) BETWEEN 1 AND 64), \"name_key\" TEXT NOT NULL CHECK (length(name_key) > 0), \"icon_key\" TEXT NOT NULL DEFAULT 'category', \"color_argb\" INTEGER NOT NULL DEFAULT 4283215696 CHECK (color_argb BETWEEN 0 AND 4294967295), \"sort_order\" INTEGER NOT NULL DEFAULT 0, \"is_hidden\" INTEGER NOT NULL DEFAULT 0 CHECK (is_hidden IN (0, 1)), \"note\" TEXT NOT NULL DEFAULT '' CHECK (length(note) <= 1000), \"created_at\" INTEGER NOT NULL CHECK (created_at >= 0), \"updated_at\" INTEGER NOT NULL CHECK (updated_at >= created_at), \"deleted_at\" INTEGER CHECK (deleted_at IS NULL OR (deleted_at >= created_at AND updated_at >= deleted_at)), \"revision\" INTEGER NOT NULL DEFAULT 1 CHECK (revision >= 1), UNIQUE (id, kind), FOREIGN KEY (parent_id, kind) REFERENCES transaction_categories(id, kind) ON DELETE RESTRICT, CHECK ((level = 1 AND parent_id IS NULL) OR (level = 2 AND parent_id IS NOT NULL AND parent_id <> id))) STRICT;"
+        }
+      ]
+    },
+    {
+      "name": "ux_categories_live_name",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE UNIQUE INDEX ux_categories_live_name ON transaction_categories (kind, COALESCE(parent_id, ''), name_key) WHERE deleted_at IS NULL"
+        }
+      ]
+    },
+    {
+      "name": "ix_categories_live_tree",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX ix_categories_live_tree ON transaction_categories (kind, parent_id, sort_order, id) WHERE deleted_at IS NULL"
+        }
+      ]
+    },
+    {
+      "name": "exchange_rates",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE TABLE IF NOT EXISTS \"exchange_rates\" (\"id\" TEXT NOT NULL PRIMARY KEY CHECK (length(id) = 36 AND substr(id, 15, 1) = '7' AND substr(id, 20, 1) IN ('8', '9', 'a', 'b')), \"base_currency\" TEXT NOT NULL CHECK (length(base_currency) = 3 AND base_currency NOT GLOB '*[^A-Z]*'), \"quote_currency\" TEXT NOT NULL CHECK (length(quote_currency) = 3 AND quote_currency NOT GLOB '*[^A-Z]*'), \"numerator\" INTEGER NOT NULL CHECK (numerator > 0), \"denominator\" INTEGER NOT NULL CHECK (denominator > 0), \"quoted_at\" INTEGER NOT NULL CHECK (quoted_at >= 0), \"source\" TEXT NOT NULL CHECK (source IN ('manual', 'provider')), \"source_ref\" TEXT, \"note\" TEXT NOT NULL DEFAULT '' CHECK (length(note) <= 1000), \"created_at\" INTEGER NOT NULL CHECK (created_at >= 0), \"updated_at\" INTEGER NOT NULL CHECK (updated_at >= created_at), \"deleted_at\" INTEGER CHECK (deleted_at IS NULL OR (deleted_at >= created_at AND updated_at >= deleted_at)), \"revision\" INTEGER NOT NULL DEFAULT 1 CHECK (revision >= 1), CHECK (base_currency <> quote_currency)) STRICT;"
+        }
+      ]
+    },
+    {
+      "name": "ix_rates_live_pair_time",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX ix_rates_live_pair_time ON exchange_rates (base_currency, quote_currency, quoted_at DESC, updated_at DESC, id DESC) WHERE deleted_at IS NULL"
+        }
+      ]
+    },
+    {
+      "name": "app_settings",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE TABLE IF NOT EXISTS \"app_settings\" (\"id\" TEXT NOT NULL PRIMARY KEY CHECK (length(id) = 36 AND substr(id, 15, 1) = '7' AND substr(id, 20, 1) IN ('8', '9', 'a', 'b')), \"setting_key\" TEXT NOT NULL CHECK (length(setting_key) BETWEEN 1 AND 128), \"value_json\" TEXT NOT NULL, \"value_version\" INTEGER NOT NULL DEFAULT 1 CHECK (value_version >= 1), \"created_at\" INTEGER NOT NULL CHECK (created_at >= 0), \"updated_at\" INTEGER NOT NULL CHECK (updated_at >= created_at), \"deleted_at\" INTEGER CHECK (deleted_at IS NULL OR (deleted_at >= created_at AND updated_at >= deleted_at)), \"revision\" INTEGER NOT NULL DEFAULT 1 CHECK (revision >= 1)) STRICT;"
+        }
+      ]
+    },
+    {
+      "name": "ux_settings_live_key",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE UNIQUE INDEX ux_settings_live_key ON app_settings (setting_key) WHERE deleted_at IS NULL"
+        }
+      ]
+    },
+    {
+      "name": "tags",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE TABLE IF NOT EXISTS \"tags\" (\"id\" TEXT NOT NULL PRIMARY KEY CHECK (length(id) = 36 AND substr(id, 15, 1) = '7' AND substr(id, 20, 1) IN ('8', '9', 'a', 'b')), \"name\" TEXT NOT NULL CHECK (length(trim(name)) BETWEEN 1 AND 64), \"name_key\" TEXT NOT NULL CHECK (length(name_key) > 0), \"sort_order\" INTEGER NOT NULL DEFAULT 0, \"is_hidden\" INTEGER NOT NULL DEFAULT 0 CHECK (is_hidden IN (0, 1)), \"created_at\" INTEGER NOT NULL CHECK (created_at >= 0), \"updated_at\" INTEGER NOT NULL CHECK (updated_at >= created_at), \"deleted_at\" INTEGER CHECK (deleted_at IS NULL OR (deleted_at >= created_at AND updated_at >= deleted_at)), \"revision\" INTEGER NOT NULL DEFAULT 1 CHECK (revision >= 1)) STRICT;"
+        }
+      ]
+    },
+    {
+      "name": "ux_tags_live_name",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE UNIQUE INDEX ux_tags_live_name ON tags (name_key) WHERE deleted_at IS NULL"
+        }
+      ]
+    },
+    {
+      "name": "templates",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE TABLE IF NOT EXISTS \"templates\" (\"id\" TEXT NOT NULL PRIMARY KEY CHECK (length(id) = 36 AND substr(id, 15, 1) = '7' AND substr(id, 20, 1) IN ('8', '9', 'a', 'b')), \"name\" TEXT NOT NULL CHECK (length(trim(name)) BETWEEN 1 AND 64), \"template_kind\" TEXT NOT NULL CHECK (template_kind IN ('normal', 'scheduled')), \"transaction_kind\" TEXT NOT NULL CHECK (transaction_kind IN ('income', 'expense', 'transfer')), \"account_id\" TEXT NOT NULL, \"currency_code\" TEXT NOT NULL, \"amount_minor\" INTEGER NOT NULL CHECK (amount_minor BETWEEN -999999999999999 AND 999999999999999), \"counter_account_id\" TEXT, \"counter_currency_code\" TEXT, \"counter_amount_minor\" INTEGER, \"category_id\" TEXT NOT NULL REFERENCES transaction_categories(id) ON DELETE RESTRICT, \"note\" TEXT NOT NULL DEFAULT '' CHECK (length(note) <= 1000), \"sort_order\" INTEGER NOT NULL DEFAULT 0, \"is_hidden\" INTEGER NOT NULL DEFAULT 0 CHECK (is_hidden IN (0, 1)), \"schedule_enabled\" INTEGER NOT NULL DEFAULT 0 CHECK (schedule_enabled IN (0, 1)), \"schedule_rule_json\" TEXT, \"schedule_timezone\" TEXT, \"starts_at\" INTEGER CHECK (starts_at >= 0), \"ends_at\" INTEGER CHECK (ends_at >= 0), \"rule_version\" INTEGER NOT NULL DEFAULT 1 CHECK (rule_version >= 1), \"scanned_through_local_date\" TEXT, \"created_at\" INTEGER NOT NULL CHECK (created_at >= 0), \"updated_at\" INTEGER NOT NULL CHECK (updated_at >= created_at), \"deleted_at\" INTEGER CHECK (deleted_at IS NULL OR (deleted_at >= created_at AND updated_at >= deleted_at)), \"revision\" INTEGER NOT NULL DEFAULT 1 CHECK (revision >= 1), FOREIGN KEY (account_id, currency_code) REFERENCES accounts(id, currency_code) ON DELETE RESTRICT, FOREIGN KEY (counter_account_id, counter_currency_code) REFERENCES accounts(id, currency_code) ON DELETE RESTRICT, CHECK ((transaction_kind IN ('income', 'expense') AND counter_account_id IS NULL AND counter_currency_code IS NULL AND counter_amount_minor IS NULL) OR (transaction_kind = 'transfer' AND amount_minor >= 0 AND counter_account_id IS NOT NULL AND counter_account_id <> account_id AND counter_currency_code IS NOT NULL AND counter_amount_minor IS NOT NULL AND counter_amount_minor BETWEEN 0 AND 999999999999999 AND (currency_code <> counter_currency_code OR amount_minor = counter_amount_minor))), CHECK (ends_at IS NULL OR (starts_at IS NOT NULL AND ends_at >= starts_at)), CHECK ((template_kind = 'normal' AND schedule_enabled = 0 AND schedule_rule_json IS NULL AND schedule_timezone IS NULL AND starts_at IS NULL AND ends_at IS NULL AND scanned_through_local_date IS NULL) OR (template_kind = 'scheduled' AND schedule_rule_json IS NOT NULL AND schedule_timezone IS NOT NULL AND starts_at IS NOT NULL))) STRICT;"
+        }
+      ]
+    },
+    {
+      "name": "ix_templates_live_account",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX ix_templates_live_account ON templates (account_id) WHERE deleted_at IS NULL"
+        }
+      ]
+    },
+    {
+      "name": "ix_templates_live_counter",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX ix_templates_live_counter ON templates (counter_account_id) WHERE deleted_at IS NULL AND counter_account_id IS NOT NULL"
+        }
+      ]
+    },
+    {
+      "name": "ix_templates_live_category",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX ix_templates_live_category ON templates (category_id) WHERE deleted_at IS NULL"
+        }
+      ]
+    },
+    {
+      "name": "scheduled_occurrences",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE TABLE IF NOT EXISTS \"scheduled_occurrences\" (\"id\" TEXT NOT NULL PRIMARY KEY CHECK (length(id) = 36 AND substr(id, 15, 1) = '7' AND substr(id, 20, 1) IN ('8', '9', 'a', 'b')), \"template_id\" TEXT NOT NULL REFERENCES templates(id) ON DELETE RESTRICT, \"scheduled_local_date\" TEXT NOT NULL CHECK (length(scheduled_local_date) = 10), \"slot_key\" TEXT NOT NULL DEFAULT 'main' CHECK (length(slot_key) > 0), \"scheduled_at\" INTEGER NOT NULL CHECK (scheduled_at >= 0), \"timezone_name\" TEXT NOT NULL, \"rule_version\" INTEGER NOT NULL CHECK (rule_version >= 1), \"status\" TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'applied', 'skipped', 'failed', 'cancelled')), \"attempt_count\" INTEGER NOT NULL DEFAULT 0 CHECK (attempt_count >= 0), \"last_error_code\" TEXT, \"created_at\" INTEGER NOT NULL CHECK (created_at >= 0), \"updated_at\" INTEGER NOT NULL CHECK (updated_at >= created_at), \"deleted_at\" INTEGER CHECK (deleted_at IS NULL OR (deleted_at >= created_at AND updated_at >= deleted_at)), \"revision\" INTEGER NOT NULL DEFAULT 1 CHECK (revision >= 1), UNIQUE (template_id, scheduled_local_date, slot_key)) STRICT;"
+        }
+      ]
+    },
+    {
+      "name": "ix_occurrences_due",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX ix_occurrences_due ON scheduled_occurrences (status, scheduled_at) WHERE deleted_at IS NULL AND status IN ('pending', 'failed')"
+        }
+      ]
+    },
+    {
+      "name": "transactions",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE TABLE IF NOT EXISTS \"transactions\" (\"id\" TEXT NOT NULL PRIMARY KEY CHECK (length(id) = 36 AND substr(id, 15, 1) = '7' AND substr(id, 20, 1) IN ('8', '9', 'a', 'b')), \"kind\" TEXT NOT NULL CHECK (kind IN ('opening', 'income', 'expense', 'transfer')), \"account_id\" TEXT NOT NULL, \"currency_code\" TEXT NOT NULL, \"amount_minor\" INTEGER NOT NULL CHECK (amount_minor BETWEEN -999999999999999 AND 999999999999999), \"counter_account_id\" TEXT, \"counter_currency_code\" TEXT, \"counter_amount_minor\" INTEGER, \"category_id\" TEXT REFERENCES transaction_categories(id) ON DELETE RESTRICT, \"occurred_at\" INTEGER NOT NULL CHECK (occurred_at >= 0), \"utc_offset_minutes\" INTEGER NOT NULL CHECK (utc_offset_minutes BETWEEN -840 AND 840), \"note\" TEXT NOT NULL DEFAULT '' CHECK (length(note) <= 1000), \"hide_amount\" INTEGER NOT NULL DEFAULT 0 CHECK (hide_amount IN (0, 1)), \"scheduled_occurrence_id\" TEXT REFERENCES scheduled_occurrences(id) ON DELETE RESTRICT, \"creation_hash\" TEXT NOT NULL CHECK (length(creation_hash) = 64), \"created_at\" INTEGER NOT NULL CHECK (created_at >= 0), \"updated_at\" INTEGER NOT NULL CHECK (updated_at >= created_at), \"deleted_at\" INTEGER CHECK (deleted_at IS NULL OR (deleted_at >= created_at AND updated_at >= deleted_at)), \"revision\" INTEGER NOT NULL DEFAULT 1 CHECK (revision >= 1), FOREIGN KEY (account_id, currency_code) REFERENCES accounts(id, currency_code) ON DELETE RESTRICT, FOREIGN KEY (counter_account_id, counter_currency_code) REFERENCES accounts(id, currency_code) ON DELETE RESTRICT, CHECK ((kind = 'opening' AND category_id IS NULL AND scheduled_occurrence_id IS NULL) OR (kind IN ('income', 'expense', 'transfer') AND category_id IS NOT NULL)), CHECK ((kind IN ('opening', 'income', 'expense') AND counter_account_id IS NULL AND counter_currency_code IS NULL AND counter_amount_minor IS NULL) OR (kind = 'transfer' AND amount_minor >= 0 AND counter_account_id IS NOT NULL AND counter_account_id <> account_id AND counter_currency_code IS NOT NULL AND counter_amount_minor IS NOT NULL AND counter_amount_minor BETWEEN 0 AND 999999999999999 AND (currency_code <> counter_currency_code OR amount_minor = counter_amount_minor)))) STRICT;"
+        }
+      ]
+    },
+    {
+      "name": "ix_tx_live_time",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX ix_tx_live_time ON transactions (occurred_at DESC, id DESC) WHERE deleted_at IS NULL"
+        }
+      ]
+    },
+    {
+      "name": "ix_tx_live_account_time",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX ix_tx_live_account_time ON transactions (account_id, occurred_at DESC, id DESC) WHERE deleted_at IS NULL"
+        }
+      ]
+    },
+    {
+      "name": "ix_tx_live_counter_time",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX ix_tx_live_counter_time ON transactions (counter_account_id, occurred_at DESC, id DESC) WHERE deleted_at IS NULL AND counter_account_id IS NOT NULL"
+        }
+      ]
+    },
+    {
+      "name": "ix_tx_live_category_time",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX ix_tx_live_category_time ON transactions (category_id, occurred_at DESC, id DESC) WHERE deleted_at IS NULL AND category_id IS NOT NULL"
+        }
+      ]
+    },
+    {
+      "name": "ix_tx_live_kind_time",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX ix_tx_live_kind_time ON transactions (kind, occurred_at DESC, id DESC) WHERE deleted_at IS NULL"
+        }
+      ]
+    },
+    {
+      "name": "ux_tx_opening_account",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE UNIQUE INDEX ux_tx_opening_account ON transactions (account_id) WHERE kind = 'opening'"
+        }
+      ]
+    },
+    {
+      "name": "ux_tx_occurrence",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE UNIQUE INDEX ux_tx_occurrence ON transactions (scheduled_occurrence_id) WHERE scheduled_occurrence_id IS NOT NULL"
+        }
+      ]
+    },
+    {
+      "name": "transaction_tags",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE TABLE IF NOT EXISTS \"transaction_tags\" (\"id\" TEXT NOT NULL PRIMARY KEY CHECK (length(id) = 36 AND substr(id, 15, 1) = '7' AND substr(id, 20, 1) IN ('8', '9', 'a', 'b')), \"transaction_id\" TEXT NOT NULL REFERENCES transactions(id) ON DELETE RESTRICT, \"tag_id\" TEXT NOT NULL REFERENCES tags(id) ON DELETE RESTRICT, \"created_at\" INTEGER NOT NULL CHECK (created_at >= 0), \"updated_at\" INTEGER NOT NULL CHECK (updated_at >= created_at), \"deleted_at\" INTEGER CHECK (deleted_at IS NULL OR (deleted_at >= created_at AND updated_at >= deleted_at)), \"revision\" INTEGER NOT NULL DEFAULT 1 CHECK (revision >= 1)) STRICT;"
+        }
+      ]
+    },
+    {
+      "name": "ux_tx_tags_live_pair",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE UNIQUE INDEX ux_tx_tags_live_pair ON transaction_tags (transaction_id, tag_id) WHERE deleted_at IS NULL"
+        }
+      ]
+    },
+    {
+      "name": "ix_tx_tags_live_tag",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX ix_tx_tags_live_tag ON transaction_tags (tag_id, transaction_id) WHERE deleted_at IS NULL"
+        }
+      ]
+    },
+    {
+      "name": "template_tags",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE TABLE IF NOT EXISTS \"template_tags\" (\"id\" TEXT NOT NULL PRIMARY KEY CHECK (length(id) = 36 AND substr(id, 15, 1) = '7' AND substr(id, 20, 1) IN ('8', '9', 'a', 'b')), \"template_id\" TEXT NOT NULL REFERENCES templates(id) ON DELETE RESTRICT, \"tag_id\" TEXT NOT NULL REFERENCES tags(id) ON DELETE RESTRICT, \"created_at\" INTEGER NOT NULL CHECK (created_at >= 0), \"updated_at\" INTEGER NOT NULL CHECK (updated_at >= created_at), \"deleted_at\" INTEGER CHECK (deleted_at IS NULL OR (deleted_at >= created_at AND updated_at >= deleted_at)), \"revision\" INTEGER NOT NULL DEFAULT 1 CHECK (revision >= 1)) STRICT;"
+        }
+      ]
+    },
+    {
+      "name": "ux_template_tags_live_pair",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE UNIQUE INDEX ux_template_tags_live_pair ON template_tags (template_id, tag_id) WHERE deleted_at IS NULL"
+        }
+      ]
+    },
+    {
+      "name": "ix_template_tags_live_tag",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX ix_template_tags_live_tag ON template_tags (tag_id, template_id) WHERE deleted_at IS NULL"
+        }
+      ]
+    },
+    {
+      "name": "account_balance_projections",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE TABLE IF NOT EXISTS \"account_balance_projections\" (\"account_id\" TEXT NOT NULL PRIMARY KEY REFERENCES accounts(id) ON DELETE RESTRICT, \"balance_minor\" INTEGER NOT NULL DEFAULT 0, \"calculated_at\" INTEGER NOT NULL CHECK (calculated_at >= 0)) STRICT;"
+        }
+      ]
+    },
+    {
+      "name": "account_postings",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE VIEW account_postings AS SELECT id AS transaction_id, account_id, currency_code, occurred_at, kind, CASE kind WHEN 'expense' THEN -amount_minor WHEN 'transfer' THEN -amount_minor ELSE amount_minor END AS delta_minor, 'primary' AS leg FROM transactions WHERE deleted_at IS NULL UNION ALL SELECT id AS transaction_id, counter_account_id AS account_id, counter_currency_code AS currency_code, occurred_at, kind, counter_amount_minor AS delta_minor, 'counter' AS leg FROM transactions WHERE deleted_at IS NULL AND kind = 'transfer'"
+        }
+      ]
+    },
+    {
+      "name": "ix_accounts_changes",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX ix_accounts_changes ON accounts (updated_at, id)"
+        }
+      ]
+    },
+    {
+      "name": "ix_transaction_categories_changes",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX ix_transaction_categories_changes ON transaction_categories (updated_at, id)"
+        }
+      ]
+    },
+    {
+      "name": "ix_exchange_rates_changes",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX ix_exchange_rates_changes ON exchange_rates (updated_at, id)"
+        }
+      ]
+    },
+    {
+      "name": "ix_app_settings_changes",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX ix_app_settings_changes ON app_settings (updated_at, id)"
+        }
+      ]
+    },
+    {
+      "name": "ix_tags_changes",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX ix_tags_changes ON tags (updated_at, id)"
+        }
+      ]
+    },
+    {
+      "name": "ix_templates_changes",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX ix_templates_changes ON templates (updated_at, id)"
+        }
+      ]
+    },
+    {
+      "name": "ix_scheduled_occurrences_changes",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX ix_scheduled_occurrences_changes ON scheduled_occurrences (updated_at, id)"
+        }
+      ]
+    },
+    {
+      "name": "ix_transactions_changes",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX ix_transactions_changes ON transactions (updated_at, id)"
+        }
+      ]
+    },
+    {
+      "name": "ix_transaction_tags_changes",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX ix_transaction_tags_changes ON transaction_tags (updated_at, id)"
+        }
+      ]
+    },
+    {
+      "name": "ix_template_tags_changes",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX ix_template_tags_changes ON template_tags (updated_at, id)"
+        }
+      ]
+    },
+    {
+      "name": "import_presets",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE TABLE IF NOT EXISTS \"import_presets\" (\"id\" TEXT NOT NULL PRIMARY KEY CHECK (length(id) = 36 AND substr(id, 15, 1) = '7' AND substr(id, 20, 1) IN ('8', '9', 'a', 'b')), \"name\" TEXT NOT NULL CHECK (length(trim(name)) BETWEEN 1 AND 64), \"name_key\" TEXT NOT NULL CHECK (length(name_key) > 0), \"source_format\" TEXT NOT NULL CHECK (length(source_format) BETWEEN 1 AND 64), \"config_version\" INTEGER NOT NULL CHECK (config_version >= 1), \"config_json\" TEXT NOT NULL CHECK (length(config_json) BETWEEN 2 AND 65536), \"created_at\" INTEGER NOT NULL CHECK (created_at >= 0), \"updated_at\" INTEGER NOT NULL CHECK (updated_at >= created_at), \"deleted_at\" INTEGER CHECK (deleted_at IS NULL OR (deleted_at >= created_at AND updated_at >= deleted_at)), \"revision\" INTEGER NOT NULL DEFAULT 1 CHECK (revision >= 1)) STRICT;"
+        }
+      ]
+    },
+    {
+      "name": "ux_import_presets_live_name",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE UNIQUE INDEX ux_import_presets_live_name ON import_presets (name_key) WHERE deleted_at IS NULL"
+        }
+      ]
+    },
+    {
+      "name": "ix_import_presets_changes",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX ix_import_presets_changes ON import_presets (updated_at, id)"
+        }
+      ]
+    },
+    {
+      "name": "import_batches",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE TABLE IF NOT EXISTS \"import_batches\" (\"id\" TEXT NOT NULL PRIMARY KEY CHECK (length(id) = 36 AND substr(id, 15, 1) = '7' AND substr(id, 20, 1) IN ('8', '9', 'a', 'b')), \"source_format\" TEXT NOT NULL CHECK (length(source_format) BETWEEN 1 AND 64), \"parser_version\" INTEGER NOT NULL CHECK (parser_version >= 1), \"normalization_version\" INTEGER NOT NULL CHECK (normalization_version >= 1), \"source_file_sha256\" TEXT NOT NULL CHECK (length(source_file_sha256) = 64 AND source_file_sha256 NOT GLOB '*[^0-9a-f]*'), \"source_file_bytes\" INTEGER NOT NULL CHECK (source_file_bytes > 0), \"source_file_name\" TEXT CHECK (source_file_name IS NULL OR length(source_file_name) BETWEEN 1 AND 255), \"source_encoding\" TEXT NOT NULL CHECK (length(source_encoding) BETWEEN 1 AND 32), \"source_timezone\" TEXT NOT NULL CHECK (length(source_timezone) BETWEEN 1 AND 64), \"configuration_json\" TEXT NOT NULL CHECK (length(configuration_json) BETWEEN 2 AND 262144), \"status\" TEXT NOT NULL CHECK (status IN ('committed', 'reverted')), \"source_row_count\" INTEGER NOT NULL CHECK (source_row_count >= 1), \"created_transaction_count\" INTEGER NOT NULL CHECK (created_transaction_count >= 0), \"linked_existing_transaction_count\" INTEGER NOT NULL CHECK (linked_existing_transaction_count >= 0), \"emitted_transaction_count\" INTEGER NOT NULL CHECK (emitted_transaction_count = created_transaction_count + linked_existing_transaction_count), \"skipped_source_row_count\" INTEGER NOT NULL CHECK (skipped_source_row_count >= 0), \"excluded_source_row_count\" INTEGER NOT NULL CHECK (excluded_source_row_count >= 0), \"created_at\" INTEGER NOT NULL CHECK (created_at >= 0), \"updated_at\" INTEGER NOT NULL CHECK (updated_at >= created_at), \"deleted_at\" INTEGER CHECK (deleted_at IS NULL OR (deleted_at >= created_at AND updated_at >= deleted_at)), \"revision\" INTEGER NOT NULL DEFAULT 1 CHECK (revision >= 1)) STRICT;"
+        }
+      ]
+    },
+    {
+      "name": "ix_import_batches_file",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX ix_import_batches_file ON import_batches (source_file_sha256, created_at DESC, id DESC)"
+        }
+      ]
+    },
+    {
+      "name": "ix_import_batches_changes",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX ix_import_batches_changes ON import_batches (updated_at, id)"
+        }
+      ]
+    },
+    {
+      "name": "transaction_import_links",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE TABLE IF NOT EXISTS \"transaction_import_links\" (\"id\" TEXT NOT NULL PRIMARY KEY CHECK (length(id) = 36 AND substr(id, 15, 1) = '7' AND substr(id, 20, 1) IN ('8', '9', 'a', 'b')), \"batch_id\" TEXT NOT NULL REFERENCES import_batches(id) ON DELETE RESTRICT, \"transaction_id\" TEXT NOT NULL REFERENCES transactions(id) ON DELETE RESTRICT, \"source_identity_hash\" TEXT NOT NULL CHECK (length(source_identity_hash) = 64 AND source_identity_hash NOT GLOB '*[^0-9a-f]*'), \"effect_key\" TEXT NOT NULL CHECK (length(effect_key) BETWEEN 1 AND 32), \"content_fingerprint_hash\" TEXT NOT NULL CHECK (length(content_fingerprint_hash) = 64 AND content_fingerprint_hash NOT GLOB '*[^0-9a-f]*'), \"created_transaction\" INTEGER NOT NULL CHECK (created_transaction IN (0, 1)), \"created_at\" INTEGER NOT NULL CHECK (created_at >= 0), \"updated_at\" INTEGER NOT NULL CHECK (updated_at >= created_at), \"deleted_at\" INTEGER CHECK (deleted_at IS NULL OR (deleted_at >= created_at AND updated_at >= deleted_at)), \"revision\" INTEGER NOT NULL DEFAULT 1 CHECK (revision >= 1)) STRICT;"
+        }
+      ]
+    },
+    {
+      "name": "ux_import_links_live_identity",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE UNIQUE INDEX ux_import_links_live_identity ON transaction_import_links (source_identity_hash, effect_key) WHERE deleted_at IS NULL"
+        }
+      ]
+    },
+    {
+      "name": "ix_import_links_live_batch",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX ix_import_links_live_batch ON transaction_import_links (batch_id, transaction_id) WHERE deleted_at IS NULL"
+        }
+      ]
+    },
+    {
+      "name": "ix_import_links_live_transaction",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX ix_import_links_live_transaction ON transaction_import_links (transaction_id) WHERE deleted_at IS NULL"
+        }
+      ]
+    },
+    {
+      "name": "ix_import_links_live_fingerprint",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX ix_import_links_live_fingerprint ON transaction_import_links (content_fingerprint_hash, transaction_id) WHERE deleted_at IS NULL"
+        }
+      ]
+    },
+    {
+      "name": "ix_import_links_changes",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX ix_import_links_changes ON transaction_import_links (updated_at, id)"
+        }
+      ]
+    },
+    {
+      "name": "transaction_attachments",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE TABLE IF NOT EXISTS \"transaction_attachments\" (\"id\" TEXT NOT NULL PRIMARY KEY CHECK (length(id) = 36 AND substr(id, 15, 1) = '7' AND substr(id, 20, 1) IN ('8', '9', 'a', 'b')), \"transaction_id\" TEXT NOT NULL REFERENCES transactions(id) ON DELETE RESTRICT, \"original_name\" TEXT NOT NULL CHECK (length(original_name) <= 255), \"media_type\" TEXT NOT NULL CHECK (length(media_type) BETWEEN 3 AND 127), \"byte_length\" INTEGER NOT NULL CHECK (byte_length > 0), \"sha256\" TEXT NOT NULL CHECK (length(sha256) = 64 AND sha256 NOT GLOB '*[^0-9a-f]*'), \"width_px\" INTEGER NOT NULL CHECK (width_px > 0), \"height_px\" INTEGER NOT NULL CHECK (height_px > 0), \"sort_order\" INTEGER NOT NULL DEFAULT 0, \"purged_at\" INTEGER, \"created_at\" INTEGER NOT NULL CHECK (created_at >= 0), \"updated_at\" INTEGER NOT NULL CHECK (updated_at >= created_at), \"deleted_at\" INTEGER CHECK (deleted_at IS NULL OR (deleted_at >= created_at AND updated_at >= deleted_at)), \"revision\" INTEGER NOT NULL DEFAULT 1 CHECK (revision >= 1), CHECK (purged_at IS NULL OR (deleted_at IS NOT NULL AND purged_at >= deleted_at AND purged_at <= updated_at))) STRICT;"
+        }
+      ]
+    },
+    {
+      "name": "ux_attachment_live_transaction_blob",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE UNIQUE INDEX ux_attachment_live_transaction_blob ON transaction_attachments (transaction_id, sha256) WHERE deleted_at IS NULL"
+        }
+      ]
+    },
+    {
+      "name": "ix_attachment_live_transaction",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX ix_attachment_live_transaction ON transaction_attachments (transaction_id, sort_order, id) WHERE deleted_at IS NULL"
+        }
+      ]
+    },
+    {
+      "name": "ix_attachment_retained_blob",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX ix_attachment_retained_blob ON transaction_attachments (sha256) WHERE purged_at IS NULL"
+        }
+      ]
+    },
+    {
+      "name": "ix_attachments_changes",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX ix_attachments_changes ON transaction_attachments (updated_at, id)"
+        }
+      ]
+    }
+  ]
+}

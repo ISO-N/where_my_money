@@ -8712,6 +8712,3422 @@ class AccountPostings extends ViewInfo<AccountPostings, AccountPosting>
   };
 }
 
+class ImportPresets extends Table with TableInfo<ImportPresets, ImportPreset> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  ImportPresets(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL PRIMARY KEY CHECK (length(id) = 36 AND substr(id, 15, 1) = \'7\' AND substr(id, 20, 1) IN (\'8\', \'9\', \'a\', \'b\'))',
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL CHECK (length(trim(name)) BETWEEN 1 AND 64)',
+  );
+  static const VerificationMeta _nameKeyMeta = const VerificationMeta(
+    'nameKey',
+  );
+  late final GeneratedColumn<String> nameKey = GeneratedColumn<String>(
+    'name_key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL CHECK (length(name_key) > 0)',
+  );
+  static const VerificationMeta _sourceFormatMeta = const VerificationMeta(
+    'sourceFormat',
+  );
+  late final GeneratedColumn<String> sourceFormat = GeneratedColumn<String>(
+    'source_format',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    $customConstraints:
+        'NOT NULL CHECK (length(source_format) BETWEEN 1 AND 64)',
+  );
+  static const VerificationMeta _configVersionMeta = const VerificationMeta(
+    'configVersion',
+  );
+  late final GeneratedColumn<int> configVersion = GeneratedColumn<int>(
+    'config_version',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL CHECK (config_version >= 1)',
+  );
+  static const VerificationMeta _configJsonMeta = const VerificationMeta(
+    'configJson',
+  );
+  late final GeneratedColumn<String> configJson = GeneratedColumn<String>(
+    'config_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    $customConstraints:
+        'NOT NULL CHECK (length(config_json) BETWEEN 2 AND 65536)',
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  late final GeneratedColumn<int> createdAt = GeneratedColumn<int>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL CHECK (created_at >= 0)',
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  late final GeneratedColumn<int> updatedAt = GeneratedColumn<int>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL CHECK (updated_at >= created_at)',
+  );
+  static const VerificationMeta _deletedAtMeta = const VerificationMeta(
+    'deletedAt',
+  );
+  late final GeneratedColumn<int> deletedAt = GeneratedColumn<int>(
+    'deleted_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    $customConstraints: 'CHECK (deleted_at IS NULL OR (deleted_at >= created_at AND updated_at >= deleted_at))',
+  );
+  static const VerificationMeta _revisionMeta = const VerificationMeta(
+    'revision',
+  );
+  late final GeneratedColumn<int> revision = GeneratedColumn<int>(
+    'revision',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    $customConstraints: 'NOT NULL DEFAULT 1 CHECK (revision >= 1)',
+    defaultValue: const CustomExpression('1'),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    name,
+    nameKey,
+    sourceFormat,
+    configVersion,
+    configJson,
+    createdAt,
+    updatedAt,
+    deletedAt,
+    revision,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'import_presets';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ImportPreset> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('name_key')) {
+      context.handle(
+        _nameKeyMeta,
+        nameKey.isAcceptableOrUnknown(data['name_key']!, _nameKeyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameKeyMeta);
+    }
+    if (data.containsKey('source_format')) {
+      context.handle(
+        _sourceFormatMeta,
+        sourceFormat.isAcceptableOrUnknown(
+          data['source_format']!,
+          _sourceFormatMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_sourceFormatMeta);
+    }
+    if (data.containsKey('config_version')) {
+      context.handle(
+        _configVersionMeta,
+        configVersion.isAcceptableOrUnknown(
+          data['config_version']!,
+          _configVersionMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_configVersionMeta);
+    }
+    if (data.containsKey('config_json')) {
+      context.handle(
+        _configJsonMeta,
+        configJson.isAcceptableOrUnknown(data['config_json']!, _configJsonMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_configJsonMeta);
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    if (data.containsKey('deleted_at')) {
+      context.handle(
+        _deletedAtMeta,
+        deletedAt.isAcceptableOrUnknown(data['deleted_at']!, _deletedAtMeta),
+      );
+    }
+    if (data.containsKey('revision')) {
+      context.handle(
+        _revisionMeta,
+        revision.isAcceptableOrUnknown(data['revision']!, _revisionMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  ImportPreset map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ImportPreset(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      nameKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name_key'],
+      )!,
+      sourceFormat: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}source_format'],
+      )!,
+      configVersion: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}config_version'],
+      )!,
+      configJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}config_json'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}updated_at'],
+      )!,
+      deletedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}deleted_at'],
+      ),
+      revision: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}revision'],
+      )!,
+    );
+  }
+
+  @override
+  ImportPresets createAlias(String alias) {
+    return ImportPresets(attachedDatabase, alias);
+  }
+
+  @override
+  bool get isStrict => true;
+  @override
+  bool get dontWriteConstraints => true;
+}
+
+class ImportPreset extends DataClass implements Insertable<ImportPreset> {
+  final String id;
+  final String name;
+  final String nameKey;
+  final String sourceFormat;
+  final int configVersion;
+  final String configJson;
+  final int createdAt;
+  final int updatedAt;
+  final int? deletedAt;
+  final int revision;
+  const ImportPreset({
+    required this.id,
+    required this.name,
+    required this.nameKey,
+    required this.sourceFormat,
+    required this.configVersion,
+    required this.configJson,
+    required this.createdAt,
+    required this.updatedAt,
+    this.deletedAt,
+    required this.revision,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['name'] = Variable<String>(name);
+    map['name_key'] = Variable<String>(nameKey);
+    map['source_format'] = Variable<String>(sourceFormat);
+    map['config_version'] = Variable<int>(configVersion);
+    map['config_json'] = Variable<String>(configJson);
+    map['created_at'] = Variable<int>(createdAt);
+    map['updated_at'] = Variable<int>(updatedAt);
+    if (!nullToAbsent || deletedAt != null) {
+      map['deleted_at'] = Variable<int>(deletedAt);
+    }
+    map['revision'] = Variable<int>(revision);
+    return map;
+  }
+
+  ImportPresetsCompanion toCompanion(bool nullToAbsent) {
+    return ImportPresetsCompanion(
+      id: Value(id),
+      name: Value(name),
+      nameKey: Value(nameKey),
+      sourceFormat: Value(sourceFormat),
+      configVersion: Value(configVersion),
+      configJson: Value(configJson),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+      deletedAt: deletedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(deletedAt),
+      revision: Value(revision),
+    );
+  }
+
+  factory ImportPreset.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ImportPreset(
+      id: serializer.fromJson<String>(json['id']),
+      name: serializer.fromJson<String>(json['name']),
+      nameKey: serializer.fromJson<String>(json['name_key']),
+      sourceFormat: serializer.fromJson<String>(json['source_format']),
+      configVersion: serializer.fromJson<int>(json['config_version']),
+      configJson: serializer.fromJson<String>(json['config_json']),
+      createdAt: serializer.fromJson<int>(json['created_at']),
+      updatedAt: serializer.fromJson<int>(json['updated_at']),
+      deletedAt: serializer.fromJson<int?>(json['deleted_at']),
+      revision: serializer.fromJson<int>(json['revision']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'name': serializer.toJson<String>(name),
+      'name_key': serializer.toJson<String>(nameKey),
+      'source_format': serializer.toJson<String>(sourceFormat),
+      'config_version': serializer.toJson<int>(configVersion),
+      'config_json': serializer.toJson<String>(configJson),
+      'created_at': serializer.toJson<int>(createdAt),
+      'updated_at': serializer.toJson<int>(updatedAt),
+      'deleted_at': serializer.toJson<int?>(deletedAt),
+      'revision': serializer.toJson<int>(revision),
+    };
+  }
+
+  ImportPreset copyWith({
+    String? id,
+    String? name,
+    String? nameKey,
+    String? sourceFormat,
+    int? configVersion,
+    String? configJson,
+    int? createdAt,
+    int? updatedAt,
+    Value<int?> deletedAt = const Value.absent(),
+    int? revision,
+  }) => ImportPreset(
+    id: id ?? this.id,
+    name: name ?? this.name,
+    nameKey: nameKey ?? this.nameKey,
+    sourceFormat: sourceFormat ?? this.sourceFormat,
+    configVersion: configVersion ?? this.configVersion,
+    configJson: configJson ?? this.configJson,
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+    deletedAt: deletedAt.present ? deletedAt.value : this.deletedAt,
+    revision: revision ?? this.revision,
+  );
+  ImportPreset copyWithCompanion(ImportPresetsCompanion data) {
+    return ImportPreset(
+      id: data.id.present ? data.id.value : this.id,
+      name: data.name.present ? data.name.value : this.name,
+      nameKey: data.nameKey.present ? data.nameKey.value : this.nameKey,
+      sourceFormat: data.sourceFormat.present
+          ? data.sourceFormat.value
+          : this.sourceFormat,
+      configVersion: data.configVersion.present
+          ? data.configVersion.value
+          : this.configVersion,
+      configJson: data.configJson.present
+          ? data.configJson.value
+          : this.configJson,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      deletedAt: data.deletedAt.present ? data.deletedAt.value : this.deletedAt,
+      revision: data.revision.present ? data.revision.value : this.revision,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ImportPreset(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('nameKey: $nameKey, ')
+          ..write('sourceFormat: $sourceFormat, ')
+          ..write('configVersion: $configVersion, ')
+          ..write('configJson: $configJson, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deletedAt: $deletedAt, ')
+          ..write('revision: $revision')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    name,
+    nameKey,
+    sourceFormat,
+    configVersion,
+    configJson,
+    createdAt,
+    updatedAt,
+    deletedAt,
+    revision,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ImportPreset &&
+          other.id == this.id &&
+          other.name == this.name &&
+          other.nameKey == this.nameKey &&
+          other.sourceFormat == this.sourceFormat &&
+          other.configVersion == this.configVersion &&
+          other.configJson == this.configJson &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt &&
+          other.deletedAt == this.deletedAt &&
+          other.revision == this.revision);
+}
+
+class ImportPresetsCompanion extends UpdateCompanion<ImportPreset> {
+  final Value<String> id;
+  final Value<String> name;
+  final Value<String> nameKey;
+  final Value<String> sourceFormat;
+  final Value<int> configVersion;
+  final Value<String> configJson;
+  final Value<int> createdAt;
+  final Value<int> updatedAt;
+  final Value<int?> deletedAt;
+  final Value<int> revision;
+  final Value<int> rowid;
+  const ImportPresetsCompanion({
+    this.id = const Value.absent(),
+    this.name = const Value.absent(),
+    this.nameKey = const Value.absent(),
+    this.sourceFormat = const Value.absent(),
+    this.configVersion = const Value.absent(),
+    this.configJson = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.deletedAt = const Value.absent(),
+    this.revision = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ImportPresetsCompanion.insert({
+    required String id,
+    required String name,
+    required String nameKey,
+    required String sourceFormat,
+    required int configVersion,
+    required String configJson,
+    required int createdAt,
+    required int updatedAt,
+    this.deletedAt = const Value.absent(),
+    this.revision = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       name = Value(name),
+       nameKey = Value(nameKey),
+       sourceFormat = Value(sourceFormat),
+       configVersion = Value(configVersion),
+       configJson = Value(configJson),
+       createdAt = Value(createdAt),
+       updatedAt = Value(updatedAt);
+  static Insertable<ImportPreset> custom({
+    Expression<String>? id,
+    Expression<String>? name,
+    Expression<String>? nameKey,
+    Expression<String>? sourceFormat,
+    Expression<int>? configVersion,
+    Expression<String>? configJson,
+    Expression<int>? createdAt,
+    Expression<int>? updatedAt,
+    Expression<int>? deletedAt,
+    Expression<int>? revision,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (name != null) 'name': name,
+      if (nameKey != null) 'name_key': nameKey,
+      if (sourceFormat != null) 'source_format': sourceFormat,
+      if (configVersion != null) 'config_version': configVersion,
+      if (configJson != null) 'config_json': configJson,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (deletedAt != null) 'deleted_at': deletedAt,
+      if (revision != null) 'revision': revision,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ImportPresetsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? name,
+    Value<String>? nameKey,
+    Value<String>? sourceFormat,
+    Value<int>? configVersion,
+    Value<String>? configJson,
+    Value<int>? createdAt,
+    Value<int>? updatedAt,
+    Value<int?>? deletedAt,
+    Value<int>? revision,
+    Value<int>? rowid,
+  }) {
+    return ImportPresetsCompanion(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      nameKey: nameKey ?? this.nameKey,
+      sourceFormat: sourceFormat ?? this.sourceFormat,
+      configVersion: configVersion ?? this.configVersion,
+      configJson: configJson ?? this.configJson,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      deletedAt: deletedAt ?? this.deletedAt,
+      revision: revision ?? this.revision,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (nameKey.present) {
+      map['name_key'] = Variable<String>(nameKey.value);
+    }
+    if (sourceFormat.present) {
+      map['source_format'] = Variable<String>(sourceFormat.value);
+    }
+    if (configVersion.present) {
+      map['config_version'] = Variable<int>(configVersion.value);
+    }
+    if (configJson.present) {
+      map['config_json'] = Variable<String>(configJson.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<int>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<int>(updatedAt.value);
+    }
+    if (deletedAt.present) {
+      map['deleted_at'] = Variable<int>(deletedAt.value);
+    }
+    if (revision.present) {
+      map['revision'] = Variable<int>(revision.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ImportPresetsCompanion(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('nameKey: $nameKey, ')
+          ..write('sourceFormat: $sourceFormat, ')
+          ..write('configVersion: $configVersion, ')
+          ..write('configJson: $configJson, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deletedAt: $deletedAt, ')
+          ..write('revision: $revision, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class ImportBatches extends Table with TableInfo<ImportBatches, ImportBatche> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  ImportBatches(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL PRIMARY KEY CHECK (length(id) = 36 AND substr(id, 15, 1) = \'7\' AND substr(id, 20, 1) IN (\'8\', \'9\', \'a\', \'b\'))',
+  );
+  static const VerificationMeta _sourceFormatMeta = const VerificationMeta(
+    'sourceFormat',
+  );
+  late final GeneratedColumn<String> sourceFormat = GeneratedColumn<String>(
+    'source_format',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    $customConstraints:
+        'NOT NULL CHECK (length(source_format) BETWEEN 1 AND 64)',
+  );
+  static const VerificationMeta _parserVersionMeta = const VerificationMeta(
+    'parserVersion',
+  );
+  late final GeneratedColumn<int> parserVersion = GeneratedColumn<int>(
+    'parser_version',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL CHECK (parser_version >= 1)',
+  );
+  static const VerificationMeta _normalizationVersionMeta =
+      const VerificationMeta('normalizationVersion');
+  late final GeneratedColumn<int> normalizationVersion = GeneratedColumn<int>(
+    'normalization_version',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL CHECK (normalization_version >= 1)',
+  );
+  static const VerificationMeta _sourceFileSha256Meta = const VerificationMeta(
+    'sourceFileSha256',
+  );
+  late final GeneratedColumn<String> sourceFileSha256 = GeneratedColumn<String>(
+    'source_file_sha256',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL CHECK (length(source_file_sha256) = 64 AND source_file_sha256 NOT GLOB \'*[^0-9a-f]*\')',
+  );
+  static const VerificationMeta _sourceFileBytesMeta = const VerificationMeta(
+    'sourceFileBytes',
+  );
+  late final GeneratedColumn<int> sourceFileBytes = GeneratedColumn<int>(
+    'source_file_bytes',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL CHECK (source_file_bytes > 0)',
+  );
+  static const VerificationMeta _sourceFileNameMeta = const VerificationMeta(
+    'sourceFileName',
+  );
+  late final GeneratedColumn<String> sourceFileName = GeneratedColumn<String>(
+    'source_file_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    $customConstraints: 'CHECK (source_file_name IS NULL OR length(source_file_name) BETWEEN 1 AND 255)',
+  );
+  static const VerificationMeta _sourceEncodingMeta = const VerificationMeta(
+    'sourceEncoding',
+  );
+  late final GeneratedColumn<String> sourceEncoding = GeneratedColumn<String>(
+    'source_encoding',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    $customConstraints:
+        'NOT NULL CHECK (length(source_encoding) BETWEEN 1 AND 32)',
+  );
+  static const VerificationMeta _sourceTimezoneMeta = const VerificationMeta(
+    'sourceTimezone',
+  );
+  late final GeneratedColumn<String> sourceTimezone = GeneratedColumn<String>(
+    'source_timezone',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    $customConstraints:
+        'NOT NULL CHECK (length(source_timezone) BETWEEN 1 AND 64)',
+  );
+  static const VerificationMeta _configurationJsonMeta = const VerificationMeta(
+    'configurationJson',
+  );
+  late final GeneratedColumn<String> configurationJson =
+      GeneratedColumn<String>(
+        'configuration_json',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: true,
+        $customConstraints:
+            'NOT NULL CHECK (length(configuration_json) BETWEEN 2 AND 262144)',
+      );
+  static const VerificationMeta _statusMeta = const VerificationMeta('status');
+  late final GeneratedColumn<String> status = GeneratedColumn<String>(
+    'status',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    $customConstraints:
+        'NOT NULL CHECK (status IN (\'committed\', \'reverted\'))',
+  );
+  static const VerificationMeta _sourceRowCountMeta = const VerificationMeta(
+    'sourceRowCount',
+  );
+  late final GeneratedColumn<int> sourceRowCount = GeneratedColumn<int>(
+    'source_row_count',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL CHECK (source_row_count >= 1)',
+  );
+  static const VerificationMeta _createdTransactionCountMeta =
+      const VerificationMeta('createdTransactionCount');
+  late final GeneratedColumn<int> createdTransactionCount =
+      GeneratedColumn<int>(
+        'created_transaction_count',
+        aliasedName,
+        false,
+        type: DriftSqlType.int,
+        requiredDuringInsert: true,
+        $customConstraints: 'NOT NULL CHECK (created_transaction_count >= 0)',
+      );
+  static const VerificationMeta _linkedExistingTransactionCountMeta =
+      const VerificationMeta('linkedExistingTransactionCount');
+  late final GeneratedColumn<int> linkedExistingTransactionCount =
+      GeneratedColumn<int>(
+        'linked_existing_transaction_count',
+        aliasedName,
+        false,
+        type: DriftSqlType.int,
+        requiredDuringInsert: true,
+        $customConstraints:
+            'NOT NULL CHECK (linked_existing_transaction_count >= 0)',
+      );
+  static const VerificationMeta _emittedTransactionCountMeta =
+      const VerificationMeta('emittedTransactionCount');
+  late final GeneratedColumn<int> emittedTransactionCount =
+      GeneratedColumn<int>(
+        'emitted_transaction_count',
+        aliasedName,
+        false,
+        type: DriftSqlType.int,
+        requiredDuringInsert: true,
+        $customConstraints: 'NOT NULL CHECK (emitted_transaction_count = created_transaction_count + linked_existing_transaction_count)',
+      );
+  static const VerificationMeta _skippedSourceRowCountMeta =
+      const VerificationMeta('skippedSourceRowCount');
+  late final GeneratedColumn<int> skippedSourceRowCount = GeneratedColumn<int>(
+    'skipped_source_row_count',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL CHECK (skipped_source_row_count >= 0)',
+  );
+  static const VerificationMeta _excludedSourceRowCountMeta =
+      const VerificationMeta('excludedSourceRowCount');
+  late final GeneratedColumn<int> excludedSourceRowCount = GeneratedColumn<int>(
+    'excluded_source_row_count',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL CHECK (excluded_source_row_count >= 0)',
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  late final GeneratedColumn<int> createdAt = GeneratedColumn<int>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL CHECK (created_at >= 0)',
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  late final GeneratedColumn<int> updatedAt = GeneratedColumn<int>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL CHECK (updated_at >= created_at)',
+  );
+  static const VerificationMeta _deletedAtMeta = const VerificationMeta(
+    'deletedAt',
+  );
+  late final GeneratedColumn<int> deletedAt = GeneratedColumn<int>(
+    'deleted_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    $customConstraints: 'CHECK (deleted_at IS NULL OR (deleted_at >= created_at AND updated_at >= deleted_at))',
+  );
+  static const VerificationMeta _revisionMeta = const VerificationMeta(
+    'revision',
+  );
+  late final GeneratedColumn<int> revision = GeneratedColumn<int>(
+    'revision',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    $customConstraints: 'NOT NULL DEFAULT 1 CHECK (revision >= 1)',
+    defaultValue: const CustomExpression('1'),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    sourceFormat,
+    parserVersion,
+    normalizationVersion,
+    sourceFileSha256,
+    sourceFileBytes,
+    sourceFileName,
+    sourceEncoding,
+    sourceTimezone,
+    configurationJson,
+    status,
+    sourceRowCount,
+    createdTransactionCount,
+    linkedExistingTransactionCount,
+    emittedTransactionCount,
+    skippedSourceRowCount,
+    excludedSourceRowCount,
+    createdAt,
+    updatedAt,
+    deletedAt,
+    revision,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'import_batches';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ImportBatche> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('source_format')) {
+      context.handle(
+        _sourceFormatMeta,
+        sourceFormat.isAcceptableOrUnknown(
+          data['source_format']!,
+          _sourceFormatMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_sourceFormatMeta);
+    }
+    if (data.containsKey('parser_version')) {
+      context.handle(
+        _parserVersionMeta,
+        parserVersion.isAcceptableOrUnknown(
+          data['parser_version']!,
+          _parserVersionMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_parserVersionMeta);
+    }
+    if (data.containsKey('normalization_version')) {
+      context.handle(
+        _normalizationVersionMeta,
+        normalizationVersion.isAcceptableOrUnknown(
+          data['normalization_version']!,
+          _normalizationVersionMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_normalizationVersionMeta);
+    }
+    if (data.containsKey('source_file_sha256')) {
+      context.handle(
+        _sourceFileSha256Meta,
+        sourceFileSha256.isAcceptableOrUnknown(
+          data['source_file_sha256']!,
+          _sourceFileSha256Meta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_sourceFileSha256Meta);
+    }
+    if (data.containsKey('source_file_bytes')) {
+      context.handle(
+        _sourceFileBytesMeta,
+        sourceFileBytes.isAcceptableOrUnknown(
+          data['source_file_bytes']!,
+          _sourceFileBytesMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_sourceFileBytesMeta);
+    }
+    if (data.containsKey('source_file_name')) {
+      context.handle(
+        _sourceFileNameMeta,
+        sourceFileName.isAcceptableOrUnknown(
+          data['source_file_name']!,
+          _sourceFileNameMeta,
+        ),
+      );
+    }
+    if (data.containsKey('source_encoding')) {
+      context.handle(
+        _sourceEncodingMeta,
+        sourceEncoding.isAcceptableOrUnknown(
+          data['source_encoding']!,
+          _sourceEncodingMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_sourceEncodingMeta);
+    }
+    if (data.containsKey('source_timezone')) {
+      context.handle(
+        _sourceTimezoneMeta,
+        sourceTimezone.isAcceptableOrUnknown(
+          data['source_timezone']!,
+          _sourceTimezoneMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_sourceTimezoneMeta);
+    }
+    if (data.containsKey('configuration_json')) {
+      context.handle(
+        _configurationJsonMeta,
+        configurationJson.isAcceptableOrUnknown(
+          data['configuration_json']!,
+          _configurationJsonMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_configurationJsonMeta);
+    }
+    if (data.containsKey('status')) {
+      context.handle(
+        _statusMeta,
+        status.isAcceptableOrUnknown(data['status']!, _statusMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_statusMeta);
+    }
+    if (data.containsKey('source_row_count')) {
+      context.handle(
+        _sourceRowCountMeta,
+        sourceRowCount.isAcceptableOrUnknown(
+          data['source_row_count']!,
+          _sourceRowCountMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_sourceRowCountMeta);
+    }
+    if (data.containsKey('created_transaction_count')) {
+      context.handle(
+        _createdTransactionCountMeta,
+        createdTransactionCount.isAcceptableOrUnknown(
+          data['created_transaction_count']!,
+          _createdTransactionCountMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_createdTransactionCountMeta);
+    }
+    if (data.containsKey('linked_existing_transaction_count')) {
+      context.handle(
+        _linkedExistingTransactionCountMeta,
+        linkedExistingTransactionCount.isAcceptableOrUnknown(
+          data['linked_existing_transaction_count']!,
+          _linkedExistingTransactionCountMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_linkedExistingTransactionCountMeta);
+    }
+    if (data.containsKey('emitted_transaction_count')) {
+      context.handle(
+        _emittedTransactionCountMeta,
+        emittedTransactionCount.isAcceptableOrUnknown(
+          data['emitted_transaction_count']!,
+          _emittedTransactionCountMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_emittedTransactionCountMeta);
+    }
+    if (data.containsKey('skipped_source_row_count')) {
+      context.handle(
+        _skippedSourceRowCountMeta,
+        skippedSourceRowCount.isAcceptableOrUnknown(
+          data['skipped_source_row_count']!,
+          _skippedSourceRowCountMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_skippedSourceRowCountMeta);
+    }
+    if (data.containsKey('excluded_source_row_count')) {
+      context.handle(
+        _excludedSourceRowCountMeta,
+        excludedSourceRowCount.isAcceptableOrUnknown(
+          data['excluded_source_row_count']!,
+          _excludedSourceRowCountMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_excludedSourceRowCountMeta);
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    if (data.containsKey('deleted_at')) {
+      context.handle(
+        _deletedAtMeta,
+        deletedAt.isAcceptableOrUnknown(data['deleted_at']!, _deletedAtMeta),
+      );
+    }
+    if (data.containsKey('revision')) {
+      context.handle(
+        _revisionMeta,
+        revision.isAcceptableOrUnknown(data['revision']!, _revisionMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  ImportBatche map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ImportBatche(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      sourceFormat: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}source_format'],
+      )!,
+      parserVersion: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}parser_version'],
+      )!,
+      normalizationVersion: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}normalization_version'],
+      )!,
+      sourceFileSha256: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}source_file_sha256'],
+      )!,
+      sourceFileBytes: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}source_file_bytes'],
+      )!,
+      sourceFileName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}source_file_name'],
+      ),
+      sourceEncoding: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}source_encoding'],
+      )!,
+      sourceTimezone: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}source_timezone'],
+      )!,
+      configurationJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}configuration_json'],
+      )!,
+      status: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}status'],
+      )!,
+      sourceRowCount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}source_row_count'],
+      )!,
+      createdTransactionCount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}created_transaction_count'],
+      )!,
+      linkedExistingTransactionCount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}linked_existing_transaction_count'],
+      )!,
+      emittedTransactionCount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}emitted_transaction_count'],
+      )!,
+      skippedSourceRowCount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}skipped_source_row_count'],
+      )!,
+      excludedSourceRowCount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}excluded_source_row_count'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}updated_at'],
+      )!,
+      deletedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}deleted_at'],
+      ),
+      revision: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}revision'],
+      )!,
+    );
+  }
+
+  @override
+  ImportBatches createAlias(String alias) {
+    return ImportBatches(attachedDatabase, alias);
+  }
+
+  @override
+  bool get isStrict => true;
+  @override
+  bool get dontWriteConstraints => true;
+}
+
+class ImportBatche extends DataClass implements Insertable<ImportBatche> {
+  final String id;
+  final String sourceFormat;
+  final int parserVersion;
+  final int normalizationVersion;
+  final String sourceFileSha256;
+  final int sourceFileBytes;
+  final String? sourceFileName;
+  final String sourceEncoding;
+  final String sourceTimezone;
+  final String configurationJson;
+  final String status;
+  final int sourceRowCount;
+  final int createdTransactionCount;
+  final int linkedExistingTransactionCount;
+  final int emittedTransactionCount;
+  final int skippedSourceRowCount;
+  final int excludedSourceRowCount;
+  final int createdAt;
+  final int updatedAt;
+  final int? deletedAt;
+  final int revision;
+  const ImportBatche({
+    required this.id,
+    required this.sourceFormat,
+    required this.parserVersion,
+    required this.normalizationVersion,
+    required this.sourceFileSha256,
+    required this.sourceFileBytes,
+    this.sourceFileName,
+    required this.sourceEncoding,
+    required this.sourceTimezone,
+    required this.configurationJson,
+    required this.status,
+    required this.sourceRowCount,
+    required this.createdTransactionCount,
+    required this.linkedExistingTransactionCount,
+    required this.emittedTransactionCount,
+    required this.skippedSourceRowCount,
+    required this.excludedSourceRowCount,
+    required this.createdAt,
+    required this.updatedAt,
+    this.deletedAt,
+    required this.revision,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['source_format'] = Variable<String>(sourceFormat);
+    map['parser_version'] = Variable<int>(parserVersion);
+    map['normalization_version'] = Variable<int>(normalizationVersion);
+    map['source_file_sha256'] = Variable<String>(sourceFileSha256);
+    map['source_file_bytes'] = Variable<int>(sourceFileBytes);
+    if (!nullToAbsent || sourceFileName != null) {
+      map['source_file_name'] = Variable<String>(sourceFileName);
+    }
+    map['source_encoding'] = Variable<String>(sourceEncoding);
+    map['source_timezone'] = Variable<String>(sourceTimezone);
+    map['configuration_json'] = Variable<String>(configurationJson);
+    map['status'] = Variable<String>(status);
+    map['source_row_count'] = Variable<int>(sourceRowCount);
+    map['created_transaction_count'] = Variable<int>(createdTransactionCount);
+    map['linked_existing_transaction_count'] = Variable<int>(
+      linkedExistingTransactionCount,
+    );
+    map['emitted_transaction_count'] = Variable<int>(emittedTransactionCount);
+    map['skipped_source_row_count'] = Variable<int>(skippedSourceRowCount);
+    map['excluded_source_row_count'] = Variable<int>(excludedSourceRowCount);
+    map['created_at'] = Variable<int>(createdAt);
+    map['updated_at'] = Variable<int>(updatedAt);
+    if (!nullToAbsent || deletedAt != null) {
+      map['deleted_at'] = Variable<int>(deletedAt);
+    }
+    map['revision'] = Variable<int>(revision);
+    return map;
+  }
+
+  ImportBatchesCompanion toCompanion(bool nullToAbsent) {
+    return ImportBatchesCompanion(
+      id: Value(id),
+      sourceFormat: Value(sourceFormat),
+      parserVersion: Value(parserVersion),
+      normalizationVersion: Value(normalizationVersion),
+      sourceFileSha256: Value(sourceFileSha256),
+      sourceFileBytes: Value(sourceFileBytes),
+      sourceFileName: sourceFileName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(sourceFileName),
+      sourceEncoding: Value(sourceEncoding),
+      sourceTimezone: Value(sourceTimezone),
+      configurationJson: Value(configurationJson),
+      status: Value(status),
+      sourceRowCount: Value(sourceRowCount),
+      createdTransactionCount: Value(createdTransactionCount),
+      linkedExistingTransactionCount: Value(linkedExistingTransactionCount),
+      emittedTransactionCount: Value(emittedTransactionCount),
+      skippedSourceRowCount: Value(skippedSourceRowCount),
+      excludedSourceRowCount: Value(excludedSourceRowCount),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+      deletedAt: deletedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(deletedAt),
+      revision: Value(revision),
+    );
+  }
+
+  factory ImportBatche.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ImportBatche(
+      id: serializer.fromJson<String>(json['id']),
+      sourceFormat: serializer.fromJson<String>(json['source_format']),
+      parserVersion: serializer.fromJson<int>(json['parser_version']),
+      normalizationVersion: serializer.fromJson<int>(
+        json['normalization_version'],
+      ),
+      sourceFileSha256: serializer.fromJson<String>(json['source_file_sha256']),
+      sourceFileBytes: serializer.fromJson<int>(json['source_file_bytes']),
+      sourceFileName: serializer.fromJson<String?>(json['source_file_name']),
+      sourceEncoding: serializer.fromJson<String>(json['source_encoding']),
+      sourceTimezone: serializer.fromJson<String>(json['source_timezone']),
+      configurationJson: serializer.fromJson<String>(
+        json['configuration_json'],
+      ),
+      status: serializer.fromJson<String>(json['status']),
+      sourceRowCount: serializer.fromJson<int>(json['source_row_count']),
+      createdTransactionCount: serializer.fromJson<int>(
+        json['created_transaction_count'],
+      ),
+      linkedExistingTransactionCount: serializer.fromJson<int>(
+        json['linked_existing_transaction_count'],
+      ),
+      emittedTransactionCount: serializer.fromJson<int>(
+        json['emitted_transaction_count'],
+      ),
+      skippedSourceRowCount: serializer.fromJson<int>(
+        json['skipped_source_row_count'],
+      ),
+      excludedSourceRowCount: serializer.fromJson<int>(
+        json['excluded_source_row_count'],
+      ),
+      createdAt: serializer.fromJson<int>(json['created_at']),
+      updatedAt: serializer.fromJson<int>(json['updated_at']),
+      deletedAt: serializer.fromJson<int?>(json['deleted_at']),
+      revision: serializer.fromJson<int>(json['revision']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'source_format': serializer.toJson<String>(sourceFormat),
+      'parser_version': serializer.toJson<int>(parserVersion),
+      'normalization_version': serializer.toJson<int>(normalizationVersion),
+      'source_file_sha256': serializer.toJson<String>(sourceFileSha256),
+      'source_file_bytes': serializer.toJson<int>(sourceFileBytes),
+      'source_file_name': serializer.toJson<String?>(sourceFileName),
+      'source_encoding': serializer.toJson<String>(sourceEncoding),
+      'source_timezone': serializer.toJson<String>(sourceTimezone),
+      'configuration_json': serializer.toJson<String>(configurationJson),
+      'status': serializer.toJson<String>(status),
+      'source_row_count': serializer.toJson<int>(sourceRowCount),
+      'created_transaction_count': serializer.toJson<int>(
+        createdTransactionCount,
+      ),
+      'linked_existing_transaction_count': serializer.toJson<int>(
+        linkedExistingTransactionCount,
+      ),
+      'emitted_transaction_count': serializer.toJson<int>(
+        emittedTransactionCount,
+      ),
+      'skipped_source_row_count': serializer.toJson<int>(skippedSourceRowCount),
+      'excluded_source_row_count': serializer.toJson<int>(
+        excludedSourceRowCount,
+      ),
+      'created_at': serializer.toJson<int>(createdAt),
+      'updated_at': serializer.toJson<int>(updatedAt),
+      'deleted_at': serializer.toJson<int?>(deletedAt),
+      'revision': serializer.toJson<int>(revision),
+    };
+  }
+
+  ImportBatche copyWith({
+    String? id,
+    String? sourceFormat,
+    int? parserVersion,
+    int? normalizationVersion,
+    String? sourceFileSha256,
+    int? sourceFileBytes,
+    Value<String?> sourceFileName = const Value.absent(),
+    String? sourceEncoding,
+    String? sourceTimezone,
+    String? configurationJson,
+    String? status,
+    int? sourceRowCount,
+    int? createdTransactionCount,
+    int? linkedExistingTransactionCount,
+    int? emittedTransactionCount,
+    int? skippedSourceRowCount,
+    int? excludedSourceRowCount,
+    int? createdAt,
+    int? updatedAt,
+    Value<int?> deletedAt = const Value.absent(),
+    int? revision,
+  }) => ImportBatche(
+    id: id ?? this.id,
+    sourceFormat: sourceFormat ?? this.sourceFormat,
+    parserVersion: parserVersion ?? this.parserVersion,
+    normalizationVersion: normalizationVersion ?? this.normalizationVersion,
+    sourceFileSha256: sourceFileSha256 ?? this.sourceFileSha256,
+    sourceFileBytes: sourceFileBytes ?? this.sourceFileBytes,
+    sourceFileName: sourceFileName.present
+        ? sourceFileName.value
+        : this.sourceFileName,
+    sourceEncoding: sourceEncoding ?? this.sourceEncoding,
+    sourceTimezone: sourceTimezone ?? this.sourceTimezone,
+    configurationJson: configurationJson ?? this.configurationJson,
+    status: status ?? this.status,
+    sourceRowCount: sourceRowCount ?? this.sourceRowCount,
+    createdTransactionCount:
+        createdTransactionCount ?? this.createdTransactionCount,
+    linkedExistingTransactionCount:
+        linkedExistingTransactionCount ?? this.linkedExistingTransactionCount,
+    emittedTransactionCount:
+        emittedTransactionCount ?? this.emittedTransactionCount,
+    skippedSourceRowCount: skippedSourceRowCount ?? this.skippedSourceRowCount,
+    excludedSourceRowCount:
+        excludedSourceRowCount ?? this.excludedSourceRowCount,
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+    deletedAt: deletedAt.present ? deletedAt.value : this.deletedAt,
+    revision: revision ?? this.revision,
+  );
+  ImportBatche copyWithCompanion(ImportBatchesCompanion data) {
+    return ImportBatche(
+      id: data.id.present ? data.id.value : this.id,
+      sourceFormat: data.sourceFormat.present
+          ? data.sourceFormat.value
+          : this.sourceFormat,
+      parserVersion: data.parserVersion.present
+          ? data.parserVersion.value
+          : this.parserVersion,
+      normalizationVersion: data.normalizationVersion.present
+          ? data.normalizationVersion.value
+          : this.normalizationVersion,
+      sourceFileSha256: data.sourceFileSha256.present
+          ? data.sourceFileSha256.value
+          : this.sourceFileSha256,
+      sourceFileBytes: data.sourceFileBytes.present
+          ? data.sourceFileBytes.value
+          : this.sourceFileBytes,
+      sourceFileName: data.sourceFileName.present
+          ? data.sourceFileName.value
+          : this.sourceFileName,
+      sourceEncoding: data.sourceEncoding.present
+          ? data.sourceEncoding.value
+          : this.sourceEncoding,
+      sourceTimezone: data.sourceTimezone.present
+          ? data.sourceTimezone.value
+          : this.sourceTimezone,
+      configurationJson: data.configurationJson.present
+          ? data.configurationJson.value
+          : this.configurationJson,
+      status: data.status.present ? data.status.value : this.status,
+      sourceRowCount: data.sourceRowCount.present
+          ? data.sourceRowCount.value
+          : this.sourceRowCount,
+      createdTransactionCount: data.createdTransactionCount.present
+          ? data.createdTransactionCount.value
+          : this.createdTransactionCount,
+      linkedExistingTransactionCount:
+          data.linkedExistingTransactionCount.present
+          ? data.linkedExistingTransactionCount.value
+          : this.linkedExistingTransactionCount,
+      emittedTransactionCount: data.emittedTransactionCount.present
+          ? data.emittedTransactionCount.value
+          : this.emittedTransactionCount,
+      skippedSourceRowCount: data.skippedSourceRowCount.present
+          ? data.skippedSourceRowCount.value
+          : this.skippedSourceRowCount,
+      excludedSourceRowCount: data.excludedSourceRowCount.present
+          ? data.excludedSourceRowCount.value
+          : this.excludedSourceRowCount,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      deletedAt: data.deletedAt.present ? data.deletedAt.value : this.deletedAt,
+      revision: data.revision.present ? data.revision.value : this.revision,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ImportBatche(')
+          ..write('id: $id, ')
+          ..write('sourceFormat: $sourceFormat, ')
+          ..write('parserVersion: $parserVersion, ')
+          ..write('normalizationVersion: $normalizationVersion, ')
+          ..write('sourceFileSha256: $sourceFileSha256, ')
+          ..write('sourceFileBytes: $sourceFileBytes, ')
+          ..write('sourceFileName: $sourceFileName, ')
+          ..write('sourceEncoding: $sourceEncoding, ')
+          ..write('sourceTimezone: $sourceTimezone, ')
+          ..write('configurationJson: $configurationJson, ')
+          ..write('status: $status, ')
+          ..write('sourceRowCount: $sourceRowCount, ')
+          ..write('createdTransactionCount: $createdTransactionCount, ')
+          ..write(
+            'linkedExistingTransactionCount: $linkedExistingTransactionCount, ',
+          )
+          ..write('emittedTransactionCount: $emittedTransactionCount, ')
+          ..write('skippedSourceRowCount: $skippedSourceRowCount, ')
+          ..write('excludedSourceRowCount: $excludedSourceRowCount, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deletedAt: $deletedAt, ')
+          ..write('revision: $revision')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hashAll([
+    id,
+    sourceFormat,
+    parserVersion,
+    normalizationVersion,
+    sourceFileSha256,
+    sourceFileBytes,
+    sourceFileName,
+    sourceEncoding,
+    sourceTimezone,
+    configurationJson,
+    status,
+    sourceRowCount,
+    createdTransactionCount,
+    linkedExistingTransactionCount,
+    emittedTransactionCount,
+    skippedSourceRowCount,
+    excludedSourceRowCount,
+    createdAt,
+    updatedAt,
+    deletedAt,
+    revision,
+  ]);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ImportBatche &&
+          other.id == this.id &&
+          other.sourceFormat == this.sourceFormat &&
+          other.parserVersion == this.parserVersion &&
+          other.normalizationVersion == this.normalizationVersion &&
+          other.sourceFileSha256 == this.sourceFileSha256 &&
+          other.sourceFileBytes == this.sourceFileBytes &&
+          other.sourceFileName == this.sourceFileName &&
+          other.sourceEncoding == this.sourceEncoding &&
+          other.sourceTimezone == this.sourceTimezone &&
+          other.configurationJson == this.configurationJson &&
+          other.status == this.status &&
+          other.sourceRowCount == this.sourceRowCount &&
+          other.createdTransactionCount == this.createdTransactionCount &&
+          other.linkedExistingTransactionCount ==
+              this.linkedExistingTransactionCount &&
+          other.emittedTransactionCount == this.emittedTransactionCount &&
+          other.skippedSourceRowCount == this.skippedSourceRowCount &&
+          other.excludedSourceRowCount == this.excludedSourceRowCount &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt &&
+          other.deletedAt == this.deletedAt &&
+          other.revision == this.revision);
+}
+
+class ImportBatchesCompanion extends UpdateCompanion<ImportBatche> {
+  final Value<String> id;
+  final Value<String> sourceFormat;
+  final Value<int> parserVersion;
+  final Value<int> normalizationVersion;
+  final Value<String> sourceFileSha256;
+  final Value<int> sourceFileBytes;
+  final Value<String?> sourceFileName;
+  final Value<String> sourceEncoding;
+  final Value<String> sourceTimezone;
+  final Value<String> configurationJson;
+  final Value<String> status;
+  final Value<int> sourceRowCount;
+  final Value<int> createdTransactionCount;
+  final Value<int> linkedExistingTransactionCount;
+  final Value<int> emittedTransactionCount;
+  final Value<int> skippedSourceRowCount;
+  final Value<int> excludedSourceRowCount;
+  final Value<int> createdAt;
+  final Value<int> updatedAt;
+  final Value<int?> deletedAt;
+  final Value<int> revision;
+  final Value<int> rowid;
+  const ImportBatchesCompanion({
+    this.id = const Value.absent(),
+    this.sourceFormat = const Value.absent(),
+    this.parserVersion = const Value.absent(),
+    this.normalizationVersion = const Value.absent(),
+    this.sourceFileSha256 = const Value.absent(),
+    this.sourceFileBytes = const Value.absent(),
+    this.sourceFileName = const Value.absent(),
+    this.sourceEncoding = const Value.absent(),
+    this.sourceTimezone = const Value.absent(),
+    this.configurationJson = const Value.absent(),
+    this.status = const Value.absent(),
+    this.sourceRowCount = const Value.absent(),
+    this.createdTransactionCount = const Value.absent(),
+    this.linkedExistingTransactionCount = const Value.absent(),
+    this.emittedTransactionCount = const Value.absent(),
+    this.skippedSourceRowCount = const Value.absent(),
+    this.excludedSourceRowCount = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.deletedAt = const Value.absent(),
+    this.revision = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ImportBatchesCompanion.insert({
+    required String id,
+    required String sourceFormat,
+    required int parserVersion,
+    required int normalizationVersion,
+    required String sourceFileSha256,
+    required int sourceFileBytes,
+    this.sourceFileName = const Value.absent(),
+    required String sourceEncoding,
+    required String sourceTimezone,
+    required String configurationJson,
+    required String status,
+    required int sourceRowCount,
+    required int createdTransactionCount,
+    required int linkedExistingTransactionCount,
+    required int emittedTransactionCount,
+    required int skippedSourceRowCount,
+    required int excludedSourceRowCount,
+    required int createdAt,
+    required int updatedAt,
+    this.deletedAt = const Value.absent(),
+    this.revision = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       sourceFormat = Value(sourceFormat),
+       parserVersion = Value(parserVersion),
+       normalizationVersion = Value(normalizationVersion),
+       sourceFileSha256 = Value(sourceFileSha256),
+       sourceFileBytes = Value(sourceFileBytes),
+       sourceEncoding = Value(sourceEncoding),
+       sourceTimezone = Value(sourceTimezone),
+       configurationJson = Value(configurationJson),
+       status = Value(status),
+       sourceRowCount = Value(sourceRowCount),
+       createdTransactionCount = Value(createdTransactionCount),
+       linkedExistingTransactionCount = Value(linkedExistingTransactionCount),
+       emittedTransactionCount = Value(emittedTransactionCount),
+       skippedSourceRowCount = Value(skippedSourceRowCount),
+       excludedSourceRowCount = Value(excludedSourceRowCount),
+       createdAt = Value(createdAt),
+       updatedAt = Value(updatedAt);
+  static Insertable<ImportBatche> custom({
+    Expression<String>? id,
+    Expression<String>? sourceFormat,
+    Expression<int>? parserVersion,
+    Expression<int>? normalizationVersion,
+    Expression<String>? sourceFileSha256,
+    Expression<int>? sourceFileBytes,
+    Expression<String>? sourceFileName,
+    Expression<String>? sourceEncoding,
+    Expression<String>? sourceTimezone,
+    Expression<String>? configurationJson,
+    Expression<String>? status,
+    Expression<int>? sourceRowCount,
+    Expression<int>? createdTransactionCount,
+    Expression<int>? linkedExistingTransactionCount,
+    Expression<int>? emittedTransactionCount,
+    Expression<int>? skippedSourceRowCount,
+    Expression<int>? excludedSourceRowCount,
+    Expression<int>? createdAt,
+    Expression<int>? updatedAt,
+    Expression<int>? deletedAt,
+    Expression<int>? revision,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (sourceFormat != null) 'source_format': sourceFormat,
+      if (parserVersion != null) 'parser_version': parserVersion,
+      if (normalizationVersion != null)
+        'normalization_version': normalizationVersion,
+      if (sourceFileSha256 != null) 'source_file_sha256': sourceFileSha256,
+      if (sourceFileBytes != null) 'source_file_bytes': sourceFileBytes,
+      if (sourceFileName != null) 'source_file_name': sourceFileName,
+      if (sourceEncoding != null) 'source_encoding': sourceEncoding,
+      if (sourceTimezone != null) 'source_timezone': sourceTimezone,
+      if (configurationJson != null) 'configuration_json': configurationJson,
+      if (status != null) 'status': status,
+      if (sourceRowCount != null) 'source_row_count': sourceRowCount,
+      if (createdTransactionCount != null)
+        'created_transaction_count': createdTransactionCount,
+      if (linkedExistingTransactionCount != null)
+        'linked_existing_transaction_count': linkedExistingTransactionCount,
+      if (emittedTransactionCount != null)
+        'emitted_transaction_count': emittedTransactionCount,
+      if (skippedSourceRowCount != null)
+        'skipped_source_row_count': skippedSourceRowCount,
+      if (excludedSourceRowCount != null)
+        'excluded_source_row_count': excludedSourceRowCount,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (deletedAt != null) 'deleted_at': deletedAt,
+      if (revision != null) 'revision': revision,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ImportBatchesCompanion copyWith({
+    Value<String>? id,
+    Value<String>? sourceFormat,
+    Value<int>? parserVersion,
+    Value<int>? normalizationVersion,
+    Value<String>? sourceFileSha256,
+    Value<int>? sourceFileBytes,
+    Value<String?>? sourceFileName,
+    Value<String>? sourceEncoding,
+    Value<String>? sourceTimezone,
+    Value<String>? configurationJson,
+    Value<String>? status,
+    Value<int>? sourceRowCount,
+    Value<int>? createdTransactionCount,
+    Value<int>? linkedExistingTransactionCount,
+    Value<int>? emittedTransactionCount,
+    Value<int>? skippedSourceRowCount,
+    Value<int>? excludedSourceRowCount,
+    Value<int>? createdAt,
+    Value<int>? updatedAt,
+    Value<int?>? deletedAt,
+    Value<int>? revision,
+    Value<int>? rowid,
+  }) {
+    return ImportBatchesCompanion(
+      id: id ?? this.id,
+      sourceFormat: sourceFormat ?? this.sourceFormat,
+      parserVersion: parserVersion ?? this.parserVersion,
+      normalizationVersion: normalizationVersion ?? this.normalizationVersion,
+      sourceFileSha256: sourceFileSha256 ?? this.sourceFileSha256,
+      sourceFileBytes: sourceFileBytes ?? this.sourceFileBytes,
+      sourceFileName: sourceFileName ?? this.sourceFileName,
+      sourceEncoding: sourceEncoding ?? this.sourceEncoding,
+      sourceTimezone: sourceTimezone ?? this.sourceTimezone,
+      configurationJson: configurationJson ?? this.configurationJson,
+      status: status ?? this.status,
+      sourceRowCount: sourceRowCount ?? this.sourceRowCount,
+      createdTransactionCount:
+          createdTransactionCount ?? this.createdTransactionCount,
+      linkedExistingTransactionCount:
+          linkedExistingTransactionCount ?? this.linkedExistingTransactionCount,
+      emittedTransactionCount:
+          emittedTransactionCount ?? this.emittedTransactionCount,
+      skippedSourceRowCount:
+          skippedSourceRowCount ?? this.skippedSourceRowCount,
+      excludedSourceRowCount:
+          excludedSourceRowCount ?? this.excludedSourceRowCount,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      deletedAt: deletedAt ?? this.deletedAt,
+      revision: revision ?? this.revision,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (sourceFormat.present) {
+      map['source_format'] = Variable<String>(sourceFormat.value);
+    }
+    if (parserVersion.present) {
+      map['parser_version'] = Variable<int>(parserVersion.value);
+    }
+    if (normalizationVersion.present) {
+      map['normalization_version'] = Variable<int>(normalizationVersion.value);
+    }
+    if (sourceFileSha256.present) {
+      map['source_file_sha256'] = Variable<String>(sourceFileSha256.value);
+    }
+    if (sourceFileBytes.present) {
+      map['source_file_bytes'] = Variable<int>(sourceFileBytes.value);
+    }
+    if (sourceFileName.present) {
+      map['source_file_name'] = Variable<String>(sourceFileName.value);
+    }
+    if (sourceEncoding.present) {
+      map['source_encoding'] = Variable<String>(sourceEncoding.value);
+    }
+    if (sourceTimezone.present) {
+      map['source_timezone'] = Variable<String>(sourceTimezone.value);
+    }
+    if (configurationJson.present) {
+      map['configuration_json'] = Variable<String>(configurationJson.value);
+    }
+    if (status.present) {
+      map['status'] = Variable<String>(status.value);
+    }
+    if (sourceRowCount.present) {
+      map['source_row_count'] = Variable<int>(sourceRowCount.value);
+    }
+    if (createdTransactionCount.present) {
+      map['created_transaction_count'] = Variable<int>(
+        createdTransactionCount.value,
+      );
+    }
+    if (linkedExistingTransactionCount.present) {
+      map['linked_existing_transaction_count'] = Variable<int>(
+        linkedExistingTransactionCount.value,
+      );
+    }
+    if (emittedTransactionCount.present) {
+      map['emitted_transaction_count'] = Variable<int>(
+        emittedTransactionCount.value,
+      );
+    }
+    if (skippedSourceRowCount.present) {
+      map['skipped_source_row_count'] = Variable<int>(
+        skippedSourceRowCount.value,
+      );
+    }
+    if (excludedSourceRowCount.present) {
+      map['excluded_source_row_count'] = Variable<int>(
+        excludedSourceRowCount.value,
+      );
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<int>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<int>(updatedAt.value);
+    }
+    if (deletedAt.present) {
+      map['deleted_at'] = Variable<int>(deletedAt.value);
+    }
+    if (revision.present) {
+      map['revision'] = Variable<int>(revision.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ImportBatchesCompanion(')
+          ..write('id: $id, ')
+          ..write('sourceFormat: $sourceFormat, ')
+          ..write('parserVersion: $parserVersion, ')
+          ..write('normalizationVersion: $normalizationVersion, ')
+          ..write('sourceFileSha256: $sourceFileSha256, ')
+          ..write('sourceFileBytes: $sourceFileBytes, ')
+          ..write('sourceFileName: $sourceFileName, ')
+          ..write('sourceEncoding: $sourceEncoding, ')
+          ..write('sourceTimezone: $sourceTimezone, ')
+          ..write('configurationJson: $configurationJson, ')
+          ..write('status: $status, ')
+          ..write('sourceRowCount: $sourceRowCount, ')
+          ..write('createdTransactionCount: $createdTransactionCount, ')
+          ..write(
+            'linkedExistingTransactionCount: $linkedExistingTransactionCount, ',
+          )
+          ..write('emittedTransactionCount: $emittedTransactionCount, ')
+          ..write('skippedSourceRowCount: $skippedSourceRowCount, ')
+          ..write('excludedSourceRowCount: $excludedSourceRowCount, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deletedAt: $deletedAt, ')
+          ..write('revision: $revision, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class TransactionImportLinks extends Table
+    with TableInfo<TransactionImportLinks, TransactionImportLink> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  TransactionImportLinks(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL PRIMARY KEY CHECK (length(id) = 36 AND substr(id, 15, 1) = \'7\' AND substr(id, 20, 1) IN (\'8\', \'9\', \'a\', \'b\'))',
+  );
+  static const VerificationMeta _batchIdMeta = const VerificationMeta(
+    'batchId',
+  );
+  late final GeneratedColumn<String> batchId = GeneratedColumn<String>(
+    'batch_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    $customConstraints:
+        'NOT NULL REFERENCES import_batches(id) ON DELETE RESTRICT',
+  );
+  static const VerificationMeta _transactionIdMeta = const VerificationMeta(
+    'transactionId',
+  );
+  late final GeneratedColumn<String> transactionId = GeneratedColumn<String>(
+    'transaction_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    $customConstraints:
+        'NOT NULL REFERENCES transactions(id) ON DELETE RESTRICT',
+  );
+  static const VerificationMeta _sourceIdentityHashMeta =
+      const VerificationMeta('sourceIdentityHash');
+  late final GeneratedColumn<String> sourceIdentityHash =
+      GeneratedColumn<String>(
+        'source_identity_hash',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: true,
+        $customConstraints: 'NOT NULL CHECK (length(source_identity_hash) = 64 AND source_identity_hash NOT GLOB \'*[^0-9a-f]*\')',
+      );
+  static const VerificationMeta _effectKeyMeta = const VerificationMeta(
+    'effectKey',
+  );
+  late final GeneratedColumn<String> effectKey = GeneratedColumn<String>(
+    'effect_key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL CHECK (length(effect_key) BETWEEN 1 AND 32)',
+  );
+  static const VerificationMeta _contentFingerprintHashMeta =
+      const VerificationMeta('contentFingerprintHash');
+  late final GeneratedColumn<String> contentFingerprintHash =
+      GeneratedColumn<String>(
+        'content_fingerprint_hash',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: true,
+        $customConstraints: 'NOT NULL CHECK (length(content_fingerprint_hash) = 64 AND content_fingerprint_hash NOT GLOB \'*[^0-9a-f]*\')',
+      );
+  static const VerificationMeta _createdTransactionMeta =
+      const VerificationMeta('createdTransaction');
+  late final GeneratedColumn<int> createdTransaction = GeneratedColumn<int>(
+    'created_transaction',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL CHECK (created_transaction IN (0, 1))',
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  late final GeneratedColumn<int> createdAt = GeneratedColumn<int>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL CHECK (created_at >= 0)',
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  late final GeneratedColumn<int> updatedAt = GeneratedColumn<int>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL CHECK (updated_at >= created_at)',
+  );
+  static const VerificationMeta _deletedAtMeta = const VerificationMeta(
+    'deletedAt',
+  );
+  late final GeneratedColumn<int> deletedAt = GeneratedColumn<int>(
+    'deleted_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    $customConstraints: 'CHECK (deleted_at IS NULL OR (deleted_at >= created_at AND updated_at >= deleted_at))',
+  );
+  static const VerificationMeta _revisionMeta = const VerificationMeta(
+    'revision',
+  );
+  late final GeneratedColumn<int> revision = GeneratedColumn<int>(
+    'revision',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    $customConstraints: 'NOT NULL DEFAULT 1 CHECK (revision >= 1)',
+    defaultValue: const CustomExpression('1'),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    batchId,
+    transactionId,
+    sourceIdentityHash,
+    effectKey,
+    contentFingerprintHash,
+    createdTransaction,
+    createdAt,
+    updatedAt,
+    deletedAt,
+    revision,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'transaction_import_links';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<TransactionImportLink> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('batch_id')) {
+      context.handle(
+        _batchIdMeta,
+        batchId.isAcceptableOrUnknown(data['batch_id']!, _batchIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_batchIdMeta);
+    }
+    if (data.containsKey('transaction_id')) {
+      context.handle(
+        _transactionIdMeta,
+        transactionId.isAcceptableOrUnknown(
+          data['transaction_id']!,
+          _transactionIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_transactionIdMeta);
+    }
+    if (data.containsKey('source_identity_hash')) {
+      context.handle(
+        _sourceIdentityHashMeta,
+        sourceIdentityHash.isAcceptableOrUnknown(
+          data['source_identity_hash']!,
+          _sourceIdentityHashMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_sourceIdentityHashMeta);
+    }
+    if (data.containsKey('effect_key')) {
+      context.handle(
+        _effectKeyMeta,
+        effectKey.isAcceptableOrUnknown(data['effect_key']!, _effectKeyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_effectKeyMeta);
+    }
+    if (data.containsKey('content_fingerprint_hash')) {
+      context.handle(
+        _contentFingerprintHashMeta,
+        contentFingerprintHash.isAcceptableOrUnknown(
+          data['content_fingerprint_hash']!,
+          _contentFingerprintHashMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_contentFingerprintHashMeta);
+    }
+    if (data.containsKey('created_transaction')) {
+      context.handle(
+        _createdTransactionMeta,
+        createdTransaction.isAcceptableOrUnknown(
+          data['created_transaction']!,
+          _createdTransactionMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_createdTransactionMeta);
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    if (data.containsKey('deleted_at')) {
+      context.handle(
+        _deletedAtMeta,
+        deletedAt.isAcceptableOrUnknown(data['deleted_at']!, _deletedAtMeta),
+      );
+    }
+    if (data.containsKey('revision')) {
+      context.handle(
+        _revisionMeta,
+        revision.isAcceptableOrUnknown(data['revision']!, _revisionMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  TransactionImportLink map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return TransactionImportLink(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      batchId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}batch_id'],
+      )!,
+      transactionId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}transaction_id'],
+      )!,
+      sourceIdentityHash: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}source_identity_hash'],
+      )!,
+      effectKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}effect_key'],
+      )!,
+      contentFingerprintHash: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}content_fingerprint_hash'],
+      )!,
+      createdTransaction: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}created_transaction'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}updated_at'],
+      )!,
+      deletedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}deleted_at'],
+      ),
+      revision: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}revision'],
+      )!,
+    );
+  }
+
+  @override
+  TransactionImportLinks createAlias(String alias) {
+    return TransactionImportLinks(attachedDatabase, alias);
+  }
+
+  @override
+  bool get isStrict => true;
+  @override
+  bool get dontWriteConstraints => true;
+}
+
+class TransactionImportLink extends DataClass
+    implements Insertable<TransactionImportLink> {
+  final String id;
+  final String batchId;
+  final String transactionId;
+  final String sourceIdentityHash;
+  final String effectKey;
+  final String contentFingerprintHash;
+  final int createdTransaction;
+  final int createdAt;
+  final int updatedAt;
+  final int? deletedAt;
+  final int revision;
+  const TransactionImportLink({
+    required this.id,
+    required this.batchId,
+    required this.transactionId,
+    required this.sourceIdentityHash,
+    required this.effectKey,
+    required this.contentFingerprintHash,
+    required this.createdTransaction,
+    required this.createdAt,
+    required this.updatedAt,
+    this.deletedAt,
+    required this.revision,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['batch_id'] = Variable<String>(batchId);
+    map['transaction_id'] = Variable<String>(transactionId);
+    map['source_identity_hash'] = Variable<String>(sourceIdentityHash);
+    map['effect_key'] = Variable<String>(effectKey);
+    map['content_fingerprint_hash'] = Variable<String>(contentFingerprintHash);
+    map['created_transaction'] = Variable<int>(createdTransaction);
+    map['created_at'] = Variable<int>(createdAt);
+    map['updated_at'] = Variable<int>(updatedAt);
+    if (!nullToAbsent || deletedAt != null) {
+      map['deleted_at'] = Variable<int>(deletedAt);
+    }
+    map['revision'] = Variable<int>(revision);
+    return map;
+  }
+
+  TransactionImportLinksCompanion toCompanion(bool nullToAbsent) {
+    return TransactionImportLinksCompanion(
+      id: Value(id),
+      batchId: Value(batchId),
+      transactionId: Value(transactionId),
+      sourceIdentityHash: Value(sourceIdentityHash),
+      effectKey: Value(effectKey),
+      contentFingerprintHash: Value(contentFingerprintHash),
+      createdTransaction: Value(createdTransaction),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+      deletedAt: deletedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(deletedAt),
+      revision: Value(revision),
+    );
+  }
+
+  factory TransactionImportLink.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return TransactionImportLink(
+      id: serializer.fromJson<String>(json['id']),
+      batchId: serializer.fromJson<String>(json['batch_id']),
+      transactionId: serializer.fromJson<String>(json['transaction_id']),
+      sourceIdentityHash: serializer.fromJson<String>(
+        json['source_identity_hash'],
+      ),
+      effectKey: serializer.fromJson<String>(json['effect_key']),
+      contentFingerprintHash: serializer.fromJson<String>(
+        json['content_fingerprint_hash'],
+      ),
+      createdTransaction: serializer.fromJson<int>(json['created_transaction']),
+      createdAt: serializer.fromJson<int>(json['created_at']),
+      updatedAt: serializer.fromJson<int>(json['updated_at']),
+      deletedAt: serializer.fromJson<int?>(json['deleted_at']),
+      revision: serializer.fromJson<int>(json['revision']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'batch_id': serializer.toJson<String>(batchId),
+      'transaction_id': serializer.toJson<String>(transactionId),
+      'source_identity_hash': serializer.toJson<String>(sourceIdentityHash),
+      'effect_key': serializer.toJson<String>(effectKey),
+      'content_fingerprint_hash': serializer.toJson<String>(
+        contentFingerprintHash,
+      ),
+      'created_transaction': serializer.toJson<int>(createdTransaction),
+      'created_at': serializer.toJson<int>(createdAt),
+      'updated_at': serializer.toJson<int>(updatedAt),
+      'deleted_at': serializer.toJson<int?>(deletedAt),
+      'revision': serializer.toJson<int>(revision),
+    };
+  }
+
+  TransactionImportLink copyWith({
+    String? id,
+    String? batchId,
+    String? transactionId,
+    String? sourceIdentityHash,
+    String? effectKey,
+    String? contentFingerprintHash,
+    int? createdTransaction,
+    int? createdAt,
+    int? updatedAt,
+    Value<int?> deletedAt = const Value.absent(),
+    int? revision,
+  }) => TransactionImportLink(
+    id: id ?? this.id,
+    batchId: batchId ?? this.batchId,
+    transactionId: transactionId ?? this.transactionId,
+    sourceIdentityHash: sourceIdentityHash ?? this.sourceIdentityHash,
+    effectKey: effectKey ?? this.effectKey,
+    contentFingerprintHash:
+        contentFingerprintHash ?? this.contentFingerprintHash,
+    createdTransaction: createdTransaction ?? this.createdTransaction,
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+    deletedAt: deletedAt.present ? deletedAt.value : this.deletedAt,
+    revision: revision ?? this.revision,
+  );
+  TransactionImportLink copyWithCompanion(
+    TransactionImportLinksCompanion data,
+  ) {
+    return TransactionImportLink(
+      id: data.id.present ? data.id.value : this.id,
+      batchId: data.batchId.present ? data.batchId.value : this.batchId,
+      transactionId: data.transactionId.present
+          ? data.transactionId.value
+          : this.transactionId,
+      sourceIdentityHash: data.sourceIdentityHash.present
+          ? data.sourceIdentityHash.value
+          : this.sourceIdentityHash,
+      effectKey: data.effectKey.present ? data.effectKey.value : this.effectKey,
+      contentFingerprintHash: data.contentFingerprintHash.present
+          ? data.contentFingerprintHash.value
+          : this.contentFingerprintHash,
+      createdTransaction: data.createdTransaction.present
+          ? data.createdTransaction.value
+          : this.createdTransaction,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      deletedAt: data.deletedAt.present ? data.deletedAt.value : this.deletedAt,
+      revision: data.revision.present ? data.revision.value : this.revision,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TransactionImportLink(')
+          ..write('id: $id, ')
+          ..write('batchId: $batchId, ')
+          ..write('transactionId: $transactionId, ')
+          ..write('sourceIdentityHash: $sourceIdentityHash, ')
+          ..write('effectKey: $effectKey, ')
+          ..write('contentFingerprintHash: $contentFingerprintHash, ')
+          ..write('createdTransaction: $createdTransaction, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deletedAt: $deletedAt, ')
+          ..write('revision: $revision')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    batchId,
+    transactionId,
+    sourceIdentityHash,
+    effectKey,
+    contentFingerprintHash,
+    createdTransaction,
+    createdAt,
+    updatedAt,
+    deletedAt,
+    revision,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is TransactionImportLink &&
+          other.id == this.id &&
+          other.batchId == this.batchId &&
+          other.transactionId == this.transactionId &&
+          other.sourceIdentityHash == this.sourceIdentityHash &&
+          other.effectKey == this.effectKey &&
+          other.contentFingerprintHash == this.contentFingerprintHash &&
+          other.createdTransaction == this.createdTransaction &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt &&
+          other.deletedAt == this.deletedAt &&
+          other.revision == this.revision);
+}
+
+class TransactionImportLinksCompanion
+    extends UpdateCompanion<TransactionImportLink> {
+  final Value<String> id;
+  final Value<String> batchId;
+  final Value<String> transactionId;
+  final Value<String> sourceIdentityHash;
+  final Value<String> effectKey;
+  final Value<String> contentFingerprintHash;
+  final Value<int> createdTransaction;
+  final Value<int> createdAt;
+  final Value<int> updatedAt;
+  final Value<int?> deletedAt;
+  final Value<int> revision;
+  final Value<int> rowid;
+  const TransactionImportLinksCompanion({
+    this.id = const Value.absent(),
+    this.batchId = const Value.absent(),
+    this.transactionId = const Value.absent(),
+    this.sourceIdentityHash = const Value.absent(),
+    this.effectKey = const Value.absent(),
+    this.contentFingerprintHash = const Value.absent(),
+    this.createdTransaction = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.deletedAt = const Value.absent(),
+    this.revision = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  TransactionImportLinksCompanion.insert({
+    required String id,
+    required String batchId,
+    required String transactionId,
+    required String sourceIdentityHash,
+    required String effectKey,
+    required String contentFingerprintHash,
+    required int createdTransaction,
+    required int createdAt,
+    required int updatedAt,
+    this.deletedAt = const Value.absent(),
+    this.revision = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       batchId = Value(batchId),
+       transactionId = Value(transactionId),
+       sourceIdentityHash = Value(sourceIdentityHash),
+       effectKey = Value(effectKey),
+       contentFingerprintHash = Value(contentFingerprintHash),
+       createdTransaction = Value(createdTransaction),
+       createdAt = Value(createdAt),
+       updatedAt = Value(updatedAt);
+  static Insertable<TransactionImportLink> custom({
+    Expression<String>? id,
+    Expression<String>? batchId,
+    Expression<String>? transactionId,
+    Expression<String>? sourceIdentityHash,
+    Expression<String>? effectKey,
+    Expression<String>? contentFingerprintHash,
+    Expression<int>? createdTransaction,
+    Expression<int>? createdAt,
+    Expression<int>? updatedAt,
+    Expression<int>? deletedAt,
+    Expression<int>? revision,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (batchId != null) 'batch_id': batchId,
+      if (transactionId != null) 'transaction_id': transactionId,
+      if (sourceIdentityHash != null)
+        'source_identity_hash': sourceIdentityHash,
+      if (effectKey != null) 'effect_key': effectKey,
+      if (contentFingerprintHash != null)
+        'content_fingerprint_hash': contentFingerprintHash,
+      if (createdTransaction != null) 'created_transaction': createdTransaction,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (deletedAt != null) 'deleted_at': deletedAt,
+      if (revision != null) 'revision': revision,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  TransactionImportLinksCompanion copyWith({
+    Value<String>? id,
+    Value<String>? batchId,
+    Value<String>? transactionId,
+    Value<String>? sourceIdentityHash,
+    Value<String>? effectKey,
+    Value<String>? contentFingerprintHash,
+    Value<int>? createdTransaction,
+    Value<int>? createdAt,
+    Value<int>? updatedAt,
+    Value<int?>? deletedAt,
+    Value<int>? revision,
+    Value<int>? rowid,
+  }) {
+    return TransactionImportLinksCompanion(
+      id: id ?? this.id,
+      batchId: batchId ?? this.batchId,
+      transactionId: transactionId ?? this.transactionId,
+      sourceIdentityHash: sourceIdentityHash ?? this.sourceIdentityHash,
+      effectKey: effectKey ?? this.effectKey,
+      contentFingerprintHash:
+          contentFingerprintHash ?? this.contentFingerprintHash,
+      createdTransaction: createdTransaction ?? this.createdTransaction,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      deletedAt: deletedAt ?? this.deletedAt,
+      revision: revision ?? this.revision,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (batchId.present) {
+      map['batch_id'] = Variable<String>(batchId.value);
+    }
+    if (transactionId.present) {
+      map['transaction_id'] = Variable<String>(transactionId.value);
+    }
+    if (sourceIdentityHash.present) {
+      map['source_identity_hash'] = Variable<String>(sourceIdentityHash.value);
+    }
+    if (effectKey.present) {
+      map['effect_key'] = Variable<String>(effectKey.value);
+    }
+    if (contentFingerprintHash.present) {
+      map['content_fingerprint_hash'] = Variable<String>(
+        contentFingerprintHash.value,
+      );
+    }
+    if (createdTransaction.present) {
+      map['created_transaction'] = Variable<int>(createdTransaction.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<int>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<int>(updatedAt.value);
+    }
+    if (deletedAt.present) {
+      map['deleted_at'] = Variable<int>(deletedAt.value);
+    }
+    if (revision.present) {
+      map['revision'] = Variable<int>(revision.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TransactionImportLinksCompanion(')
+          ..write('id: $id, ')
+          ..write('batchId: $batchId, ')
+          ..write('transactionId: $transactionId, ')
+          ..write('sourceIdentityHash: $sourceIdentityHash, ')
+          ..write('effectKey: $effectKey, ')
+          ..write('contentFingerprintHash: $contentFingerprintHash, ')
+          ..write('createdTransaction: $createdTransaction, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deletedAt: $deletedAt, ')
+          ..write('revision: $revision, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class TransactionAttachments extends Table
+    with TableInfo<TransactionAttachments, TransactionAttachment> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  TransactionAttachments(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL PRIMARY KEY CHECK (length(id) = 36 AND substr(id, 15, 1) = \'7\' AND substr(id, 20, 1) IN (\'8\', \'9\', \'a\', \'b\'))',
+  );
+  static const VerificationMeta _transactionIdMeta = const VerificationMeta(
+    'transactionId',
+  );
+  late final GeneratedColumn<String> transactionId = GeneratedColumn<String>(
+    'transaction_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    $customConstraints:
+        'NOT NULL REFERENCES transactions(id) ON DELETE RESTRICT',
+  );
+  static const VerificationMeta _originalNameMeta = const VerificationMeta(
+    'originalName',
+  );
+  late final GeneratedColumn<String> originalName = GeneratedColumn<String>(
+    'original_name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL CHECK (length(original_name) <= 255)',
+  );
+  static const VerificationMeta _mediaTypeMeta = const VerificationMeta(
+    'mediaType',
+  );
+  late final GeneratedColumn<String> mediaType = GeneratedColumn<String>(
+    'media_type',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL CHECK (length(media_type) BETWEEN 3 AND 127)',
+  );
+  static const VerificationMeta _byteLengthMeta = const VerificationMeta(
+    'byteLength',
+  );
+  late final GeneratedColumn<int> byteLength = GeneratedColumn<int>(
+    'byte_length',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL CHECK (byte_length > 0)',
+  );
+  static const VerificationMeta _sha256Meta = const VerificationMeta('sha256');
+  late final GeneratedColumn<String> sha256 = GeneratedColumn<String>(
+    'sha256',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL CHECK (length(sha256) = 64 AND sha256 NOT GLOB \'*[^0-9a-f]*\')',
+  );
+  static const VerificationMeta _widthPxMeta = const VerificationMeta(
+    'widthPx',
+  );
+  late final GeneratedColumn<int> widthPx = GeneratedColumn<int>(
+    'width_px',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL CHECK (width_px > 0)',
+  );
+  static const VerificationMeta _heightPxMeta = const VerificationMeta(
+    'heightPx',
+  );
+  late final GeneratedColumn<int> heightPx = GeneratedColumn<int>(
+    'height_px',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL CHECK (height_px > 0)',
+  );
+  static const VerificationMeta _sortOrderMeta = const VerificationMeta(
+    'sortOrder',
+  );
+  late final GeneratedColumn<int> sortOrder = GeneratedColumn<int>(
+    'sort_order',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    $customConstraints: 'NOT NULL DEFAULT 0',
+    defaultValue: const CustomExpression('0'),
+  );
+  static const VerificationMeta _purgedAtMeta = const VerificationMeta(
+    'purgedAt',
+  );
+  late final GeneratedColumn<int> purgedAt = GeneratedColumn<int>(
+    'purged_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    $customConstraints: '',
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  late final GeneratedColumn<int> createdAt = GeneratedColumn<int>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL CHECK (created_at >= 0)',
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  late final GeneratedColumn<int> updatedAt = GeneratedColumn<int>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL CHECK (updated_at >= created_at)',
+  );
+  static const VerificationMeta _deletedAtMeta = const VerificationMeta(
+    'deletedAt',
+  );
+  late final GeneratedColumn<int> deletedAt = GeneratedColumn<int>(
+    'deleted_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    $customConstraints: 'CHECK (deleted_at IS NULL OR (deleted_at >= created_at AND updated_at >= deleted_at))',
+  );
+  static const VerificationMeta _revisionMeta = const VerificationMeta(
+    'revision',
+  );
+  late final GeneratedColumn<int> revision = GeneratedColumn<int>(
+    'revision',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    $customConstraints: 'NOT NULL DEFAULT 1 CHECK (revision >= 1)',
+    defaultValue: const CustomExpression('1'),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    transactionId,
+    originalName,
+    mediaType,
+    byteLength,
+    sha256,
+    widthPx,
+    heightPx,
+    sortOrder,
+    purgedAt,
+    createdAt,
+    updatedAt,
+    deletedAt,
+    revision,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'transaction_attachments';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<TransactionAttachment> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('transaction_id')) {
+      context.handle(
+        _transactionIdMeta,
+        transactionId.isAcceptableOrUnknown(
+          data['transaction_id']!,
+          _transactionIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_transactionIdMeta);
+    }
+    if (data.containsKey('original_name')) {
+      context.handle(
+        _originalNameMeta,
+        originalName.isAcceptableOrUnknown(
+          data['original_name']!,
+          _originalNameMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_originalNameMeta);
+    }
+    if (data.containsKey('media_type')) {
+      context.handle(
+        _mediaTypeMeta,
+        mediaType.isAcceptableOrUnknown(data['media_type']!, _mediaTypeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_mediaTypeMeta);
+    }
+    if (data.containsKey('byte_length')) {
+      context.handle(
+        _byteLengthMeta,
+        byteLength.isAcceptableOrUnknown(data['byte_length']!, _byteLengthMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_byteLengthMeta);
+    }
+    if (data.containsKey('sha256')) {
+      context.handle(
+        _sha256Meta,
+        sha256.isAcceptableOrUnknown(data['sha256']!, _sha256Meta),
+      );
+    } else if (isInserting) {
+      context.missing(_sha256Meta);
+    }
+    if (data.containsKey('width_px')) {
+      context.handle(
+        _widthPxMeta,
+        widthPx.isAcceptableOrUnknown(data['width_px']!, _widthPxMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_widthPxMeta);
+    }
+    if (data.containsKey('height_px')) {
+      context.handle(
+        _heightPxMeta,
+        heightPx.isAcceptableOrUnknown(data['height_px']!, _heightPxMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_heightPxMeta);
+    }
+    if (data.containsKey('sort_order')) {
+      context.handle(
+        _sortOrderMeta,
+        sortOrder.isAcceptableOrUnknown(data['sort_order']!, _sortOrderMeta),
+      );
+    }
+    if (data.containsKey('purged_at')) {
+      context.handle(
+        _purgedAtMeta,
+        purgedAt.isAcceptableOrUnknown(data['purged_at']!, _purgedAtMeta),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    if (data.containsKey('deleted_at')) {
+      context.handle(
+        _deletedAtMeta,
+        deletedAt.isAcceptableOrUnknown(data['deleted_at']!, _deletedAtMeta),
+      );
+    }
+    if (data.containsKey('revision')) {
+      context.handle(
+        _revisionMeta,
+        revision.isAcceptableOrUnknown(data['revision']!, _revisionMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  TransactionAttachment map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return TransactionAttachment(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      transactionId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}transaction_id'],
+      )!,
+      originalName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}original_name'],
+      )!,
+      mediaType: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}media_type'],
+      )!,
+      byteLength: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}byte_length'],
+      )!,
+      sha256: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}sha256'],
+      )!,
+      widthPx: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}width_px'],
+      )!,
+      heightPx: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}height_px'],
+      )!,
+      sortOrder: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}sort_order'],
+      )!,
+      purgedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}purged_at'],
+      ),
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}updated_at'],
+      )!,
+      deletedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}deleted_at'],
+      ),
+      revision: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}revision'],
+      )!,
+    );
+  }
+
+  @override
+  TransactionAttachments createAlias(String alias) {
+    return TransactionAttachments(attachedDatabase, alias);
+  }
+
+  @override
+  bool get isStrict => true;
+  @override
+  List<String> get customConstraints => const [
+    'CHECK (purged_at IS NULL OR (deleted_at IS NOT NULL AND purged_at >= deleted_at AND purged_at <= updated_at))',
+  ];
+  @override
+  bool get dontWriteConstraints => true;
+}
+
+class TransactionAttachment extends DataClass
+    implements Insertable<TransactionAttachment> {
+  final String id;
+  final String transactionId;
+  final String originalName;
+  final String mediaType;
+  final int byteLength;
+  final String sha256;
+  final int widthPx;
+  final int heightPx;
+  final int sortOrder;
+  final int? purgedAt;
+  final int createdAt;
+  final int updatedAt;
+  final int? deletedAt;
+  final int revision;
+  const TransactionAttachment({
+    required this.id,
+    required this.transactionId,
+    required this.originalName,
+    required this.mediaType,
+    required this.byteLength,
+    required this.sha256,
+    required this.widthPx,
+    required this.heightPx,
+    required this.sortOrder,
+    this.purgedAt,
+    required this.createdAt,
+    required this.updatedAt,
+    this.deletedAt,
+    required this.revision,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['transaction_id'] = Variable<String>(transactionId);
+    map['original_name'] = Variable<String>(originalName);
+    map['media_type'] = Variable<String>(mediaType);
+    map['byte_length'] = Variable<int>(byteLength);
+    map['sha256'] = Variable<String>(sha256);
+    map['width_px'] = Variable<int>(widthPx);
+    map['height_px'] = Variable<int>(heightPx);
+    map['sort_order'] = Variable<int>(sortOrder);
+    if (!nullToAbsent || purgedAt != null) {
+      map['purged_at'] = Variable<int>(purgedAt);
+    }
+    map['created_at'] = Variable<int>(createdAt);
+    map['updated_at'] = Variable<int>(updatedAt);
+    if (!nullToAbsent || deletedAt != null) {
+      map['deleted_at'] = Variable<int>(deletedAt);
+    }
+    map['revision'] = Variable<int>(revision);
+    return map;
+  }
+
+  TransactionAttachmentsCompanion toCompanion(bool nullToAbsent) {
+    return TransactionAttachmentsCompanion(
+      id: Value(id),
+      transactionId: Value(transactionId),
+      originalName: Value(originalName),
+      mediaType: Value(mediaType),
+      byteLength: Value(byteLength),
+      sha256: Value(sha256),
+      widthPx: Value(widthPx),
+      heightPx: Value(heightPx),
+      sortOrder: Value(sortOrder),
+      purgedAt: purgedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(purgedAt),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+      deletedAt: deletedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(deletedAt),
+      revision: Value(revision),
+    );
+  }
+
+  factory TransactionAttachment.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return TransactionAttachment(
+      id: serializer.fromJson<String>(json['id']),
+      transactionId: serializer.fromJson<String>(json['transaction_id']),
+      originalName: serializer.fromJson<String>(json['original_name']),
+      mediaType: serializer.fromJson<String>(json['media_type']),
+      byteLength: serializer.fromJson<int>(json['byte_length']),
+      sha256: serializer.fromJson<String>(json['sha256']),
+      widthPx: serializer.fromJson<int>(json['width_px']),
+      heightPx: serializer.fromJson<int>(json['height_px']),
+      sortOrder: serializer.fromJson<int>(json['sort_order']),
+      purgedAt: serializer.fromJson<int?>(json['purged_at']),
+      createdAt: serializer.fromJson<int>(json['created_at']),
+      updatedAt: serializer.fromJson<int>(json['updated_at']),
+      deletedAt: serializer.fromJson<int?>(json['deleted_at']),
+      revision: serializer.fromJson<int>(json['revision']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'transaction_id': serializer.toJson<String>(transactionId),
+      'original_name': serializer.toJson<String>(originalName),
+      'media_type': serializer.toJson<String>(mediaType),
+      'byte_length': serializer.toJson<int>(byteLength),
+      'sha256': serializer.toJson<String>(sha256),
+      'width_px': serializer.toJson<int>(widthPx),
+      'height_px': serializer.toJson<int>(heightPx),
+      'sort_order': serializer.toJson<int>(sortOrder),
+      'purged_at': serializer.toJson<int?>(purgedAt),
+      'created_at': serializer.toJson<int>(createdAt),
+      'updated_at': serializer.toJson<int>(updatedAt),
+      'deleted_at': serializer.toJson<int?>(deletedAt),
+      'revision': serializer.toJson<int>(revision),
+    };
+  }
+
+  TransactionAttachment copyWith({
+    String? id,
+    String? transactionId,
+    String? originalName,
+    String? mediaType,
+    int? byteLength,
+    String? sha256,
+    int? widthPx,
+    int? heightPx,
+    int? sortOrder,
+    Value<int?> purgedAt = const Value.absent(),
+    int? createdAt,
+    int? updatedAt,
+    Value<int?> deletedAt = const Value.absent(),
+    int? revision,
+  }) => TransactionAttachment(
+    id: id ?? this.id,
+    transactionId: transactionId ?? this.transactionId,
+    originalName: originalName ?? this.originalName,
+    mediaType: mediaType ?? this.mediaType,
+    byteLength: byteLength ?? this.byteLength,
+    sha256: sha256 ?? this.sha256,
+    widthPx: widthPx ?? this.widthPx,
+    heightPx: heightPx ?? this.heightPx,
+    sortOrder: sortOrder ?? this.sortOrder,
+    purgedAt: purgedAt.present ? purgedAt.value : this.purgedAt,
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+    deletedAt: deletedAt.present ? deletedAt.value : this.deletedAt,
+    revision: revision ?? this.revision,
+  );
+  TransactionAttachment copyWithCompanion(
+    TransactionAttachmentsCompanion data,
+  ) {
+    return TransactionAttachment(
+      id: data.id.present ? data.id.value : this.id,
+      transactionId: data.transactionId.present
+          ? data.transactionId.value
+          : this.transactionId,
+      originalName: data.originalName.present
+          ? data.originalName.value
+          : this.originalName,
+      mediaType: data.mediaType.present ? data.mediaType.value : this.mediaType,
+      byteLength: data.byteLength.present
+          ? data.byteLength.value
+          : this.byteLength,
+      sha256: data.sha256.present ? data.sha256.value : this.sha256,
+      widthPx: data.widthPx.present ? data.widthPx.value : this.widthPx,
+      heightPx: data.heightPx.present ? data.heightPx.value : this.heightPx,
+      sortOrder: data.sortOrder.present ? data.sortOrder.value : this.sortOrder,
+      purgedAt: data.purgedAt.present ? data.purgedAt.value : this.purgedAt,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      deletedAt: data.deletedAt.present ? data.deletedAt.value : this.deletedAt,
+      revision: data.revision.present ? data.revision.value : this.revision,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TransactionAttachment(')
+          ..write('id: $id, ')
+          ..write('transactionId: $transactionId, ')
+          ..write('originalName: $originalName, ')
+          ..write('mediaType: $mediaType, ')
+          ..write('byteLength: $byteLength, ')
+          ..write('sha256: $sha256, ')
+          ..write('widthPx: $widthPx, ')
+          ..write('heightPx: $heightPx, ')
+          ..write('sortOrder: $sortOrder, ')
+          ..write('purgedAt: $purgedAt, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deletedAt: $deletedAt, ')
+          ..write('revision: $revision')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    transactionId,
+    originalName,
+    mediaType,
+    byteLength,
+    sha256,
+    widthPx,
+    heightPx,
+    sortOrder,
+    purgedAt,
+    createdAt,
+    updatedAt,
+    deletedAt,
+    revision,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is TransactionAttachment &&
+          other.id == this.id &&
+          other.transactionId == this.transactionId &&
+          other.originalName == this.originalName &&
+          other.mediaType == this.mediaType &&
+          other.byteLength == this.byteLength &&
+          other.sha256 == this.sha256 &&
+          other.widthPx == this.widthPx &&
+          other.heightPx == this.heightPx &&
+          other.sortOrder == this.sortOrder &&
+          other.purgedAt == this.purgedAt &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt &&
+          other.deletedAt == this.deletedAt &&
+          other.revision == this.revision);
+}
+
+class TransactionAttachmentsCompanion
+    extends UpdateCompanion<TransactionAttachment> {
+  final Value<String> id;
+  final Value<String> transactionId;
+  final Value<String> originalName;
+  final Value<String> mediaType;
+  final Value<int> byteLength;
+  final Value<String> sha256;
+  final Value<int> widthPx;
+  final Value<int> heightPx;
+  final Value<int> sortOrder;
+  final Value<int?> purgedAt;
+  final Value<int> createdAt;
+  final Value<int> updatedAt;
+  final Value<int?> deletedAt;
+  final Value<int> revision;
+  final Value<int> rowid;
+  const TransactionAttachmentsCompanion({
+    this.id = const Value.absent(),
+    this.transactionId = const Value.absent(),
+    this.originalName = const Value.absent(),
+    this.mediaType = const Value.absent(),
+    this.byteLength = const Value.absent(),
+    this.sha256 = const Value.absent(),
+    this.widthPx = const Value.absent(),
+    this.heightPx = const Value.absent(),
+    this.sortOrder = const Value.absent(),
+    this.purgedAt = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.deletedAt = const Value.absent(),
+    this.revision = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  TransactionAttachmentsCompanion.insert({
+    required String id,
+    required String transactionId,
+    required String originalName,
+    required String mediaType,
+    required int byteLength,
+    required String sha256,
+    required int widthPx,
+    required int heightPx,
+    this.sortOrder = const Value.absent(),
+    this.purgedAt = const Value.absent(),
+    required int createdAt,
+    required int updatedAt,
+    this.deletedAt = const Value.absent(),
+    this.revision = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       transactionId = Value(transactionId),
+       originalName = Value(originalName),
+       mediaType = Value(mediaType),
+       byteLength = Value(byteLength),
+       sha256 = Value(sha256),
+       widthPx = Value(widthPx),
+       heightPx = Value(heightPx),
+       createdAt = Value(createdAt),
+       updatedAt = Value(updatedAt);
+  static Insertable<TransactionAttachment> custom({
+    Expression<String>? id,
+    Expression<String>? transactionId,
+    Expression<String>? originalName,
+    Expression<String>? mediaType,
+    Expression<int>? byteLength,
+    Expression<String>? sha256,
+    Expression<int>? widthPx,
+    Expression<int>? heightPx,
+    Expression<int>? sortOrder,
+    Expression<int>? purgedAt,
+    Expression<int>? createdAt,
+    Expression<int>? updatedAt,
+    Expression<int>? deletedAt,
+    Expression<int>? revision,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (transactionId != null) 'transaction_id': transactionId,
+      if (originalName != null) 'original_name': originalName,
+      if (mediaType != null) 'media_type': mediaType,
+      if (byteLength != null) 'byte_length': byteLength,
+      if (sha256 != null) 'sha256': sha256,
+      if (widthPx != null) 'width_px': widthPx,
+      if (heightPx != null) 'height_px': heightPx,
+      if (sortOrder != null) 'sort_order': sortOrder,
+      if (purgedAt != null) 'purged_at': purgedAt,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (deletedAt != null) 'deleted_at': deletedAt,
+      if (revision != null) 'revision': revision,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  TransactionAttachmentsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? transactionId,
+    Value<String>? originalName,
+    Value<String>? mediaType,
+    Value<int>? byteLength,
+    Value<String>? sha256,
+    Value<int>? widthPx,
+    Value<int>? heightPx,
+    Value<int>? sortOrder,
+    Value<int?>? purgedAt,
+    Value<int>? createdAt,
+    Value<int>? updatedAt,
+    Value<int?>? deletedAt,
+    Value<int>? revision,
+    Value<int>? rowid,
+  }) {
+    return TransactionAttachmentsCompanion(
+      id: id ?? this.id,
+      transactionId: transactionId ?? this.transactionId,
+      originalName: originalName ?? this.originalName,
+      mediaType: mediaType ?? this.mediaType,
+      byteLength: byteLength ?? this.byteLength,
+      sha256: sha256 ?? this.sha256,
+      widthPx: widthPx ?? this.widthPx,
+      heightPx: heightPx ?? this.heightPx,
+      sortOrder: sortOrder ?? this.sortOrder,
+      purgedAt: purgedAt ?? this.purgedAt,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      deletedAt: deletedAt ?? this.deletedAt,
+      revision: revision ?? this.revision,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (transactionId.present) {
+      map['transaction_id'] = Variable<String>(transactionId.value);
+    }
+    if (originalName.present) {
+      map['original_name'] = Variable<String>(originalName.value);
+    }
+    if (mediaType.present) {
+      map['media_type'] = Variable<String>(mediaType.value);
+    }
+    if (byteLength.present) {
+      map['byte_length'] = Variable<int>(byteLength.value);
+    }
+    if (sha256.present) {
+      map['sha256'] = Variable<String>(sha256.value);
+    }
+    if (widthPx.present) {
+      map['width_px'] = Variable<int>(widthPx.value);
+    }
+    if (heightPx.present) {
+      map['height_px'] = Variable<int>(heightPx.value);
+    }
+    if (sortOrder.present) {
+      map['sort_order'] = Variable<int>(sortOrder.value);
+    }
+    if (purgedAt.present) {
+      map['purged_at'] = Variable<int>(purgedAt.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<int>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<int>(updatedAt.value);
+    }
+    if (deletedAt.present) {
+      map['deleted_at'] = Variable<int>(deletedAt.value);
+    }
+    if (revision.present) {
+      map['revision'] = Variable<int>(revision.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TransactionAttachmentsCompanion(')
+          ..write('id: $id, ')
+          ..write('transactionId: $transactionId, ')
+          ..write('originalName: $originalName, ')
+          ..write('mediaType: $mediaType, ')
+          ..write('byteLength: $byteLength, ')
+          ..write('sha256: $sha256, ')
+          ..write('widthPx: $widthPx, ')
+          ..write('heightPx: $heightPx, ')
+          ..write('sortOrder: $sortOrder, ')
+          ..write('purgedAt: $purgedAt, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deletedAt: $deletedAt, ')
+          ..write('revision: $revision, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -8859,6 +12275,64 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     'ix_template_tags_changes',
     'CREATE INDEX ix_template_tags_changes ON template_tags (updated_at, id)',
   );
+  late final ImportPresets importPresets = ImportPresets(this);
+  late final Index uxImportPresetsLiveName = Index(
+    'ux_import_presets_live_name',
+    'CREATE UNIQUE INDEX ux_import_presets_live_name ON import_presets (name_key) WHERE deleted_at IS NULL',
+  );
+  late final Index ixImportPresetsChanges = Index(
+    'ix_import_presets_changes',
+    'CREATE INDEX ix_import_presets_changes ON import_presets (updated_at, id)',
+  );
+  late final ImportBatches importBatches = ImportBatches(this);
+  late final Index ixImportBatchesFile = Index(
+    'ix_import_batches_file',
+    'CREATE INDEX ix_import_batches_file ON import_batches (source_file_sha256, created_at DESC, id DESC)',
+  );
+  late final Index ixImportBatchesChanges = Index(
+    'ix_import_batches_changes',
+    'CREATE INDEX ix_import_batches_changes ON import_batches (updated_at, id)',
+  );
+  late final TransactionImportLinks transactionImportLinks =
+      TransactionImportLinks(this);
+  late final Index uxImportLinksLiveIdentity = Index(
+    'ux_import_links_live_identity',
+    'CREATE UNIQUE INDEX ux_import_links_live_identity ON transaction_import_links (source_identity_hash, effect_key) WHERE deleted_at IS NULL',
+  );
+  late final Index ixImportLinksLiveBatch = Index(
+    'ix_import_links_live_batch',
+    'CREATE INDEX ix_import_links_live_batch ON transaction_import_links (batch_id, transaction_id) WHERE deleted_at IS NULL',
+  );
+  late final Index ixImportLinksLiveTransaction = Index(
+    'ix_import_links_live_transaction',
+    'CREATE INDEX ix_import_links_live_transaction ON transaction_import_links (transaction_id) WHERE deleted_at IS NULL',
+  );
+  late final Index ixImportLinksLiveFingerprint = Index(
+    'ix_import_links_live_fingerprint',
+    'CREATE INDEX ix_import_links_live_fingerprint ON transaction_import_links (content_fingerprint_hash, transaction_id) WHERE deleted_at IS NULL',
+  );
+  late final Index ixImportLinksChanges = Index(
+    'ix_import_links_changes',
+    'CREATE INDEX ix_import_links_changes ON transaction_import_links (updated_at, id)',
+  );
+  late final TransactionAttachments transactionAttachments =
+      TransactionAttachments(this);
+  late final Index uxAttachmentLiveTransactionBlob = Index(
+    'ux_attachment_live_transaction_blob',
+    'CREATE UNIQUE INDEX ux_attachment_live_transaction_blob ON transaction_attachments (transaction_id, sha256) WHERE deleted_at IS NULL',
+  );
+  late final Index ixAttachmentLiveTransaction = Index(
+    'ix_attachment_live_transaction',
+    'CREATE INDEX ix_attachment_live_transaction ON transaction_attachments (transaction_id, sort_order, id) WHERE deleted_at IS NULL',
+  );
+  late final Index ixAttachmentRetainedBlob = Index(
+    'ix_attachment_retained_blob',
+    'CREATE INDEX ix_attachment_retained_blob ON transaction_attachments (sha256) WHERE purged_at IS NULL',
+  );
+  late final Index ixAttachmentsChanges = Index(
+    'ix_attachments_changes',
+    'CREATE INDEX ix_attachments_changes ON transaction_attachments (updated_at, id)',
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -8908,6 +12382,23 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     ixTransactionsChanges,
     ixTransactionTagsChanges,
     ixTemplateTagsChanges,
+    importPresets,
+    uxImportPresetsLiveName,
+    ixImportPresetsChanges,
+    importBatches,
+    ixImportBatchesFile,
+    ixImportBatchesChanges,
+    transactionImportLinks,
+    uxImportLinksLiveIdentity,
+    ixImportLinksLiveBatch,
+    ixImportLinksLiveTransaction,
+    ixImportLinksLiveFingerprint,
+    ixImportLinksChanges,
+    transactionAttachments,
+    uxAttachmentLiveTransactionBlob,
+    ixAttachmentLiveTransaction,
+    ixAttachmentRetainedBlob,
+    ixAttachmentsChanges,
   ];
 }
 
@@ -12949,6 +16440,54 @@ final class $TransactionsReferences
       manager.$state.copyWith(prefetchedData: cache),
     );
   }
+
+  static MultiTypedResultKey<
+    TransactionImportLinks,
+    List<TransactionImportLink>
+  >
+  _transactionImportLinksRefsTable(_$AppDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.transactionImportLinks,
+        aliasName: 'transactions__id__transaction_import_links__transaction_id',
+      );
+
+  $TransactionImportLinksProcessedTableManager get transactionImportLinksRefs {
+    final manager = $TransactionImportLinksTableManager(
+      $_db,
+      $_db.transactionImportLinks,
+    ).filter((f) => f.transactionId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _transactionImportLinksRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<
+    TransactionAttachments,
+    List<TransactionAttachment>
+  >
+  _transactionAttachmentsRefsTable(_$AppDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.transactionAttachments,
+        aliasName: 'transactions__id__transaction_attachments__transaction_id',
+      );
+
+  $TransactionAttachmentsProcessedTableManager get transactionAttachmentsRefs {
+    final manager = $TransactionAttachmentsTableManager(
+      $_db,
+      $_db.transactionAttachments,
+    ).filter((f) => f.transactionId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _transactionAttachmentsRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
 }
 
 class $TransactionsFilterComposer
@@ -13107,6 +16646,56 @@ class $TransactionsFilterComposer
           }) => $TransactionTagsFilterComposer(
             $db: $db,
             $table: $db.transactionTags,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> transactionImportLinksRefs(
+    Expression<bool> Function($TransactionImportLinksFilterComposer f) f,
+  ) {
+    final $TransactionImportLinksFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.transactionImportLinks,
+      getReferencedColumn: (t) => t.transactionId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $TransactionImportLinksFilterComposer(
+            $db: $db,
+            $table: $db.transactionImportLinks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> transactionAttachmentsRefs(
+    Expression<bool> Function($TransactionAttachmentsFilterComposer f) f,
+  ) {
+    final $TransactionAttachmentsFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.transactionAttachments,
+      getReferencedColumn: (t) => t.transactionId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $TransactionAttachmentsFilterComposer(
+            $db: $db,
+            $table: $db.transactionAttachments,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -13406,6 +16995,56 @@ class $TransactionsAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> transactionImportLinksRefs<T extends Object>(
+    Expression<T> Function($TransactionImportLinksAnnotationComposer a) f,
+  ) {
+    final $TransactionImportLinksAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.transactionImportLinks,
+      getReferencedColumn: (t) => t.transactionId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $TransactionImportLinksAnnotationComposer(
+            $db: $db,
+            $table: $db.transactionImportLinks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<T> transactionAttachmentsRefs<T extends Object>(
+    Expression<T> Function($TransactionAttachmentsAnnotationComposer a) f,
+  ) {
+    final $TransactionAttachmentsAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.transactionAttachments,
+      getReferencedColumn: (t) => t.transactionId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $TransactionAttachmentsAnnotationComposer(
+            $db: $db,
+            $table: $db.transactionAttachments,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $TransactionsTableManager
@@ -13425,6 +17064,8 @@ class $TransactionsTableManager
             bool categoryId,
             bool scheduledOccurrenceId,
             bool transactionTagsRefs,
+            bool transactionImportLinksRefs,
+            bool transactionAttachmentsRefs,
           })
         > {
   $TransactionsTableManager(_$AppDatabase db, Transactions table)
@@ -13539,11 +17180,15 @@ class $TransactionsTableManager
                 categoryId = false,
                 scheduledOccurrenceId = false,
                 transactionTagsRefs = false,
+                transactionImportLinksRefs = false,
+                transactionAttachmentsRefs = false,
               }) {
                 return PrefetchHooks(
                   db: db,
                   explicitlyWatchedTables: [
                     if (transactionTagsRefs) db.transactionTags,
+                    if (transactionImportLinksRefs) db.transactionImportLinks,
+                    if (transactionAttachmentsRefs) db.transactionAttachments,
                   ],
                   addJoins:
                       <
@@ -13608,6 +17253,46 @@ class $TransactionsTableManager
                           referencedColumn: 'transaction_id',
                           typedResults: items,
                         ),
+                      if (transactionImportLinksRefs)
+                        await $_getPrefetchedDataByColumns<
+                          Transaction,
+                          Transactions,
+                          TransactionImportLink,
+                          TransactionImportLinks
+                        >(
+                          currentTable: table,
+                          referencedTable: $TransactionsReferences
+                              ._transactionImportLinksRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $TransactionsReferences(
+                                db,
+                                table,
+                                p0,
+                              ).transactionImportLinksRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'transaction_id',
+                          typedResults: items,
+                        ),
+                      if (transactionAttachmentsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          Transaction,
+                          Transactions,
+                          TransactionAttachment,
+                          TransactionAttachments
+                        >(
+                          currentTable: table,
+                          referencedTable: $TransactionsReferences
+                              ._transactionAttachmentsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $TransactionsReferences(
+                                db,
+                                table,
+                                p0,
+                              ).transactionAttachmentsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'transaction_id',
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -13632,6 +17317,8 @@ typedef $TransactionsProcessedTableManager =
         bool categoryId,
         bool scheduledOccurrenceId,
         bool transactionTagsRefs,
+        bool transactionImportLinksRefs,
+        bool transactionAttachmentsRefs,
       })
     >;
 typedef $TransactionTagsCreateCompanionBuilder =
@@ -14810,6 +18497,1993 @@ typedef $AccountBalanceProjectionsProcessedTableManager =
       AccountBalanceProjection,
       PrefetchHooks Function({bool accountId})
     >;
+typedef $ImportPresetsCreateCompanionBuilder = ImportPresetsCompanion Function({
+  required String id,
+  required String name,
+  required String nameKey,
+  required String sourceFormat,
+  required int configVersion,
+  required String configJson,
+  required int createdAt,
+  required int updatedAt,
+  Value<int?> deletedAt,
+  Value<int> revision,
+  Value<int> rowid,
+});
+typedef $ImportPresetsUpdateCompanionBuilder = ImportPresetsCompanion Function({
+  Value<String> id,
+  Value<String> name,
+  Value<String> nameKey,
+  Value<String> sourceFormat,
+  Value<int> configVersion,
+  Value<String> configJson,
+  Value<int> createdAt,
+  Value<int> updatedAt,
+  Value<int?> deletedAt,
+  Value<int> revision,
+  Value<int> rowid,
+});
+
+class $ImportPresetsFilterComposer
+    extends Composer<_$AppDatabase, ImportPresets> {
+  $ImportPresetsFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get nameKey => $composableBuilder(
+    column: $table.nameKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get sourceFormat => $composableBuilder(
+    column: $table.sourceFormat,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get configVersion => $composableBuilder(
+    column: $table.configVersion,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get configJson => $composableBuilder(
+    column: $table.configJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get deletedAt => $composableBuilder(
+    column: $table.deletedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get revision => $composableBuilder(
+    column: $table.revision,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $ImportPresetsOrderingComposer
+    extends Composer<_$AppDatabase, ImportPresets> {
+  $ImportPresetsOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get nameKey => $composableBuilder(
+    column: $table.nameKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get sourceFormat => $composableBuilder(
+    column: $table.sourceFormat,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get configVersion => $composableBuilder(
+    column: $table.configVersion,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get configJson => $composableBuilder(
+    column: $table.configJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get deletedAt => $composableBuilder(
+    column: $table.deletedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get revision => $composableBuilder(
+    column: $table.revision,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $ImportPresetsAnnotationComposer
+    extends Composer<_$AppDatabase, ImportPresets> {
+  $ImportPresetsAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<String> get nameKey =>
+      $composableBuilder(column: $table.nameKey, builder: (column) => column);
+
+  GeneratedColumn<String> get sourceFormat => $composableBuilder(
+    column: $table.sourceFormat,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get configVersion => $composableBuilder(
+    column: $table.configVersion,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get configJson => $composableBuilder(
+    column: $table.configJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<int> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<int> get deletedAt =>
+      $composableBuilder(column: $table.deletedAt, builder: (column) => column);
+
+  GeneratedColumn<int> get revision =>
+      $composableBuilder(column: $table.revision, builder: (column) => column);
+}
+
+class $ImportPresetsTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          ImportPresets,
+          ImportPreset,
+          $ImportPresetsFilterComposer,
+          $ImportPresetsOrderingComposer,
+          $ImportPresetsAnnotationComposer,
+          $ImportPresetsCreateCompanionBuilder,
+          $ImportPresetsUpdateCompanionBuilder,
+          (
+            ImportPreset,
+            BaseReferences<_$AppDatabase, ImportPresets, ImportPreset>,
+          ),
+          ImportPreset,
+          PrefetchHooks Function()
+        > {
+  $ImportPresetsTableManager(_$AppDatabase db, ImportPresets table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $ImportPresetsFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $ImportPresetsOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $ImportPresetsAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<String> nameKey = const Value.absent(),
+                Value<String> sourceFormat = const Value.absent(),
+                Value<int> configVersion = const Value.absent(),
+                Value<String> configJson = const Value.absent(),
+                Value<int> createdAt = const Value.absent(),
+                Value<int> updatedAt = const Value.absent(),
+                Value<int?> deletedAt = const Value.absent(),
+                Value<int> revision = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ImportPresetsCompanion(
+                id: id,
+                name: name,
+                nameKey: nameKey,
+                sourceFormat: sourceFormat,
+                configVersion: configVersion,
+                configJson: configJson,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                deletedAt: deletedAt,
+                revision: revision,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String name,
+                required String nameKey,
+                required String sourceFormat,
+                required int configVersion,
+                required String configJson,
+                required int createdAt,
+                required int updatedAt,
+                Value<int?> deletedAt = const Value.absent(),
+                Value<int> revision = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ImportPresetsCompanion.insert(
+                id: id,
+                name: name,
+                nameKey: nameKey,
+                sourceFormat: sourceFormat,
+                configVersion: configVersion,
+                configJson: configJson,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                deletedAt: deletedAt,
+                revision: revision,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<ImportPresets, ImportPreset>(table),
+                  BaseReferences<_$AppDatabase, ImportPresets, ImportPreset>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $ImportPresetsProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      ImportPresets,
+      ImportPreset,
+      $ImportPresetsFilterComposer,
+      $ImportPresetsOrderingComposer,
+      $ImportPresetsAnnotationComposer,
+      $ImportPresetsCreateCompanionBuilder,
+      $ImportPresetsUpdateCompanionBuilder,
+      (
+        ImportPreset,
+        BaseReferences<_$AppDatabase, ImportPresets, ImportPreset>,
+      ),
+      ImportPreset,
+      PrefetchHooks Function()
+    >;
+typedef $ImportBatchesCreateCompanionBuilder = ImportBatchesCompanion Function({
+  required String id,
+  required String sourceFormat,
+  required int parserVersion,
+  required int normalizationVersion,
+  required String sourceFileSha256,
+  required int sourceFileBytes,
+  Value<String?> sourceFileName,
+  required String sourceEncoding,
+  required String sourceTimezone,
+  required String configurationJson,
+  required String status,
+  required int sourceRowCount,
+  required int createdTransactionCount,
+  required int linkedExistingTransactionCount,
+  required int emittedTransactionCount,
+  required int skippedSourceRowCount,
+  required int excludedSourceRowCount,
+  required int createdAt,
+  required int updatedAt,
+  Value<int?> deletedAt,
+  Value<int> revision,
+  Value<int> rowid,
+});
+typedef $ImportBatchesUpdateCompanionBuilder = ImportBatchesCompanion Function({
+  Value<String> id,
+  Value<String> sourceFormat,
+  Value<int> parserVersion,
+  Value<int> normalizationVersion,
+  Value<String> sourceFileSha256,
+  Value<int> sourceFileBytes,
+  Value<String?> sourceFileName,
+  Value<String> sourceEncoding,
+  Value<String> sourceTimezone,
+  Value<String> configurationJson,
+  Value<String> status,
+  Value<int> sourceRowCount,
+  Value<int> createdTransactionCount,
+  Value<int> linkedExistingTransactionCount,
+  Value<int> emittedTransactionCount,
+  Value<int> skippedSourceRowCount,
+  Value<int> excludedSourceRowCount,
+  Value<int> createdAt,
+  Value<int> updatedAt,
+  Value<int?> deletedAt,
+  Value<int> revision,
+  Value<int> rowid,
+});
+
+final class $ImportBatchesReferences
+    extends BaseReferences<_$AppDatabase, ImportBatches, ImportBatche> {
+  $ImportBatchesReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static MultiTypedResultKey<
+    TransactionImportLinks,
+    List<TransactionImportLink>
+  >
+  _transactionImportLinksRefsTable(_$AppDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.transactionImportLinks,
+        aliasName: 'import_batches__id__transaction_import_links__batch_id',
+      );
+
+  $TransactionImportLinksProcessedTableManager get transactionImportLinksRefs {
+    final manager = $TransactionImportLinksTableManager(
+      $_db,
+      $_db.transactionImportLinks,
+    ).filter((f) => f.batchId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _transactionImportLinksRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
+
+class $ImportBatchesFilterComposer
+    extends Composer<_$AppDatabase, ImportBatches> {
+  $ImportBatchesFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get sourceFormat => $composableBuilder(
+    column: $table.sourceFormat,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get parserVersion => $composableBuilder(
+    column: $table.parserVersion,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get normalizationVersion => $composableBuilder(
+    column: $table.normalizationVersion,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get sourceFileSha256 => $composableBuilder(
+    column: $table.sourceFileSha256,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get sourceFileBytes => $composableBuilder(
+    column: $table.sourceFileBytes,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get sourceFileName => $composableBuilder(
+    column: $table.sourceFileName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get sourceEncoding => $composableBuilder(
+    column: $table.sourceEncoding,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get sourceTimezone => $composableBuilder(
+    column: $table.sourceTimezone,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get configurationJson => $composableBuilder(
+    column: $table.configurationJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get sourceRowCount => $composableBuilder(
+    column: $table.sourceRowCount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get createdTransactionCount => $composableBuilder(
+    column: $table.createdTransactionCount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get linkedExistingTransactionCount => $composableBuilder(
+    column: $table.linkedExistingTransactionCount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get emittedTransactionCount => $composableBuilder(
+    column: $table.emittedTransactionCount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get skippedSourceRowCount => $composableBuilder(
+    column: $table.skippedSourceRowCount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get excludedSourceRowCount => $composableBuilder(
+    column: $table.excludedSourceRowCount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get deletedAt => $composableBuilder(
+    column: $table.deletedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get revision => $composableBuilder(
+    column: $table.revision,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  Expression<bool> transactionImportLinksRefs(
+    Expression<bool> Function($TransactionImportLinksFilterComposer f) f,
+  ) {
+    final $TransactionImportLinksFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.transactionImportLinks,
+      getReferencedColumn: (t) => t.batchId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $TransactionImportLinksFilterComposer(
+            $db: $db,
+            $table: $db.transactionImportLinks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $ImportBatchesOrderingComposer
+    extends Composer<_$AppDatabase, ImportBatches> {
+  $ImportBatchesOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get sourceFormat => $composableBuilder(
+    column: $table.sourceFormat,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get parserVersion => $composableBuilder(
+    column: $table.parserVersion,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get normalizationVersion => $composableBuilder(
+    column: $table.normalizationVersion,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get sourceFileSha256 => $composableBuilder(
+    column: $table.sourceFileSha256,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get sourceFileBytes => $composableBuilder(
+    column: $table.sourceFileBytes,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get sourceFileName => $composableBuilder(
+    column: $table.sourceFileName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get sourceEncoding => $composableBuilder(
+    column: $table.sourceEncoding,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get sourceTimezone => $composableBuilder(
+    column: $table.sourceTimezone,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get configurationJson => $composableBuilder(
+    column: $table.configurationJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get sourceRowCount => $composableBuilder(
+    column: $table.sourceRowCount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get createdTransactionCount => $composableBuilder(
+    column: $table.createdTransactionCount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get linkedExistingTransactionCount => $composableBuilder(
+    column: $table.linkedExistingTransactionCount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get emittedTransactionCount => $composableBuilder(
+    column: $table.emittedTransactionCount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get skippedSourceRowCount => $composableBuilder(
+    column: $table.skippedSourceRowCount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get excludedSourceRowCount => $composableBuilder(
+    column: $table.excludedSourceRowCount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get deletedAt => $composableBuilder(
+    column: $table.deletedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get revision => $composableBuilder(
+    column: $table.revision,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $ImportBatchesAnnotationComposer
+    extends Composer<_$AppDatabase, ImportBatches> {
+  $ImportBatchesAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get sourceFormat => $composableBuilder(
+    column: $table.sourceFormat,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get parserVersion => $composableBuilder(
+    column: $table.parserVersion,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get normalizationVersion => $composableBuilder(
+    column: $table.normalizationVersion,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get sourceFileSha256 => $composableBuilder(
+    column: $table.sourceFileSha256,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get sourceFileBytes => $composableBuilder(
+    column: $table.sourceFileBytes,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get sourceFileName => $composableBuilder(
+    column: $table.sourceFileName,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get sourceEncoding => $composableBuilder(
+    column: $table.sourceEncoding,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get sourceTimezone => $composableBuilder(
+    column: $table.sourceTimezone,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get configurationJson => $composableBuilder(
+    column: $table.configurationJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get status =>
+      $composableBuilder(column: $table.status, builder: (column) => column);
+
+  GeneratedColumn<int> get sourceRowCount => $composableBuilder(
+    column: $table.sourceRowCount,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get createdTransactionCount => $composableBuilder(
+    column: $table.createdTransactionCount,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get linkedExistingTransactionCount => $composableBuilder(
+    column: $table.linkedExistingTransactionCount,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get emittedTransactionCount => $composableBuilder(
+    column: $table.emittedTransactionCount,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get skippedSourceRowCount => $composableBuilder(
+    column: $table.skippedSourceRowCount,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get excludedSourceRowCount => $composableBuilder(
+    column: $table.excludedSourceRowCount,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<int> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<int> get deletedAt =>
+      $composableBuilder(column: $table.deletedAt, builder: (column) => column);
+
+  GeneratedColumn<int> get revision =>
+      $composableBuilder(column: $table.revision, builder: (column) => column);
+
+  Expression<T> transactionImportLinksRefs<T extends Object>(
+    Expression<T> Function($TransactionImportLinksAnnotationComposer a) f,
+  ) {
+    final $TransactionImportLinksAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.transactionImportLinks,
+      getReferencedColumn: (t) => t.batchId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $TransactionImportLinksAnnotationComposer(
+            $db: $db,
+            $table: $db.transactionImportLinks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $ImportBatchesTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          ImportBatches,
+          ImportBatche,
+          $ImportBatchesFilterComposer,
+          $ImportBatchesOrderingComposer,
+          $ImportBatchesAnnotationComposer,
+          $ImportBatchesCreateCompanionBuilder,
+          $ImportBatchesUpdateCompanionBuilder,
+          (ImportBatche, $ImportBatchesReferences),
+          ImportBatche,
+          PrefetchHooks Function({bool transactionImportLinksRefs})
+        > {
+  $ImportBatchesTableManager(_$AppDatabase db, ImportBatches table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $ImportBatchesFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $ImportBatchesOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $ImportBatchesAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> sourceFormat = const Value.absent(),
+                Value<int> parserVersion = const Value.absent(),
+                Value<int> normalizationVersion = const Value.absent(),
+                Value<String> sourceFileSha256 = const Value.absent(),
+                Value<int> sourceFileBytes = const Value.absent(),
+                Value<String?> sourceFileName = const Value.absent(),
+                Value<String> sourceEncoding = const Value.absent(),
+                Value<String> sourceTimezone = const Value.absent(),
+                Value<String> configurationJson = const Value.absent(),
+                Value<String> status = const Value.absent(),
+                Value<int> sourceRowCount = const Value.absent(),
+                Value<int> createdTransactionCount = const Value.absent(),
+                Value<int> linkedExistingTransactionCount =
+                    const Value.absent(),
+                Value<int> emittedTransactionCount = const Value.absent(),
+                Value<int> skippedSourceRowCount = const Value.absent(),
+                Value<int> excludedSourceRowCount = const Value.absent(),
+                Value<int> createdAt = const Value.absent(),
+                Value<int> updatedAt = const Value.absent(),
+                Value<int?> deletedAt = const Value.absent(),
+                Value<int> revision = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ImportBatchesCompanion(
+                id: id,
+                sourceFormat: sourceFormat,
+                parserVersion: parserVersion,
+                normalizationVersion: normalizationVersion,
+                sourceFileSha256: sourceFileSha256,
+                sourceFileBytes: sourceFileBytes,
+                sourceFileName: sourceFileName,
+                sourceEncoding: sourceEncoding,
+                sourceTimezone: sourceTimezone,
+                configurationJson: configurationJson,
+                status: status,
+                sourceRowCount: sourceRowCount,
+                createdTransactionCount: createdTransactionCount,
+                linkedExistingTransactionCount: linkedExistingTransactionCount,
+                emittedTransactionCount: emittedTransactionCount,
+                skippedSourceRowCount: skippedSourceRowCount,
+                excludedSourceRowCount: excludedSourceRowCount,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                deletedAt: deletedAt,
+                revision: revision,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String sourceFormat,
+                required int parserVersion,
+                required int normalizationVersion,
+                required String sourceFileSha256,
+                required int sourceFileBytes,
+                Value<String?> sourceFileName = const Value.absent(),
+                required String sourceEncoding,
+                required String sourceTimezone,
+                required String configurationJson,
+                required String status,
+                required int sourceRowCount,
+                required int createdTransactionCount,
+                required int linkedExistingTransactionCount,
+                required int emittedTransactionCount,
+                required int skippedSourceRowCount,
+                required int excludedSourceRowCount,
+                required int createdAt,
+                required int updatedAt,
+                Value<int?> deletedAt = const Value.absent(),
+                Value<int> revision = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ImportBatchesCompanion.insert(
+                id: id,
+                sourceFormat: sourceFormat,
+                parserVersion: parserVersion,
+                normalizationVersion: normalizationVersion,
+                sourceFileSha256: sourceFileSha256,
+                sourceFileBytes: sourceFileBytes,
+                sourceFileName: sourceFileName,
+                sourceEncoding: sourceEncoding,
+                sourceTimezone: sourceTimezone,
+                configurationJson: configurationJson,
+                status: status,
+                sourceRowCount: sourceRowCount,
+                createdTransactionCount: createdTransactionCount,
+                linkedExistingTransactionCount: linkedExistingTransactionCount,
+                emittedTransactionCount: emittedTransactionCount,
+                skippedSourceRowCount: skippedSourceRowCount,
+                excludedSourceRowCount: excludedSourceRowCount,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                deletedAt: deletedAt,
+                revision: revision,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<ImportBatches, ImportBatche>(table),
+                  $ImportBatchesReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({transactionImportLinksRefs = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [
+                if (transactionImportLinksRefs) db.transactionImportLinks,
+              ],
+              addJoins: null,
+              getPrefetchedDataCallback: (items) async {
+                return [
+                  if (transactionImportLinksRefs)
+                    await $_getPrefetchedDataByColumns<
+                      ImportBatche,
+                      ImportBatches,
+                      TransactionImportLink,
+                      TransactionImportLinks
+                    >(
+                      currentTable: table,
+                      referencedTable: $ImportBatchesReferences
+                          ._transactionImportLinksRefsTable(db),
+                      managerFromTypedResult: (p0) => $ImportBatchesReferences(
+                        db,
+                        table,
+                        p0,
+                      ).transactionImportLinksRefs,
+                      currentColumn: 'id',
+                      referencedColumn: 'batch_id',
+                      typedResults: items,
+                    ),
+                ];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $ImportBatchesProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      ImportBatches,
+      ImportBatche,
+      $ImportBatchesFilterComposer,
+      $ImportBatchesOrderingComposer,
+      $ImportBatchesAnnotationComposer,
+      $ImportBatchesCreateCompanionBuilder,
+      $ImportBatchesUpdateCompanionBuilder,
+      (ImportBatche, $ImportBatchesReferences),
+      ImportBatche,
+      PrefetchHooks Function({bool transactionImportLinksRefs})
+    >;
+typedef $TransactionImportLinksCreateCompanionBuilder =
+    TransactionImportLinksCompanion Function({
+      required String id,
+      required String batchId,
+      required String transactionId,
+      required String sourceIdentityHash,
+      required String effectKey,
+      required String contentFingerprintHash,
+      required int createdTransaction,
+      required int createdAt,
+      required int updatedAt,
+      Value<int?> deletedAt,
+      Value<int> revision,
+      Value<int> rowid,
+    });
+typedef $TransactionImportLinksUpdateCompanionBuilder =
+    TransactionImportLinksCompanion Function({
+      Value<String> id,
+      Value<String> batchId,
+      Value<String> transactionId,
+      Value<String> sourceIdentityHash,
+      Value<String> effectKey,
+      Value<String> contentFingerprintHash,
+      Value<int> createdTransaction,
+      Value<int> createdAt,
+      Value<int> updatedAt,
+      Value<int?> deletedAt,
+      Value<int> revision,
+      Value<int> rowid,
+    });
+
+final class $TransactionImportLinksReferences
+    extends
+        BaseReferences<
+          _$AppDatabase,
+          TransactionImportLinks,
+          TransactionImportLink
+        > {
+  $TransactionImportLinksReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static ImportBatches _batchIdTable(_$AppDatabase db) => db.importBatches
+      .createAlias('transaction_import_links__batch_id__import_batches__id');
+
+  $ImportBatchesProcessedTableManager get batchId {
+    final $_column = $_itemColumn<String>('batch_id')!;
+
+    final manager = $ImportBatchesTableManager(
+      $_db,
+      $_db.importBatches,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_batchIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static Transactions _transactionIdTable(_$AppDatabase db) =>
+      db.transactions.createAlias(
+        'transaction_import_links__transaction_id__transactions__id',
+      );
+
+  $TransactionsProcessedTableManager get transactionId {
+    final $_column = $_itemColumn<String>('transaction_id')!;
+
+    final manager = $TransactionsTableManager(
+      $_db,
+      $_db.transactions,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_transactionIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $TransactionImportLinksFilterComposer
+    extends Composer<_$AppDatabase, TransactionImportLinks> {
+  $TransactionImportLinksFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get sourceIdentityHash => $composableBuilder(
+    column: $table.sourceIdentityHash,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get effectKey => $composableBuilder(
+    column: $table.effectKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get contentFingerprintHash => $composableBuilder(
+    column: $table.contentFingerprintHash,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get createdTransaction => $composableBuilder(
+    column: $table.createdTransaction,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get deletedAt => $composableBuilder(
+    column: $table.deletedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get revision => $composableBuilder(
+    column: $table.revision,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $ImportBatchesFilterComposer get batchId {
+    final $ImportBatchesFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.batchId,
+      referencedTable: $db.importBatches,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $ImportBatchesFilterComposer(
+            $db: $db,
+            $table: $db.importBatches,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $TransactionsFilterComposer get transactionId {
+    final $TransactionsFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.transactionId,
+      referencedTable: $db.transactions,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $TransactionsFilterComposer(
+            $db: $db,
+            $table: $db.transactions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $TransactionImportLinksOrderingComposer
+    extends Composer<_$AppDatabase, TransactionImportLinks> {
+  $TransactionImportLinksOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get sourceIdentityHash => $composableBuilder(
+    column: $table.sourceIdentityHash,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get effectKey => $composableBuilder(
+    column: $table.effectKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get contentFingerprintHash => $composableBuilder(
+    column: $table.contentFingerprintHash,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get createdTransaction => $composableBuilder(
+    column: $table.createdTransaction,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get deletedAt => $composableBuilder(
+    column: $table.deletedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get revision => $composableBuilder(
+    column: $table.revision,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $ImportBatchesOrderingComposer get batchId {
+    final $ImportBatchesOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.batchId,
+      referencedTable: $db.importBatches,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $ImportBatchesOrderingComposer(
+            $db: $db,
+            $table: $db.importBatches,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $TransactionsOrderingComposer get transactionId {
+    final $TransactionsOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.transactionId,
+      referencedTable: $db.transactions,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $TransactionsOrderingComposer(
+            $db: $db,
+            $table: $db.transactions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $TransactionImportLinksAnnotationComposer
+    extends Composer<_$AppDatabase, TransactionImportLinks> {
+  $TransactionImportLinksAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get sourceIdentityHash => $composableBuilder(
+    column: $table.sourceIdentityHash,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get effectKey =>
+      $composableBuilder(column: $table.effectKey, builder: (column) => column);
+
+  GeneratedColumn<String> get contentFingerprintHash => $composableBuilder(
+    column: $table.contentFingerprintHash,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get createdTransaction => $composableBuilder(
+    column: $table.createdTransaction,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<int> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<int> get deletedAt =>
+      $composableBuilder(column: $table.deletedAt, builder: (column) => column);
+
+  GeneratedColumn<int> get revision =>
+      $composableBuilder(column: $table.revision, builder: (column) => column);
+
+  $ImportBatchesAnnotationComposer get batchId {
+    final $ImportBatchesAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.batchId,
+      referencedTable: $db.importBatches,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $ImportBatchesAnnotationComposer(
+            $db: $db,
+            $table: $db.importBatches,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $TransactionsAnnotationComposer get transactionId {
+    final $TransactionsAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.transactionId,
+      referencedTable: $db.transactions,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $TransactionsAnnotationComposer(
+            $db: $db,
+            $table: $db.transactions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $TransactionImportLinksTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          TransactionImportLinks,
+          TransactionImportLink,
+          $TransactionImportLinksFilterComposer,
+          $TransactionImportLinksOrderingComposer,
+          $TransactionImportLinksAnnotationComposer,
+          $TransactionImportLinksCreateCompanionBuilder,
+          $TransactionImportLinksUpdateCompanionBuilder,
+          (TransactionImportLink, $TransactionImportLinksReferences),
+          TransactionImportLink,
+          PrefetchHooks Function({bool batchId, bool transactionId})
+        > {
+  $TransactionImportLinksTableManager(
+    _$AppDatabase db,
+    TransactionImportLinks table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $TransactionImportLinksFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $TransactionImportLinksOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $TransactionImportLinksAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> batchId = const Value.absent(),
+                Value<String> transactionId = const Value.absent(),
+                Value<String> sourceIdentityHash = const Value.absent(),
+                Value<String> effectKey = const Value.absent(),
+                Value<String> contentFingerprintHash = const Value.absent(),
+                Value<int> createdTransaction = const Value.absent(),
+                Value<int> createdAt = const Value.absent(),
+                Value<int> updatedAt = const Value.absent(),
+                Value<int?> deletedAt = const Value.absent(),
+                Value<int> revision = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => TransactionImportLinksCompanion(
+                id: id,
+                batchId: batchId,
+                transactionId: transactionId,
+                sourceIdentityHash: sourceIdentityHash,
+                effectKey: effectKey,
+                contentFingerprintHash: contentFingerprintHash,
+                createdTransaction: createdTransaction,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                deletedAt: deletedAt,
+                revision: revision,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String batchId,
+                required String transactionId,
+                required String sourceIdentityHash,
+                required String effectKey,
+                required String contentFingerprintHash,
+                required int createdTransaction,
+                required int createdAt,
+                required int updatedAt,
+                Value<int?> deletedAt = const Value.absent(),
+                Value<int> revision = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => TransactionImportLinksCompanion.insert(
+                id: id,
+                batchId: batchId,
+                transactionId: transactionId,
+                sourceIdentityHash: sourceIdentityHash,
+                effectKey: effectKey,
+                contentFingerprintHash: contentFingerprintHash,
+                createdTransaction: createdTransaction,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                deletedAt: deletedAt,
+                revision: revision,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<TransactionImportLinks, TransactionImportLink>(
+                    table,
+                  ),
+                  $TransactionImportLinksReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({batchId = false, transactionId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (batchId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.batchId,
+                        referencedTable: $TransactionImportLinksReferences
+                            ._batchIdTable(db),
+                        referencedColumn: $TransactionImportLinksReferences
+                            ._batchIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+                    if (transactionId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.transactionId,
+                        referencedTable: $TransactionImportLinksReferences
+                            ._transactionIdTable(db),
+                        referencedColumn: $TransactionImportLinksReferences
+                            ._transactionIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $TransactionImportLinksProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      TransactionImportLinks,
+      TransactionImportLink,
+      $TransactionImportLinksFilterComposer,
+      $TransactionImportLinksOrderingComposer,
+      $TransactionImportLinksAnnotationComposer,
+      $TransactionImportLinksCreateCompanionBuilder,
+      $TransactionImportLinksUpdateCompanionBuilder,
+      (TransactionImportLink, $TransactionImportLinksReferences),
+      TransactionImportLink,
+      PrefetchHooks Function({bool batchId, bool transactionId})
+    >;
+typedef $TransactionAttachmentsCreateCompanionBuilder =
+    TransactionAttachmentsCompanion Function({
+      required String id,
+      required String transactionId,
+      required String originalName,
+      required String mediaType,
+      required int byteLength,
+      required String sha256,
+      required int widthPx,
+      required int heightPx,
+      Value<int> sortOrder,
+      Value<int?> purgedAt,
+      required int createdAt,
+      required int updatedAt,
+      Value<int?> deletedAt,
+      Value<int> revision,
+      Value<int> rowid,
+    });
+typedef $TransactionAttachmentsUpdateCompanionBuilder =
+    TransactionAttachmentsCompanion Function({
+      Value<String> id,
+      Value<String> transactionId,
+      Value<String> originalName,
+      Value<String> mediaType,
+      Value<int> byteLength,
+      Value<String> sha256,
+      Value<int> widthPx,
+      Value<int> heightPx,
+      Value<int> sortOrder,
+      Value<int?> purgedAt,
+      Value<int> createdAt,
+      Value<int> updatedAt,
+      Value<int?> deletedAt,
+      Value<int> revision,
+      Value<int> rowid,
+    });
+
+final class $TransactionAttachmentsReferences
+    extends
+        BaseReferences<
+          _$AppDatabase,
+          TransactionAttachments,
+          TransactionAttachment
+        > {
+  $TransactionAttachmentsReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static Transactions _transactionIdTable(_$AppDatabase db) => db.transactions
+      .createAlias('transaction_attachments__transaction_id__transactions__id');
+
+  $TransactionsProcessedTableManager get transactionId {
+    final $_column = $_itemColumn<String>('transaction_id')!;
+
+    final manager = $TransactionsTableManager(
+      $_db,
+      $_db.transactions,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_transactionIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $TransactionAttachmentsFilterComposer
+    extends Composer<_$AppDatabase, TransactionAttachments> {
+  $TransactionAttachmentsFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get originalName => $composableBuilder(
+    column: $table.originalName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get mediaType => $composableBuilder(
+    column: $table.mediaType,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get byteLength => $composableBuilder(
+    column: $table.byteLength,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get sha256 => $composableBuilder(
+    column: $table.sha256,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get widthPx => $composableBuilder(
+    column: $table.widthPx,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get heightPx => $composableBuilder(
+    column: $table.heightPx,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get sortOrder => $composableBuilder(
+    column: $table.sortOrder,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get purgedAt => $composableBuilder(
+    column: $table.purgedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get deletedAt => $composableBuilder(
+    column: $table.deletedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get revision => $composableBuilder(
+    column: $table.revision,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $TransactionsFilterComposer get transactionId {
+    final $TransactionsFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.transactionId,
+      referencedTable: $db.transactions,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $TransactionsFilterComposer(
+            $db: $db,
+            $table: $db.transactions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $TransactionAttachmentsOrderingComposer
+    extends Composer<_$AppDatabase, TransactionAttachments> {
+  $TransactionAttachmentsOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get originalName => $composableBuilder(
+    column: $table.originalName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get mediaType => $composableBuilder(
+    column: $table.mediaType,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get byteLength => $composableBuilder(
+    column: $table.byteLength,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get sha256 => $composableBuilder(
+    column: $table.sha256,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get widthPx => $composableBuilder(
+    column: $table.widthPx,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get heightPx => $composableBuilder(
+    column: $table.heightPx,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get sortOrder => $composableBuilder(
+    column: $table.sortOrder,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get purgedAt => $composableBuilder(
+    column: $table.purgedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get deletedAt => $composableBuilder(
+    column: $table.deletedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get revision => $composableBuilder(
+    column: $table.revision,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $TransactionsOrderingComposer get transactionId {
+    final $TransactionsOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.transactionId,
+      referencedTable: $db.transactions,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $TransactionsOrderingComposer(
+            $db: $db,
+            $table: $db.transactions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $TransactionAttachmentsAnnotationComposer
+    extends Composer<_$AppDatabase, TransactionAttachments> {
+  $TransactionAttachmentsAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get originalName => $composableBuilder(
+    column: $table.originalName,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get mediaType =>
+      $composableBuilder(column: $table.mediaType, builder: (column) => column);
+
+  GeneratedColumn<int> get byteLength => $composableBuilder(
+    column: $table.byteLength,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get sha256 =>
+      $composableBuilder(column: $table.sha256, builder: (column) => column);
+
+  GeneratedColumn<int> get widthPx =>
+      $composableBuilder(column: $table.widthPx, builder: (column) => column);
+
+  GeneratedColumn<int> get heightPx =>
+      $composableBuilder(column: $table.heightPx, builder: (column) => column);
+
+  GeneratedColumn<int> get sortOrder =>
+      $composableBuilder(column: $table.sortOrder, builder: (column) => column);
+
+  GeneratedColumn<int> get purgedAt =>
+      $composableBuilder(column: $table.purgedAt, builder: (column) => column);
+
+  GeneratedColumn<int> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<int> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<int> get deletedAt =>
+      $composableBuilder(column: $table.deletedAt, builder: (column) => column);
+
+  GeneratedColumn<int> get revision =>
+      $composableBuilder(column: $table.revision, builder: (column) => column);
+
+  $TransactionsAnnotationComposer get transactionId {
+    final $TransactionsAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.transactionId,
+      referencedTable: $db.transactions,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $TransactionsAnnotationComposer(
+            $db: $db,
+            $table: $db.transactions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $TransactionAttachmentsTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          TransactionAttachments,
+          TransactionAttachment,
+          $TransactionAttachmentsFilterComposer,
+          $TransactionAttachmentsOrderingComposer,
+          $TransactionAttachmentsAnnotationComposer,
+          $TransactionAttachmentsCreateCompanionBuilder,
+          $TransactionAttachmentsUpdateCompanionBuilder,
+          (TransactionAttachment, $TransactionAttachmentsReferences),
+          TransactionAttachment,
+          PrefetchHooks Function({bool transactionId})
+        > {
+  $TransactionAttachmentsTableManager(
+    _$AppDatabase db,
+    TransactionAttachments table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $TransactionAttachmentsFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $TransactionAttachmentsOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $TransactionAttachmentsAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> transactionId = const Value.absent(),
+                Value<String> originalName = const Value.absent(),
+                Value<String> mediaType = const Value.absent(),
+                Value<int> byteLength = const Value.absent(),
+                Value<String> sha256 = const Value.absent(),
+                Value<int> widthPx = const Value.absent(),
+                Value<int> heightPx = const Value.absent(),
+                Value<int> sortOrder = const Value.absent(),
+                Value<int?> purgedAt = const Value.absent(),
+                Value<int> createdAt = const Value.absent(),
+                Value<int> updatedAt = const Value.absent(),
+                Value<int?> deletedAt = const Value.absent(),
+                Value<int> revision = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => TransactionAttachmentsCompanion(
+                id: id,
+                transactionId: transactionId,
+                originalName: originalName,
+                mediaType: mediaType,
+                byteLength: byteLength,
+                sha256: sha256,
+                widthPx: widthPx,
+                heightPx: heightPx,
+                sortOrder: sortOrder,
+                purgedAt: purgedAt,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                deletedAt: deletedAt,
+                revision: revision,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String transactionId,
+                required String originalName,
+                required String mediaType,
+                required int byteLength,
+                required String sha256,
+                required int widthPx,
+                required int heightPx,
+                Value<int> sortOrder = const Value.absent(),
+                Value<int?> purgedAt = const Value.absent(),
+                required int createdAt,
+                required int updatedAt,
+                Value<int?> deletedAt = const Value.absent(),
+                Value<int> revision = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => TransactionAttachmentsCompanion.insert(
+                id: id,
+                transactionId: transactionId,
+                originalName: originalName,
+                mediaType: mediaType,
+                byteLength: byteLength,
+                sha256: sha256,
+                widthPx: widthPx,
+                heightPx: heightPx,
+                sortOrder: sortOrder,
+                purgedAt: purgedAt,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                deletedAt: deletedAt,
+                revision: revision,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<TransactionAttachments, TransactionAttachment>(
+                    table,
+                  ),
+                  $TransactionAttachmentsReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({transactionId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (transactionId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.transactionId,
+                        referencedTable: $TransactionAttachmentsReferences
+                            ._transactionIdTable(db),
+                        referencedColumn: $TransactionAttachmentsReferences
+                            ._transactionIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $TransactionAttachmentsProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      TransactionAttachments,
+      TransactionAttachment,
+      $TransactionAttachmentsFilterComposer,
+      $TransactionAttachmentsOrderingComposer,
+      $TransactionAttachmentsAnnotationComposer,
+      $TransactionAttachmentsCreateCompanionBuilder,
+      $TransactionAttachmentsUpdateCompanionBuilder,
+      (TransactionAttachment, $TransactionAttachmentsReferences),
+      TransactionAttachment,
+      PrefetchHooks Function({bool transactionId})
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -14838,4 +20512,12 @@ class $AppDatabaseManager {
         _db,
         _db.accountBalanceProjections,
       );
+  $ImportPresetsTableManager get importPresets =>
+      $ImportPresetsTableManager(_db, _db.importPresets);
+  $ImportBatchesTableManager get importBatches =>
+      $ImportBatchesTableManager(_db, _db.importBatches);
+  $TransactionImportLinksTableManager get transactionImportLinks =>
+      $TransactionImportLinksTableManager(_db, _db.transactionImportLinks);
+  $TransactionAttachmentsTableManager get transactionAttachments =>
+      $TransactionAttachmentsTableManager(_db, _db.transactionAttachments);
 }

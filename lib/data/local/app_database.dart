@@ -6,6 +6,9 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../../core/errors/app_failure.dart';
+import '../../domain/services/balance_projection_service.dart';
+import 'dao/ledger_dao.dart';
+import 'migrations/schema_v2_ddl.dart';
 
 part 'app_database.g.dart';
 
@@ -21,7 +24,7 @@ class AppDatabase extends _$AppDatabase {
       AppDatabase(NativeDatabase.createInBackground(file));
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -32,10 +35,22 @@ class AppDatabase extends _$AppDatabase {
       await _verifyForeignKeys();
     },
     onUpgrade: (migrator, from, to) async {
-      // No implicit reset or downgrade: each future version needs an explicit step.
-      throw StorageFailure(
-        'Unsupported database schema migration: $from → $to.',
-      );
+      if (from != 1 || to != 2) {
+        throw StorageFailure(
+          'Unsupported database schema migration: $from → $to.',
+        );
+      }
+      // Connection PRAGMAs are set outside the migration transaction.
+      await _configureConnection();
+      await _verifyMigrationBase();
+      await transaction(() async {
+        for (final statement in v2SchemaStatements) {
+          await customStatement(statement);
+        }
+        await _verifyMigrationBase();
+        await _verifyConnectionBaseline();
+        await customStatement('PRAGMA user_version = 2');
+      });
     },
     beforeOpen: (details) async {
       await _configureConnection();
@@ -54,12 +69,16 @@ class AppDatabase extends _$AppDatabase {
     }
 
     await customStatement('PRAGMA foreign_keys = ON');
-    final journal = (await customSelect(
-      'PRAGMA journal_mode = WAL',
-    ).getSingle()).read<String>('journal_mode');
+    await customSelect('PRAGMA journal_mode = WAL').getSingle();
     await customStatement('PRAGMA synchronous = FULL');
     await customStatement('PRAGMA busy_timeout = 5000');
+    await _verifyConnectionBaseline();
+  }
 
+  Future<void> _verifyConnectionBaseline() async {
+    final journal = (await customSelect(
+      'PRAGMA journal_mode',
+    ).getSingle()).read<String>('journal_mode');
     final foreignKeys = (await customSelect(
       'PRAGMA foreign_keys',
     ).getSingle()).read<int>('foreign_keys');
@@ -88,6 +107,25 @@ class AppDatabase extends _$AppDatabase {
   Future<void> _verifyForeignKeys() async {
     if ((await customSelect('PRAGMA foreign_key_check').get()).isNotEmpty) {
       throw const IntegrityFailure('Database contains invalid foreign keys.');
+    }
+  }
+
+  Future<void> _verifyMigrationBase() async {
+    await _verifyForeignKeys();
+    final integrity = await customSelect('PRAGMA integrity_check').get();
+    if (integrity.any(
+      (row) => row.data.values.single.toString().toLowerCase() != 'ok',
+    )) {
+      throw const IntegrityFailure(
+        'Database failed integrity_check before or after migration.',
+      );
+    }
+    final audit = auditSnapshot(await LedgerDao(this).auditSnapshot());
+    if (!audit.isClean) {
+      throw IntegrityFailure(
+        'Database facts or projections failed migration audit: '
+        '${audit.issues.map((issue) => issue.message).join('; ')}',
+      );
     }
   }
 }

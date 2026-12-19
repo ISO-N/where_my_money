@@ -89,18 +89,65 @@ void main() {
                 'template_id': reference,
                 'tag_id': reference,
               },
+              BusinessTable.importPresets => <String, Object?>{
+                'name': '导入预设',
+                'name_key': 'preset',
+                'source_format': 'wmm_csv_v1',
+                'config_version': 1,
+                'config_json': '{}',
+              },
+              BusinessTable.importBatches => <String, Object?>{
+                'source_format': 'wmm_csv_v1',
+                'parser_version': 1,
+                'normalization_version': 1,
+                'source_file_sha256': 'a' * 64,
+                'source_file_bytes': 1,
+                'source_encoding': 'utf-8',
+                'source_timezone': 'Asia/Shanghai',
+                'configuration_json': '{}',
+                'status': 'committed',
+                'source_row_count': 1,
+                'created_transaction_count': 1,
+                'linked_existing_transaction_count': 0,
+                'emitted_transaction_count': 1,
+                'skipped_source_row_count': 0,
+                'excluded_source_row_count': 0,
+              },
+              BusinessTable.transactionImportLinks => <String, Object?>{
+                'batch_id': reference,
+                'transaction_id': reference,
+                'source_identity_hash': 'b' * 64,
+                'effect_key': 'main',
+                'content_fingerprint_hash': 'c' * 64,
+                'created_transaction': 1,
+              },
+              BusinessTable.transactionAttachments => <String, Object?>{
+                'transaction_id': reference,
+                'original_name': 'receipt.png',
+                'media_type': 'image/png',
+                'byte_length': 1,
+                'sha256': 'd' * 64,
+                'width_px': 1,
+                'height_px': 1,
+              },
             };
             await writer.insert(table, id, fields, tx.prepareMutation([]));
             expect(await tx.isEmpty(), isFalse);
             final old = (await writer.metadata(table, id))!;
-            await writer.update(
-              table,
-              id,
-              Revision(1),
-              {},
-              tx.prepareMutation([old]),
-              deleted: true,
-            );
+            if (table == BusinessTable.importBatches) {
+              await writer.update(table, id, Revision(1), {
+                'status': 'reverted',
+              }, tx.prepareMutation([old]));
+            } else {
+              await writer.update(
+                table,
+                id,
+                Revision(1),
+                {},
+                tx.prepareMutation([old]),
+                deleted: true,
+              );
+            }
             expect(await tx.isEmpty(), isFalse);
             expect(await h.count(table.sqlName), 1);
             throw _RollbackFixture();

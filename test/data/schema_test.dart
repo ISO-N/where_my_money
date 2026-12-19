@@ -27,13 +27,23 @@ const _businessTables = [
   'transaction_tags',
   'template_tags',
 ];
-const _allTables = [..._businessTables, 'account_balance_projections'];
+const _allTables = [
+  ..._businessTables,
+  ..._v2Tables,
+  'account_balance_projections',
+];
 const _p1Tables = [
   'tags',
   'templates',
   'scheduled_occurrences',
   'transaction_tags',
   'template_tags',
+];
+const _v2Tables = [
+  'import_presets',
+  'import_batches',
+  'transaction_import_links',
+  'transaction_attachments',
 ];
 final _ids = UuidV7Generator();
 String _id() => _ids.generate().value;
@@ -110,7 +120,7 @@ Future<void> _expectPragmas(AppDatabase db, String journal) async {
 }
 
 void main() {
-  group('v1 schema on real SQLite', () {
+  group('v2 schema on real SQLite', () {
     late AppDatabase db;
     setUp(() async {
       db = AppDatabase.inMemory();
@@ -119,7 +129,7 @@ void main() {
     tearDown(() => db.close());
 
     test(
-      'empty database creates 11 STRICT tables, one view and 32 indices',
+      'empty database creates 15 STRICT tables, one view and 45 indices',
       () async {
         final tables = (await db.customSelect('PRAGMA table_list').get())
             .where((row) => _allTables.contains(row.read<String>('name')))
@@ -152,10 +162,15 @@ void main() {
               "SELECT name, sql FROM sqlite_schema WHERE type = 'index' AND sql IS NOT NULL",
             )
             .get();
-        expect(indices, hasLength(32));
-        for (final table in _businessTables) {
+        expect(indices, hasLength(45));
+        for (final table in [..._businessTables, ..._v2Tables]) {
+          final changeIndexName = switch (table) {
+            'transaction_import_links' => 'ix_import_links_changes',
+            'transaction_attachments' => 'ix_attachments_changes',
+            _ => 'ix_${table}_changes',
+          };
           final changeIndex = indices.singleWhere(
-            (row) => row.read<String>('name') == 'ix_${table}_changes',
+            (row) => row.read<String>('name') == changeIndexName,
           );
           expect(
             changeIndex.read<String>('sql').toUpperCase(),
@@ -165,7 +180,10 @@ void main() {
         for (final table in _p1Tables) {
           expect(await db.customSelect('SELECT * FROM $table').get(), isEmpty);
         }
-        expect(await _pragmaInt(db, 'user_version'), 1);
+        for (final table in _v2Tables) {
+          expect(await db.customSelect('SELECT * FROM $table').get(), isEmpty);
+        }
+        expect(await _pragmaInt(db, 'user_version'), 2);
         expect(
           await db.customSelect('PRAGMA foreign_key_check').get(),
           isEmpty,
@@ -205,11 +223,11 @@ void main() {
       },
     );
 
-    test('generated database matches the exported v1 snapshot', () async {
+    test('generated database matches the exported v2 snapshot', () async {
       final verifier = SchemaVerifier(GeneratedHelper());
       await verifier.migrateAndValidate(
         db,
-        1,
+        2,
         options: const ValidationOptions(validateDropped: true),
       );
     });
@@ -814,7 +832,7 @@ void main() {
       await second.close();
     }
     final raw = sqlite3.open(file.path);
-    raw.execute('PRAGMA user_version = 2');
+    raw.execute('PRAGMA user_version = 3');
     raw.close();
     final newer = AppDatabase.file(file);
     try {
@@ -827,7 +845,7 @@ void main() {
             isA<StorageFailure>().having(
               (error) => error.message,
               'message',
-              contains('2 → 1'),
+              contains('3 → 2'),
             ),
           ),
         ),
@@ -837,7 +855,7 @@ void main() {
     }
     final intact = sqlite3.open(file.path);
     try {
-      expect(intact.select('PRAGMA user_version').single.values.single, 2);
+      expect(intact.select('PRAGMA user_version').single.values.single, 3);
       expect(
         intact.select('SELECT id FROM accounts').single['id'],
         account['id'],
