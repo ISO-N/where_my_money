@@ -919,6 +919,164 @@ void main() {
     );
   });
 
+  test('single official transfer rows with both parties mapped commit as one transfer and block when either side is unmapped', () async {
+    final bank = await h.ledger.createAccount(
+      name: '招商银行(1234)',
+      currency: 'CNY',
+      amount: 100000,
+      openingTime: 1000,
+    );
+    final wechatWallet = await h.ledger.createAccount(
+      name: '微信零钱',
+      currency: 'CNY',
+      amount: 0,
+      openingTime: 1000,
+    );
+    final alipay = await h.ledger.createAccount(
+      name: '支付宝账户',
+      currency: 'CNY',
+      amount: 100000,
+      openingTime: 1000,
+    );
+    final transferRoot = await h.ledger.createCategory(
+      '转账',
+      kind: CategoryKind.transfer,
+    );
+    await h.ledger.createCategory(
+      '零钱充值',
+      parent: transferRoot,
+      kind: CategoryKind.transfer,
+    );
+    await h.ledger.createCategory(
+      '充值',
+      parent: transferRoot,
+      kind: CategoryKind.transfer,
+    );
+
+    final wechatDoc = await h.parseText(
+      'wechat-full-transfer.csv',
+      _wechatDocument([
+        _wechatRow(
+          type: '零钱充值',
+          payment: '招商银行(1234)',
+          counterparty: '/',
+          product: '/',
+          direction: '/',
+          amount: '￥50.00',
+          status: '充值成功',
+          txNo: 'W-FULL-1',
+          merchantNo: 'M-FULL-1',
+          remark: '/',
+        ),
+      ]),
+    );
+    expect(wechatDoc.rows.single.counterCurrencyCode, 'CNY');
+    expect(wechatDoc.rows.single.counterAmountMinor, 5000);
+    final wechatMapping = success(await h.importer.suggestMapping(wechatDoc))
+        .mapping
+        .copyWith(timezoneConfirmed: true);
+    for (final missing in const ['招商银行(1234)', '微信零钱']) {
+      final unmapped = wechatMapping.copyWith(
+        accountMappings: {...wechatMapping.accountMappings}
+          ..remove(ImportScenarioKey.account(missing, 'CNY')),
+      );
+      final blocked = success(await h.importer.preflight(wechatDoc, unmapped));
+      expect(
+        blocked.rows.single.action,
+        ImportRowAction.blocked,
+        reason: missing,
+      );
+      expect(
+        blocked.rows.single.issues.map((issue) => issue.code),
+        contains('account_mapping_required'),
+        reason: missing,
+      );
+    }
+
+    final wechatReport = success(
+      await h.importer.preflight(wechatDoc, wechatMapping),
+    );
+    expect(wechatReport.rows.single.action, ImportRowAction.readyCreate);
+    final wechatCommit = success(
+      await h.importer.commit(
+        ImportCommitCommand(
+          document: wechatDoc,
+          mapping: wechatMapping,
+          expectedPlanToken: wechatReport.planToken,
+          batchId: h.ledger.ids.generate().value,
+        ),
+      ),
+    );
+    final wechatTx = await h.ledger.uow.run(
+      (tx) => tx.transaction(wechatCommit.createdTransactionIds.single),
+    );
+    expect(wechatTx!.details.kind, TransactionKind.transfer);
+    expect(wechatTx.details.accountId, bank);
+    expect(wechatTx.details.counterAccountId, wechatWallet);
+    expect(wechatTx.details.amountMinor, 5000);
+    expect(wechatTx.details.counterAmountMinor, 5000);
+
+    final alipayDoc = await h.parseText(
+      'alipay-full-transfer.csv',
+      _alipayWebDocument([
+        _alipayWebRow(
+          tradeNo: 'A-FULL-1',
+          merchantNo: 'MA-FULL-1',
+          type: '充值',
+          counterparty: '招商银行(1234)',
+          product: '充值-招商银行(1234)',
+          direction: '不计收支',
+          amount: '60.00',
+        ),
+      ]),
+    );
+    final alipayMapping = success(await h.importer.suggestMapping(alipayDoc))
+        .mapping
+        .copyWith(timezoneConfirmed: true);
+    final alipayReport = success(
+      await h.importer.preflight(alipayDoc, alipayMapping),
+    );
+    expect(alipayReport.rows.single.action, ImportRowAction.readyCreate);
+    final alipayCommit = success(
+      await h.importer.commit(
+        ImportCommitCommand(
+          document: alipayDoc,
+          mapping: alipayMapping,
+          expectedPlanToken: alipayReport.planToken,
+          batchId: h.ledger.ids.generate().value,
+        ),
+      ),
+    );
+    final alipayTx = await h.ledger.uow.run(
+      (tx) => tx.transaction(alipayCommit.createdTransactionIds.single),
+    );
+    expect(alipayTx!.details.kind, TransactionKind.transfer);
+    expect(alipayTx.details.accountId, bank);
+    expect(alipayTx.details.counterAccountId, alipay);
+    expect(alipayTx.details.amountMinor, 6000);
+    expect(alipayTx.details.counterAmountMinor, 6000);
+
+    expect(
+      await h.ledger.uow.run(
+        (tx) async => (await tx.projection(bank))!.balanceMinor,
+      ),
+      89000,
+    );
+    expect(
+      await h.ledger.uow.run(
+        (tx) async => (await tx.projection(wechatWallet))!.balanceMinor,
+      ),
+      5000,
+    );
+    expect(
+      await h.ledger.uow.run(
+        (tx) async => (await tx.projection(alipay))!.balanceMinor,
+      ),
+      106000,
+    );
+    expect((await h.ledger.uow.run((tx) => auditLedger(tx))).isClean, isTrue);
+  });
+
   test('manual transfer pairing merges two same-time same-amount sides without an issuer link key', () async {
     final bank = await h.ledger.createAccount(
       name: '招商银行(1234)',

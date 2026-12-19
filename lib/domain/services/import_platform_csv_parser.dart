@@ -405,6 +405,13 @@ List<ImportRowDraft> _parseWechat({
     if (mentionsFee) {
       specialKinds.add(ImportRowSpecialKind.feeSplitRequired);
     }
+    final counterCurrencyCode =
+        kind == ImportRowKind.transfer && counterAccountName != null
+        ? 'CNY'
+        : null;
+    final counterAmountMinor = counterCurrencyCode == null
+        ? null
+        : signedAmount?.abs();
     final mainSpec = ImportRowEffectSpec(
       effectKey: 'main',
       kind: kind,
@@ -412,6 +419,8 @@ List<ImportRowDraft> _parseWechat({
       currencyCode: 'CNY',
       amountMinor: signedAmount,
       counterAccountName: counterAccountName,
+      counterCurrencyCode: counterCurrencyCode,
+      counterAmountMinor: counterAmountMinor,
       categoryParentName: category.$1,
       categoryChildName: category.$2,
       note: note,
@@ -433,8 +442,8 @@ List<ImportRowDraft> _parseWechat({
         currencyCode: 'CNY',
         amountMinor: signedAmount,
         counterAccountName: counterAccountName,
-        counterCurrencyCode: null,
-        counterAmountMinor: null,
+        counterCurrencyCode: counterCurrencyCode,
+        counterAmountMinor: counterAmountMinor,
         categoryParentName: category.$1,
         categoryChildName: category.$2,
         note: note,
@@ -685,6 +694,13 @@ List<ImportRowDraft> _parseAlipayWeb({
     );
     final note = _composeNote(remark, product, counterparty);
     _validateNote(note, issues);
+    final counterCurrencyCode =
+        kind == ImportRowKind.transfer && counterAccountName != null
+        ? 'CNY'
+        : null;
+    final counterAmountMinor = counterCurrencyCode == null
+        ? null
+        : signedAmount?.abs();
     final effectSpecs = <ImportRowEffectSpec>[
       ImportRowEffectSpec(
         effectKey: 'main',
@@ -693,6 +709,8 @@ List<ImportRowDraft> _parseAlipayWeb({
         currencyCode: 'CNY',
         amountMinor: signedAmount,
         counterAccountName: counterAccountName,
+        counterCurrencyCode: counterCurrencyCode,
+        counterAmountMinor: counterAmountMinor,
         categoryParentName: category.$1,
         categoryChildName: category.$2,
         note: note,
@@ -761,8 +779,8 @@ List<ImportRowDraft> _parseAlipayWeb({
         currencyCode: 'CNY',
         amountMinor: signedAmount,
         counterAccountName: counterAccountName,
-        counterCurrencyCode: null,
-        counterAmountMinor: null,
+        counterCurrencyCode: counterCurrencyCode,
+        counterAmountMinor: counterAmountMinor,
         categoryParentName: category.$1,
         categoryChildName: category.$2,
         note: note,
@@ -1012,6 +1030,13 @@ List<ImportRowDraft> _parseAlipayApp({
     if (mentionsFee) {
       specialKinds.add(ImportRowSpecialKind.feeSplitRequired);
     }
+    final counterCurrencyCode =
+        kind == ImportRowKind.transfer && counterAccountName != null
+        ? 'CNY'
+        : null;
+    final counterAmountMinor = counterCurrencyCode == null
+        ? null
+        : signedAmount?.abs();
     final mainSpec = ImportRowEffectSpec(
       effectKey: 'main',
       kind: kind,
@@ -1019,6 +1044,8 @@ List<ImportRowDraft> _parseAlipayApp({
       currencyCode: 'CNY',
       amountMinor: signedAmount,
       counterAccountName: counterAccountName,
+      counterCurrencyCode: counterCurrencyCode,
+      counterAmountMinor: counterAmountMinor,
       categoryParentName: category.$1,
       categoryChildName: category.$2,
       note: note,
@@ -1040,8 +1067,8 @@ List<ImportRowDraft> _parseAlipayApp({
         currencyCode: 'CNY',
         amountMinor: signedAmount,
         counterAccountName: counterAccountName,
-        counterCurrencyCode: null,
-        counterAmountMinor: null,
+        counterCurrencyCode: counterCurrencyCode,
+        counterAmountMinor: counterAmountMinor,
         categoryParentName: category.$1,
         categoryChildName: category.$2,
         note: note,
