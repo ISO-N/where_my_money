@@ -240,7 +240,7 @@ Future<void> deleteImportLinksForTransaction(
 }
 
 Future<void> ensureAuditClean(LedgerTx tx, String operation) async {
-  final audit = auditSnapshot(await tx.auditSnapshot());
+  final audit = await auditLedger(tx);
   if (audit.isClean) return;
   throw IntegrityFailure(
     '$operation failed full balance audit: '

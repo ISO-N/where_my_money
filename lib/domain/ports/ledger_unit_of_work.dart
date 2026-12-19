@@ -11,13 +11,14 @@ import '../entities/tag.dart';
 import '../../core/time/ledger_calendar.dart';
 import '../value_objects/reference_report.dart';
 import '../value_objects/revision.dart';
+import 'ledger_audit_reader.dart';
 
 abstract interface class LedgerUnitOfWork {
   Future<T> run<T>(Future<T> Function(LedgerTx tx) body);
 }
 
 /// Only valid during run(). Contains typed operations, never SQL or a database.
-abstract interface class LedgerTx {
+abstract interface class LedgerTx implements LedgerAuditPageReader {
   Future<ExchangeRate?> exchangeRate(String id);
   Future<void> insertExchangeRate(ExchangeRate value, MutationStamp stamp);
   Future<void> updateExchangeRate(

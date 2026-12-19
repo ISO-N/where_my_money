@@ -16,6 +16,7 @@ import '../../domain/entities/logical_transaction.dart' as domain;
 import '../../domain/entities/tag.dart' as domain;
 import '../../domain/entities/template.dart' as domain;
 import '../../domain/entities/balance_audit.dart';
+import '../../domain/ports/ledger_audit_reader.dart';
 import '../../domain/ports/ledger_unit_of_work.dart';
 import '../../domain/value_objects/reference_report.dart';
 import '../../domain/value_objects/revision.dart';
@@ -207,6 +208,13 @@ final class DriftLedgerTx implements LedgerTx {
   ) => dao.liveTransactionsTouchingAccount(accountId);
   @override
   Future<LedgerSnapshot> auditSnapshot() => dao.auditSnapshot();
+  @override
+  Future<LedgerAuditPage> auditPage(
+    LedgerAuditCursor cursor, {
+    required int limit,
+  }) => dao.auditPage(cursor, limit: limit);
+  @override
+  Future<List<AuditIssue>> auditIntegrityIssues() => dao.auditIntegrityIssues();
   @override
   Future<void> replaceProjections(
     Map<String, int> balances,

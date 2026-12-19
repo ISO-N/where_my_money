@@ -120,7 +120,7 @@ class AppDatabase extends _$AppDatabase {
         'Database failed integrity_check before or after migration.',
       );
     }
-    final audit = auditSnapshot(await LedgerDao(this).auditSnapshot());
+    final audit = await auditLedger(LedgerDao(this));
     if (!audit.isClean) {
       throw IntegrityFailure(
         'Database facts or projections failed migration audit: '

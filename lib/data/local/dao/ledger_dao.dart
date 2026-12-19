@@ -12,10 +12,23 @@ import '../../../domain/entities/logical_transaction.dart' as domain;
 import '../../../domain/entities/tag.dart' as domain;
 import '../../../domain/entities/template.dart' as domain;
 import '../../../domain/entities/balance_audit.dart';
+import '../../../domain/ports/ledger_audit_reader.dart';
 import '../../../domain/value_objects/reference_report.dart';
 import '../../../domain/value_objects/revision.dart';
 import '../../../domain/value_objects/schedule_rule.dart';
 import '../app_database.dart';
+
+final class _AuditTablePage<T> {
+  const _AuditTablePage({
+    required this.items,
+    required this.after,
+    required this.done,
+  });
+
+  final List<T> items;
+  final String? after;
+  final bool done;
+}
 
 RowMetadata readMetadata(QueryRow row) => RowMetadata(
   id: row.read<String>('id'),
@@ -241,7 +254,7 @@ LocalDate? _readLocalDate(String? value) {
 }
 
 /// Raw bound reads and row mapping. No business mutations are exposed here.
-final class LedgerDao {
+final class LedgerDao implements LedgerAuditPageReader {
   LedgerDao(this.db, {void Function()? ensureActive})
     : _ensureActive = ensureActive ?? _noop;
   final AppDatabase db;
@@ -457,47 +470,10 @@ final class LedgerDao {
     'SELECT * FROM tags ${includeDeleted ? '' : 'WHERE deleted_at IS NULL '}ORDER BY sort_order, id',
   )).map(readTag).toList();
 
-  Future<LedgerSnapshot> auditSnapshot() async {
+  @override
+  Future<List<AuditIssue>> auditIntegrityIssues() async {
     _ensureActive();
     final issues = <AuditIssue>[];
-    Future<List<T>> load<T>(
-      String table,
-      T Function(QueryRow) map, {
-      bool projection = false,
-    }) async {
-      final result = <T>[];
-      for (final row in await _rows('SELECT * FROM $table')) {
-        try {
-          result.add(map(row));
-        } catch (error) {
-          issues.add(
-            AuditIssue(
-              'unreadable_row',
-              '$table: $error',
-              transactionId: table == 'transactions'
-                  ? row.data['id']?.toString()
-                  : null,
-              repairable: projection,
-            ),
-          );
-        }
-      }
-      return result;
-    }
-
-    final accounts = await load('accounts', readAccount);
-    final categories = await load('transaction_categories', readCategory);
-    final tags = await load('tags', readTag);
-    final transactions = await load('transactions', readTransaction);
-    final projections = await load(
-      'account_balance_projections',
-      (row) => domain.BalanceProjection(
-        row.read<String>('account_id'),
-        row.read<int>('balance_minor'),
-        row.read<int>('calculated_at'),
-      ),
-      projection: true,
-    );
     for (final row in await _rows('PRAGMA foreign_key_check')) {
       final table = row.read<String>('table');
       issues.add(
@@ -569,6 +545,156 @@ final class LedgerDao {
           'Pending occurrence has invalid template: ${row.read<String>('id')}',
         ),
       );
+    }
+    return issues;
+  }
+
+  @override
+  Future<LedgerAuditPage> auditPage(
+    LedgerAuditCursor cursor, {
+    required int limit,
+  }) async {
+    _ensureActive();
+    if (limit <= 0 || limit > 1024) {
+      throw ArgumentError.value(limit, 'limit', '审计页大小必须在 1～1024 之间。');
+    }
+    final issues = <AuditIssue>[];
+
+    Future<_AuditTablePage<T>> readPage<T>({
+      required String table,
+      required String keyColumn,
+      required String? after,
+      required bool done,
+      required T Function(QueryRow) map,
+      required bool projection,
+    }) async {
+      if (done) {
+        return _AuditTablePage<T>(items: const [], after: after, done: true);
+      }
+      final rows = await _rows(
+        'SELECT * FROM "$table" '
+        '${after == null ? '' : 'WHERE "$keyColumn" > ? '}'
+        'ORDER BY "$keyColumn" ASC LIMIT ?',
+        [?after, limit + 1],
+      );
+      final hasMore = rows.length > limit;
+      final selected = hasMore ? rows.sublist(0, limit) : rows;
+      final items = <T>[];
+      for (final row in selected) {
+        try {
+          items.add(map(row));
+        } catch (error) {
+          issues.add(
+            AuditIssue(
+              'unreadable_row',
+              '$table: $error',
+              transactionId: table == 'transactions'
+                  ? row.data['id']?.toString()
+                  : null,
+              repairable: projection,
+            ),
+          );
+        }
+      }
+      final lastKey = selected.isEmpty
+          ? after
+          : selected.last.data[keyColumn]?.toString();
+      return _AuditTablePage<T>(items: items, after: lastKey, done: !hasMore);
+    }
+
+    final accounts = await readPage(
+      table: 'accounts',
+      keyColumn: 'id',
+      after: cursor.accountAfterId,
+      done: cursor.accountsDone,
+      map: readAccount,
+      projection: false,
+    );
+    final categories = await readPage(
+      table: 'transaction_categories',
+      keyColumn: 'id',
+      after: cursor.categoryAfterId,
+      done: cursor.categoriesDone,
+      map: readCategory,
+      projection: false,
+    );
+    final tags = await readPage(
+      table: 'tags',
+      keyColumn: 'id',
+      after: cursor.tagAfterId,
+      done: cursor.tagsDone,
+      map: readTag,
+      projection: false,
+    );
+    final transactions = await readPage(
+      table: 'transactions',
+      keyColumn: 'id',
+      after: cursor.transactionAfterId,
+      done: cursor.transactionsDone,
+      map: readTransaction,
+      projection: false,
+    );
+    final projections = await readPage(
+      table: 'account_balance_projections',
+      keyColumn: 'account_id',
+      after: cursor.projectionAfterId,
+      done: cursor.projectionsDone,
+      map: (row) => domain.BalanceProjection(
+        row.read<String>('account_id'),
+        row.read<int>('balance_minor'),
+        row.read<int>('calculated_at'),
+      ),
+      projection: true,
+    );
+    final next = LedgerAuditCursor(
+      accountAfterId: accounts.done ? cursor.accountAfterId : accounts.after,
+      categoryAfterId: categories.done
+          ? cursor.categoryAfterId
+          : categories.after,
+      tagAfterId: tags.done ? cursor.tagAfterId : tags.after,
+      transactionAfterId: transactions.done
+          ? cursor.transactionAfterId
+          : transactions.after,
+      projectionAfterId: projections.done
+          ? cursor.projectionAfterId
+          : projections.after,
+      accountsDone: accounts.done,
+      categoriesDone: categories.done,
+      tagsDone: tags.done,
+      transactionsDone: transactions.done,
+      projectionsDone: projections.done,
+    );
+    return LedgerAuditPage(
+      accounts: accounts.items,
+      categories: categories.items,
+      tags: tags.items,
+      transactions: transactions.items,
+      projections: projections.items,
+      issues: issues,
+      next: next.isComplete ? null : next,
+    );
+  }
+
+  Future<LedgerSnapshot> auditSnapshot() async {
+    _ensureActive();
+    final accounts = <domain.Account>[];
+    final categories = <domain.Category>[];
+    final tags = <domain.Tag>[];
+    final transactions = <domain.LogicalTransaction>[];
+    final projections = <domain.BalanceProjection>[];
+    final issues = [...await auditIntegrityIssues()];
+    var cursor = LedgerAuditCursor.start;
+    while (true) {
+      final page = await auditPage(cursor, limit: ledgerAuditPageSize);
+      issues.addAll(page.issues);
+      accounts.addAll(page.accounts);
+      categories.addAll(page.categories);
+      tags.addAll(page.tags);
+      transactions.addAll(page.transactions);
+      projections.addAll(page.projections);
+      final next = page.next;
+      if (next == null) break;
+      cursor = next;
     }
     return LedgerSnapshot(
       accounts: accounts,
