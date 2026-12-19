@@ -7,33 +7,12 @@ import '../../core/errors/app_failure.dart';
 import '../../core/time/ledger_calendar.dart';
 import '../../domain/entities/backup.dart';
 import '../../domain/value_objects/transaction_query.dart';
+import '../../domain/value_objects/wmm_csv_contract.dart';
 import '../backup/private_file_io.dart';
 import '../local/app_database.dart';
 import '../repositories/drift_transaction_filter.dart';
 
-const csvV1Header = [
-  'schema_version',
-  'transaction_id',
-  'kind',
-  'occurred_at_utc',
-  'ledger_timezone',
-  'account_id',
-  'account_name',
-  'currency',
-  'amount_minor',
-  'amount',
-  'counter_account_id',
-  'counter_account_name',
-  'counter_currency',
-  'counter_amount_minor',
-  'counter_amount',
-  'category_id',
-  'category_path',
-  'note',
-  'created_at_utc',
-  'updated_at_utc',
-  'revision',
-];
+const csvV1Header = wmmCsvV1Header;
 
 final class CsvExportSnapshot {
   CsvExportSnapshot({
