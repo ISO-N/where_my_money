@@ -176,6 +176,8 @@ CREATE INDEX ix_attachments_changes
 **约束和生命周期补充**
 
 - `source_format`、`media_type` 不在 DDL 中枚举，避免以后增加 OFX 或图片格式时再次升版；当前实现用领域白名单解析，旧版本恢复时只原样保存不能识别的预设/历史值。
+- `import_batches` 的整批撤销只把 `status` 推进为 `reverted` 并照常推进 `updated_at`、`revision`，必须保持 `deleted_at IS NULL`；批次不是可删除业务对象，撤销摘要继续参与历史查询和备份。
+- 切片 A 保持零新增第三方依赖。附件 PNG / JPEG / WebP 的魔数与宽高读取采用纯 Dart 头部解析，不引入图像解码库；`chinese_codec` 留到切片 B 再按依赖评估结论决定是否引入。
 - 附件二进制放在应用私有、内容寻址的不可变 blob 目录，路径由 `sha256` 派生；数据库不保存用户提供的路径或 URI。相同图片可共享 blob。
 - 正常删除先软删元数据；GC 在同一维护队列内确认无任何保留引用后删除 blob，再以显式 CAS 维护操作写 `purged_at` 并推进 `revision/updated_at`。该操作只能用于附件墓碑，不能复用来复活或更改其他业务墓碑。
 - 活动附件必须 `purged_at IS NULL` 且 blob 完整；已 purge 的行必须仍是墓碑。备份允许保存“已删除但尚未 purge”的文件，因此恢复不必推断丢失文件是损坏还是已清理。
