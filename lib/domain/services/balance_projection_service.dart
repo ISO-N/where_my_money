@@ -117,7 +117,6 @@ Future<BalanceAudit> auditLedger(
     accumulator.addTransactionMetadata(page.transactions);
   });
   await _drainAuditPages(reader, transactionsOnly, pageSize, (page) {
-    accumulator.addPageIssues(page.issues);
     accumulator.addLiveTransactions(page.transactions);
   });
 

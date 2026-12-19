@@ -120,6 +120,34 @@ void main() {
     expect(first.transactions.length, lessThanOrEqualTo(3));
     expect(first.projections.length, lessThanOrEqualTo(3));
   });
+
+  test('unreadable transaction rows report exactly one issue in streaming and snapshot audits', () async {
+    final created = success(
+      await h.service.create(
+        h.command(
+          h.details(kind: TransactionKind.expense, amount: 123, time: 30000),
+        ),
+      ),
+    );
+    await h.ledger.db.customStatement('PRAGMA ignore_check_constraints = ON');
+    await h.ledger.db.customStatement(
+      "UPDATE transactions SET kind = 'corrupt' WHERE id = ?",
+      [created.id],
+    );
+    await h.ledger.db.customStatement('PRAGMA ignore_check_constraints = OFF');
+
+    final snapshot = await h.ledger.uow.run((tx) => tx.auditSnapshot());
+    final legacy = auditSnapshot(snapshot);
+    final streamed = await auditLedger(LedgerDao(h.ledger.db), pageSize: 1);
+
+    expect(_issueKeys(streamed), _issueKeys(legacy));
+    expect(
+      _issueKeys(streamed)
+          .where((issue) => issue.startsWith('unreadable_row|'))
+          .length,
+      1,
+    );
+  });
 }
 
 List<String> _issueKeys(BalanceAudit audit) => [
