@@ -1361,6 +1361,33 @@ void main() {
       tester,
       find.byKey(const Key('wizard-confirm-timezone')),
     );
+    await waitForImportWidget(
+      tester,
+      find.byKey(const Key('timezone-override-field')),
+    );
+    await revealImportWidget(
+      tester,
+      find.byKey(const Key('timezone-override-field')),
+    );
+    await tester.enterText(
+      find.byKey(const Key('timezone-override-field')),
+      'Not/AZone',
+    );
+    await pressImportWidget(
+      tester,
+      find.byKey(const Key('confirm-timezone-override')),
+    );
+    await waitForImportWidget(tester, find.textContaining('请输入有效的 IANA 时区'));
+    expect(find.textContaining('Unknown IANA timezone'), findsNothing);
+    expect(tester.takeException(), isNull);
+    await revealImportWidget(
+      tester,
+      find.byKey(const Key('timezone-override-field')),
+    );
+    await tester.enterText(
+      find.byKey(const Key('timezone-override-field')),
+      'Asia/Shanghai',
+    );
     await pressImportWidget(
       tester,
       find.byKey(const Key('confirm-timezone-override')),
@@ -1381,6 +1408,26 @@ void main() {
       tester,
       find.byKey(const Key('new-account-name')),
     );
+    expect(tester.takeException(), isNull);
+    await chooseImportDropdown(
+      tester,
+      find.byKey(const Key('new-account-type')),
+      '现金',
+    );
+    await revealImportWidget(
+      tester,
+      find.byKey(const Key('new-account-opening-date')),
+    );
+    await tester.enterText(
+      find.byKey(const Key('new-account-opening-date')),
+      '2026-02-30',
+    );
+    await pressImportWidget(
+      tester,
+      find.byKey(const Key('confirm-new-account')),
+    );
+    await waitForImportWidget(tester, find.textContaining('日期无效'));
+    expect(find.textContaining('Invalid local date'), findsNothing);
     expect(tester.takeException(), isNull);
     await pressImportWidget(tester, find.text('取消').last);
 

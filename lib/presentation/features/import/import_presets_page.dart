@@ -318,9 +318,9 @@ class _PresetEditorDialogState extends ConsumerState<_PresetEditorDialog> {
       Object? decoded;
       try {
         decoded = jsonDecode(_config.text);
-      } on FormatException catch (error) {
-        throw ValidationFailure(
-          '配置 JSON 格式无效：${error.message}',
+      } on FormatException {
+        throw const ValidationFailure(
+          '配置 JSON 格式无效，请检查双引号、逗号和括号是否完整。',
           field: 'config',
         );
       }

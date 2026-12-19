@@ -1271,11 +1271,11 @@ class _ImportWizardPageState extends ConsumerState<ImportWizardPage> {
       if (mounted) {
         setState(() => _error = error);
       }
-    } catch (error) {
+    } catch (_) {
       if (mounted) {
         setState(
           () => _error = ValidationFailure(
-            '预设配置无效：$error',
+            '预设配置无效，请重新编辑该预设后再试。',
             field: 'importPreset',
           ),
         );

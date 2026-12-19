@@ -9,6 +9,7 @@ import '../../../domain/entities/category.dart';
 import '../../../domain/entities/import_config.dart';
 import '../../../domain/entities/import_models.dart';
 import '../../../domain/value_objects/currency.dart';
+import '../../shared/feedback.dart';
 
 Future<ImportCustomCsvConfig?> showCustomCsvConfigDialog(
   BuildContext context, {
@@ -423,9 +424,7 @@ class _CustomCsvConfigDialogState extends State<_CustomCsvConfigDialog> {
               if (_error != null) ...[
                 const SizedBox(height: 10),
                 Text(
-                  _error is AppFailure
-                      ? (_error! as AppFailure).message
-                      : '$_error',
+                  failureMessage(_error!),
                   style: TextStyle(color: Theme.of(context).colorScheme.error),
                 ),
               ],
@@ -715,9 +714,7 @@ class _NewAccountDialogState extends State<_NewAccountDialog> {
             if (_error != null) ...[
               const SizedBox(height: 8),
               Text(
-                _error is AppFailure
-                    ? (_error! as AppFailure).message
-                    : '$_error',
+                failureMessage(_error!),
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
             ],
@@ -903,9 +900,7 @@ class _NewCategoryDialogState extends State<_NewCategoryDialog> {
             if (_error != null) ...[
               const SizedBox(height: 8),
               Text(
-                _error is AppFailure
-                    ? (_error! as AppFailure).message
-                    : '$_error',
+                failureMessage(_error!),
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
             ],
@@ -1003,9 +998,7 @@ class _TimezoneDialogState extends State<_TimezoneDialog> {
           if (_error != null) ...[
             const SizedBox(height: 8),
             Text(
-              _error is AppFailure
-                  ? (_error! as AppFailure).message
-                  : '$_error',
+              failureMessage(_error!),
               style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
           ],
@@ -1082,9 +1075,7 @@ class _NewTagDialogState extends State<_NewTagDialog> {
           if (_error != null) ...[
             const SizedBox(height: 8),
             Text(
-              _error is AppFailure
-                  ? (_error! as AppFailure).message
-                  : '$_error',
+              failureMessage(_error!),
               style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
           ],
@@ -1153,9 +1144,7 @@ class _PresetNameDialogState extends State<_PresetNameDialog> {
           if (_error != null) ...[
             const SizedBox(height: 8),
             Text(
-              _error is AppFailure
-                  ? (_error! as AppFailure).message
-                  : '$_error',
+              failureMessage(_error!),
               style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
           ],
