@@ -966,6 +966,7 @@ _TransferPairPlanning _planTransferPairs({
   for (final draft in active) {
     final decision = mapping.transferPairDecisions[draft.rowKey];
     if (decision == null) continue;
+    if (claimed.contains(draft.rowKey)) continue;
     final partner = draftsByKey[decision.partnerRowKey];
     final partnerDecision =
         mapping.transferPairDecisions[decision.partnerRowKey];
