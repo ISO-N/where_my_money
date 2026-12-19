@@ -2,30 +2,38 @@ import 'dart:convert';
 
 import '../../core/errors/app_failure.dart';
 import '../../core/ids/uuid_v7_generator.dart';
+import '../../domain/value_objects/attachment_blob.dart';
 import 'backup_codec.dart';
 import 'backup_report.dart';
 import 'backup_table_specs.dart';
 
-const backupFormatVersion = 1;
-const databaseSchemaVersion = 1;
+const backupFormatVersion = 2;
+const databaseSchemaVersion = 2;
+const legacyBackupFormatVersion = 1;
+const legacyDatabaseSchemaVersion = 1;
 const backupNormalizationAlgorithm = 'wmm-canonical-json-v1';
 
 const balanceChecksPath = 'checks/balances.jsonl';
 const reportChecksPath = 'checks/reports.json';
 const manifestPath = 'manifest.json';
 
-final expectedBackupPaths = {
-  manifestPath,
+Set<String> expectedBackupContentPathsForVersion(int schemaVersion) => {
   balanceChecksPath,
   reportChecksPath,
-  for (final spec in backupTableSpecs) spec.dataPath,
+  for (final spec in backupTableSpecsForVersion(schemaVersion)) spec.dataPath,
 };
 
-final expectedBackupContentPaths = {
-  balanceChecksPath,
-  reportChecksPath,
-  for (final spec in backupTableSpecs) spec.dataPath,
+Set<String> expectedBackupPathsForVersion(int schemaVersion) => {
+  manifestPath,
+  ...expectedBackupContentPathsForVersion(schemaVersion),
 };
+
+final expectedBackupPaths = expectedBackupPathsForVersion(
+  databaseSchemaVersion,
+);
+final expectedBackupContentPaths = expectedBackupContentPathsForVersion(
+  databaseSchemaVersion,
+);
 
 final class BackupManifestFile {
   const BackupManifestFile({
@@ -48,29 +56,51 @@ final class BackupManifestFile {
   };
 }
 
+final class BackupManifestAttachment {
+  const BackupManifestAttachment({
+    required this.path,
+    required this.byteLength,
+    required this.sha256,
+  });
+
+  final String path;
+  final int byteLength;
+  final String sha256;
+
+  Map<String, Object?> toJson() => {
+    'path': path,
+    'bytes': byteLength,
+    'sha256': sha256,
+  };
+}
+
 final class BackupManifest {
   BackupManifest({
+    this.formatVersion = backupFormatVersion,
+    this.schemaVersion = databaseSchemaVersion,
     required this.appVersion,
     required this.ledgerId,
     required this.createdAtMs,
     required this.snapshotAtMs,
     required this.reportSpec,
     required Iterable<BackupManifestFile> files,
-    required Iterable<String> attachments,
+    required Iterable<BackupManifestAttachment> attachments,
   }) : files = Map.unmodifiable({for (final file in files) file.path: file}),
        attachments = List.unmodifiable(attachments);
 
+  final int formatVersion;
+  final int schemaVersion;
   final String appVersion;
   final String ledgerId;
   final int createdAtMs;
   final int snapshotAtMs;
   final BackupReportSpec reportSpec;
   final Map<String, BackupManifestFile> files;
-  final List<String> attachments;
+  final List<BackupManifestAttachment> attachments;
 
   Map<String, Object?> toJson() => {
-    'backupFormatVersion': backupFormatVersion,
-    'databaseSchemaVersion': databaseSchemaVersion,
+    'backupFormatVersion': formatVersion,
+    'databaseSchemaVersion': schemaVersion,
     'appVersion': appVersion,
     'ledgerId': ledgerId,
     'createdAtUtc': formatBackupUtc(createdAtMs),
@@ -81,7 +111,7 @@ final class BackupManifest {
     'normalizationAlgorithm': backupNormalizationAlgorithm,
     'valuationAsOf': reportSpec.valuationAsOf,
     'statisticsRequest': reportSpec.toJson(),
-    'attachments': attachments,
+    'attachments': [for (final attachment in attachments) attachment.toJson()],
     'files': [
       for (final path in files.keys.toList()..sort()) files[path]!.toJson(),
     ],
@@ -125,20 +155,29 @@ BackupManifest parseBackupManifest(Object? raw, {required String path}) {
   if (format is! int) {
     throw BackupIncompatible('$path is missing backupFormatVersion.');
   }
+  if (format < legacyBackupFormatVersion) {
+    throw BackupIncompatible('Unsupported backup format version $format.');
+  }
   if (format > backupFormatVersion) {
     throw BackupIncompatible('Unknown backup format version $format.');
-  }
-  if (format != backupFormatVersion) {
-    throw BackupIncompatible('Unsupported backup format version $format.');
   }
   final schema = raw['databaseSchemaVersion'];
   if (schema is! int) {
     throw BackupIncompatible('$path is missing databaseSchemaVersion.');
   }
+  if (schema < legacyDatabaseSchemaVersion) {
+    throw BackupIncompatible('Unsupported database schema version $schema.');
+  }
   if (schema > databaseSchemaVersion) {
     throw BackupIncompatible('Unknown database schema version $schema.');
   }
-  if (schema != databaseSchemaVersion) {
+  if (format != schema) {
+    throw BackupIncompatible(
+      'Backup format version $format does not match database schema '
+      'version $schema.',
+    );
+  }
+  if (format != legacyBackupFormatVersion && format != backupFormatVersion) {
     throw BackupIncompatible('Unsupported database schema version $schema.');
   }
   final appVersion = raw['appVersion'];
@@ -170,8 +209,32 @@ BackupManifest parseBackupManifest(Object? raw, {required String path}) {
       raw['valuationAsOf'] != reportSpec.valuationAsOf) {
     throw BackupIncompatible('$path valuation time differs from its request.');
   }
-  if (raw['attachments'] is! List || (raw['attachments'] as List).isNotEmpty) {
-    throw BackupIncompatible('$path v1 attachments must be an empty list.');
+  final rawAttachments = raw['attachments'];
+  if (rawAttachments is! List) {
+    throw BackupIncompatible('$path attachments must be a list.');
+  }
+  final attachments = <BackupManifestAttachment>[];
+  final attachmentPaths = <String>{};
+  if (format == legacyBackupFormatVersion) {
+    if (rawAttachments.isNotEmpty) {
+      throw BackupIncompatible('$path v1 attachments must be an empty list.');
+    }
+  } else {
+    for (var index = 0; index < rawAttachments.length; index++) {
+      final item = rawAttachments[index];
+      if (item is! Map<String, Object?>) {
+        throw BackupIncompatible(
+          '$path.attachments[$index] must be an object.',
+        );
+      }
+      final attachment = _parseAttachment(item, '$path.attachments[$index]');
+      if (!attachmentPaths.add(attachment.path)) {
+        throw BackupIncompatible(
+          'Duplicate manifest attachment path: ${attachment.path}',
+        );
+      }
+      attachments.add(attachment);
+    }
   }
   final rawFiles = raw['files'];
   if (rawFiles is! List) {
@@ -184,30 +247,41 @@ BackupManifest parseBackupManifest(Object? raw, {required String path}) {
     if (item is! Map<String, Object?>) {
       throw BackupIncompatible('$path.files[$index] must be an object.');
     }
-    final file = _parseManifestFile(item, '$path.files[$index]');
+    final file = _parseManifestFile(
+      item,
+      '$path.files[$index]',
+      schemaVersion: schema,
+    );
     if (!paths.add(file.path)) {
       throw BackupIncompatible('Duplicate manifest path: ${file.path}');
     }
     files.add(file);
   }
-  if (paths.length != expectedBackupContentPaths.length ||
-      !paths.containsAll(expectedBackupContentPaths)) {
-    throw const BackupIncompatible(
-      'Manifest must list exactly the v1 required files.',
+  final expectedContent = expectedBackupContentPathsForVersion(schema);
+  if (paths.length != expectedContent.length ||
+      !paths.containsAll(expectedContent)) {
+    throw BackupIncompatible(
+      'Manifest must list exactly the v$schema required files.',
     );
   }
   return BackupManifest(
+    formatVersion: format,
+    schemaVersion: schema,
     appVersion: appVersion,
     ledgerId: ledgerId,
     createdAtMs: createdAt,
     snapshotAtMs: snapshotAt,
     reportSpec: reportSpec,
     files: files,
-    attachments: const [],
+    attachments: attachments,
   );
 }
 
-BackupManifestFile _parseManifestFile(Map<String, Object?> raw, String path) {
+BackupManifestFile _parseManifestFile(
+  Map<String, Object?> raw,
+  String path, {
+  required int schemaVersion,
+}) {
   final filePath = raw['path'];
   final bytes = raw['bytes'];
   final lines = raw['lines'];
@@ -221,7 +295,7 @@ BackupManifestFile _parseManifestFile(Map<String, Object?> raw, String path) {
       !RegExp(r'^[0-9a-f]{64}$').hasMatch(hash)) {
     throw BackupIncompatible('$path has invalid file metadata.');
   }
-  if (!expectedBackupContentPaths.contains(filePath)) {
+  if (!expectedBackupContentPathsForVersion(schemaVersion).contains(filePath)) {
     throw BackupIncompatible('$path references an unexpected file.');
   }
   return BackupManifestFile(
@@ -229,6 +303,43 @@ BackupManifestFile _parseManifestFile(Map<String, Object?> raw, String path) {
     byteLength: bytes,
     lineCount: lines,
     sha256: hash,
+  );
+}
+
+BackupManifestAttachment _parseAttachment(
+  Map<String, Object?> raw,
+  String path,
+) {
+  if (raw.length != 3 ||
+      raw['path'] is! String ||
+      raw['bytes'] is! int ||
+      raw['sha256'] is! String) {
+    throw BackupIncompatible('$path has invalid attachment metadata.');
+  }
+  final filePath = raw['path']! as String;
+  final byteLength = raw['bytes']! as int;
+  final sha256 = raw['sha256']! as String;
+  if (byteLength < 1) {
+    throw BackupIncompatible('$path attachment bytes must be positive.');
+  }
+  try {
+    validateAttachmentSha256(sha256);
+  } on AppFailure catch (error) {
+    throw BackupIncompatible(
+      '$path attachment SHA-256 is invalid.',
+      cause: error,
+    );
+  }
+  final expectedPath = attachmentBlobRelativePath(sha256);
+  if (filePath != expectedPath) {
+    throw BackupIncompatible(
+      '$path attachment path is not the canonical hash location.',
+    );
+  }
+  return BackupManifestAttachment(
+    path: filePath,
+    byteLength: byteLength,
+    sha256: sha256,
   );
 }
 

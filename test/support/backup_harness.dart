@@ -4,8 +4,10 @@ import 'dart:io';
 import 'package:archive/archive.dart';
 import 'package:drift/drift.dart' show Variable;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
 import 'package:where_my_money/data/backup/backup_codec.dart';
 import 'package:where_my_money/data/backup/backup_service.dart';
+import 'package:where_my_money/data/attachments/file_attachment_blob_store.dart';
 import 'package:where_my_money/data/local/app_database.dart';
 import 'package:where_my_money/data/local/mutation_writer.dart';
 import 'package:where_my_money/data/repositories/drift_exchange_rate_repository.dart';
@@ -28,6 +30,7 @@ final class BackupHarness {
 
   final LedgerHarness ledger;
   late final Directory workspace;
+  late final FileAttachmentBlobStore blobStore;
   late final BackupService backup;
   late String ledgerId;
   late String cnyAccount;
@@ -42,7 +45,14 @@ final class BackupHarness {
 
   Future<void> initialize() async {
     workspace = await Directory.systemTemp.createTemp('wmm_backup_test_');
-    backup = BackupService(ledger.uow, createTempDirectory: _privateTemp);
+    blobStore = FileAttachmentBlobStore(
+      Directory(p.join(workspace.path, 'private_root')),
+    );
+    backup = BackupService(
+      ledger.uow,
+      createTempDirectory: _privateTemp,
+      blobStore: blobStore,
+    );
     ledgerId = success(
       await ledger.bootstrap.createNewLedger(
         CreateLedger(
@@ -185,7 +195,14 @@ final class BackupHarness {
 
   Future<void> initializeEmptyLedger() async {
     workspace = await Directory.systemTemp.createTemp('wmm_backup_empty_');
-    backup = BackupService(ledger.uow, createTempDirectory: _privateTemp);
+    blobStore = FileAttachmentBlobStore(
+      Directory(p.join(workspace.path, 'private_root')),
+    );
+    backup = BackupService(
+      ledger.uow,
+      createTempDirectory: _privateTemp,
+      blobStore: blobStore,
+    );
     ledgerId = success(
       await ledger.bootstrap.createNewLedger(
         const CreateLedger(timezone: 'Asia/Shanghai', displayCurrency: 'CNY'),

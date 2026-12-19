@@ -8,15 +8,19 @@ import 'package:path/path.dart' as p;
 
 import '../../core/errors/app_failure.dart';
 import '../../domain/entities/backup.dart';
+import '../../domain/ports/attachment_blob_store.dart';
 import '../../domain/services/balance_projection_service.dart';
+import '../../domain/value_objects/attachment_blob.dart';
 import '../../domain/value_objects/ledger_validation.dart';
 import '../../domain/value_objects/transaction_query.dart';
+import '../attachments/file_attachment_blob_store.dart';
 import '../export/csv_exporter.dart';
 import '../local/app_database.dart';
 import '../local/dao/ledger_dao.dart';
 import '../repositories/drift_report_repository.dart';
 import '../unit_of_work/drift_ledger_uow.dart';
 import 'backup_codec.dart';
+import 'backup_attachment_validation.dart';
 import 'backup_database.dart';
 import 'backup_dataset_validator.dart';
 import 'backup_manifest.dart';
@@ -34,6 +38,7 @@ final class BackupService {
     CsvExporter? csvExporter,
     BackupPackageReader? packageReader,
     PrivateDestinationWriter? destinationWriter,
+    AttachmentBlobStore? blobStore,
   }) : _createTempDirectory = createTempDirectory ?? createPrivateTempDirectory,
        _csvExporter =
            csvExporter ??
@@ -44,7 +49,8 @@ final class BackupService {
        _packageReader =
            packageReader ??
            BackupPackageReader(createTempDirectory: createTempDirectory),
-       _destinationWriter = destinationWriter ?? publishPrivateFile;
+       _destinationWriter = destinationWriter ?? publishPrivateFile,
+       _blobStore = blobStore ?? FileAttachmentBlobStore.production();
 
   final DriftLedgerUnitOfWork unitOfWork;
   final String appVersion;
@@ -53,6 +59,7 @@ final class BackupService {
   final CsvExporter _csvExporter;
   final BackupPackageReader _packageReader;
   final PrivateDestinationWriter _destinationWriter;
+  final AttachmentBlobStore _blobStore;
 
   Future<CsvExportResult> exportCsv({
     required File target,
@@ -123,6 +130,33 @@ final class BackupService {
         ];
 
         await _writeDataset(content, dataset);
+        final attachmentRecords = <BackupManifestAttachment>[];
+        final requiredHashes = {
+          for (final row in dataset.tables['transaction_attachments']!)
+            if (row['purged_at'] == null) row['sha256']! as String,
+        }.toList()..sort();
+        final blobBytes = <String, List<int>>{};
+        for (final hash in requiredHashes) {
+          final bytes = await _blobStore.readVerified(hash);
+          blobBytes[hash] = bytes;
+          final relativePath = attachmentBlobRelativePath(hash);
+          await _writeBytes(
+            File(p.joinAll([content.path, ...relativePath.split('/')])),
+            bytes,
+          );
+          attachmentRecords.add(
+            BackupManifestAttachment(
+              path: relativePath,
+              byteLength: bytes.length,
+              sha256: hash,
+            ),
+          );
+        }
+        await validateBackupAttachmentBlobs(
+          dataset: dataset,
+          manifestAttachments: attachmentRecords,
+          readBlob: (hash) async => blobBytes[hash]!,
+        );
         final balancesFile = File(p.join(content.path, balanceChecksPath));
         await _writeBytes(
           balancesFile,
@@ -163,7 +197,7 @@ final class BackupService {
           snapshotAtMs: snapshotAtMs,
           reportSpec: reportSpec,
           files: records,
-          attachments: const [],
+          attachments: attachmentRecords,
         );
         await _writeBytes(
           File(p.join(content.path, manifestPath)),
@@ -172,7 +206,13 @@ final class BackupService {
         return manifest;
       });
 
-      await _zipPackage(content, package);
+      await _zipPackage(
+        content,
+        package,
+        attachmentPaths: manifest.attachments
+            .map((attachment) => attachment.path)
+            .toList(),
+      );
       final copied = await _fileHashAndLength(package);
       final readback = await _packageReader.prepare(package, limits: limits);
       if (canonicalJsonEncode(readback.manifest.toJson()) !=
@@ -216,28 +256,47 @@ final class BackupService {
   Future<RestorePreview> restoreIntoEmpty(File source) async {
     final prepared = await _packageReader.prepare(source, limits: limits);
     try {
-      final verification = await unitOfWork.runMaintenanceWrite((
-        database,
-      ) async {
+      final verification = await unitOfWork.runMaintenance((database) async {
         if (!await LedgerDao(database).isEmpty()) {
           throw const RestoreTargetNotEmpty(
             'Restore requires every business and projection table to be empty.',
           );
         }
-        await importBackupDataset(database, prepared.dataset);
-        final rebuilt = await rebuildAndVerifyDatabase(
-          database: database,
-          manifest: prepared.manifest,
-          expectedBalances: prepared.balanceChecks,
-          expectedReport: prepared.reportJson,
-          reportAsBackupValidationFailure: false,
-        );
-        if (rebuilt.statisticsFingerprint != prepared.statisticsFingerprint) {
-          throw const IntegrityFailure(
-            'Target statistics fingerprint differs from staging.',
-          );
+        for (final attachment in prepared.attachments) {
+          final stored = await _blobStore.store(attachment.bytes);
+          if (stored.sha256 != attachment.sha256 ||
+              stored.byteLength != attachment.byteLength) {
+            throw const IntegrityFailure(
+              'Installed attachment blob metadata is inconsistent.',
+            );
+          }
         }
-        return rebuilt;
+        return database.transaction(() async {
+          if (!await LedgerDao(database).isEmpty()) {
+            throw const RestoreTargetNotEmpty(
+              'Restore requires every business and projection table to be empty.',
+            );
+          }
+          await validateBackupAttachmentBlobs(
+            dataset: prepared.dataset,
+            manifestAttachments: prepared.manifest.attachments,
+            readBlob: (hash) => _blobStore.readVerified(hash),
+          );
+          await importBackupDataset(database, prepared.dataset);
+          final rebuilt = await rebuildAndVerifyDatabase(
+            database: database,
+            manifest: prepared.manifest,
+            expectedBalances: prepared.balanceChecks,
+            expectedReport: prepared.reportJson,
+            reportAsBackupValidationFailure: false,
+          );
+          if (rebuilt.statisticsFingerprint != prepared.statisticsFingerprint) {
+            throw const IntegrityFailure(
+              'Target statistics fingerprint differs from staging.',
+            );
+          }
+          return rebuilt;
+        });
       });
       if (verification.statisticsFingerprint !=
           prepared.statisticsFingerprint) {
@@ -262,8 +321,8 @@ final class BackupService {
   }
 
   RestorePreview _preview(PreparedBackup prepared) => RestorePreview(
-    backupFormatVersion: backupFormatVersion,
-    databaseSchemaVersion: databaseSchemaVersion,
+    backupFormatVersion: prepared.manifest.formatVersion,
+    databaseSchemaVersion: prepared.manifest.schemaVersion,
     appVersion: prepared.manifest.appVersion,
     ledgerId: prepared.manifest.ledgerId,
     ledgerTimezone: prepared.manifest.reportSpec.timezone,
@@ -273,7 +332,10 @@ final class BackupService {
     balancesVerified: true,
     reportsVerified: true,
     statisticsFingerprint: prepared.statisticsFingerprint,
-    acceptedFileCount: prepared.manifest.files.length + 1,
+    acceptedFileCount:
+        prepared.manifest.files.length +
+        prepared.manifest.attachments.length +
+        1,
     totalUncompressedBytes: prepared.totalUncompressedBytes,
   );
 
@@ -348,11 +410,19 @@ Future<BackupManifestFile> _manifestFile(
   );
 }
 
-Future<void> _zipPackage(Directory content, File target) async {
+Future<void> _zipPackage(
+  Directory content,
+  File target, {
+  required List<String> attachmentPaths,
+}) async {
   final encoder = ZipFileEncoder();
   encoder.create(target.path, level: 6);
   try {
-    final paths = {...expectedBackupPaths, manifestPath}.toList()..sort();
+    final paths = {
+      ...expectedBackupPaths,
+      manifestPath,
+      ...attachmentPaths,
+    }.toList()..sort();
     for (final relative in paths) {
       await encoder.addFile(File(p.join(content.path, relative)), relative);
     }

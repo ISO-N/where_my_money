@@ -53,15 +53,15 @@ void main() {
   });
   tearDown(() => h.dispose());
 
-  test('full backup v1 contains all tables, tombstones, canonical values and deterministic checks', () async {
+  test('full backup v2 contains all 14 tables, tombstones, canonical values and deterministic checks', () async {
     final file = File(await h.createBackup('full'));
     final entries = unzipPackage(file);
     expect(entries.keys.toSet(), expectedBackupPaths);
 
     final manifest =
         jsonDecode(utf8.decode(entries[manifestPath]!)) as Map<String, dynamic>;
-    expect(manifest['backupFormatVersion'], 1);
-    expect(manifest['databaseSchemaVersion'], 1);
+    expect(manifest['backupFormatVersion'], 2);
+    expect(manifest['databaseSchemaVersion'], 2);
     expect(manifest['ledgerId'], h.ledgerId);
     expect(manifest['amountScale'], 100);
     expect(manifest['idFormat'], 'uuidv7');
@@ -87,7 +87,11 @@ void main() {
                 .split('\n')
                 .map((line) => jsonDecode(line) as Map<String, dynamic>)
                 .toList();
-      expect(rows, isNotEmpty, reason: spec.name);
+      if (v1BackupTableSpecs.contains(spec)) {
+        expect(rows, isNotEmpty, reason: spec.name);
+      } else {
+        expect(rows, isEmpty, reason: spec.name);
+      }
       expect(records[spec.dataPath]!['lines'], rows.length);
       final tombstones = rows.where((row) => row['deleted_at'] != null).length;
       if ({
@@ -538,7 +542,7 @@ void main() {
     );
   });
 
-  test('v1 schema stays fixed and a reopened on-disk ledger creates a fully verified backup', () async {
+  test('v2 schema stays fixed and a reopened on-disk ledger creates a fully verified backup', () async {
     final ledgerFile = File('${h.workspace.path}/reopen.sqlite');
     final first = LedgerHarness(AppDatabase.file(ledgerFile));
     first.clock.nowMs = DateTime.utc(2026, 6, 15, 12).millisecondsSinceEpoch;
@@ -557,14 +561,14 @@ void main() {
             .data
             .values
             .single;
-    expect(schemaVersion, 1);
+    expect(schemaVersion, 2);
     final service = BackupService(
       reopened.uow,
       createTempDirectory: () => h.workspace.createTemp('reopen-'),
     );
     final package = File('${h.workspace.path}/reopened.wmmbackup');
     final result = await service.createFullBackup(target: package);
-    expect(result.databaseSchemaVersion, 1);
+    expect(result.databaseSchemaVersion, 2);
     expect(result.ledgerId, ledgerId);
     final preview = await service.validateBackup(package);
     expect(preview.balancesVerified, isTrue);

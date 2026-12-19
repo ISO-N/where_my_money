@@ -315,21 +315,37 @@ void main() {
     );
   });
 
-  test(
-    'unknown backup and database versions are rejected without downgrade',
-    () async {
-      for (final field in ['backupFormatVersion', 'databaseSchemaVersion']) {
-        final entries = copyEntries();
-        final manifest = _manifest(entries);
-        manifest[field] = 2;
-        entries['manifest.json'] = utf8.encode(jsonEncode(manifest));
-        await expectRejected(
-          await writeVariant('unknown_$field', entries),
-          messageContains: 'Unknown',
-        );
-      }
-    },
-  );
+  test('unknown, mismatched and mislabeled versions are rejected without downgrade', () async {
+    const cases = <(int, int, String)>[
+      (3, 3, 'Unknown backup format version'),
+      (3, 2, 'Unknown backup format version'),
+      (2, 3, 'Unknown database schema version'),
+      (1, 2, 'does not match'),
+      (2, 1, 'does not match'),
+      (0, 0, 'Unsupported backup format version'),
+    ];
+    var index = 0;
+    for (final (format, schema, message) in cases) {
+      final entries = copyEntries();
+      final manifest = _manifest(entries);
+      manifest['backupFormatVersion'] = format;
+      manifest['databaseSchemaVersion'] = schema;
+      entries['manifest.json'] = utf8.encode(jsonEncode(manifest));
+      await expectRejected(
+        await writeVariant('version_${index++}', entries),
+        messageContains: message,
+      );
+    }
+    final mislabeled = copyEntries();
+    final manifest = _manifest(mislabeled);
+    manifest['backupFormatVersion'] = 1;
+    manifest['databaseSchemaVersion'] = 1;
+    mislabeled['manifest.json'] = utf8.encode(jsonEncode(manifest));
+    await expectRejected(
+      await writeVariant('mislabeled_v1', mislabeled),
+      messageContains: 'references an unexpected file',
+    );
+  });
 
   test('ZIP path traversal and duplicate archive paths are rejected', () async {
     final traversal = await writeVariant('traversal', copyEntries());

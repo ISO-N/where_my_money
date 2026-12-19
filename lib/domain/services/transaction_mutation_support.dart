@@ -1,6 +1,7 @@
 import '../../core/errors/app_failure.dart';
 import '../../core/time/ledger_calendar.dart';
 import '../entities/account.dart';
+import '../entities/attachment.dart';
 import '../entities/logical_transaction.dart';
 import '../entities/template.dart';
 import '../ports/ledger_unit_of_work.dart';
@@ -159,6 +160,20 @@ Future<void> cancelOccurrenceIfNeeded(
     expected: Revision(occurrence.metadata.revision),
     stamp: stamp,
   );
+}
+
+Future<void> deleteTransactionAttachments(
+  LedgerTx tx,
+  Iterable<Attachment> attachments,
+  MutationStamp stamp,
+) async {
+  for (final attachment in attachments) {
+    await tx.deleteAttachment(
+      attachment,
+      Revision(attachment.metadata.revision),
+      stamp,
+    );
+  }
 }
 
 Future<void> ensureAuditClean(LedgerTx tx, String operation) async {

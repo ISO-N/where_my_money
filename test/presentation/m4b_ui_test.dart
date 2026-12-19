@@ -15,6 +15,7 @@ import 'package:where_my_money/core/time/ledger_calendar.dart';
 import 'package:where_my_money/data/backup/backup_service.dart';
 import 'package:where_my_money/data/backup/backup_table_specs.dart';
 import 'package:where_my_money/data/backup/platform_file_adapter.dart';
+import 'package:where_my_money/data/attachments/file_attachment_blob_store.dart';
 import 'package:where_my_money/data/repositories/drift_exchange_rate_repository.dart';
 import 'package:where_my_money/domain/entities/logical_transaction.dart';
 import 'package:where_my_money/domain/entities/statistics.dart';
@@ -71,6 +72,15 @@ Future<void> reveal(WidgetTester tester, Finder finder) async {
   }
   await Scrollable.ensureVisible(tester.element(finder), alignment: 0.5);
   await settle(tester);
+}
+
+Future<void> waitForFinder(WidgetTester tester, Finder finder) async {
+  for (var attempt = 0; attempt < 40 && finder.evaluate().isEmpty; attempt++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 25)),
+    );
+    await tester.pump(const Duration(milliseconds: 50));
+  }
 }
 
 Future<void> press(WidgetTester tester, Finder finder) async {
@@ -222,6 +232,9 @@ final class TestEnvironment {
       initialLocationProvider.overrideWithValue(location),
       platformFileAdapterProvider.overrideWithValue(adapter),
       backupTempDirectoryFactoryProvider.overrideWithValue(createPrivateTemp),
+      attachmentBlobStoreProvider.overrideWithValue(
+        FileAttachmentBlobStore(privateRoot),
+      ),
     ],
   );
 
@@ -230,6 +243,7 @@ final class TestEnvironment {
     final service = BackupService(
       ledger.uow,
       createTempDirectory: createPrivateTemp,
+      blobStore: FileAttachmentBlobStore(privateRoot),
     );
     await service.createFullBackup(target: target);
     return target;
@@ -623,6 +637,7 @@ void main() {
       expect(find.textContaining('完整备份包含全部明文账务数据'), findsWidgets);
       await press(tester, find.text('继续保存'));
       await idle(tester);
+      await waitForFinder(tester, find.byKey(const Key('backup-receipt')));
       await reveal(tester, find.byKey(const Key('backup-receipt')));
       expect(find.text('完整备份保存成功'), findsOneWidget);
       expect(env.adapter.saved, hasLength(2));
@@ -648,8 +663,10 @@ void main() {
       await reveal(tester, find.byKey(const Key('restore-preview')));
       expect(find.text('预检通过'), findsOneWidget);
       expect(find.text('账本 ID：$ledgerId'), findsOneWidget);
-      expect(find.text('备份格式：v1'), findsOneWidget);
-      expect(find.text('数据库 Schema：v1'), findsOneWidget);
+      expect(find.text('备份格式：v2'), findsOneWidget);
+      expect(find.text('数据库 Schema：v2'), findsOneWidget);
+      expect(find.text('14 张业务表'), findsOneWidget);
+      expect(find.byKey(const Key('restore-v2-table-summary')), findsOneWidget);
       expect(find.textContaining('余额预检：通过'), findsOneWidget);
       expect(find.textContaining('统计预检：通过'), findsOneWidget);
       await reveal(tester, find.byKey(const Key('restore-table-transactions')));
@@ -822,6 +839,7 @@ void main() {
       await press(tester, find.byKey(const Key('save-full-backup')));
       await press(tester, find.text('继续保存'));
       await idle(tester);
+      await waitForFinder(tester, find.byKey(const Key('backup-receipt')));
       await reveal(tester, find.byKey(const Key('backup-receipt')));
       expect(find.text('完整备份保存已取消'), findsOneWidget);
       expect(find.text('完整备份保存成功'), findsNothing);
@@ -865,6 +883,7 @@ void main() {
       await press(tester, find.byKey(const Key('share-full-backup')));
       await press(tester, find.text('继续分享'));
       await idle(tester);
+      await waitForFinder(tester, find.byKey(const Key('backup-receipt')));
       await reveal(tester, find.byKey(const Key('backup-receipt')));
       expect(find.text('完整备份分享已取消'), findsOneWidget);
       expect(env.adapter.sharedBytes, 0);
@@ -873,6 +892,7 @@ void main() {
       await press(tester, find.byKey(const Key('share-full-backup')));
       await press(tester, find.text('继续分享'));
       await idle(tester);
+      await waitForFinder(tester, find.byKey(const Key('backup-receipt')));
       await reveal(tester, find.byKey(const Key('backup-receipt')));
       expect(find.text('已打开系统分享面板'), findsOneWidget);
       expect(env.adapter.sharedBytes, greaterThan(0));
@@ -884,6 +904,7 @@ void main() {
       await press(tester, find.byKey(const Key('share-full-backup')));
       await press(tester, find.text('继续分享'));
       await idle(tester);
+      await waitForFinder(tester, find.byKey(const Key('backup-error')));
       await reveal(tester, find.byKey(const Key('backup-error')));
       expect(find.textContaining('不支持所需的系统文件操作'), findsOneWidget);
       expect(env.leftoverPrivateDirectories, 0);
@@ -968,7 +989,8 @@ void main() {
       final manifest = jsonDecode(
         utf8.decode(highEntries['manifest.json']!),
       ) as Map<String, dynamic>;
-      manifest['backupFormatVersion'] = 2;
+      manifest['backupFormatVersion'] = 3;
+      manifest['databaseSchemaVersion'] = 3;
       highEntries['manifest.json'] = utf8.encode(jsonEncode(manifest));
       final highVersion = File(p.join(env.storage.path, 'future.wmmbackup'));
       writeZipEntries(highVersion, [

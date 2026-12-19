@@ -1,4 +1,5 @@
 import '../entities/account.dart';
+import '../entities/attachment.dart';
 import '../entities/exchange_rate.dart';
 import '../entities/app_setting.dart';
 import '../entities/category.dart';
@@ -208,4 +209,25 @@ abstract interface class LedgerTx {
     Revision? expected,
     required MutationStamp stamp,
   });
+  Future<Attachment?> attachment(String id);
+  Future<List<Attachment>> attachments({
+    String? transactionId,
+    bool includeDeleted = false,
+  });
+  Future<List<Attachment>> attachmentsBySha256(String sha256);
+  Future<void> insertAttachment(Attachment attachment, MutationStamp stamp);
+  Future<void> deleteAttachment(
+    Attachment attachment,
+    Revision expected,
+    MutationStamp stamp,
+  );
+  Future<void> markAttachmentPurged(
+    Attachment attachment,
+    Revision expected,
+    MutationStamp stamp,
+  );
+
+  /// Registers work that runs only after this transaction commits, while the
+  /// shared write/maintenance queue is still held.
+  void afterCommit(Future<void> Function() action);
 }

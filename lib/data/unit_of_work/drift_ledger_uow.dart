@@ -7,6 +7,7 @@ import '../../core/text/name_normalizer.dart';
 import '../../core/time/clock.dart';
 import '../../core/time/ledger_calendar.dart';
 import '../../domain/entities/account.dart' as domain;
+import '../../domain/entities/attachment.dart' as domain;
 import '../../domain/entities/exchange_rate.dart' as domain;
 import '../../domain/entities/app_setting.dart' as domain;
 import '../../domain/entities/category.dart' as domain;
@@ -18,6 +19,7 @@ import '../../domain/ports/ledger_unit_of_work.dart';
 import '../../domain/value_objects/reference_report.dart';
 import '../../domain/value_objects/revision.dart';
 import '../local/app_database.dart';
+import '../local/dao/attachment_dao.dart';
 import '../local/dao/ledger_dao.dart';
 import '../local/mutation_writer.dart';
 
@@ -53,17 +55,21 @@ final class DriftLedgerUnitOfWork implements LedgerUnitOfWork {
       );
     }
     return _queue.run(
-      () => runZoned(
-        () => database.transaction(() async {
-          final tx = DriftLedgerTx(database, clock);
+      () => runZoned(() async {
+        final afterCommit = <Future<void> Function()>[];
+        final result = await database.transaction(() async {
+          final tx = DriftLedgerTx(database, clock, afterCommit);
           try {
             return await body(tx);
           } finally {
             tx._active = false;
           }
-        }),
-        zoneValues: {_zoneKey: _queue},
-      ),
+        });
+        for (final action in afterCommit) {
+          await action();
+        }
+        return result;
+      }, zoneValues: {_zoneKey: _queue}),
     );
   }
 
@@ -81,17 +87,16 @@ final class DriftLedgerUnitOfWork implements LedgerUnitOfWork {
     );
   }
 
-  /// Runs an infrastructure transaction (for example empty-ledger restore)
-  /// under the same queue used by ordinary ledger mutations.
-  Future<T> runMaintenanceWrite<T>(Future<T> Function(AppDatabase db) body) {
+  /// Holds the shared maintenance queue without opening a SQLite transaction.
+  ///
+  /// Callers that combine file installation and database writes can install
+  /// immutable files first, then open one transaction for the database work.
+  Future<T> runMaintenance<T>(Future<T> Function(AppDatabase db) body) {
     if (identical(Zone.current[_zoneKey], _queue)) {
       throw StateError('Nested maintenance operation would deadlock.');
     }
     return _queue.run(
-      () => runZoned(
-        () => database.transaction(() => body(database)),
-        zoneValues: {_zoneKey: _queue},
-      ),
+      () => runZoned(() => body(database), zoneValues: {_zoneKey: _queue}),
     );
   }
 }
@@ -150,13 +155,20 @@ final class DriftLedgerTx implements LedgerTx {
     stamp,
     deleted: true,
   );
-  DriftLedgerTx(this._db, Clock clock) {
+  DriftLedgerTx(
+    this._db,
+    Clock clock,
+    List<Future<void> Function()> afterCommit,
+  ) : _afterCommit = afterCommit {
     dao = LedgerDao(_db, ensureActive: _ensureActive);
+    attachmentDao = AttachmentDao(_db, ensureActive: _ensureActive);
     writer = MutationWriter(_db, clock, _ensureActive);
   }
   final AppDatabase _db;
+  final List<Future<void> Function()> _afterCommit;
   bool _active = true;
   late final LedgerDao dao;
+  late final AttachmentDao attachmentDao;
   late final MutationWriter writer;
   void _ensureActive() {
     if (!_active) {
@@ -729,4 +741,77 @@ final class DriftLedgerTx implements LedgerTx {
     },
     stamp,
   );
+
+  @override
+  Future<domain.Attachment?> attachment(String id) => attachmentDao.byId(id);
+
+  @override
+  Future<List<domain.Attachment>> attachments({
+    String? transactionId,
+    bool includeDeleted = false,
+  }) => attachmentDao.list(
+    transactionId: transactionId,
+    includeDeleted: includeDeleted,
+  );
+
+  @override
+  Future<List<domain.Attachment>> attachmentsBySha256(String sha256) =>
+      attachmentDao.bySha256(sha256);
+
+  Map<String, Object?> _attachmentFields(domain.Attachment value) => {
+    'transaction_id': value.transactionId,
+    'original_name': value.originalName,
+    'media_type': value.mediaType,
+    'byte_length': value.byteLength,
+    'sha256': value.sha256,
+    'width_px': value.widthPx,
+    'height_px': value.heightPx,
+    'sort_order': value.sortOrder,
+  };
+
+  @override
+  Future<void> insertAttachment(
+    domain.Attachment attachment,
+    MutationStamp stamp,
+  ) {
+    if (attachment.purgedAt != null) {
+      throw const ValidationFailure(
+        'A newly inserted attachment cannot already be purged.',
+        field: 'purged_at',
+      );
+    }
+    return writer.insert(
+      BusinessTable.transactionAttachments,
+      attachment.id,
+      _attachmentFields(attachment),
+      stamp,
+    );
+  }
+
+  @override
+  Future<void> deleteAttachment(
+    domain.Attachment attachment,
+    Revision expected,
+    MutationStamp stamp,
+  ) => writer.update(
+    BusinessTable.transactionAttachments,
+    attachment.id,
+    expected,
+    {},
+    stamp,
+    deleted: true,
+  );
+
+  @override
+  Future<void> markAttachmentPurged(
+    domain.Attachment attachment,
+    Revision expected,
+    MutationStamp stamp,
+  ) => writer.purgeAttachment(attachment.id, expected, stamp);
+
+  @override
+  void afterCommit(Future<void> Function() action) {
+    _ensureActive();
+    _afterCommit.add(action);
+  }
 }

@@ -9,6 +9,7 @@ import 'package:path/path.dart' as p;
 
 import '../../core/errors/app_failure.dart';
 import '../local/app_database.dart';
+import 'backup_attachment_validation.dart';
 import 'backup_codec.dart';
 import 'backup_database.dart';
 import 'backup_dataset_validator.dart';
@@ -32,6 +33,18 @@ final class BackupLimits {
   final int maxManifestBytes;
 }
 
+final class PreparedBackupAttachment {
+  const PreparedBackupAttachment({
+    required this.sha256,
+    required this.byteLength,
+    required this.bytes,
+  });
+
+  final String sha256;
+  final int byteLength;
+  final Uint8List bytes;
+}
+
 final class PreparedBackup {
   const PreparedBackup({
     required this.manifest,
@@ -42,6 +55,7 @@ final class PreparedBackup {
     required this.archiveSha256,
     required this.archiveByteLength,
     required this.totalUncompressedBytes,
+    required this.attachments,
   });
 
   final BackupManifest manifest;
@@ -52,6 +66,7 @@ final class PreparedBackup {
   final String archiveSha256;
   final int archiveByteLength;
   final int totalUncompressedBytes;
+  final List<PreparedBackupAttachment> attachments;
 }
 
 final class BackupPackageReader {
@@ -83,6 +98,7 @@ final class BackupPackageReader {
       final facts = validateBackupDataset(
         dataset,
         expectedLedgerId: manifest.ledgerId,
+        schemaVersion: manifest.schemaVersion,
       );
       if (facts.ledgerTimezone != manifest.reportSpec.timezone) {
         throw const BackupIncompatible(
@@ -91,9 +107,20 @@ final class BackupPackageReader {
       }
       if (manifest.reportSpec.valuationAsOf != manifest.snapshotAtMs) {
         throw const BackupIncompatible(
-          'v1 valuation time must equal the package snapshot time.',
+          'Backup valuation time must equal the package snapshot time.',
         );
       }
+      await validateBackupAttachmentBlobs(
+        dataset: dataset,
+        manifestAttachments: manifest.attachments,
+        readBlob: (sha256) async {
+          final blob = extracted.attachments[sha256];
+          if (blob == null) {
+            throw BackupIncompatible('Attachment blob $sha256 is missing.');
+          }
+          return blob.bytes;
+        },
+      );
       final verification = await _validateInStaging(
         working,
         manifest: manifest,
@@ -110,6 +137,7 @@ final class BackupPackageReader {
         archiveSha256: copied.sha256,
         archiveByteLength: copied.byteLength,
         totalUncompressedBytes: extracted.totalUncompressedBytes,
+        attachments: List.unmodifiable(extracted.attachments.values),
       );
     } on AppFailure {
       rethrow;
@@ -209,7 +237,7 @@ final class BackupPackageReader {
           throw BackupIncompatible('Duplicate archive path: $name');
         }
         if (entry.isDirectory) {
-          if (!{'data/', 'checks/', 'attachments/'}.contains(name)) {
+          if (!_allowedArchiveDirectory(name)) {
             throw BackupIncompatible('Unexpected archive directory: $name');
           }
           continue;
@@ -220,9 +248,6 @@ final class BackupPackageReader {
         fileCount++;
         if (fileCount > limits.maxFiles) {
           throw BackupIncompatible('Backup contains too many files.');
-        }
-        if (!expectedBackupPaths.contains(name)) {
-          throw BackupIncompatible('Unexpected archive file: $name');
         }
         if (entry.size < 0 || entry.size > limits.maxFileBytes) {
           throw BackupIncompatible(
@@ -237,16 +262,13 @@ final class BackupPackageReader {
         }
         entries[name] = entry;
       }
-      if (entries.keys.toSet().length != expectedBackupPaths.length ||
-          !entries.keys.toSet().containsAll(expectedBackupPaths)) {
-        throw const BackupIncompatible(
-          'Backup is missing one or more required v1 files.',
-        );
-      }
 
       var actualBytes = 0;
       Uint8List read(String path, {int? maximum}) {
-        final entry = entries[path]!;
+        final entry = entries[path];
+        if (entry == null) {
+          throw BackupIncompatible('Backup is missing required file: $path');
+        }
         final effectiveMaximum = maximum == null
             ? limits.maxFileBytes
             : (maximum < limits.maxFileBytes ? maximum : limits.maxFileBytes);
@@ -284,8 +306,28 @@ final class BackupPackageReader {
       }
       final manifest = parseBackupManifest(manifestValue, path: manifestPath);
 
+      final expectedContent = expectedBackupContentPathsForVersion(
+        manifest.schemaVersion,
+      );
+      final expectedPaths = {
+        manifestPath,
+        ...expectedContent,
+        for (final attachment in manifest.attachments) attachment.path,
+      };
+      final actualPaths = entries.keys.toSet();
+      final missing = expectedPaths.difference(actualPaths);
+      if (missing.isNotEmpty) {
+        throw BackupIncompatible(
+          'Backup is missing required file: ${missing.first}',
+        );
+      }
+      final extra = actualPaths.difference(expectedPaths);
+      if (extra.isNotEmpty) {
+        throw BackupIncompatible('Unexpected archive file: ${extra.first}');
+      }
+
       final tables = <String, List<Map<String, Object?>>>{};
-      for (final spec in backupTableSpecs) {
+      for (final spec in backupTableSpecsForVersion(manifest.schemaVersion)) {
         final record = manifest.files[spec.dataPath]!;
         final bytes = read(spec.dataPath);
         _verifyFileRecord(spec.dataPath, bytes, record);
@@ -330,27 +372,57 @@ final class BackupPackageReader {
           '$reportChecksPath must contain a JSON object.',
         );
       }
+
+      final attachments = <String, PreparedBackupAttachment>{};
+      for (final record in manifest.attachments) {
+        final bytes = read(record.path);
+        _verifyBytes(record.path, bytes, record.byteLength, record.sha256);
+        attachments[record.sha256] = PreparedBackupAttachment(
+          sha256: record.sha256,
+          byteLength: record.byteLength,
+          bytes: Uint8List.fromList(bytes),
+        );
+      }
+
       return _ExtractedArchive(
         manifest: manifest,
         dataset: BackupDataset(tables),
         balanceChecks: balanceChecks,
         reportJson: reportJson,
         totalUncompressedBytes: actualBytes,
+        attachments: attachments,
       );
     } finally {
       input.closeSync();
     }
   }
 
+  bool _allowedArchiveDirectory(String name) {
+    return const {
+          'data/',
+          'checks/',
+          'attachments/',
+          'attachments/sha256/',
+        }.contains(name) ||
+        RegExp(r'^attachments/sha256/[0-9a-f]{2}/$').hasMatch(name);
+  }
+
   void _verifyFileRecord(
     String path,
     List<int> bytes,
     BackupManifestFile record,
+  ) => _verifyBytes(path, bytes, record.byteLength, record.sha256);
+
+  void _verifyBytes(
+    String path,
+    List<int> bytes,
+    int byteLength,
+    String sha256,
   ) {
-    if (bytes.length != record.byteLength) {
+    if (bytes.length != byteLength) {
       throw BackupIncompatible('$path byte count differs from the manifest.');
     }
-    if (sha256Bytes(bytes) != record.sha256) {
+    if (sha256Bytes(bytes) != sha256) {
       throw BackupIncompatible('$path SHA-256 differs from the manifest.');
     }
   }
@@ -398,7 +470,7 @@ final class BackupPackageReader {
       rethrow;
     } on SqliteException catch (error) {
       throw BackupIncompatible(
-        'Backup rows violate the v1 SQLite schema.',
+        'Backup rows violate the required SQLite schema.',
         cause: error,
       );
     } on Object catch (error) {
@@ -425,6 +497,7 @@ final class _ExtractedArchive {
     required this.balanceChecks,
     required this.reportJson,
     required this.totalUncompressedBytes,
+    required this.attachments,
   });
 
   final BackupManifest manifest;
@@ -432,6 +505,7 @@ final class _ExtractedArchive {
   final List<BalanceCheck> balanceChecks;
   final Object? reportJson;
   final int totalUncompressedBytes;
+  final Map<String, PreparedBackupAttachment> attachments;
 }
 
 final class _DigestCapture implements Sink<crypto.Digest> {

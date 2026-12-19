@@ -16,7 +16,7 @@ final class BackupTableSpec {
   String get dataPath => 'data/$name.jsonl';
 }
 
-const backupTableSpecs = <BackupTableSpec>[
+const v1BackupTableSpecs = <BackupTableSpec>[
   BackupTableSpec('accounts', [
     BackupColumnSpec('id', BackupValueKind.text),
     BackupColumnSpec('name', BackupValueKind.text),
@@ -221,7 +221,82 @@ const backupTableSpecs = <BackupTableSpec>[
   ]),
 ];
 
-const backupTableOrder = <String>[
+const v2AddedBackupTableSpecs = <BackupTableSpec>[
+  BackupTableSpec('import_presets', [
+    BackupColumnSpec('id', BackupValueKind.text),
+    BackupColumnSpec('name', BackupValueKind.text),
+    BackupColumnSpec('name_key', BackupValueKind.text),
+    BackupColumnSpec('source_format', BackupValueKind.text),
+    BackupColumnSpec('config_version', BackupValueKind.integer),
+    BackupColumnSpec('config_json', BackupValueKind.text),
+    BackupColumnSpec('created_at', BackupValueKind.integer),
+    BackupColumnSpec('updated_at', BackupValueKind.integer),
+    BackupColumnSpec('deleted_at', BackupValueKind.integer, nullable: true),
+    BackupColumnSpec('revision', BackupValueKind.decimalInteger),
+  ]),
+  BackupTableSpec('import_batches', [
+    BackupColumnSpec('id', BackupValueKind.text),
+    BackupColumnSpec('source_format', BackupValueKind.text),
+    BackupColumnSpec('parser_version', BackupValueKind.integer),
+    BackupColumnSpec('normalization_version', BackupValueKind.integer),
+    BackupColumnSpec('source_file_sha256', BackupValueKind.text),
+    BackupColumnSpec('source_file_bytes', BackupValueKind.integer),
+    BackupColumnSpec('source_file_name', BackupValueKind.text, nullable: true),
+    BackupColumnSpec('source_encoding', BackupValueKind.text),
+    BackupColumnSpec('source_timezone', BackupValueKind.text),
+    BackupColumnSpec('configuration_json', BackupValueKind.text),
+    BackupColumnSpec('status', BackupValueKind.text),
+    BackupColumnSpec('source_row_count', BackupValueKind.integer),
+    BackupColumnSpec('created_transaction_count', BackupValueKind.integer),
+    BackupColumnSpec(
+      'linked_existing_transaction_count',
+      BackupValueKind.integer,
+    ),
+    BackupColumnSpec('emitted_transaction_count', BackupValueKind.integer),
+    BackupColumnSpec('skipped_source_row_count', BackupValueKind.integer),
+    BackupColumnSpec('excluded_source_row_count', BackupValueKind.integer),
+    BackupColumnSpec('created_at', BackupValueKind.integer),
+    BackupColumnSpec('updated_at', BackupValueKind.integer),
+    BackupColumnSpec('deleted_at', BackupValueKind.integer, nullable: true),
+    BackupColumnSpec('revision', BackupValueKind.decimalInteger),
+  ]),
+  BackupTableSpec('transaction_import_links', [
+    BackupColumnSpec('id', BackupValueKind.text),
+    BackupColumnSpec('batch_id', BackupValueKind.text),
+    BackupColumnSpec('transaction_id', BackupValueKind.text),
+    BackupColumnSpec('source_identity_hash', BackupValueKind.text),
+    BackupColumnSpec('effect_key', BackupValueKind.text),
+    BackupColumnSpec('content_fingerprint_hash', BackupValueKind.text),
+    BackupColumnSpec('created_transaction', BackupValueKind.integer),
+    BackupColumnSpec('created_at', BackupValueKind.integer),
+    BackupColumnSpec('updated_at', BackupValueKind.integer),
+    BackupColumnSpec('deleted_at', BackupValueKind.integer, nullable: true),
+    BackupColumnSpec('revision', BackupValueKind.decimalInteger),
+  ]),
+  BackupTableSpec('transaction_attachments', [
+    BackupColumnSpec('id', BackupValueKind.text),
+    BackupColumnSpec('transaction_id', BackupValueKind.text),
+    BackupColumnSpec('original_name', BackupValueKind.text),
+    BackupColumnSpec('media_type', BackupValueKind.text),
+    BackupColumnSpec('byte_length', BackupValueKind.integer),
+    BackupColumnSpec('sha256', BackupValueKind.text),
+    BackupColumnSpec('width_px', BackupValueKind.integer),
+    BackupColumnSpec('height_px', BackupValueKind.integer),
+    BackupColumnSpec('sort_order', BackupValueKind.integer),
+    BackupColumnSpec('purged_at', BackupValueKind.integer, nullable: true),
+    BackupColumnSpec('created_at', BackupValueKind.integer),
+    BackupColumnSpec('updated_at', BackupValueKind.integer),
+    BackupColumnSpec('deleted_at', BackupValueKind.integer, nullable: true),
+    BackupColumnSpec('revision', BackupValueKind.decimalInteger),
+  ]),
+];
+
+const backupTableSpecs = <BackupTableSpec>[
+  ...v1BackupTableSpecs,
+  ...v2AddedBackupTableSpecs,
+];
+
+const v1BackupTableOrder = <String>[
   'accounts',
   'transaction_categories',
   'exchange_rates',
@@ -234,6 +309,25 @@ const backupTableOrder = <String>[
   'template_tags',
 ];
 
+const backupTableOrder = <String>[
+  ...v1BackupTableOrder,
+  'import_presets',
+  'import_batches',
+  'transaction_import_links',
+  'transaction_attachments',
+];
+
 final backupTableSpecByName = {
   for (final spec in backupTableSpecs) spec.name: spec,
 };
+
+List<BackupTableSpec> backupTableSpecsForVersion(int schemaVersion) =>
+    switch (schemaVersion) {
+      1 => v1BackupTableSpecs,
+      2 => backupTableSpecs,
+      _ => throw ArgumentError.value(
+        schemaVersion,
+        'schemaVersion',
+        'Unsupported backup schema version',
+      ),
+    };
