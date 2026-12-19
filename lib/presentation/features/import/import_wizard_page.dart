@@ -47,6 +47,7 @@ enum _PreflightFilter {
 
 enum _DecisionFilter {
   similar('仅相似待决定'),
+  special('退款/手续费/转账/排除项'),
   blocked('阻断/特殊项'),
   duplicates('已确定重复'),
   excluded('已排除'),
@@ -318,6 +319,7 @@ class _ImportWizardPageState extends ConsumerState<ImportWizardPage> {
       _WizardStep.confirm => _buildConfirmStep(
         context,
         ledgerTimezone: ledgerTimezone,
+        accounts: accounts,
         categories: categories,
       ),
       _WizardStep.result => _buildResultStep(context),
@@ -362,7 +364,7 @@ class _ImportWizardPageState extends ConsumerState<ImportWizardPage> {
                   Text(
                     '${_formatBytes(_decoded!.byteLength)} · '
                     '${_decoded!.encoding.label} · '
-                    '${_format?.label ?? '未识别内置格式，下一步请选择格式或配置自定义 CSV'}',
+                    '${_format?.displayLabel ?? '未识别内置格式，下一步请选择格式或配置自定义 CSV'}',
                   ),
                   const SizedBox(height: 8),
                   SelectableText(
@@ -477,10 +479,14 @@ class _ImportWizardPageState extends ConsumerState<ImportWizardPage> {
         hint: '请选择来源格式',
         items: [
           for (final format in ImportSourceFormat.values)
-            (value: format, label: format.label),
+            (value: format, label: format.displayLabel),
         ],
         onChanged: _busy ? null : _selectFormat,
       ),
+      if (_format?.requiresOfficialHeader == true) ...[
+        const SizedBox(height: 12),
+        _officialFormatCard(context),
+      ],
       if (_format == ImportSourceFormat.customCsv) ...[
         const SizedBox(height: 12),
         Card(
@@ -642,9 +648,56 @@ class _ImportWizardPageState extends ConsumerState<ImportWizardPage> {
     );
   }
 
+  Widget _officialFormatCard(BuildContext context) {
+    final format = _format;
+    if (format == null || !format.requiresOfficialHeader) {
+      return const SizedBox.shrink();
+    }
+    final fingerprint = switch (format) {
+      ImportSourceFormat.wechatPayCsvV1 =>
+        '11 列：交易时间 / 交易类型 / 交易对方 / 商品 / 收/支 / 金额(元) / '
+            '支付方式 / 当前状态 / 交易单号 / 商户单号 / 备注',
+      ImportSourceFormat.alipayWebCsvV1 =>
+        '16 列：交易号 / 商家订单号 / 交易创建时间 / 付款时间 / 最近修改时间 / '
+            '交易来源地 / 类型 / 交易对方 / 商品名称 / 金额（元） / 收/支 / 交易状态 / '
+            '服务费（元） / 成功退款（元） / 备注 / 资金状态',
+      ImportSourceFormat.alipayAppCsvV1 =>
+        '12 列：交易时间 / 交易分类 / 交易对方 / 对方账号（或对方账户） / 商品说明 / '
+            '收/支 / 金额 / 收/付款方式 / 交易状态 / 交易订单号 / 商家订单号 / 备注',
+      _ => '',
+    };
+    return Card(
+      key: const Key('wizard-official-format-card'),
+      color: Theme.of(context).colorScheme.secondaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              '官方表头指纹：${format.displayLabel}',
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
+            const SizedBox(height: 6),
+            Text(fingerprint),
+            const SizedBox(height: 6),
+            const Text(
+              '系统会跳过官方账单前置说明元数据，只按上述明确表头指纹识别；缺失关键列、未知版本、PDF、XLSX、压缩包或加密文本都会明确拒绝，不做模糊猜测。',
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              '官方账单中的非入账、关闭、等待确认、不计收支和无法归属的中性行默认排除并说明原因；退款按负金额冲销，手续费始终作为独立支出交易。',
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildConfirmStep(
     BuildContext context, {
     required String ledgerTimezone,
+    required List<AccountWithBalance> accounts,
     required List<Category> categories,
   }) {
     final report = _preflight;
@@ -696,6 +749,10 @@ class _ImportWizardPageState extends ConsumerState<ImportWizardPage> {
                   '来源 ${report.summary.sourceRows} 行：新建 ${report.summary.readyCreate} · '
                   '关联 ${report.summary.readyLink} · 确定重复跳过 ${report.summary.definiteDuplicates} · '
                   '排除 ${report.summary.excluded}',
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '计划逻辑交易 ${report.summary.logicalEffects} 条（含手续费拆分、多账户拆分、退款冲销和配对合并后的实际 effect）。',
                 ),
                 const SizedBox(height: 4),
                 Text('夏令时处理：${mapping.dstPolicy.label}'),
@@ -751,6 +808,53 @@ class _ImportWizardPageState extends ConsumerState<ImportWizardPage> {
             entries: [
               for (final entry in mapping.duplicateDecisions.entries)
                 '• ${entry.key}：${entry.value.action == ImportDuplicateAction.linkExisting ? '关联为重复（只追加来源链接，不新建交易）' : '仍然导入（新建交易）'}',
+            ],
+          ),
+        ],
+        if (mapping.feeAmountDecisions.isNotEmpty) ...[
+          const SizedBox(height: 14),
+          _approvedTargetsCard(
+            context,
+            title: '含手续费人工拆分（${mapping.feeAmountDecisions.length}）',
+            entries: [
+              for (final entry in mapping.feeAmountDecisions.entries)
+                '• ${entry.key}：手续费 ${formatMinorInt(entry.value)}；主交易按总额减手续费生成，手续费独立支出。',
+            ],
+          ),
+        ],
+        if (mapping.paymentSplitDecisions.isNotEmpty) ...[
+          const SizedBox(height: 14),
+          _approvedTargetsCard(
+            context,
+            title: '多账户精确拆分（${mapping.paymentSplitDecisions.length}）',
+            entries: [
+              for (final entry in mapping.paymentSplitDecisions.entries)
+                '• ${entry.key}：'
+                    '${entry.value.components.map((component) => '${_accountLabel(accounts, component.accountId)} ${formatMinorInt(component.amountMinor)}').join('；')}',
+            ],
+          ),
+        ],
+        if (mapping.transferPairDecisions.isNotEmpty) ...[
+          const SizedBox(height: 14),
+          _approvedTargetsCard(
+            context,
+            title: '人工转账配对（${mapping.transferPairDecisions.length}）',
+            entries: [
+              for (final entry in mapping.transferPairDecisions.entries)
+                '• ${entry.key} ↔ ${entry.value.partnerRowKey}：'
+                    '${entry.value.currentSide == ImportTransferSide.outgoing ? '本行转出' : '本行转入'}，合并为同一行本地转账。',
+            ],
+          ),
+        ],
+        if (mapping.transferCounterAccountMappings.isNotEmpty) ...[
+          const SizedBox(height: 14),
+          _approvedTargetsCard(
+            context,
+            title: '单侧转账对手账户（${mapping.transferCounterAccountMappings.length}）',
+            entries: [
+              for (final entry
+                  in mapping.transferCounterAccountMappings.entries)
+                '• ${entry.key}：${_accountLabel(accounts, entry.value)}',
             ],
           ),
         ],
@@ -1023,6 +1127,15 @@ class _ImportWizardPageState extends ConsumerState<ImportWizardPage> {
       _format != null &&
       (_format != ImportSourceFormat.customCsv || _customConfig != null);
 
+  ImportMapping _freshRowDecisions(ImportMapping mapping) => mapping.copyWith(
+    duplicateDecisions: const {},
+    excludedRowKeys: const {},
+    transferCounterAccountMappings: const {},
+    transferPairDecisions: const {},
+    paymentSplitDecisions: const {},
+    feeAmountDecisions: const {},
+  );
+
   Future<void> _loadPresets() async {
     if (!mounted) return;
     setState(() {
@@ -1148,7 +1261,7 @@ class _ImportWizardPageState extends ConsumerState<ImportWizardPage> {
           _commitConfirmed = false;
           _error = null;
           _notice = detected == null
-              ? '未识别内置格式。下一步请手动选择 WMM CSV v1、ezBookkeeping CSV/TSV，或配置通用自定义 CSV。'
+              ? '未识别内置格式。下一步请手动选择 WMM CSV v1、ezBookkeeping CSV/TSV、微信支付 CSV、支付宝 CSV，或配置通用自定义 CSV。'
               : null;
         });
       case Failure(:final error):
@@ -1173,12 +1286,8 @@ class _ImportWizardPageState extends ConsumerState<ImportWizardPage> {
     if (format == null) return;
     setState(() {
       _format = format;
-      _mapping = _mapping.copyWith(
-        excludedRowKeys: const {},
-        duplicateDecisions: const {},
-        clearTimezoneOverride: true,
-        timezoneConfirmed: false,
-      );
+      _mapping = _freshRowDecisions(_mapping)
+          .copyWith(clearTimezoneOverride: true, timezoneConfirmed: false);
       _presetId = null;
       _document = null;
       _suggestion = null;
@@ -1205,12 +1314,8 @@ class _ImportWizardPageState extends ConsumerState<ImportWizardPage> {
     setState(() {
       _customConfig = config;
       _format = ImportSourceFormat.customCsv;
-      _mapping = _mapping.copyWith(
-        excludedRowKeys: const {},
-        duplicateDecisions: const {},
-        clearTimezoneOverride: true,
-        timezoneConfirmed: false,
-      );
+      _mapping = _freshRowDecisions(_mapping)
+          .copyWith(clearTimezoneOverride: true, timezoneConfirmed: false);
       _presetId = null;
       _document = null;
       _suggestion = null;
@@ -1313,7 +1418,7 @@ class _ImportWizardPageState extends ConsumerState<ImportWizardPage> {
     if (!mounted) return;
     switch (result) {
       case Success(:final value):
-        var nextMapping = _mapping;
+        var nextMapping = _freshRowDecisions(_mapping);
         if ((format == ImportSourceFormat.ezBookkeepingCsv ||
                 format == ImportSourceFormat.ezBookkeepingTsv) &&
             (nextMapping.timezoneOverride == null ||
@@ -2441,6 +2546,7 @@ class _ImportWizardPageState extends ConsumerState<ImportWizardPage> {
     final entries = <(String, int)>[
       ('来源行', summary.sourceRows),
       ('待新建', summary.readyCreate),
+      ('逻辑交易', summary.logicalEffects),
       ('将关联', summary.readyLink),
       ('确定重复', summary.definiteDuplicates),
       ('仅相似待决定', summary.needsDecision),
@@ -2489,6 +2595,37 @@ class _ImportWizardPageState extends ConsumerState<ImportWizardPage> {
       ),
     );
   }
+
+  bool _showEffectDetails(ImportPreflightRow row) {
+    final effects = row.effectiveEffects;
+    return effects.length > 1 ||
+        effects.any((effect) => effect.effectKey != 'main');
+  }
+
+  Widget _effectDetails(
+    BuildContext context,
+    ImportPreflightRow row,
+    List<AccountWithBalance> accounts,
+  ) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Text(
+        '关联 effect（共 ${row.effectiveEffects.length} 条）：',
+        style: Theme.of(context).textTheme.titleSmall,
+      ),
+      for (final effect in row.effectiveEffects)
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text(
+            '• ${effect.effectKey} · ${_kindLabel(effect.kind)} · '
+            '${effect.amountMinor == null ? '金额无效' : '${formatMinorInt(effect.amountMinor!)} ${effect.currencyCode ?? ''}'} · '
+            '${effect.accountId == null ? '账户待映射/在建' : _accountLabel(accounts, effect.accountId!)}'
+            '${effect.counterAccountId == null ? '' : ' → ${_accountLabel(accounts, effect.counterAccountId!)}'}'
+            ' · ${_actionLabel(effect.action)}',
+          ),
+        ),
+    ],
+  );
 
   Widget _preflightCard(
     BuildContext context,
@@ -2551,6 +2688,26 @@ class _ImportWizardPageState extends ConsumerState<ImportWizardPage> {
               ),
             ),
           ],
+          if (row.specialKinds.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final kind in ImportRowSpecialKind.values)
+                  if (row.specialKinds.contains(kind))
+                    Chip(label: Text(kind.label)),
+              ],
+            ),
+          ],
+          if (row.specialDetail != null) ...[
+            const SizedBox(height: 6),
+            Text(row.specialDetail!),
+          ],
+          if (_showEffectDetails(row)) ...[
+            const SizedBox(height: 8),
+            _effectDetails(context, row, accounts),
+          ],
           if (row.candidates.isNotEmpty) ...[
             const SizedBox(height: 8),
             const Text('仅相似候选（不会自动跳过或合并）：'),
@@ -2607,6 +2764,13 @@ class _ImportWizardPageState extends ConsumerState<ImportWizardPage> {
                   onPressed: _busy ? null : _enterDecisions,
                   child: const Text('前往重复裁决'),
                 ),
+              if (row.action == ImportRowAction.blocked &&
+                  row.specialKinds.isNotEmpty)
+                FilledButton.tonal(
+                  key: Key('preflight-go-special-${row.rowKey}'),
+                  onPressed: _busy ? null : _enterDecisions,
+                  child: const Text('前往特殊项裁决'),
+                ),
               if (row.accountId == null ||
                   row.action == ImportRowAction.blocked)
                 TextButton(
@@ -2633,6 +2797,9 @@ class _ImportWizardPageState extends ConsumerState<ImportWizardPage> {
     }
     final filtered = _filteredDecisionRows();
     final definiteCount = report.summary.definiteDuplicates;
+    final accounts =
+        ref.watch(accountsProvider).asData?.value ??
+        const <AccountWithBalance>[];
     return CustomScrollView(
       slivers: [
         SliverPadding(
@@ -2648,6 +2815,10 @@ class _ImportWizardPageState extends ConsumerState<ImportWizardPage> {
                 const SizedBox(height: 6),
                 const Text(
                   '“已确定重复”来自强来源身份或同文件记录身份，可批量跳过；“仅相似待决定”只是语义指纹候选，绝不自动跳过或合并，必须逐项明确选择“关联为重复”“仍然导入”或排除。',
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  '退款按负金额冲销展示；手续费拆分、多账户拆分、单侧转账对手账户或人工配对、同号冲突都在下方逐项裁决。中性或非入账行默认排除并保留中文原因，不会伪装成已入账交易。',
                 ),
                 if (_notice != null) ...[
                   const SizedBox(height: 10),
@@ -2747,6 +2918,7 @@ class _ImportWizardPageState extends ConsumerState<ImportWizardPage> {
                   context,
                   filtered[index],
                   timezone: _effectiveTimezone(ledgerTimezone),
+                  accounts: accounts,
                 ),
                 childCount: filtered.length,
               ),
@@ -2760,6 +2932,7 @@ class _ImportWizardPageState extends ConsumerState<ImportWizardPage> {
     BuildContext context,
     ImportPreflightRow row, {
     required String timezone,
+    required List<AccountWithBalance> accounts,
   }) {
     final draft = _draftFor(row.rowKey);
     final autoExcluded = draft?.automaticallyExcluded == true;
@@ -2767,6 +2940,26 @@ class _ImportWizardPageState extends ConsumerState<ImportWizardPage> {
     final scheme = Theme.of(context).colorScheme;
     final canToggle =
         row.action != ImportRowAction.definiteDuplicate && !autoExcluded;
+    final pendingEffects = row.effectiveEffects
+        .where(
+          (effect) =>
+              effect.action == ImportRowAction.needsDecision &&
+              effect.candidates.isNotEmpty,
+        )
+        .toList();
+    final manualPair = _mapping.transferPairDecisions[row.rowKey];
+    final selectedCounterId =
+        _mapping.transferCounterAccountMappings[row.rowKey];
+    final feeDecision = _mapping.feeAmountDecisions[row.rowKey];
+    final splitDecision = _mapping.paymentSplitDecisions[row.rowKey];
+    final hasFeeControls =
+        draft?.feeIncludedInAmount == true ||
+        row.specialKinds.contains(ImportRowSpecialKind.feeSplitRequired) ||
+        feeDecision != null;
+    final hasSplitControls =
+        draft?.requiresPaymentSplit == true ||
+        row.specialKinds.contains(ImportRowSpecialKind.paymentSplit) ||
+        splitDecision != null;
     return Card(
       key: Key('decision-row-${row.rowKey}'),
       margin: const EdgeInsets.only(bottom: 10),
@@ -2785,6 +2978,9 @@ class _ImportWizardPageState extends ConsumerState<ImportWizardPage> {
                   '第 ${row.recordIndex} 条',
                   style: Theme.of(context).textTheme.titleSmall,
                 ),
+                for (final kind in ImportRowSpecialKind.values)
+                  if (row.specialKinds.contains(kind))
+                    Chip(label: Text(kind.label)),
               ],
             ),
             const SizedBox(height: 6),
@@ -2797,82 +2993,269 @@ class _ImportWizardPageState extends ConsumerState<ImportWizardPage> {
               const SizedBox(height: 5),
               Text('• ${issue.message}', style: TextStyle(color: scheme.error)),
             ],
-            if (row.action == ImportRowAction.needsDecision) ...[
-              const SizedBox(height: 10),
-              const Text('仅相似候选交易（需逐项明确裁决）：'),
-              for (final candidate in row.candidates) ...[
-                const SizedBox(height: 8),
-                Card(
-                  margin: EdgeInsets.zero,
-                  child: Padding(
-                    padding: const EdgeInsets.all(10),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(
-                          '${formatLocalDateTime(candidate.occurredAt, timezone)} · '
-                          '${formatMinorInt(candidate.amountMinor)} ${candidate.currencyCode} · '
-                          'revision ${candidate.revision}',
-                        ),
-                        if (candidate.note.isNotEmpty)
-                          Text('备注：${candidate.note}'),
-                        const SizedBox(height: 6),
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: OutlinedButton(
-                            key: Key(
-                              'decision-link-${row.rowKey}-${candidate.transactionId}',
+            if (row.specialDetail != null) ...[
+              const SizedBox(height: 6),
+              Text(row.specialDetail!),
+            ],
+            if (_showEffectDetails(row)) ...[
+              const SizedBox(height: 8),
+              _effectDetails(context, row, accounts),
+            ],
+            if (row.pairedRowKey != null) ...[
+              const SizedBox(height: 6),
+              Text('已与另一侧合并为同一行单行转账，配对记录：${row.pairedRowKey}'),
+            ],
+            if (row.transferLinkKey != null) ...[
+              const SizedBox(height: 4),
+              Text(
+                '发行方关联键：${row.transferLinkKey}',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
+            if (row.specialKinds.contains(
+              ImportRowSpecialKind.sourceIdentityConflict,
+            )) ...[
+              const SizedBox(height: 8),
+              Text(
+                '同号冲突：同一发行方交易号在本文件中异常重复。系统不会按金额、时间或内容指纹猜测保留哪一条，请核对官方账单并显式排除冲突行后再预检。',
+                style: TextStyle(
+                  color: scheme.error,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+            if (draft?.isTransferSideRecord == true && !autoExcluded) ...[
+              const Divider(height: 20),
+              Text('单侧转账处理', style: Theme.of(context).textTheme.titleSmall),
+              const SizedBox(height: 4),
+              if (manualPair != null) ...[
+                Text(
+                  '已人工配对到 ${manualPair.partnerRowKey}；本行方向：'
+                  '${manualPair.currentSide == ImportTransferSide.outgoing ? '转出（本行账户付款）' : '转入（本行账户收款）'}。',
+                ),
+                const SizedBox(height: 6),
+                OutlinedButton.icon(
+                  key: Key('decision-clear-transfer-pair-${row.rowKey}'),
+                  onPressed: _busy ? null : () => _clearTransferPair(row),
+                  icon: const Icon(Icons.link_off),
+                  label: const Text('解除人工配对'),
+                ),
+              ] else if (row.pairedRowKey != null) ...[
+                const Text('已通过发行方关联键自动合并为单行转账；两条来源记录会分别保留链接。'),
+              ] else ...[
+                Text(
+                  '对手账户：${selectedCounterId == null ? '尚未指定（单侧记录不会自动创建外部清算账户）' : _accountLabel(accounts, selectedCounterId)}',
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    FilledButton.tonal(
+                      key: Key('decision-transfer-counter-${row.rowKey}'),
+                      onPressed: _busy
+                          ? null
+                          : () => _chooseTransferCounterAccount(
+                              row,
+                              accounts: accounts,
                             ),
-                            onPressed: _busy
-                                ? null
-                                : () => _setDuplicateDecision(
-                                    row.rowKey,
-                                    ImportDuplicateDecision.linkExisting(
-                                      existingTransactionId:
-                                          candidate.transactionId,
-                                      expectedRevision: candidate.revision,
-                                    ),
-                                  ),
-                            child: const Text('关联为重复（只加来源链接）'),
-                          ),
-                        ),
-                      ],
+                      child: Text(
+                        selectedCounterId == null ? '选择对手账户' : '更改对手账户',
+                      ),
                     ),
-                  ),
+                    if (selectedCounterId != null)
+                      TextButton(
+                        key: Key(
+                          'decision-clear-transfer-counter-${row.rowKey}',
+                        ),
+                        onPressed: _busy
+                            ? null
+                            : () => _clearTransferCounterAccount(row.rowKey),
+                        child: const Text('清除对手账户'),
+                      ),
+                    OutlinedButton.icon(
+                      key: Key('decision-manual-pair-${row.rowKey}'),
+                      onPressed: _busy ? null : () => _pairTransfer(row),
+                      icon: const Icon(Icons.compare_arrows),
+                      label: const Text('人工配对另一侧记录'),
+                    ),
+                  ],
                 ),
               ],
-              const SizedBox(height: 10),
+            ],
+            if (hasFeeControls && !autoExcluded) ...[
+              const Divider(height: 20),
+              Text('手续费拆分', style: Theme.of(context).textTheme.titleSmall),
+              const SizedBox(height: 4),
+              Text(
+                feeDecision == null
+                    ? '来源总额包含手续费但尚未提供精确拆分金额；预检会阻断，系统不会反推。'
+                    : '已指定手续费：${formatMinorInt(feeDecision)} ${row.currencyCode ?? ''}。主交易金额按总额减手续费生成，手续费作为独立支出交易。',
+              ),
+              const SizedBox(height: 6),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  FilledButton(
-                    key: Key('decision-still-import-${row.rowKey}'),
+                  FilledButton.tonal(
+                    key: Key('decision-fee-split-${row.rowKey}'),
+                    onPressed: _busy ? null : () => _editFeeSplit(row),
+                    child: Text(feeDecision == null ? '设置手续费拆分' : '修改手续费拆分'),
+                  ),
+                  if (feeDecision != null)
+                    TextButton(
+                      key: Key('decision-clear-fee-${row.rowKey}'),
+                      onPressed: _busy
+                          ? null
+                          : () => _clearFeeSplit(row.rowKey),
+                      child: const Text('清除手续费拆分'),
+                    ),
+                ],
+              ),
+            ] else if (row.specialKinds.contains(ImportRowSpecialKind.fee) &&
+                !autoExcluded) ...[
+              const SizedBox(height: 6),
+              const Text('该来源记录带精确手续费，会生成独立手续费支出；不会改写主交易或转账双方金额。'),
+            ],
+            if (hasSplitControls && !autoExcluded) ...[
+              const Divider(height: 20),
+              Text('多账户拆分', style: Theme.of(context).textTheme.titleSmall),
+              const SizedBox(height: 4),
+              if (splitDecision == null)
+                const Text('该支付来自多个账户，但组件尚未指定或不足；预检会阻断，系统不会反推。')
+              else
+                Text(
+                  '已指定 ${splitDecision.components.length} 个组件：'
+                  '${splitDecision.components.map((component) => '${_accountLabel(accounts, component.accountId)} ${formatMinorInt(component.amountMinor)}').join('；')}',
+                ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  FilledButton.tonal(
+                    key: Key('decision-payment-split-${row.rowKey}'),
+                    onPressed: _busy
+                        ? null
+                        : () => _editPaymentSplit(row, accounts: accounts),
+                    child: Text(splitDecision == null ? '设置多账户拆分' : '修改多账户拆分'),
+                  ),
+                  if (splitDecision != null)
+                    TextButton(
+                      key: Key('decision-clear-split-${row.rowKey}'),
+                      onPressed: _busy
+                          ? null
+                          : () => _clearPaymentSplit(row.rowKey),
+                      child: const Text('清除拆分组件'),
+                    ),
+                ],
+              ),
+            ],
+            if (pendingEffects.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              const Text('仅相似候选交易（需逐项明确裁决）：'),
+              for (final effect in pendingEffects) ...[
+                if (pendingEffects.length > 1 ||
+                    effect.effectKey != 'main') ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    'effect ${effect.effectKey} · ${_kindLabel(effect.kind)} · '
+                    '${effect.amountMinor == null ? '金额无效' : '${formatMinorInt(effect.amountMinor!)} ${effect.currencyCode ?? ''}'}',
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                ],
+                for (final candidate in effect.candidates) ...[
+                  const SizedBox(height: 8),
+                  Card(
+                    margin: EdgeInsets.zero,
+                    child: Padding(
+                      padding: const EdgeInsets.all(10),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            '${formatLocalDateTime(candidate.occurredAt, timezone)} · '
+                            '${formatMinorInt(candidate.amountMinor)} ${candidate.currencyCode} · '
+                            'revision ${candidate.revision}',
+                          ),
+                          if (candidate.note.isNotEmpty)
+                            Text('备注：${candidate.note}'),
+                          const SizedBox(height: 6),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: OutlinedButton(
+                              key: Key(
+                                effect.effectKey == 'main'
+                                    ? 'decision-link-${row.rowKey}-${candidate.transactionId}'
+                                    : 'decision-link-${row.rowKey}-${effect.effectKey}-${candidate.transactionId}',
+                              ),
+                              onPressed: _busy
+                                  ? null
+                                  : () => _setDuplicateDecision(
+                                      row.rowKey,
+                                      importEffectDecisionKey(
+                                        row.rowKey,
+                                        effect.effectKey,
+                                      ),
+                                      ImportDuplicateDecision.linkExisting(
+                                        existingTransactionId:
+                                            candidate.transactionId,
+                                        expectedRevision: candidate.revision,
+                                      ),
+                                    ),
+                              child: const Text('关联为重复（只加来源链接）'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: FilledButton(
+                    key: Key(
+                      pendingEffects.length > 1 || effect.effectKey != 'main'
+                          ? 'decision-still-import-${row.rowKey}-${effect.effectKey}'
+                          : 'decision-still-import-${row.rowKey}',
+                    ),
                     onPressed: _busy
                         ? null
                         : () => _setDuplicateDecision(
                             row.rowKey,
+                            importEffectDecisionKey(
+                              row.rowKey,
+                              effect.effectKey,
+                            ),
                             const ImportDuplicateDecision.stillImport(),
                           ),
-                    child: const Text('仍然导入（新建交易）'),
-                  ),
-                  if (canToggle)
-                    OutlinedButton(
-                      key: Key('decision-exclude-${row.rowKey}'),
-                      onPressed: _busy
-                          ? null
-                          : () => _toggleExcluded(row.rowKey),
-                      child: const Text('排除该行'),
+                    child: Text(
+                      pendingEffects.length > 1 || effect.effectKey != 'main'
+                          ? '仍然导入 effect ${effect.effectKey}'
+                          : '仍然导入（新建交易）',
                     ),
-                ],
-              ),
+                  ),
+                ),
+              ],
+              if (canToggle) ...[
+                const SizedBox(height: 10),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: OutlinedButton(
+                    key: Key('decision-exclude-${row.rowKey}'),
+                    onPressed: _busy ? null : () => _toggleExcluded(row.rowKey),
+                    child: const Text('排除该行'),
+                  ),
+                ),
+              ],
             ] else if (canToggle) ...[
               const SizedBox(height: 10),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  if (_mapping.duplicateDecisions.containsKey(row.rowKey))
+                  if (_hasDuplicateDecision(row.rowKey))
                     TextButton(
                       key: Key('decision-clear-${row.rowKey}'),
                       onPressed: _busy
@@ -2908,10 +3291,11 @@ class _ImportWizardPageState extends ConsumerState<ImportWizardPage> {
 
   Future<void> _setDuplicateDecision(
     String rowKey,
+    String decisionKey,
     ImportDuplicateDecision decision,
   ) async {
     final excluded = {..._mapping.excludedRowKeys}..remove(rowKey);
-    final decisions = {..._mapping.duplicateDecisions, rowKey: decision};
+    final decisions = {..._mapping.duplicateDecisions, decisionKey: decision};
     await _changeMapping(
       _mapping.copyWith(
         excludedRowKeys: excluded,
@@ -2922,8 +3306,12 @@ class _ImportWizardPageState extends ConsumerState<ImportWizardPage> {
     );
   }
 
+  bool _hasDuplicateDecision(String rowKey) => _mapping.duplicateDecisions.keys
+      .any((key) => key == rowKey || key.startsWith('$rowKey:'));
+
   Future<void> _clearDuplicateDecision(String rowKey) async {
-    final decisions = {..._mapping.duplicateDecisions}..remove(rowKey);
+    final decisions = {..._mapping.duplicateDecisions}
+      ..removeWhere((key, _) => key == rowKey || key.startsWith('$rowKey:'));
     await _changeMapping(
       _mapping.copyWith(duplicateDecisions: decisions),
       refreshSuggestion: false,
@@ -2938,13 +3326,283 @@ class _ImportWizardPageState extends ConsumerState<ImportWizardPage> {
       excluded.remove(rowKey);
     } else {
       excluded.add(rowKey);
-      decisions.remove(rowKey);
+      decisions.removeWhere(
+        (key, _) => key == rowKey || key.startsWith('$rowKey:'),
+      );
     }
     await _changeMapping(
       _mapping.copyWith(
         excludedRowKeys: excluded,
         duplicateDecisions: decisions,
       ),
+      refreshSuggestion: false,
+      rerunPreflight: true,
+    );
+  }
+
+  List<Account> _eligibleLeafAccounts(
+    List<AccountWithBalance> accounts, {
+    String? currencyCode,
+  }) {
+    final eligible =
+        accounts
+            .map((row) => row.account)
+            .where(
+              (account) =>
+                  !account.metadata.isDeleted &&
+                  account.kind == 'leaf' &&
+                  account.parentId == null &&
+                  !account.details.isHidden &&
+                  (currencyCode == null ||
+                      account.details.currencyCode == currencyCode),
+            )
+            .toList()
+          ..sort((left, right) => left.nameKey.compareTo(right.nameKey));
+    return eligible;
+  }
+
+  Future<void> _editFeeSplit(ImportPreflightRow row) async {
+    final total = row.amountMinor ?? _draftFor(row.rowKey)?.amountMinor;
+    if (total == null || total <= 0) {
+      setState(() => _notice = '只有正金额的来源行支持人工拆分含手续费总额。');
+      return;
+    }
+    final value = await showImportFeeSplitDialog(
+      context,
+      totalMinor: total,
+      currencyCode: row.currencyCode ?? 'CNY',
+      initialFeeMinor: _mapping.feeAmountDecisions[row.rowKey],
+    );
+    if (value == null || !mounted) return;
+    final next = {..._mapping.feeAmountDecisions, row.rowKey: value};
+    await _changeMapping(
+      _mapping.copyWith(feeAmountDecisions: next),
+      refreshSuggestion: false,
+      rerunPreflight: true,
+    );
+    if (mounted) {
+      setState(() => _notice = '已设置精确手续费 ${formatMinorInt(value)}；请核对预检结果。');
+    }
+  }
+
+  Future<void> _clearFeeSplit(String rowKey) async {
+    final next = {..._mapping.feeAmountDecisions}..remove(rowKey);
+    await _changeMapping(
+      _mapping.copyWith(feeAmountDecisions: next),
+      refreshSuggestion: false,
+      rerunPreflight: true,
+    );
+  }
+
+  Future<void> _editPaymentSplit(
+    ImportPreflightRow row, {
+    required List<AccountWithBalance> accounts,
+  }) async {
+    final draft = _draftFor(row.rowKey);
+    final total =
+        row.amountMinor ??
+        draft?.amountMinor ??
+        draft?.effectiveEffectSpecs.firstOrNull?.amountMinor;
+    final currency = row.currencyCode ?? draft?.currencyCode;
+    if (total == null || currency == null) {
+      setState(() => _notice = '来源行缺少有效金额或币种，无法设置多账户拆分。');
+      return;
+    }
+    final eligible = _eligibleLeafAccounts(accounts, currencyCode: currency);
+    if (eligible.length < 2) {
+      setState(() => _notice = '至少需要两个存活、未隐藏且币种为 $currency 的独立叶子账户才能拆分。');
+      return;
+    }
+    final decision = await showImportPaymentSplitDialog(
+      context,
+      totalMinor: total,
+      currencyCode: currency,
+      eligibleAccounts: eligible,
+      initial: _mapping.paymentSplitDecisions[row.rowKey],
+    );
+    if (decision == null || !mounted) return;
+    final next = {..._mapping.paymentSplitDecisions, row.rowKey: decision};
+    await _changeMapping(
+      _mapping.copyWith(paymentSplitDecisions: next),
+      refreshSuggestion: false,
+      rerunPreflight: true,
+    );
+    if (mounted) {
+      setState(
+        () => _notice = '已设置 ${decision.components.length} 个精确拆分组件；请核对预检结果。',
+      );
+    }
+  }
+
+  Future<void> _clearPaymentSplit(String rowKey) async {
+    final next = {..._mapping.paymentSplitDecisions}..remove(rowKey);
+    await _changeMapping(
+      _mapping.copyWith(paymentSplitDecisions: next),
+      refreshSuggestion: false,
+      rerunPreflight: true,
+    );
+  }
+
+  Future<void> _chooseTransferCounterAccount(
+    ImportPreflightRow row, {
+    required List<AccountWithBalance> accounts,
+  }) async {
+    final draft = _draftFor(row.rowKey);
+    final currency = row.currencyCode ?? draft?.currencyCode;
+    final eligible = _eligibleLeafAccounts(accounts, currencyCode: currency);
+    if (eligible.isEmpty) {
+      setState(
+        () => _notice = '没有币种为 ${currency ?? '未知'} 的可用独立叶子账户；单侧转账不会自动创建外部清算账户。',
+      );
+      return;
+    }
+    final picked = await _showPicker<String>(
+      context,
+      title: '指定单侧转账对手账户',
+      hint: '搜索同币种独立叶子账户',
+      options: [
+        for (final account in eligible)
+          (
+            value: account.id,
+            title: account.details.name,
+            subtitle:
+                '${account.details.currencyCode} · ${_accountTypeTextForAccountType(account.details.accountType)}',
+          ),
+      ],
+    );
+    if (picked == null || !mounted) return;
+    final counters = {
+      ..._mapping.transferCounterAccountMappings,
+      row.rowKey: picked,
+    };
+    final pairRowKey =
+        _mapping.transferPairDecisions[row.rowKey]?.partnerRowKey;
+    final pairs = {..._mapping.transferPairDecisions}
+      ..remove(row.rowKey)
+      ..remove(pairRowKey);
+    await _changeMapping(
+      _mapping.copyWith(
+        transferCounterAccountMappings: counters,
+        transferPairDecisions: pairs,
+      ),
+      refreshSuggestion: false,
+      rerunPreflight: true,
+    );
+    if (mounted) {
+      setState(() => _notice = '已显式指定对手账户；跨币种单侧记录仍会因缺少双方明确金额而被阻断。');
+    }
+  }
+
+  Future<void> _clearTransferCounterAccount(String rowKey) async {
+    final counters = {..._mapping.transferCounterAccountMappings}
+      ..remove(rowKey);
+    await _changeMapping(
+      _mapping.copyWith(transferCounterAccountMappings: counters),
+      refreshSuggestion: false,
+      rerunPreflight: true,
+    );
+  }
+
+  Future<void> _pairTransfer(ImportPreflightRow row) async {
+    final drafts = _document?.rows ?? const <ImportRowDraft>[];
+    final preflightByKey = {
+      for (final candidate in _preflight?.rows ?? const <ImportPreflightRow>[])
+        candidate.rowKey: candidate,
+    };
+    final candidates =
+        drafts.where((candidate) {
+          if (candidate.rowKey == row.rowKey ||
+              !candidate.isTransferSideRecord ||
+              candidate.automaticallyExcluded ||
+              _mapping.excludedRowKeys.contains(candidate.rowKey)) {
+            return false;
+          }
+          final existingPair =
+              _mapping.transferPairDecisions[candidate.rowKey]?.partnerRowKey;
+          return existingPair == null || existingPair == row.rowKey;
+        }).toList()..sort(
+          (left, right) => left.recordIndex.compareTo(right.recordIndex),
+        );
+    if (candidates.isEmpty) {
+      setState(() => _notice = '没有其他可人工配对的有效单侧转账记录。');
+      return;
+    }
+    final partnerRowKey = await _showPicker<String>(
+      context,
+      title: '选择人工配对记录',
+      hint: '搜索记录序号、金额或账户',
+      options: [
+        for (final candidate in candidates)
+          (
+            value: candidate.rowKey,
+            title:
+                '第 ${candidate.recordIndex} 条 · '
+                '${preflightByKey[candidate.rowKey]?.amountMinor == null ? '金额无效' : formatMinorInt(preflightByKey[candidate.rowKey]!.amountMinor!)} '
+                '${candidate.currencyCode ?? ''}',
+            subtitle:
+                '${candidate.accountName ?? '未知账户'} · '
+                '${candidate.transferLinkKey == null ? '无发行方关联键' : '关联键 ${candidate.transferLinkKey}'}',
+          ),
+      ],
+    );
+    if (partnerRowKey == null || !mounted) return;
+    final currentSide = await _showPicker<ImportTransferSide>(
+      context,
+      title: '确认本行转账方向',
+      hint: '选择本行账户是付款方还是收款方',
+      options: const [
+        (
+          value: ImportTransferSide.outgoing,
+          title: '本行视为转出（付款方）',
+          subtitle: '本行账户付款，配对行账户收款',
+        ),
+        (
+          value: ImportTransferSide.incoming,
+          title: '本行视为转入（收款方）',
+          subtitle: '配对行账户付款，本行账户收款',
+        ),
+      ],
+    );
+    if (currentSide == null || !mounted) return;
+    final partnerSide = currentSide == ImportTransferSide.outgoing
+        ? ImportTransferSide.incoming
+        : ImportTransferSide.outgoing;
+    final pairs = {
+      ..._mapping.transferPairDecisions,
+      row.rowKey: ImportTransferPairDecision(
+        partnerRowKey: partnerRowKey,
+        currentSide: currentSide,
+      ),
+      partnerRowKey: ImportTransferPairDecision(
+        partnerRowKey: row.rowKey,
+        currentSide: partnerSide,
+      ),
+    };
+    final counters = {..._mapping.transferCounterAccountMappings}
+      ..remove(row.rowKey)
+      ..remove(partnerRowKey);
+    await _changeMapping(
+      _mapping.copyWith(
+        transferPairDecisions: pairs,
+        transferCounterAccountMappings: counters,
+      ),
+      refreshSuggestion: false,
+      rerunPreflight: true,
+    );
+    if (mounted) {
+      setState(() => _notice = '已人工配对两条单侧记录；两条来源链接将指向同一行本地转账。');
+    }
+  }
+
+  Future<void> _clearTransferPair(ImportPreflightRow row) async {
+    final partnerRowKey =
+        _mapping.transferPairDecisions[row.rowKey]?.partnerRowKey ??
+        row.pairedRowKey;
+    final pairs = {..._mapping.transferPairDecisions}
+      ..remove(row.rowKey)
+      ..remove(partnerRowKey);
+    await _changeMapping(
+      _mapping.copyWith(transferPairDecisions: pairs),
       refreshSuggestion: false,
       rerunPreflight: true,
     );
@@ -3113,6 +3771,8 @@ class _ImportWizardPageState extends ConsumerState<ImportWizardPage> {
         rows
             .where((row) => row.action == ImportRowAction.needsDecision)
             .toList(),
+      _DecisionFilter.special =>
+        rows.where((row) => row.specialKinds.isNotEmpty).toList(),
       _DecisionFilter.blocked =>
         rows.where((row) => row.action == ImportRowAction.blocked).toList(),
       _DecisionFilter.duplicates =>
@@ -3137,6 +3797,8 @@ class _ImportWizardPageState extends ConsumerState<ImportWizardPage> {
     return switch (filter) {
       _DecisionFilter.similar =>
         rows.where((row) => row.action == ImportRowAction.needsDecision).length,
+      _DecisionFilter.special =>
+        rows.where((row) => row.specialKinds.isNotEmpty).length,
       _DecisionFilter.blocked =>
         rows.where((row) => row.action == ImportRowAction.blocked).length,
       _DecisionFilter.duplicates =>
@@ -3159,6 +3821,8 @@ class _ImportWizardPageState extends ConsumerState<ImportWizardPage> {
   _DecisionFilter _defaultDecisionFilter(ImportPreflightReport report) {
     if (report.summary.needsDecision > 0) return _DecisionFilter.similar;
     if (report.summary.blocked > 0) return _DecisionFilter.blocked;
+    final hasSpecial = report.rows.any((row) => row.specialKinds.isNotEmpty);
+    if (hasSpecial) return _DecisionFilter.special;
     if (report.summary.definiteDuplicates > 0) {
       return _DecisionFilter.duplicates;
     }
@@ -3323,6 +3987,15 @@ String _actionLabel(ImportRowAction action) => switch (action) {
   ImportRowAction.excluded => '已排除',
 };
 
+String _kindLabel(ImportRowKind kind) => switch (kind) {
+  ImportRowKind.income => '收入',
+  ImportRowKind.expense => '支出',
+  ImportRowKind.transfer => '转账',
+  ImportRowKind.opening => '期初',
+  ImportRowKind.balanceModification => '余额调整',
+  ImportRowKind.unsupported => '不支持',
+};
+
 String _accountLabel(List<AccountWithBalance> accounts, String id) {
   final account = accounts
       .where((row) => row.account.id == id)
@@ -3345,7 +4018,7 @@ String _categoryLabel(List<Category> categories, String id) {
 }
 
 String _formatWireLabel(String wireName) =>
-    ImportSourceFormat.tryDecode(wireName)?.label ?? wireName;
+    ImportSourceFormat.tryDecode(wireName)?.displayLabel ?? wireName;
 
 String _formatBytes(int bytes) {
   if (bytes >= 1024 * 1024) {

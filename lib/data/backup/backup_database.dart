@@ -87,7 +87,7 @@ Future<RebuiltDatabaseVerification> rebuildAndVerifyDatabase({
   }
 
   final dao = LedgerDao(database);
-  final before = auditSnapshot(await dao.auditSnapshot());
+  final before = await auditLedger(dao);
   if (!before.factsValid) {
     fail(
       'Ledger facts are invalid: ${before.issues.where((issue) => !issue.repairable).map((issue) => issue.message).join('; ')}',
@@ -127,7 +127,7 @@ Future<RebuiltDatabaseVerification> rebuildAndVerifyDatabase({
     );
   }
 
-  final after = auditSnapshot(await dao.auditSnapshot());
+  final after = await auditLedger(dao);
   if (!after.isClean) {
     fail(
       'Rebuilt database failed audit: ${after.issues.map((issue) => issue.message).join('; ')}',

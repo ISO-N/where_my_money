@@ -11,13 +11,20 @@ import '../entities/tag.dart';
 import '../../core/time/ledger_calendar.dart';
 import '../value_objects/reference_report.dart';
 import '../value_objects/revision.dart';
+import 'ledger_audit_reader.dart';
+
+typedef TransactionTagInsert = ({
+  String id,
+  String transactionId,
+  String tagId,
+});
 
 abstract interface class LedgerUnitOfWork {
   Future<T> run<T>(Future<T> Function(LedgerTx tx) body);
 }
 
 /// Only valid during run(). Contains typed operations, never SQL or a database.
-abstract interface class LedgerTx {
+abstract interface class LedgerTx implements LedgerAuditPageReader {
   Future<ExchangeRate?> exchangeRate(String id);
   Future<void> insertExchangeRate(ExchangeRate value, MutationStamp stamp);
   Future<void> updateExchangeRate(
@@ -33,6 +40,7 @@ abstract interface class LedgerTx {
   MutationStamp prepareMutation(Iterable<RowMetadata> existing);
   Future<bool> isEmpty();
   Future<LogicalTransaction?> transaction(String id);
+  Future<List<LogicalTransaction>> transactionsByIds(Iterable<String> ids);
   Future<List<LogicalTransaction>> findImportSimilarTransactions({
     required int startMs,
     required int endMs,
@@ -40,6 +48,11 @@ abstract interface class LedgerTx {
     required String accountId,
     required String currencyCode,
     required int amountMinor,
+  });
+  Future<List<LogicalTransaction>> findImportSimilarTransactionsInRange({
+    required int startMs,
+    required int endMs,
+    required String accountId,
   });
   Future<List<LogicalTransaction>> liveTransactionsTouchingAccount(
     AccountId accountId,
@@ -50,6 +63,10 @@ abstract interface class LedgerTx {
     MutationStamp stamp,
   );
   Future<void> insertTransaction(LogicalTransaction value, MutationStamp stamp);
+  Future<void> insertTransactions(
+    Iterable<LogicalTransaction> values,
+    MutationStamp stamp,
+  );
   Future<void> updateTransaction(
     LogicalTransaction old,
     TransactionDetails details,
@@ -61,6 +78,10 @@ abstract interface class LedgerTx {
     Revision expected,
     MutationStamp stamp,
   );
+  Future<void> deleteTransactions(
+    Iterable<LogicalTransaction> values,
+    MutationStamp stamp,
+  );
   Future<Account?> account(AccountId id);
   Future<List<Account>> accounts({bool includeDeleted = false});
   Future<Category?> category(CategoryId id);
@@ -70,12 +91,23 @@ abstract interface class LedgerTx {
   Future<OpeningTransaction?> opening(AccountId id);
   Future<BalanceProjection?> projection(AccountId id);
   Future<List<RowMetadata>> transactionTagRelations(String transactionId);
+  Future<List<TagRelation>> transactionTagLinksForTransactions(
+    Iterable<String> transactionIds,
+  );
   Future<void> deleteTransactionTag(RowMetadata relation, MutationStamp stamp);
+  Future<void> deleteTransactionTags(
+    Iterable<RowMetadata> relations,
+    MutationStamp stamp,
+  );
   Future<LogicalTransaction?> transactionByOccurrence(String occurrenceId);
   Future<void> insertTransactionTag(
     String id,
     String transactionId,
     String tagId,
+    MutationStamp stamp,
+  );
+  Future<void> insertTransactionTags(
+    Iterable<TransactionTagInsert> values,
     MutationStamp stamp,
   );
   Future<bool> accountCurrencyReferenced(AccountId id);
@@ -223,6 +255,9 @@ abstract interface class LedgerTx {
     String? transactionId,
     bool includeDeleted = false,
   });
+  Future<List<Attachment>> attachmentsForTransactions(
+    Iterable<String> transactionIds,
+  );
   Future<List<Attachment>> attachmentsBySha256(String sha256);
   Future<void> insertAttachment(Attachment attachment, MutationStamp stamp);
   Future<void> deleteAttachment(
@@ -267,6 +302,9 @@ abstract interface class LedgerTx {
     String sourceIdentityHash,
     String effectKey,
   );
+  Future<List<TransactionImportLink>> importLinksByIdentities(
+    Iterable<String> sourceIdentityHashes,
+  );
   Future<List<TransactionImportLink>> importLinksForBatch(
     String batchId, {
     bool includeDeleted = false,
@@ -274,13 +312,24 @@ abstract interface class LedgerTx {
   Future<List<TransactionImportLink>> importLinksForTransaction(
     String transactionId,
   );
+  Future<List<TransactionImportLink>> importLinksForTransactions(
+    Iterable<String> transactionIds,
+  );
   Future<void> insertImportLink(
     TransactionImportLink link,
+    MutationStamp stamp,
+  );
+  Future<void> insertImportLinks(
+    Iterable<TransactionImportLink> links,
     MutationStamp stamp,
   );
   Future<void> deleteImportLink(
     TransactionImportLink link,
     Revision expected,
+    MutationStamp stamp,
+  );
+  Future<void> deleteImportLinks(
+    Iterable<TransactionImportLink> links,
     MutationStamp stamp,
   );
 

@@ -16,6 +16,7 @@ import '../../domain/entities/logical_transaction.dart' as domain;
 import '../../domain/entities/tag.dart' as domain;
 import '../../domain/entities/template.dart' as domain;
 import '../../domain/entities/balance_audit.dart';
+import '../../domain/ports/ledger_audit_reader.dart';
 import '../../domain/ports/ledger_unit_of_work.dart';
 import '../../domain/value_objects/reference_report.dart';
 import '../../domain/value_objects/revision.dart';
@@ -186,6 +187,10 @@ final class DriftLedgerTx implements LedgerTx {
   Future<domain.LogicalTransaction?> transaction(String id) =>
       dao.transaction(id);
   @override
+  Future<List<domain.LogicalTransaction>> transactionsByIds(
+    Iterable<String> ids,
+  ) => dao.transactionsByIds(ids);
+  @override
   Future<List<domain.LogicalTransaction>> findImportSimilarTransactions({
     required int startMs,
     required int endMs,
@@ -202,11 +207,28 @@ final class DriftLedgerTx implements LedgerTx {
     amountMinor: amountMinor,
   );
   @override
+  Future<List<domain.LogicalTransaction>> findImportSimilarTransactionsInRange({
+    required int startMs,
+    required int endMs,
+    required String accountId,
+  }) => dao.findImportSimilarTransactionsInRange(
+    startMs: startMs,
+    endMs: endMs,
+    accountId: accountId,
+  );
+  @override
   Future<List<domain.LogicalTransaction>> liveTransactionsTouchingAccount(
     String accountId,
   ) => dao.liveTransactionsTouchingAccount(accountId);
   @override
   Future<LedgerSnapshot> auditSnapshot() => dao.auditSnapshot();
+  @override
+  Future<LedgerAuditPage> auditPage(
+    LedgerAuditCursor cursor, {
+    required int limit,
+  }) => dao.auditPage(cursor, limit: limit);
+  @override
+  Future<List<AuditIssue>> auditIntegrityIssues() => dao.auditIntegrityIssues();
   @override
   Future<void> replaceProjections(
     Map<String, int> balances,
@@ -246,6 +268,20 @@ final class DriftLedgerTx implements LedgerTx {
     'creation_hash': value.creationHash,
   }, stamp);
   @override
+  Future<void> insertTransactions(
+    Iterable<domain.LogicalTransaction> values,
+    MutationStamp stamp,
+  ) => writer.insertMany(BusinessTable.transactions, [
+    for (final value in values)
+      (
+        id: value.id,
+        fields: {
+          ..._transactionFields(value.details),
+          'creation_hash': value.creationHash,
+        },
+      ),
+  ], stamp);
+  @override
   Future<void> updateTransaction(
     domain.LogicalTransaction old,
     domain.TransactionDetails details,
@@ -272,6 +308,15 @@ final class DriftLedgerTx implements LedgerTx {
     deleted: true,
   );
   @override
+  Future<void> deleteTransactions(
+    Iterable<domain.LogicalTransaction> values,
+    MutationStamp stamp,
+  ) => writer.tombstoneMany(
+    BusinessTable.transactions,
+    values.map((value) => value.metadata),
+    stamp,
+  );
+  @override
   Future<domain.Account?> account(String id) => dao.account(id);
   @override
   Future<List<domain.Account>> accounts({bool includeDeleted = false}) =>
@@ -293,6 +338,10 @@ final class DriftLedgerTx implements LedgerTx {
   @override
   Future<List<RowMetadata>> transactionTagRelations(String transactionId) =>
       dao.transactionTagRelations(transactionId);
+  @override
+  Future<List<domain.TagRelation>> transactionTagLinksForTransactions(
+    Iterable<String> transactionIds,
+  ) => dao.transactionTagLinksForTransactions(transactionIds);
   @override
   Future<domain.LogicalTransaction?> transactionByOccurrence(
     String occurrenceId,
@@ -319,6 +368,22 @@ final class DriftLedgerTx implements LedgerTx {
     stamp,
     deleted: true,
   );
+  @override
+  Future<void> deleteTransactionTags(
+    Iterable<RowMetadata> relations,
+    MutationStamp stamp,
+  ) => writer.tombstoneMany(BusinessTable.transactionTags, relations, stamp);
+  @override
+  Future<void> insertTransactionTags(
+    Iterable<TransactionTagInsert> values,
+    MutationStamp stamp,
+  ) => writer.insertMany(BusinessTable.transactionTags, [
+    for (final value in values)
+      (
+        id: value.id,
+        fields: {'transaction_id': value.transactionId, 'tag_id': value.tagId},
+      ),
+  ], stamp);
   @override
   Future<bool> accountCurrencyReferenced(String id) =>
       dao.accountCurrencyReferenced(id);
@@ -772,6 +837,11 @@ final class DriftLedgerTx implements LedgerTx {
   );
 
   @override
+  Future<List<domain.Attachment>> attachmentsForTransactions(
+    Iterable<String> transactionIds,
+  ) => attachmentDao.listForTransactions(transactionIds);
+
+  @override
   Future<List<domain.Attachment>> attachmentsBySha256(String sha256) =>
       attachmentDao.bySha256(sha256);
 
@@ -952,6 +1022,10 @@ final class DriftLedgerTx implements LedgerTx {
     String effectKey,
   ) => dao.importLinkByIdentity(sourceIdentityHash, effectKey);
   @override
+  Future<List<import_models.TransactionImportLink>> importLinksByIdentities(
+    Iterable<String> sourceIdentityHashes,
+  ) => dao.importLinksByIdentities(sourceIdentityHashes);
+  @override
   Future<List<import_models.TransactionImportLink>> importLinksForBatch(
     String batchId, {
     bool includeDeleted = false,
@@ -960,6 +1034,10 @@ final class DriftLedgerTx implements LedgerTx {
   Future<List<import_models.TransactionImportLink>> importLinksForTransaction(
     String transactionId,
   ) => dao.importLinksForTransaction(transactionId);
+  @override
+  Future<List<import_models.TransactionImportLink>> importLinksForTransactions(
+    Iterable<String> transactionIds,
+  ) => dao.importLinksForTransactions(transactionIds);
   @override
   Future<void> insertImportLink(
     import_models.TransactionImportLink link,
@@ -973,6 +1051,24 @@ final class DriftLedgerTx implements LedgerTx {
     'created_transaction': link.createdTransaction ? 1 : 0,
   }, stamp);
   @override
+  Future<void> insertImportLinks(
+    Iterable<import_models.TransactionImportLink> links,
+    MutationStamp stamp,
+  ) => writer.insertMany(BusinessTable.transactionImportLinks, [
+    for (final link in links)
+      (
+        id: link.id,
+        fields: {
+          'batch_id': link.batchId,
+          'transaction_id': link.transactionId,
+          'source_identity_hash': link.sourceIdentityHash,
+          'effect_key': link.effectKey,
+          'content_fingerprint_hash': link.contentFingerprintHash,
+          'created_transaction': link.createdTransaction ? 1 : 0,
+        },
+      ),
+  ], stamp);
+  @override
   Future<void> deleteImportLink(
     import_models.TransactionImportLink link,
     Revision expected,
@@ -984,6 +1080,15 @@ final class DriftLedgerTx implements LedgerTx {
     {},
     stamp,
     deleted: true,
+  );
+  @override
+  Future<void> deleteImportLinks(
+    Iterable<import_models.TransactionImportLink> links,
+    MutationStamp stamp,
+  ) => writer.tombstoneMany(
+    BusinessTable.transactionImportLinks,
+    links.map((link) => link.metadata),
+    stamp,
   );
 
   @override

@@ -11,6 +11,7 @@ import '../entities/import_models.dart';
 import '../value_objects/currency.dart';
 import '../value_objects/ledger_validation.dart';
 import '../value_objects/wmm_csv_contract.dart';
+import 'import_platform_csv_parser.dart';
 import 'import_rfc4180_parser.dart';
 
 const ezBookkeepingCsvHeader = [
@@ -33,7 +34,10 @@ const ezBookkeepingCsvHeader = [
 ImportSourceFormat? detectBuiltinImportFormat(String text) {
   List<ImportCsvRecord>? comma;
   try {
-    comma = ImportRfc4180Parser(delimiter: ',').parse(text);
+    comma = ImportRfc4180Parser(
+      delimiter: ',',
+      maxRecords: importMaxRawRows + 256,
+    ).parse(text);
   } on AppFailure {
     comma = null;
   }
@@ -44,6 +48,8 @@ ImportSourceFormat? detectBuiltinImportFormat(String text) {
     if (_sameStrings(comma.first.fields, ezBookkeepingCsvHeader)) {
       return ImportSourceFormat.ezBookkeepingCsv;
     }
+    final platform = detectPlatformImportFormat(comma);
+    if (platform != null) return platform;
   }
   if (text.contains('\t')) {
     try {
@@ -79,6 +85,9 @@ final class ImportFormatParser {
       ImportSourceFormat.wmmCsvV1 => ',',
       ImportSourceFormat.ezBookkeepingCsv => ',',
       ImportSourceFormat.ezBookkeepingTsv => '\t',
+      ImportSourceFormat.wechatPayCsvV1 ||
+      ImportSourceFormat.alipayWebCsvV1 ||
+      ImportSourceFormat.alipayAppCsvV1 => ',',
       ImportSourceFormat.customCsv => customConfig?.delimiter ?? ',',
     };
     final headerRow = format == ImportSourceFormat.customCsv
@@ -86,12 +95,17 @@ final class ImportFormatParser {
         : 1;
     final records = ImportRfc4180Parser(
       delimiter: delimiter,
-      maxRecords: importMaxRawRows + headerRow,
+      maxRecords: format.requiresOfficialHeader
+          ? importMaxRawRows + 256
+          : importMaxRawRows + headerRow,
     ).parse(source.text);
     final effectiveTimezone = switch (format) {
       ImportSourceFormat.wmmCsvV1 ||
       ImportSourceFormat.ezBookkeepingCsv ||
       ImportSourceFormat.ezBookkeepingTsv => ledgerTimezone,
+      ImportSourceFormat.wechatPayCsvV1 ||
+      ImportSourceFormat.alipayWebCsvV1 ||
+      ImportSourceFormat.alipayAppCsvV1 => 'Asia/Shanghai',
       ImportSourceFormat.customCsv =>
         customConfig?.timezone?.trim().isNotEmpty == true
             ? customConfig!.timezone!.trim()
@@ -104,6 +118,12 @@ final class ImportFormatParser {
       ),
       ImportSourceFormat.ezBookkeepingCsv ||
       ImportSourceFormat.ezBookkeepingTsv => _parseEzBookkeeping(records),
+      ImportSourceFormat.wechatPayCsvV1 ||
+      ImportSourceFormat.alipayWebCsvV1 ||
+      ImportSourceFormat.alipayAppCsvV1 => parsePlatformCsv(
+        records: records,
+        format: format,
+      ),
       ImportSourceFormat.customCsv => _parseCustom(
         records,
         customConfig ??
@@ -134,6 +154,10 @@ final class ImportFormatParser {
         inferredTimezone ?? _safeTimezone(ledgerTimezone),
       ImportSourceFormat.ezBookkeepingCsv ||
       ImportSourceFormat.ezBookkeepingTsv => _safeTimezone(effectiveTimezone),
+      ImportSourceFormat.wechatPayCsvV1 ||
+      ImportSourceFormat.alipayWebCsvV1 ||
+      ImportSourceFormat.alipayAppCsvV1 =>
+        inferredTimezone ?? _safeTimezone(effectiveTimezone),
       ImportSourceFormat.customCsv =>
         customConfig?.timezone?.trim().isNotEmpty == true
             ? _safeTimezone(effectiveTimezone)
@@ -151,6 +175,7 @@ final class ImportFormatParser {
       configuration: {
         'delimiter': delimiter,
         'headerRow': headerRow,
+        if (format.requiresOfficialHeader) 'officialFormat': format.wireName,
         if (customConfig != null) 'custom': customConfig.toJson(),
       },
     );

@@ -238,7 +238,10 @@ class _PresetEditorDialogState extends ConsumerState<_PresetEditorDialog> {
                 for (final format in ImportSourceFormat.values)
                   DropdownMenuItem(
                     value: format,
-                    child: Text(format.label, overflow: TextOverflow.ellipsis),
+                    child: Text(
+                      format.displayLabel,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
               ],
               onChanged: _saving
@@ -382,7 +385,7 @@ String _prettyJson(String value) {
 }
 
 String _formatLabel(String wireName) =>
-    ImportSourceFormat.tryDecode(wireName)?.label ?? wireName;
+    ImportSourceFormat.tryDecode(wireName)?.displayLabel ?? wireName;
 
 Map<String, Object?> _templateFor(ImportSourceFormat format) =>
     switch (format) {

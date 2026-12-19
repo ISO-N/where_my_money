@@ -12,10 +12,23 @@ import '../../../domain/entities/logical_transaction.dart' as domain;
 import '../../../domain/entities/tag.dart' as domain;
 import '../../../domain/entities/template.dart' as domain;
 import '../../../domain/entities/balance_audit.dart';
+import '../../../domain/ports/ledger_audit_reader.dart';
 import '../../../domain/value_objects/reference_report.dart';
 import '../../../domain/value_objects/revision.dart';
 import '../../../domain/value_objects/schedule_rule.dart';
 import '../app_database.dart';
+
+final class _AuditTablePage<T> {
+  const _AuditTablePage({
+    required this.items,
+    required this.after,
+    required this.done,
+  });
+
+  final List<T> items;
+  final String? after;
+  final bool done;
+}
 
 RowMetadata readMetadata(QueryRow row) => RowMetadata(
   id: row.read<String>('id'),
@@ -241,7 +254,7 @@ LocalDate? _readLocalDate(String? value) {
 }
 
 /// Raw bound reads and row mapping. No business mutations are exposed here.
-final class LedgerDao {
+final class LedgerDao implements LedgerAuditPageReader {
   LedgerDao(this.db, {void Function()? ensureActive})
     : _ensureActive = ensureActive ?? _noop;
   final AppDatabase db;
@@ -251,6 +264,21 @@ final class LedgerDao {
   Future<domain.LogicalTransaction?> transaction(String id) async {
     final rows = await _rows('SELECT * FROM transactions WHERE id = ?', [id]);
     return rows.isEmpty ? null : readTransaction(rows.single);
+  }
+
+  Future<List<domain.LogicalTransaction>> transactionsByIds(
+    Iterable<String> ids,
+  ) async {
+    final result = <domain.LogicalTransaction>[];
+    for (final chunk in _chunkIds(ids)) {
+      final placeholders = List.filled(chunk.length, '?').join(',');
+      final rows = await _rows(
+        'SELECT * FROM transactions WHERE id IN ($placeholders) ORDER BY id',
+        chunk,
+      );
+      result.addAll(rows.map(readTransaction));
+    }
+    return result;
   }
 
   Future<import_domain.ImportPreset?> importPreset(String id) async {
@@ -287,6 +315,23 @@ final class LedgerDao {
     return rows.isEmpty ? null : readImportLink(rows.single);
   }
 
+  Future<List<import_domain.TransactionImportLink>> importLinksByIdentities(
+    Iterable<String> sourceIdentityHashes,
+  ) async {
+    final result = <import_domain.TransactionImportLink>[];
+    for (final chunk in _chunkIds(sourceIdentityHashes)) {
+      final placeholders = List.filled(chunk.length, '?').join(',');
+      final rows = await _rows(
+        'SELECT * FROM transaction_import_links '
+        'WHERE deleted_at IS NULL AND source_identity_hash IN ($placeholders) '
+        'ORDER BY source_identity_hash, effect_key, id',
+        chunk,
+      );
+      result.addAll(rows.map(readImportLink));
+    }
+    return result;
+  }
+
   Future<List<import_domain.TransactionImportLink>> importLinksForBatch(
     String batchId, {
     bool includeDeleted = false,
@@ -304,6 +349,23 @@ final class LedgerDao {
     [transactionId],
   )).map(readImportLink).toList();
 
+  Future<List<import_domain.TransactionImportLink>> importLinksForTransactions(
+    Iterable<String> transactionIds,
+  ) async {
+    final result = <import_domain.TransactionImportLink>[];
+    for (final chunk in _chunkIds(transactionIds)) {
+      final placeholders = List.filled(chunk.length, '?').join(',');
+      final rows = await _rows(
+        'SELECT * FROM transaction_import_links '
+        'WHERE deleted_at IS NULL AND transaction_id IN ($placeholders) '
+        'ORDER BY transaction_id, id',
+        chunk,
+      );
+      result.addAll(rows.map(readImportLink));
+    }
+    return result;
+  }
+
   Future<List<domain.LogicalTransaction>> findImportSimilarTransactions({
     required int startMs,
     required int endMs,
@@ -318,6 +380,18 @@ final class LedgerDao {
     'AND kind = ? AND account_id = ? AND currency_code = ? '
     'AND amount_minor = ? ORDER BY occurred_at, id',
     [startMs, endMs, kind, accountId, currencyCode, amountMinor],
+  )).map(readTransaction).toList();
+
+  Future<List<domain.LogicalTransaction>> findImportSimilarTransactionsInRange({
+    required int startMs,
+    required int endMs,
+    required String accountId,
+  }) async => (await _rows(
+    'SELECT * FROM transactions '
+    'WHERE deleted_at IS NULL AND kind <> \'opening\' '
+    'AND occurred_at >= ? AND occurred_at < ? AND account_id = ? '
+    'ORDER BY occurred_at, id',
+    [startMs, endMs, accountId],
   )).map(readTransaction).toList();
 
   Future<domain.LogicalTransaction?> transactionByOccurrence(
@@ -446,6 +520,31 @@ final class LedgerDao {
         [transactionId],
       )).map((row) => row.read<String>('tag_id')).toList();
 
+  Future<List<domain.TagRelation>> transactionTagLinksForTransactions(
+    Iterable<String> transactionIds,
+  ) async {
+    final result = <domain.TagRelation>[];
+    for (final chunk in _chunkIds(transactionIds)) {
+      final placeholders = List.filled(chunk.length, '?').join(',');
+      final rows = await _rows(
+        'SELECT * FROM transaction_tags '
+        'WHERE deleted_at IS NULL AND transaction_id IN ($placeholders) '
+        'ORDER BY transaction_id, tag_id, id',
+        chunk,
+      );
+      result.addAll(
+        rows.map(
+          (row) => domain.TagRelation(
+            ownerId: row.read<String>('transaction_id'),
+            tagId: row.read<String>('tag_id'),
+            metadata: readMetadata(row),
+          ),
+        ),
+      );
+    }
+    return result;
+  }
+
   Future<domain.Tag?> tag(String id) async {
     final rows = await _rows('SELECT * FROM tags WHERE id = ?', [id]);
     return rows.isEmpty ? null : readTag(rows.single);
@@ -457,47 +556,10 @@ final class LedgerDao {
     'SELECT * FROM tags ${includeDeleted ? '' : 'WHERE deleted_at IS NULL '}ORDER BY sort_order, id',
   )).map(readTag).toList();
 
-  Future<LedgerSnapshot> auditSnapshot() async {
+  @override
+  Future<List<AuditIssue>> auditIntegrityIssues() async {
     _ensureActive();
     final issues = <AuditIssue>[];
-    Future<List<T>> load<T>(
-      String table,
-      T Function(QueryRow) map, {
-      bool projection = false,
-    }) async {
-      final result = <T>[];
-      for (final row in await _rows('SELECT * FROM $table')) {
-        try {
-          result.add(map(row));
-        } catch (error) {
-          issues.add(
-            AuditIssue(
-              'unreadable_row',
-              '$table: $error',
-              transactionId: table == 'transactions'
-                  ? row.data['id']?.toString()
-                  : null,
-              repairable: projection,
-            ),
-          );
-        }
-      }
-      return result;
-    }
-
-    final accounts = await load('accounts', readAccount);
-    final categories = await load('transaction_categories', readCategory);
-    final tags = await load('tags', readTag);
-    final transactions = await load('transactions', readTransaction);
-    final projections = await load(
-      'account_balance_projections',
-      (row) => domain.BalanceProjection(
-        row.read<String>('account_id'),
-        row.read<int>('balance_minor'),
-        row.read<int>('calculated_at'),
-      ),
-      projection: true,
-    );
     for (final row in await _rows('PRAGMA foreign_key_check')) {
       final table = row.read<String>('table');
       issues.add(
@@ -570,6 +632,156 @@ final class LedgerDao {
         ),
       );
     }
+    return issues;
+  }
+
+  @override
+  Future<LedgerAuditPage> auditPage(
+    LedgerAuditCursor cursor, {
+    required int limit,
+  }) async {
+    _ensureActive();
+    if (limit <= 0 || limit > 1024) {
+      throw ArgumentError.value(limit, 'limit', '审计页大小必须在 1～1024 之间。');
+    }
+    final issues = <AuditIssue>[];
+
+    Future<_AuditTablePage<T>> readPage<T>({
+      required String table,
+      required String keyColumn,
+      required String? after,
+      required bool done,
+      required T Function(QueryRow) map,
+      required bool projection,
+    }) async {
+      if (done) {
+        return _AuditTablePage<T>(items: const [], after: after, done: true);
+      }
+      final rows = await _rows(
+        'SELECT * FROM "$table" '
+        '${after == null ? '' : 'WHERE "$keyColumn" > ? '}'
+        'ORDER BY "$keyColumn" ASC LIMIT ?',
+        [?after, limit + 1],
+      );
+      final hasMore = rows.length > limit;
+      final selected = hasMore ? rows.sublist(0, limit) : rows;
+      final items = <T>[];
+      for (final row in selected) {
+        try {
+          items.add(map(row));
+        } catch (error) {
+          issues.add(
+            AuditIssue(
+              'unreadable_row',
+              '$table: $error',
+              transactionId: table == 'transactions'
+                  ? row.data['id']?.toString()
+                  : null,
+              repairable: projection,
+            ),
+          );
+        }
+      }
+      final lastKey = selected.isEmpty
+          ? after
+          : selected.last.data[keyColumn]?.toString();
+      return _AuditTablePage<T>(items: items, after: lastKey, done: !hasMore);
+    }
+
+    final accounts = await readPage(
+      table: 'accounts',
+      keyColumn: 'id',
+      after: cursor.accountAfterId,
+      done: cursor.accountsDone,
+      map: readAccount,
+      projection: false,
+    );
+    final categories = await readPage(
+      table: 'transaction_categories',
+      keyColumn: 'id',
+      after: cursor.categoryAfterId,
+      done: cursor.categoriesDone,
+      map: readCategory,
+      projection: false,
+    );
+    final tags = await readPage(
+      table: 'tags',
+      keyColumn: 'id',
+      after: cursor.tagAfterId,
+      done: cursor.tagsDone,
+      map: readTag,
+      projection: false,
+    );
+    final transactions = await readPage(
+      table: 'transactions',
+      keyColumn: 'id',
+      after: cursor.transactionAfterId,
+      done: cursor.transactionsDone,
+      map: readTransaction,
+      projection: false,
+    );
+    final projections = await readPage(
+      table: 'account_balance_projections',
+      keyColumn: 'account_id',
+      after: cursor.projectionAfterId,
+      done: cursor.projectionsDone,
+      map: (row) => domain.BalanceProjection(
+        row.read<String>('account_id'),
+        row.read<int>('balance_minor'),
+        row.read<int>('calculated_at'),
+      ),
+      projection: true,
+    );
+    final next = LedgerAuditCursor(
+      accountAfterId: accounts.done ? cursor.accountAfterId : accounts.after,
+      categoryAfterId: categories.done
+          ? cursor.categoryAfterId
+          : categories.after,
+      tagAfterId: tags.done ? cursor.tagAfterId : tags.after,
+      transactionAfterId: transactions.done
+          ? cursor.transactionAfterId
+          : transactions.after,
+      projectionAfterId: projections.done
+          ? cursor.projectionAfterId
+          : projections.after,
+      accountsDone: accounts.done,
+      categoriesDone: categories.done,
+      tagsDone: tags.done,
+      transactionsDone: transactions.done,
+      projectionsDone: projections.done,
+    );
+    return LedgerAuditPage(
+      accounts: accounts.items,
+      categories: categories.items,
+      tags: tags.items,
+      transactions: transactions.items,
+      projections: projections.items,
+      issues: issues,
+      next: next.isComplete ? null : next,
+    );
+  }
+
+  Future<LedgerSnapshot> auditSnapshot() async {
+    _ensureActive();
+    final accounts = <domain.Account>[];
+    final categories = <domain.Category>[];
+    final tags = <domain.Tag>[];
+    final transactions = <domain.LogicalTransaction>[];
+    final projections = <domain.BalanceProjection>[];
+    final issues = [...await auditIntegrityIssues()];
+    var cursor = LedgerAuditCursor.start;
+    while (true) {
+      final page = await auditPage(cursor, limit: ledgerAuditPageSize);
+      issues.addAll(page.issues);
+      accounts.addAll(page.accounts);
+      categories.addAll(page.categories);
+      tags.addAll(page.tags);
+      transactions.addAll(page.transactions);
+      projections.addAll(page.projections);
+      final next = page.next;
+      if (next == null) break;
+      cursor = next;
+    }
     return LedgerSnapshot(
       accounts: accounts,
       categories: categories,
@@ -588,6 +800,21 @@ final class LedgerDao {
           variables: values.map((value) => Variable<Object>(value)).toList(),
         )
         .get();
+  }
+
+  static Iterable<List<String>> _chunkIds(
+    Iterable<String> ids, {
+    int size = 400,
+  }) sync* {
+    final unique = <String>[];
+    final seen = <String>{};
+    for (final id in ids) {
+      if (seen.add(id)) unique.add(id);
+    }
+    for (var offset = 0; offset < unique.length; offset += size) {
+      final end = offset + size < unique.length ? offset + size : unique.length;
+      yield unique.sublist(offset, end);
+    }
   }
 
   Future<domain.Account?> account(String id) async {

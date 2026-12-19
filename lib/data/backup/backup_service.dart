@@ -103,7 +103,7 @@ final class BackupService {
             cause: error,
           );
         }
-        final audit = auditSnapshot(await LedgerDao(database).auditSnapshot());
+        final audit = await auditLedger(LedgerDao(database));
         if (!audit.isClean) {
           throw IntegrityFailure(
             'Stored ledger failed the pre-backup audit: ${audit.issues.map((issue) => issue.message).join('; ')}',

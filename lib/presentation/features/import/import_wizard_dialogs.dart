@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/errors/app_failure.dart';
@@ -5,11 +7,13 @@ import '../../../core/errors/result.dart';
 import '../../../core/money/money_parser.dart';
 import '../../../core/text/name_normalizer.dart';
 import '../../../core/time/ledger_calendar.dart';
+import '../../../domain/entities/account.dart';
 import '../../../domain/entities/category.dart';
 import '../../../domain/entities/import_config.dart';
 import '../../../domain/entities/import_models.dart';
 import '../../../domain/value_objects/currency.dart';
 import '../../shared/feedback.dart';
+import '../../shared/formatting.dart';
 
 Future<ImportCustomCsvConfig?> showCustomCsvConfigDialog(
   BuildContext context, {
@@ -59,6 +63,36 @@ Future<String?> showImportTimezoneDialog(
 }) => showDialog<String>(
   context: context,
   builder: (context) => _TimezoneDialog(initial: initial),
+);
+
+Future<int?> showImportFeeSplitDialog(
+  BuildContext context, {
+  required int totalMinor,
+  required String currencyCode,
+  int? initialFeeMinor,
+}) => showDialog<int>(
+  context: context,
+  builder: (context) => _FeeSplitDialog(
+    totalMinor: totalMinor,
+    currencyCode: currencyCode,
+    initialFeeMinor: initialFeeMinor,
+  ),
+);
+
+Future<ImportPaymentSplitDecision?> showImportPaymentSplitDialog(
+  BuildContext context, {
+  required int totalMinor,
+  required String currencyCode,
+  required List<Account> eligibleAccounts,
+  ImportPaymentSplitDecision? initial,
+}) => showDialog<ImportPaymentSplitDecision>(
+  context: context,
+  builder: (context) => _PaymentSplitDialog(
+    totalMinor: totalMinor,
+    currencyCode: currencyCode,
+    eligibleAccounts: eligibleAccounts,
+    initial: initial,
+  ),
 );
 
 Future<String?> showNewImportTagDialog(
@@ -1182,3 +1216,410 @@ String _importName(String value, String label) {
 String _importAmountMessage(AppFailure error) => error is AmountOverflow
     ? '金额超出允许范围（绝对值最大 9999999999999.99）。'
     : '金额必须是纯十进制数字，且最多保留两位小数。';
+
+class _FeeSplitDialog extends StatefulWidget {
+  const _FeeSplitDialog({
+    required this.totalMinor,
+    required this.currencyCode,
+    this.initialFeeMinor,
+  });
+
+  final int totalMinor;
+  final String currencyCode;
+  final int? initialFeeMinor;
+
+  @override
+  State<_FeeSplitDialog> createState() => _FeeSplitDialogState();
+}
+
+class _FeeSplitDialogState extends State<_FeeSplitDialog> {
+  late final TextEditingController _fee;
+  Object? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    final initial = widget.initialFeeMinor;
+    _fee = TextEditingController(
+      text: initial == null ? '' : formatMinorInt(initial, grouping: false),
+    );
+  }
+
+  @override
+  void dispose() {
+    _fee.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('设置含手续费拆分'),
+    content: SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            '来源总额：${formatMinorInt(widget.totalMinor)} ${widget.currencyCode}',
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            '手续费必须大于 0 且严格小于总额。确认后主交易金额按“总额 - 手续费”生成，手续费作为独立支出交易落地；系统不会自动反推。',
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            key: const Key('fee-split-amount'),
+            controller: _fee,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: InputDecoration(
+              labelText: '精确手续费（${widget.currencyCode}）',
+              border: const OutlineInputBorder(),
+            ),
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              failureMessage(_error!),
+              key: const Key('fee-split-error'),
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ],
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('取消'),
+      ),
+      FilledButton(
+        key: const Key('confirm-fee-split'),
+        onPressed: _save,
+        child: const Text('应用手续费拆分'),
+      ),
+    ],
+  );
+
+  void _save() {
+    try {
+      final parsed = MoneyParser().parse(_fee.text.trim());
+      switch (parsed) {
+        case Failure(:final error):
+          throw ValidationFailure(_importAmountMessage(error), field: 'fee');
+        case Success(:final value):
+          if (value <= 0 || value >= widget.totalMinor) {
+            throw ValidationFailure(
+              '手续费必须大于 0 且严格小于总额 '
+              '${formatMinorInt(widget.totalMinor)} ${widget.currencyCode}。',
+              field: 'fee',
+            );
+          }
+          Navigator.pop(context, value);
+      }
+    } on AppFailure catch (error) {
+      setState(() => _error = error);
+    }
+  }
+}
+
+final class _PaymentSplitEditor {
+  _PaymentSplitEditor({this.accountId, String amount = ''})
+    : amount = TextEditingController(text: amount);
+
+  String? accountId;
+  final TextEditingController amount;
+
+  void dispose() => amount.dispose();
+}
+
+class _PaymentSplitDialog extends StatefulWidget {
+  const _PaymentSplitDialog({
+    required this.totalMinor,
+    required this.currencyCode,
+    required this.eligibleAccounts,
+    this.initial,
+  });
+
+  final int totalMinor;
+  final String currencyCode;
+  final List<Account> eligibleAccounts;
+  final ImportPaymentSplitDecision? initial;
+
+  @override
+  State<_PaymentSplitDialog> createState() => _PaymentSplitDialogState();
+}
+
+class _PaymentSplitDialogState extends State<_PaymentSplitDialog> {
+  final List<_PaymentSplitEditor> _components = [];
+  Object? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    final initial = widget.initial;
+    if (initial != null && initial.components.isNotEmpty) {
+      for (final component in initial.components) {
+        _components.add(
+          _PaymentSplitEditor(
+            accountId: component.accountId,
+            amount: formatMinorInt(
+              component.amountMinor.abs(),
+              grouping: false,
+            ),
+          ),
+        );
+      }
+    } else {
+      _components
+        ..add(_PaymentSplitEditor())
+        ..add(_PaymentSplitEditor());
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final component in _components) {
+      component.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    final width = math.min(520.0, math.max(240.0, media.size.width - 80));
+    final height = math.min(media.size.height * 0.68, 560.0);
+    return AlertDialog(
+      insetPadding: const EdgeInsets.all(12),
+      title: const Text('设置多账户拆分'),
+      content: SizedBox(
+        width: width,
+        height: height,
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                '来源金额：${formatMinorInt(widget.totalMinor.abs())} ${widget.currencyCode}',
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                '每个组件必须选择存活、未隐藏的同币种独立叶子账户，金额均为正数且精确合计等于来源金额；退款行会由系统统一按负号冲销。组件不全时不会保存。',
+              ),
+              const SizedBox(height: 10),
+              for (var index = 0; index < _components.length; index++) ...[
+                Card(
+                  key: Key('payment-split-row-$index'),
+                  margin: const EdgeInsets.only(bottom: 10),
+                  child: Padding(
+                    padding: const EdgeInsets.all(10),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _DialogAccountDropdown(
+                          fieldKey: Key('payment-split-account-$index'),
+                          label: '组件 ${index + 1} 账户',
+                          accounts: widget.eligibleAccounts,
+                          value: _components[index].accountId,
+                          onChanged: (value) => setState(() {
+                            _components[index].accountId = value;
+                            _error = null;
+                          }),
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                key: Key('payment-split-amount-$index'),
+                                controller: _components[index].amount,
+                                keyboardType:
+                                    const TextInputType.numberWithOptions(
+                                      decimal: true,
+                                    ),
+                                onChanged: (_) {
+                                  if (_error != null) {
+                                    setState(() => _error = null);
+                                  }
+                                },
+                                decoration: InputDecoration(
+                                  labelText: '组件金额（${widget.currencyCode}）',
+                                  border: const OutlineInputBorder(),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            IconButton(
+                              key: Key('remove-payment-split-$index'),
+                              tooltip: '移除组件',
+                              onPressed: _components.length <= 2
+                                  ? null
+                                  : () => _removeComponent(index),
+                              icon: const Icon(Icons.remove_circle_outline),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  key: const Key('add-payment-split'),
+                  onPressed: () => setState(() {
+                    _components.add(_PaymentSplitEditor());
+                    _error = null;
+                  }),
+                  icon: const Icon(Icons.add),
+                  label: const Text('添加组件'),
+                ),
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  failureMessage(_error!),
+                  key: const Key('payment-split-error'),
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          key: const Key('confirm-payment-split'),
+          onPressed: _save,
+          child: const Text('确认精确拆分'),
+        ),
+      ],
+    );
+  }
+
+  void _removeComponent(int index) {
+    final removed = _components.removeAt(index);
+    removed.dispose();
+    setState(() => _error = null);
+  }
+
+  void _save() {
+    try {
+      if (_components.length < 2) {
+        throw const ValidationFailure('多账户拆分至少需要两个组件。', field: 'split');
+      }
+      final accounts = <String>{};
+      final eligibleIds = {
+        for (final account in widget.eligibleAccounts) account.id,
+      };
+      final components = <ImportPaymentSplitComponent>[];
+      var sum = BigInt.zero;
+      for (var index = 0; index < _components.length; index++) {
+        final editor = _components[index];
+        final accountId = editor.accountId;
+        if (accountId == null) {
+          throw ValidationFailure('请为组件 ${index + 1} 选择账户。', field: 'split');
+        }
+        if (!eligibleIds.contains(accountId)) {
+          throw ValidationFailure(
+            '组件 ${index + 1} 的账户已失效、隐藏、非叶子或币种不一致，请重新选择。',
+            field: 'split',
+          );
+        }
+        if (!accounts.add(accountId)) {
+          throw const ValidationFailure('同一账户不能在拆分组件中重复出现。', field: 'split');
+        }
+        final parsed = MoneyParser().parse(editor.amount.text.trim());
+        final int amount;
+        switch (parsed) {
+          case Failure(:final error):
+            throw ValidationFailure(
+              '组件 ${index + 1}：${_importAmountMessage(error)}',
+              field: 'split',
+            );
+          case Success(:final value):
+            amount = value;
+        }
+        if (amount <= 0) {
+          throw ValidationFailure('组件 ${index + 1} 金额必须大于 0。', field: 'split');
+        }
+        sum += BigInt.from(amount);
+        components.add(
+          ImportPaymentSplitComponent(
+            accountId: accountId,
+            amountMinor: amount,
+          ),
+        );
+      }
+      final expected = BigInt.from(widget.totalMinor.abs());
+      if (sum != expected) {
+        throw ValidationFailure(
+          '组件金额合计 ${formatMinor(sum)} 与来源金额 '
+          '${formatMinor(expected)} ${widget.currencyCode} 不一致；不会反推或自动补齐。',
+          field: 'split',
+        );
+      }
+      Navigator.pop(
+        context,
+        ImportPaymentSplitDecision(components: components),
+      );
+    } on AppFailure catch (error) {
+      setState(() => _error = error);
+    }
+  }
+}
+
+class _DialogAccountDropdown extends StatelessWidget {
+  const _DialogAccountDropdown({
+    required this.fieldKey,
+    required this.label,
+    required this.accounts,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final Key fieldKey;
+  final String label;
+  final List<Account> accounts;
+  final String? value;
+  final ValueChanged<String?> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasValue = accounts.any((account) => account.id == value);
+    return InputDecorator(
+      decoration: InputDecoration(
+        labelText: label,
+        border: const OutlineInputBorder(),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      ),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<String>(
+          key: fieldKey,
+          value: hasValue ? value : null,
+          hint: const Text('选择叶子账户', overflow: TextOverflow.ellipsis),
+          isExpanded: true,
+          isDense: true,
+          items: [
+            for (final account in accounts)
+              DropdownMenuItem<String>(
+                value: account.id,
+                child: Text(
+                  '${account.details.name} · ${account.details.currencyCode}',
+                  overflow: TextOverflow.ellipsis,
+                  maxLines: 2,
+                ),
+              ),
+          ],
+          onChanged: onChanged,
+        ),
+      ),
+    );
+  }
+}

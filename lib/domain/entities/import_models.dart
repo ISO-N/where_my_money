@@ -15,12 +15,24 @@ enum ImportSourceFormat {
   wmmCsvV1('wmm_csv_v1', 'where_my_money CSV v1'),
   ezBookkeepingCsv('ezbookkeeping_csv', 'ezBookkeeping CSV'),
   ezBookkeepingTsv('ezbookkeeping_tsv', 'ezBookkeeping TSV'),
+  wechatPayCsvV1('wechat_pay_csv_v1', '微信支付 CSV', '官方 11 列表头'),
+  alipayWebCsvV1('alipay_web_csv_v1', '支付宝 CSV', '网页版 16 列表头'),
+  alipayAppCsvV1('alipay_app_csv_v1', '支付宝 CSV', 'App 版 12 列表头'),
   customCsv('custom_csv', '通用自定义 CSV');
 
-  const ImportSourceFormat(this.wireName, this.label);
+  const ImportSourceFormat(this.wireName, this.label, [this.variantLabel]);
 
   final String wireName;
   final String label;
+  final String? variantLabel;
+
+  bool get isWechatPay => this == ImportSourceFormat.wechatPayCsvV1;
+  bool get isAlipay =>
+      this == ImportSourceFormat.alipayWebCsvV1 ||
+      this == ImportSourceFormat.alipayAppCsvV1;
+  bool get requiresOfficialHeader => isWechatPay || isAlipay;
+  String get displayLabel =>
+      variantLabel == null ? label : '$label · $variantLabel';
 
   static ImportSourceFormat? tryDecode(String value) {
     for (final format in values) {
@@ -58,6 +70,23 @@ enum ImportRowKind {
 }
 
 enum ImportDuplicateAction { stillImport, linkExisting }
+
+enum ImportTransferSide { outgoing, incoming }
+
+enum ImportRowSpecialKind {
+  refund('退款/冲销'),
+  fee('手续费拆分'),
+  neutralExcluded('中性/不计收支排除'),
+  nonPostedExcluded('非入账状态排除'),
+  transferSingleSide('单侧转账'),
+  transferPairCandidate('转账配对'),
+  sourceIdentityConflict('同号冲突'),
+  paymentSplit('多账户拆分'),
+  feeSplitRequired('总额含手续费待拆分');
+
+  const ImportRowSpecialKind(this.label);
+  final String label;
+}
 
 enum ImportRowAction {
   readyCreate,
@@ -170,6 +199,80 @@ final class ImportRowIssue {
   final bool canExclude;
 }
 
+/// One local transaction effect produced by a single source record.
+///
+/// Most formats produce only `main`. Official bill adapters may add `fee`,
+/// `refund` or `split_*` effects while all effects keep the same source
+/// identity hash and differ by [effectKey].
+final class ImportRowEffectSpec {
+  const ImportRowEffectSpec({
+    required this.effectKey,
+    required this.kind,
+    this.accountName,
+    this.currencyCode,
+    this.amountMinor,
+    this.counterAccountName,
+    this.counterCurrencyCode,
+    this.counterAmountMinor,
+    this.categoryParentName,
+    this.categoryChildName,
+    this.note = '',
+    this.accountIdOverride,
+    this.isFee = false,
+    this.isSplitComponent = false,
+  });
+
+  final String effectKey;
+  final ImportRowKind kind;
+  final String? accountName;
+  final String? currencyCode;
+  final int? amountMinor;
+  final String? counterAccountName;
+  final String? counterCurrencyCode;
+  final int? counterAmountMinor;
+  final String? categoryParentName;
+  final String? categoryChildName;
+  final String note;
+  final String? accountIdOverride;
+  final bool isFee;
+  final bool isSplitComponent;
+
+  ImportRowEffectSpec copyWith({
+    String? effectKey,
+    ImportRowKind? kind,
+    String? accountName,
+    String? currencyCode,
+    int? amountMinor,
+    String? counterAccountName,
+    String? counterCurrencyCode,
+    int? counterAmountMinor,
+    String? categoryParentName,
+    String? categoryChildName,
+    String? note,
+    String? accountIdOverride,
+    bool? isFee,
+    bool? isSplitComponent,
+  }) => ImportRowEffectSpec(
+    effectKey: effectKey ?? this.effectKey,
+    kind: kind ?? this.kind,
+    accountName: accountName ?? this.accountName,
+    currencyCode: currencyCode ?? this.currencyCode,
+    amountMinor: amountMinor ?? this.amountMinor,
+    counterAccountName: counterAccountName ?? this.counterAccountName,
+    counterCurrencyCode: counterCurrencyCode ?? this.counterCurrencyCode,
+    counterAmountMinor: counterAmountMinor ?? this.counterAmountMinor,
+    categoryParentName: categoryParentName ?? this.categoryParentName,
+    categoryChildName: categoryChildName ?? this.categoryChildName,
+    note: note ?? this.note,
+    accountIdOverride: accountIdOverride ?? this.accountIdOverride,
+    isFee: isFee ?? this.isFee,
+    isSplitComponent: isSplitComponent ?? this.isSplitComponent,
+  );
+}
+
+String importEffectDecisionKey(String rowKey, String effectKey) =>
+    effectKey == 'main' ? rowKey : '$rowKey:$effectKey';
+
 final class ImportRowDraft {
   ImportRowDraft({
     required this.rowKey,
@@ -199,8 +302,19 @@ final class ImportRowDraft {
     this.automaticallyExcluded = false,
     this.automaticExclusionReason,
     List<ImportRowIssue>? issues,
+    List<ImportRowEffectSpec>? effectSpecs,
+    Set<ImportRowSpecialKind>? specialKinds,
+    this.specialDetail,
+    this.requiresExplicitAccountMapping = false,
+    this.isTransferSideRecord = false,
+    this.transferSide,
+    this.transferLinkKey,
+    this.requiresPaymentSplit = false,
+    this.feeIncludedInAmount = false,
   }) : tagNames = List.unmodifiable(tagNames ?? const []),
-       issues = List.unmodifiable(issues ?? const []);
+       issues = List.unmodifiable(issues ?? const []),
+       effectSpecs = List.unmodifiable(effectSpecs ?? const []),
+       specialKinds = Set.unmodifiable(specialKinds ?? const {});
 
   final String rowKey;
   final int recordIndex;
@@ -229,8 +343,36 @@ final class ImportRowDraft {
   final bool automaticallyExcluded;
   final String? automaticExclusionReason;
   final List<ImportRowIssue> issues;
+  final List<ImportRowEffectSpec> effectSpecs;
+  final Set<ImportRowSpecialKind> specialKinds;
+  final String? specialDetail;
+  final bool requiresExplicitAccountMapping;
+  final bool isTransferSideRecord;
+  final ImportTransferSide? transferSide;
+  final String? transferLinkKey;
+  final bool requiresPaymentSplit;
+  final bool feeIncludedInAmount;
 
   bool get hasFatalDraftIssue => issues.isNotEmpty;
+
+  List<ImportRowEffectSpec> get effectiveEffectSpecs {
+    if (effectSpecs.isNotEmpty) return effectSpecs;
+    return [
+      ImportRowEffectSpec(
+        effectKey: 'main',
+        kind: kind,
+        accountName: accountName,
+        currencyCode: currencyCode,
+        amountMinor: amountMinor,
+        counterAccountName: counterAccountName,
+        counterCurrencyCode: counterCurrencyCode,
+        counterAmountMinor: counterAmountMinor,
+        categoryParentName: categoryParentName,
+        categoryChildName: categoryChildName,
+        note: note,
+      ),
+    ];
+  }
 
   ImportRowDraft copyWith({
     int? occurredAtMs,
@@ -241,6 +383,15 @@ final class ImportRowDraft {
     bool? timezoneLockedByConfig,
     bool? timezoneRequiresConfirmation,
     List<ImportRowIssue>? issues,
+    List<ImportRowEffectSpec>? effectSpecs,
+    Set<ImportRowSpecialKind>? specialKinds,
+    String? specialDetail,
+    bool? requiresExplicitAccountMapping,
+    bool? isTransferSideRecord,
+    ImportTransferSide? transferSide,
+    String? transferLinkKey,
+    bool? requiresPaymentSplit,
+    bool? feeIncludedInAmount,
   }) => ImportRowDraft(
     rowKey: rowKey,
     recordIndex: recordIndex,
@@ -271,6 +422,16 @@ final class ImportRowDraft {
     automaticallyExcluded: automaticallyExcluded,
     automaticExclusionReason: automaticExclusionReason,
     issues: issues ?? this.issues,
+    effectSpecs: effectSpecs ?? this.effectSpecs,
+    specialKinds: specialKinds ?? this.specialKinds,
+    specialDetail: specialDetail ?? this.specialDetail,
+    requiresExplicitAccountMapping:
+        requiresExplicitAccountMapping ?? this.requiresExplicitAccountMapping,
+    isTransferSideRecord: isTransferSideRecord ?? this.isTransferSideRecord,
+    transferSide: transferSide ?? this.transferSide,
+    transferLinkKey: transferLinkKey ?? this.transferLinkKey,
+    requiresPaymentSplit: requiresPaymentSplit ?? this.requiresPaymentSplit,
+    feeIncludedInAmount: feeIncludedInAmount ?? this.feeIncludedInAmount,
   );
 }
 
@@ -379,6 +540,34 @@ final class ImportDuplicateDecision {
   final int? expectedRevision;
 }
 
+final class ImportTransferPairDecision {
+  const ImportTransferPairDecision({
+    required this.partnerRowKey,
+    required this.currentSide,
+  });
+
+  final String partnerRowKey;
+  final ImportTransferSide currentSide;
+}
+
+final class ImportPaymentSplitComponent {
+  const ImportPaymentSplitComponent({
+    required this.accountId,
+    required this.amountMinor,
+  });
+
+  final String accountId;
+  final int amountMinor;
+}
+
+final class ImportPaymentSplitDecision {
+  ImportPaymentSplitDecision({
+    required Iterable<ImportPaymentSplitComponent> components,
+  }) : components = List.unmodifiable(components);
+
+  final List<ImportPaymentSplitComponent> components;
+}
+
 final class ImportMapping {
   ImportMapping({
     Map<String, String>? accountMappings,
@@ -389,6 +578,10 @@ final class ImportMapping {
     Map<String, String>? newTags,
     Map<String, ImportDuplicateDecision>? duplicateDecisions,
     Set<String>? excludedRowKeys,
+    Map<String, String>? transferCounterAccountMappings,
+    Map<String, ImportTransferPairDecision>? transferPairDecisions,
+    Map<String, ImportPaymentSplitDecision>? paymentSplitDecisions,
+    Map<String, int>? feeAmountDecisions,
     this.timezoneOverride,
     this.timezoneConfirmed = false,
     this.dstPolicy = ImportDstPolicy.ask,
@@ -399,7 +592,17 @@ final class ImportMapping {
        tagMappings = Map.unmodifiable(tagMappings ?? const {}),
        newTags = Map.unmodifiable(newTags ?? const {}),
        duplicateDecisions = Map.unmodifiable(duplicateDecisions ?? const {}),
-       excludedRowKeys = Set.unmodifiable(excludedRowKeys ?? const {});
+       excludedRowKeys = Set.unmodifiable(excludedRowKeys ?? const {}),
+       transferCounterAccountMappings = Map.unmodifiable(
+         transferCounterAccountMappings ?? const {},
+       ),
+       transferPairDecisions = Map.unmodifiable(
+         transferPairDecisions ?? const {},
+       ),
+       paymentSplitDecisions = Map.unmodifiable(
+         paymentSplitDecisions ?? const {},
+       ),
+       feeAmountDecisions = Map.unmodifiable(feeAmountDecisions ?? const {});
 
   final Map<String, String> accountMappings;
   final Map<String, ImportNewAccountSpec> newAccounts;
@@ -409,6 +612,10 @@ final class ImportMapping {
   final Map<String, String> newTags;
   final Map<String, ImportDuplicateDecision> duplicateDecisions;
   final Set<String> excludedRowKeys;
+  final Map<String, String> transferCounterAccountMappings;
+  final Map<String, ImportTransferPairDecision> transferPairDecisions;
+  final Map<String, ImportPaymentSplitDecision> paymentSplitDecisions;
+  final Map<String, int> feeAmountDecisions;
   final String? timezoneOverride;
   final bool timezoneConfirmed;
   final ImportDstPolicy dstPolicy;
@@ -422,6 +629,10 @@ final class ImportMapping {
     Map<String, String>? newTags,
     Map<String, ImportDuplicateDecision>? duplicateDecisions,
     Set<String>? excludedRowKeys,
+    Map<String, String>? transferCounterAccountMappings,
+    Map<String, ImportTransferPairDecision>? transferPairDecisions,
+    Map<String, ImportPaymentSplitDecision>? paymentSplitDecisions,
+    Map<String, int>? feeAmountDecisions,
     String? timezoneOverride,
     bool? timezoneConfirmed,
     ImportDstPolicy? dstPolicy,
@@ -435,6 +646,11 @@ final class ImportMapping {
     newTags: newTags ?? this.newTags,
     duplicateDecisions: duplicateDecisions ?? this.duplicateDecisions,
     excludedRowKeys: excludedRowKeys ?? this.excludedRowKeys,
+    transferCounterAccountMappings:
+        transferCounterAccountMappings ?? this.transferCounterAccountMappings,
+    transferPairDecisions: transferPairDecisions ?? this.transferPairDecisions,
+    paymentSplitDecisions: paymentSplitDecisions ?? this.paymentSplitDecisions,
+    feeAmountDecisions: feeAmountDecisions ?? this.feeAmountDecisions,
     timezoneOverride: clearTimezoneOverride
         ? null
         : (timezoneOverride ?? this.timezoneOverride),
@@ -506,6 +722,77 @@ final class ImportSimilarCandidate {
   final String note;
 }
 
+final class ImportPreflightEffect {
+  ImportPreflightEffect({
+    required this.effectKey,
+    required this.action,
+    this.kind = ImportRowKind.unsupported,
+    this.reason,
+    List<ImportRowIssue>? issues,
+    List<ImportSimilarCandidate>? candidates,
+    this.accountId,
+    this.counterAccountId,
+    this.categoryId,
+    this.occurredAt,
+    this.utcOffsetMinutes,
+    this.amountMinor,
+    this.currencyCode,
+    this.counterAmountMinor,
+    this.counterCurrencyCode,
+    this.note,
+    this.linkTransactionId,
+    this.linkExpectedRevision,
+    this.sourceIdentityHash,
+    this.contentFingerprintHash,
+    Map<String, String>? tagIdsByName,
+    this.transactionGroupKey,
+    this.primaryInGroup = true,
+    this.isFee = false,
+    this.isSplitComponent = false,
+    this.accountScenarioKey,
+    this.counterAccountScenarioKey,
+    this.categoryScenarioKey,
+  }) : issues = List.unmodifiable(issues ?? const []),
+       candidates = List.unmodifiable(candidates ?? const []),
+       tagIdsByName = Map.unmodifiable(tagIdsByName ?? const {});
+
+  final String effectKey;
+  final ImportRowAction action;
+  final ImportRowKind kind;
+  final String? reason;
+  final List<ImportRowIssue> issues;
+  final List<ImportSimilarCandidate> candidates;
+  final String? accountId;
+  final String? counterAccountId;
+  final String? categoryId;
+  final int? occurredAt;
+  final int? utcOffsetMinutes;
+  final int? amountMinor;
+  final String? currencyCode;
+  final int? counterAmountMinor;
+  final String? counterCurrencyCode;
+  final String? note;
+  final String? linkTransactionId;
+  final int? linkExpectedRevision;
+  final String? sourceIdentityHash;
+  final String? contentFingerprintHash;
+  final Map<String, String> tagIdsByName;
+  final String? transactionGroupKey;
+  final bool primaryInGroup;
+  final bool isFee;
+  final bool isSplitComponent;
+  final String? accountScenarioKey;
+  final String? counterAccountScenarioKey;
+  final String? categoryScenarioKey;
+
+  bool get isBlocking =>
+      action == ImportRowAction.blocked ||
+      action == ImportRowAction.needsDecision;
+
+  bool get createsTransaction =>
+      action == ImportRowAction.readyCreate && primaryInGroup;
+}
+
 final class ImportPreflightRow {
   ImportPreflightRow({
     required this.rowKey,
@@ -532,9 +819,17 @@ final class ImportPreflightRow {
     this.effectKey,
     this.contentFingerprintHash,
     Map<String, String>? tagIdsByName,
+    List<ImportPreflightEffect>? effects,
+    Set<ImportRowSpecialKind>? specialKinds,
+    this.specialDetail,
+    this.transferLinkKey,
+    this.transferSide,
+    this.pairedRowKey,
   }) : issues = List.unmodifiable(issues ?? const []),
        candidates = List.unmodifiable(candidates ?? const []),
-       tagIdsByName = Map.unmodifiable(tagIdsByName ?? const {});
+       tagIdsByName = Map.unmodifiable(tagIdsByName ?? const {}),
+       effects = List.unmodifiable(effects ?? const []),
+       specialKinds = Set.unmodifiable(specialKinds ?? const {});
 
   final String rowKey;
   final int recordIndex;
@@ -562,6 +857,40 @@ final class ImportPreflightRow {
 
   /// Keyed by normalized tag name (`nameKey`).
   final Map<String, String> tagIdsByName;
+  final List<ImportPreflightEffect> effects;
+  final Set<ImportRowSpecialKind> specialKinds;
+  final String? specialDetail;
+  final String? transferLinkKey;
+  final ImportTransferSide? transferSide;
+  final String? pairedRowKey;
+
+  List<ImportPreflightEffect> get effectiveEffects {
+    if (effects.isNotEmpty) return effects;
+    return [
+      ImportPreflightEffect(
+        effectKey: effectKey ?? 'main',
+        action: action,
+        reason: reason,
+        issues: issues,
+        candidates: candidates,
+        accountId: accountId,
+        counterAccountId: counterAccountId,
+        categoryId: categoryId,
+        occurredAt: occurredAt,
+        utcOffsetMinutes: utcOffsetMinutes,
+        amountMinor: amountMinor,
+        currencyCode: currencyCode,
+        counterAmountMinor: counterAmountMinor,
+        counterCurrencyCode: counterCurrencyCode,
+        note: note,
+        linkTransactionId: linkTransactionId,
+        linkExpectedRevision: linkExpectedRevision,
+        sourceIdentityHash: sourceIdentityHash,
+        contentFingerprintHash: contentFingerprintHash,
+        tagIdsByName: tagIdsByName,
+      ),
+    ];
+  }
 
   bool get isBlocking =>
       action == ImportRowAction.blocked ||
@@ -577,6 +906,7 @@ final class ImportPreflightSummary {
     required this.needsDecision,
     required this.blocked,
     required this.excluded,
+    this.logicalEffects = 0,
   });
 
   final int sourceRows;
@@ -586,6 +916,7 @@ final class ImportPreflightSummary {
   final int needsDecision;
   final int blocked;
   final int excluded;
+  final int logicalEffects;
 
   int get emitted => readyCreate + readyLink;
 }
@@ -748,14 +1079,15 @@ final class TransactionImportLink {
 }
 
 final class ImportBatchTransactionPreview {
-  const ImportBatchTransactionPreview({
+  ImportBatchTransactionPreview({
     required this.link,
     required this.transaction,
     required this.tags,
     required this.liveAttachmentCount,
     required this.otherBatchLinkCount,
     required this.manuallyModified,
-  });
+    bool? createdByBatch,
+  }) : createdByBatch = createdByBatch ?? link.createdTransaction;
 
   final TransactionImportLink link;
   final LogicalTransaction? transaction;
@@ -763,6 +1095,7 @@ final class ImportBatchTransactionPreview {
   final int liveAttachmentCount;
   final int otherBatchLinkCount;
   final bool manuallyModified;
+  final bool createdByBatch;
 }
 
 final class ImportBatchRevertPreview {
