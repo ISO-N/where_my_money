@@ -44,6 +44,38 @@ class _DataManagementPageState extends ConsumerState<DataManagementPage> {
       appBar: AppBar(title: const Text('数据管理')),
       body: PageList(
         children: [
+          Text('多来源账单导入', style: Theme.of(context).textTheme.titleLarge),
+          const Card(
+            child: Padding(
+              padding: EdgeInsets.all(12),
+              child: Text(
+                '可从 Android 系统文件选择器只读选择 WMM CSV v1、ezBookkeeping CSV/TSV 或声明式自定义 CSV。'
+                '导入先预检、后单事务原子提交；来源文件 URI 和绝对路径不会写入数据库。',
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          FilledButton.icon(
+            key: const Key('open-import-wizard'),
+            onPressed: () => context.push('/settings/data/import'),
+            icon: const Icon(Icons.upload_file_outlined),
+            label: const Text('导入账单'),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            key: const Key('open-import-presets'),
+            onPressed: () => context.push('/settings/data/import/presets'),
+            icon: const Icon(Icons.bookmarks_outlined),
+            label: const Text('导入预设'),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            key: const Key('open-import-batches'),
+            onPressed: () => context.push('/settings/data/import/batches'),
+            icon: const Icon(Icons.history),
+            label: const Text('导入记录'),
+          ),
+          const Divider(height: 36),
           Text('CSV 导出', style: Theme.of(context).textTheme.titleLarge),
           const Card(
             child: Padding(
@@ -476,6 +508,7 @@ String _operationFailureMessage(Object error) => switch (error) {
     PlatformFileFailureKind.permissionDenied => '系统文件授权被拒绝，请重新选择位置并允许访问。',
     PlatformFileFailureKind.unavailable => '当前设备不支持所需的系统文件操作。',
     PlatformFileFailureKind.storageIo => '写入或读取目标失败：存储空间不足或系统文件读写中断。',
+    PlatformFileFailureKind.tooLarge => '所选文件超过允许的大小上限，未执行文件操作。',
   },
   StorageFailure() => '生成或写入文件失败：应用私有存储不可用、空间不足或读写中断。',
   IntegrityFailure(:final message) => '账本完整性检查未通过，未生成成功文件：$message',

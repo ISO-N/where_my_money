@@ -157,6 +157,7 @@ final class TestPlatformFileAdapter implements PlatformFileAdapter {
   Future<PlatformFilePickResult> pickFile({
     required String mimeType,
     List<String> acceptedExtensions = const [],
+    int? maxBytes,
   }) async {
     pickCalls++;
     if (pickFailure != null) throw pickFailure!;
@@ -790,6 +791,7 @@ void main() {
       await showApp(tester, scope);
       await press(tester, find.byKey(const Key('export-transactions')));
       expect(currentUri(scope).path, '/settings/data');
+      await reveal(tester, find.byKey(const Key('csv-filter-scope')));
       expect(find.byKey(const Key('csv-filter-scope')), findsOneWidget);
       await press(tester, find.byKey(const Key('csv-include-bom')));
       await press(tester, find.byKey(const Key('export-filtered-csv')));

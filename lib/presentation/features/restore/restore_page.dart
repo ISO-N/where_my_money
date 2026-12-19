@@ -340,6 +340,7 @@ String restoreFailureMessage(Object error, {String? selectedName}) {
         '没有读取所选文件的权限，请重新选择并允许系统文件访问。账本未改变。',
       PlatformFileFailureKind.storageIo => '选择或读取备份文件时存储访问中断，请检查剩余空间后重试。账本未改变。',
       PlatformFileFailureKind.unavailable => '当前设备不支持系统文件选择器，无法读取备份文件。',
+      PlatformFileFailureKind.tooLarge => '所选备份文件超过允许的大小上限，未读取或修改账本。',
     },
     RestoreTargetNotEmpty() => '当前账本已有数据（包括已删除记录）。恢复仅允许在空库执行，目标账本未被修改。',
     BackupIncompatible(:final message)
