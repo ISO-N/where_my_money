@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:chinese_codec/chinese_codec.dart';
+import 'package:chinese_codec/chinese_codec.dart' as chinese_codec;
 import 'package:path/path.dart' as p;
 import 'package:where_my_money/data/import/chinese_codec_text_decoder.dart';
 import 'package:where_my_money/data/import/file_import_source_reader.dart';
@@ -57,9 +57,14 @@ final class ImportHarness {
     String text, {
     bool bom = false,
     bool gbk = false,
+    bool gb18030 = false,
   }) async {
     final file = File(p.join(workspace.path, '${_fileIndex++}-$name'));
-    final bytes = gbk ? encodeGbk(text) : utf8.encode(text);
+    final bytes = gb18030
+        ? chinese_codec.gb18030.encode(text)
+        : gbk
+        ? chinese_codec.gbk.encode(text)
+        : utf8.encode(text);
     await file.writeAsBytes([
       if (bom) ...[0xef, 0xbb, 0xbf],
       ...bytes,
@@ -74,8 +79,16 @@ final class ImportHarness {
     ImportSourceFormat? format,
     ImportCustomCsvConfig? customConfig,
     bool bom = false,
+    bool gbk = false,
+    bool gb18030 = false,
   }) async {
-    final path = await writeText(name, text, bom: bom);
+    final path = await writeText(
+      name,
+      text,
+      bom: bom,
+      gbk: gbk,
+      gb18030: gb18030,
+    );
     return success(
       await importer.parseFile(
         privateFilePath: path,
@@ -89,5 +102,5 @@ final class ImportHarness {
 }
 
 List<int> encodeGbk(String text) {
-  return gbk.encode(text);
+  return chinese_codec.gbk.encode(text);
 }

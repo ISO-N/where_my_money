@@ -187,6 +187,10 @@ final class DriftLedgerTx implements LedgerTx {
   Future<domain.LogicalTransaction?> transaction(String id) =>
       dao.transaction(id);
   @override
+  Future<List<domain.LogicalTransaction>> transactionsByIds(
+    Iterable<String> ids,
+  ) => dao.transactionsByIds(ids);
+  @override
   Future<List<domain.LogicalTransaction>> findImportSimilarTransactions({
     required int startMs,
     required int endMs,
@@ -301,6 +305,10 @@ final class DriftLedgerTx implements LedgerTx {
   @override
   Future<List<RowMetadata>> transactionTagRelations(String transactionId) =>
       dao.transactionTagRelations(transactionId);
+  @override
+  Future<List<domain.TagRelation>> transactionTagLinksForTransactions(
+    Iterable<String> transactionIds,
+  ) => dao.transactionTagLinksForTransactions(transactionIds);
   @override
   Future<domain.LogicalTransaction?> transactionByOccurrence(
     String occurrenceId,
@@ -780,6 +788,11 @@ final class DriftLedgerTx implements LedgerTx {
   );
 
   @override
+  Future<List<domain.Attachment>> attachmentsForTransactions(
+    Iterable<String> transactionIds,
+  ) => attachmentDao.listForTransactions(transactionIds);
+
+  @override
   Future<List<domain.Attachment>> attachmentsBySha256(String sha256) =>
       attachmentDao.bySha256(sha256);
 
@@ -968,6 +981,10 @@ final class DriftLedgerTx implements LedgerTx {
   Future<List<import_models.TransactionImportLink>> importLinksForTransaction(
     String transactionId,
   ) => dao.importLinksForTransaction(transactionId);
+  @override
+  Future<List<import_models.TransactionImportLink>> importLinksForTransactions(
+    Iterable<String> transactionIds,
+  ) => dao.importLinksForTransactions(transactionIds);
   @override
   Future<void> insertImportLink(
     import_models.TransactionImportLink link,

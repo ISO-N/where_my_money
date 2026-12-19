@@ -55,16 +55,46 @@ Future<ImportPreflightReport> evaluateImportInTransaction(
     );
   }
 
+  final pairPlanning = _planTransferPairs(
+    drafts: document.rows,
+    mapping: mapping,
+  );
+  final preparedByKey = <String, _PreparedImportRow>{};
+  for (final context in contexts) {
+    if (pairPlanning.byRowKey.containsKey(context.draft.rowKey)) continue;
+    preparedByKey[context.draft.rowKey] = _prepareImportRow(
+      draft: context.draft,
+      identityHash: context.identityHash,
+      mapping: mapping,
+      state: state,
+      pairIssues: pairPlanning.issuesByRowKey[context.draft.rowKey] ?? const [],
+    );
+  }
+
   final activeIdentityCounts = <String, int>{};
   for (final context in contexts) {
-    final draft = context.draft;
-    if (draft.automaticallyExcluded ||
-        mapping.excludedRowKeys.contains(draft.rowKey) ||
-        !_isLogicalKind(draft.kind)) {
+    if (pairPlanning.byRowKey.containsKey(context.draft.rowKey)) {
+      final draft = context.draft;
+      if (draft.automaticallyExcluded ||
+          mapping.excludedRowKeys.contains(draft.rowKey) ||
+          !_isLogicalKind(draft.kind)) {
+        continue;
+      }
+      final key = '${context.identityHash}|main';
+      activeIdentityCounts[key] = (activeIdentityCounts[key] ?? 0) + 1;
       continue;
     }
-    final key = '${context.identityHash}|${context.effectKey}';
-    activeIdentityCounts[key] = (activeIdentityCounts[key] ?? 0) + 1;
+    final prepared = preparedByKey[context.draft.rowKey]!;
+    final draft = prepared.draft;
+    if (draft.automaticallyExcluded ||
+        mapping.excludedRowKeys.contains(draft.rowKey)) {
+      continue;
+    }
+    for (final effect in prepared.effects) {
+      if (!_isLogicalKind(effect.spec.kind)) continue;
+      final key = '${prepared.identityHash}|${effect.spec.effectKey}';
+      activeIdentityCounts[key] = (activeIdentityCounts[key] ?? 0) + 1;
+    }
   }
   final mappingChecks = _buildImportMappingChecks(
     document: document,
@@ -72,24 +102,76 @@ Future<ImportPreflightReport> evaluateImportInTransaction(
     state: state,
   );
 
-  final rows = <ImportPreflightRow>[];
+  final rowsByKey = <String, ImportPreflightRow>{};
+  final processedPairs = <String>{};
   for (final context in contexts) {
-    rows.add(
-      await _evaluateRow(
+    final draft = context.draft;
+    final pair = pairPlanning.byRowKey[draft.rowKey];
+    if (pair != null) {
+      if (!processedPairs.add(pair.groupKey)) continue;
+      final outContext = contexts.firstWhere(
+        (item) => item.draft.rowKey == pair.outRowKey,
+      );
+      final inContext = contexts.firstWhere(
+        (item) => item.draft.rowKey == pair.inRowKey,
+      );
+      final evaluated = await _evaluateTransferPair(
         tx: tx,
         document: document,
         mapping: mapping,
         policy: policy,
         state: state,
-        context: context,
+        outContext: outContext,
+        inContext: inContext,
+        plan: pair,
         activeIdentityCounts: activeIdentityCounts,
         mappingChecks: mappingChecks,
         evidence: evidence,
+      );
+      rowsByKey[pair.outRowKey] = evaluated.$1;
+      rowsByKey[pair.inRowKey] = evaluated.$2;
+      continue;
+    }
+    final prepared = preparedByKey[draft.rowKey]!;
+    rowsByKey[draft.rowKey] = await _evaluatePreparedRow(
+      tx: tx,
+      document: document,
+      mapping: mapping,
+      policy: policy,
+      state: state,
+      prepared: prepared,
+      activeIdentityCounts: activeIdentityCounts,
+      mappingChecks: mappingChecks,
+      evidence: evidence,
+    );
+  }
+  final rows = [
+    for (final context in contexts) rowsByKey[context.draft.rowKey]!,
+  ];
+
+  final globalIssues = <ImportRowIssue>[];
+  final plannedLogicalTransactions = rows.fold<int>(
+    0,
+    (sum, row) =>
+        sum +
+        row.effectiveEffects
+            .where(
+              (effect) =>
+                  effect.primaryInGroup &&
+                  (effect.action == ImportRowAction.readyCreate ||
+                      effect.action == ImportRowAction.readyLink),
+            )
+            .length,
+  );
+  if (plannedLogicalTransactions > importMaxLogicalTransactions) {
+    globalIssues.add(
+      const ImportRowIssue(
+        code: 'logical_transaction_limit',
+        message: '最终逻辑交易数超过 10,000 条上限；请拆分来源文件或排除部分行后重新预检。手续费、拆分支付和退款冲销会按实际 effect 计数。',
+        field: 'logicalRows',
       ),
     );
   }
-
-  final globalIssues = <ImportRowIssue>[];
   await _validateAggregateBalances(
     document: document,
     mapping: mapping,
@@ -117,6 +199,19 @@ Future<ImportPreflightReport> evaluateImportInTransaction(
     excluded: rows
         .where((row) => row.action == ImportRowAction.excluded)
         .length,
+    logicalEffects: rows.fold(
+      0,
+      (sum, row) =>
+          sum +
+          row.effectiveEffects
+              .where(
+                (effect) =>
+                    effect.primaryInGroup &&
+                    (effect.action == ImportRowAction.readyCreate ||
+                        effect.action == ImportRowAction.readyLink),
+              )
+              .length,
+    ),
   );
   final token = _planToken(
     document: document,
@@ -157,7 +252,9 @@ Future<ImportMappingSuggestion> suggestImportMappingInTransaction(
     if (!_isLogicalKind(draft.kind)) continue;
     final accountName = draft.accountName;
     final currency = draft.currencyCode;
-    if (accountName != null && currency != null) {
+    if (!draft.requiresPaymentSplit &&
+        accountName != null &&
+        currency != null) {
       await _suggestAccount(
         state: state,
         baseMapping: baseMapping,
@@ -182,82 +279,53 @@ Future<ImportMappingSuggestion> suggestImportMappingInTransaction(
       }
     }
     if (draft.categoryParentName != null && draft.categoryChildName != null) {
-      final key = ImportScenarioKey.category(
-        draft.kind,
-        draft.categoryParentName!,
-        draft.categoryChildName!,
+      _suggestCategoryMapping(
+        state: state,
+        baseMapping: baseMapping,
+        mappings: categoryMappings,
+        needs: needs,
+        seen: seenCategoryKeys,
+        kind: draft.kind,
+        parentName: draft.categoryParentName!,
+        childName: draft.categoryChildName!,
       );
-      if (seenCategoryKeys.add(key)) {
-        final mappedId = categoryMappings[key];
-        final mapped = mappedId == null ? null : state.category(mappedId);
-        if (mappedId != null) {
-          final problem = _categoryTargetProblem(
-            state,
-            mapped,
-            draft.kind,
-            draft.categoryParentName!,
-            draft.categoryChildName!,
-          );
-          needs.add(
-            ImportMappingNeed(
-              kind: 'category',
-              sourceKey: key,
-              label: '${draft.categoryParentName} / ${draft.categoryChildName}',
-              detail: problem,
-              suggestionId: problem == null ? mappedId : null,
-            ),
-          );
-        } else if (baseMapping.newCategories.containsKey(key)) {
-          final problem = _newCategoryTargetProblem(
-            state,
-            baseMapping,
-            draft.kind,
-            baseMapping.newCategories[key]!,
-          );
-          if (problem != null) {
-            needs.add(
-              ImportMappingNeed(
-                kind: 'category',
-                sourceKey: key,
-                label:
-                    '${draft.categoryParentName} / ${draft.categoryChildName}',
-                detail: problem,
-              ),
-            );
-          }
-        } else {
-          final match = _autoCategory(
-            state,
-            draft.kind,
-            draft.categoryParentName!,
-            draft.categoryChildName!,
-          );
-          if (match.$1 != null) {
-            final id = match.$1!.id;
-            categoryMappings[key] = id;
-            needs.add(
-              ImportMappingNeed(
-                kind: 'category',
-                sourceKey: key,
-                label:
-                    '${draft.categoryParentName} / ${draft.categoryChildName}',
-                suggestionId: id,
-              ),
-            );
-          } else {
-            needs.add(
-              ImportMappingNeed(
-                kind: 'category',
-                sourceKey: key,
-                label:
-                    '${draft.categoryParentName} / ${draft.categoryChildName}',
-                detail: match.$2,
-                candidates: match.$3,
-              ),
-            );
-          }
-        }
+    }
+    for (final spec in draft.effectiveEffectSpecs.skip(1)) {
+      if (spec.accountName != null && spec.currencyCode != null) {
+        await _suggestAccount(
+          state: state,
+          baseMapping: baseMapping,
+          mappings: accountMappings,
+          needs: needs,
+          seen: seenAccountKeys,
+          name: spec.accountName!,
+          currency: spec.currencyCode!,
+        );
       }
+      if (spec.categoryParentName != null && spec.categoryChildName != null) {
+        _suggestCategoryMapping(
+          state: state,
+          baseMapping: baseMapping,
+          mappings: categoryMappings,
+          needs: needs,
+          seen: seenCategoryKeys,
+          kind: spec.kind,
+          parentName: spec.categoryParentName!,
+          childName: spec.categoryChildName!,
+        );
+      }
+    }
+    if (draft.feeIncludedInAmount) {
+      _suggestCategoryMapping(
+        state: state,
+        baseMapping: baseMapping,
+        mappings: categoryMappings,
+        needs: needs,
+        seen: seenCategoryKeys,
+        kind: ImportRowKind.expense,
+        parentName: '手续费',
+        childName: '服务费',
+      );
     }
     for (final tagName in draft.tagNames) {
       final key = ImportScenarioKey.tag(tagName);
@@ -345,12 +413,95 @@ Future<ImportMappingSuggestion> suggestImportMappingInTransaction(
       newTags: baseMapping.newTags,
       duplicateDecisions: baseMapping.duplicateDecisions,
       excludedRowKeys: baseMapping.excludedRowKeys,
+      transferCounterAccountMappings:
+          baseMapping.transferCounterAccountMappings,
+      transferPairDecisions: baseMapping.transferPairDecisions,
+      paymentSplitDecisions: baseMapping.paymentSplitDecisions,
+      feeAmountDecisions: baseMapping.feeAmountDecisions,
       timezoneOverride: baseMapping.timezoneOverride,
       timezoneConfirmed: baseMapping.timezoneConfirmed,
       dstPolicy: baseMapping.dstPolicy,
     ),
     needs: needs,
   );
+}
+
+void _suggestCategoryMapping({
+  required _LiveImportState state,
+  required ImportMapping baseMapping,
+  required Map<String, String> mappings,
+  required List<ImportMappingNeed> needs,
+  required Set<String> seen,
+  required ImportRowKind kind,
+  required String parentName,
+  required String childName,
+}) {
+  final key = ImportScenarioKey.category(kind, parentName, childName);
+  if (!seen.add(key)) return;
+  final label = '$parentName / $childName';
+  final mappedId = mappings[key];
+  final mapped = mappedId == null ? null : state.category(mappedId);
+  if (mappedId != null) {
+    final problem = _categoryTargetProblem(
+      state,
+      mapped,
+      kind,
+      parentName,
+      childName,
+    );
+    needs.add(
+      ImportMappingNeed(
+        kind: 'category',
+        sourceKey: key,
+        label: label,
+        detail: problem,
+        suggestionId: problem == null ? mappedId : null,
+      ),
+    );
+    return;
+  }
+  if (baseMapping.newCategories.containsKey(key)) {
+    final problem = _newCategoryTargetProblem(
+      state,
+      baseMapping,
+      kind,
+      baseMapping.newCategories[key]!,
+    );
+    if (problem != null) {
+      needs.add(
+        ImportMappingNeed(
+          kind: 'category',
+          sourceKey: key,
+          label: label,
+          detail: problem,
+        ),
+      );
+    }
+    return;
+  }
+  final match = _autoCategory(state, kind, parentName, childName);
+  if (match.$1 != null) {
+    final id = match.$1!.id;
+    mappings[key] = id;
+    needs.add(
+      ImportMappingNeed(
+        kind: 'category',
+        sourceKey: key,
+        label: label,
+        suggestionId: id,
+      ),
+    );
+  } else {
+    needs.add(
+      ImportMappingNeed(
+        kind: 'category',
+        sourceKey: key,
+        label: label,
+        detail: match.$2,
+        candidates: match.$3,
+      ),
+    );
+  }
 }
 
 Future<void> _suggestAccount({
@@ -611,7 +762,554 @@ final class _RowContext {
   final ImportRowDraft draft;
   final String identityHash;
   final String effectKey;
+
+  String get decisionKey => importEffectDecisionKey(draft.rowKey, effectKey);
 }
+
+final class _PreparedImportEffect {
+  const _PreparedImportEffect({
+    required this.draft,
+    required this.mapping,
+    required this.spec,
+  });
+
+  final ImportRowDraft draft;
+  final ImportMapping mapping;
+  final ImportRowEffectSpec spec;
+}
+
+final class _PreparedImportRow {
+  const _PreparedImportRow({
+    required this.draft,
+    required this.identityHash,
+    required this.effects,
+    required this.rowIssues,
+    required this.specialKinds,
+    this.specialDetail,
+  });
+
+  final ImportRowDraft draft;
+  final String identityHash;
+  final List<_PreparedImportEffect> effects;
+  final List<ImportRowIssue> rowIssues;
+  final Set<ImportRowSpecialKind> specialKinds;
+  final String? specialDetail;
+}
+
+final class _TransferPairPlan {
+  const _TransferPairPlan({
+    required this.outRowKey,
+    required this.inRowKey,
+    required this.groupKey,
+    required this.issuerLinked,
+  });
+
+  final String outRowKey;
+  final String inRowKey;
+  final String groupKey;
+  final bool issuerLinked;
+}
+
+final class _TransferPairPlanning {
+  const _TransferPairPlanning({
+    required this.byRowKey,
+    required this.issuesByRowKey,
+  });
+
+  final Map<String, _TransferPairPlan> byRowKey;
+  final Map<String, List<ImportRowIssue>> issuesByRowKey;
+}
+
+_TransferPairPlanning _planTransferPairs({
+  required List<ImportRowDraft> drafts,
+  required ImportMapping mapping,
+}) {
+  final draftsByKey = {for (final draft in drafts) draft.rowKey: draft};
+  final active = [
+    for (final draft in drafts)
+      if (draft.isTransferSideRecord &&
+          !draft.automaticallyExcluded &&
+          !mapping.excludedRowKeys.contains(draft.rowKey))
+        draft,
+  ];
+  final activeKeys = {for (final draft in active) draft.rowKey};
+  final plans = <String, _TransferPairPlan>{};
+  final issues = <String, List<ImportRowIssue>>{};
+  final claimed = <String>{};
+
+  void addIssue(String rowKey, String code, String message) {
+    final list = issues.putIfAbsent(rowKey, () => []);
+    if (list.any((issue) => issue.code == code && issue.message == message)) {
+      return;
+    }
+    list.add(ImportRowIssue(code: code, message: message, field: 'transfer'));
+  }
+
+  void addPlan({
+    required String outRowKey,
+    required String inRowKey,
+    required bool issuerLinked,
+  }) {
+    final keys = [outRowKey, inRowKey]..sort();
+    final plan = _TransferPairPlan(
+      outRowKey: outRowKey,
+      inRowKey: inRowKey,
+      groupKey: 'transfer:${keys.join('+')}',
+      issuerLinked: issuerLinked,
+    );
+    plans[outRowKey] = plan;
+    plans[inRowKey] = plan;
+    claimed
+      ..add(outRowKey)
+      ..add(inRowKey);
+  }
+
+  for (final draft in active) {
+    final decision = mapping.transferPairDecisions[draft.rowKey];
+    if (decision == null) continue;
+    final partner = draftsByKey[decision.partnerRowKey];
+    final partnerDecision =
+        mapping.transferPairDecisions[decision.partnerRowKey];
+    final valid =
+        partner != null &&
+        partner.rowKey != draft.rowKey &&
+        activeKeys.contains(partner.rowKey) &&
+        partnerDecision != null &&
+        partnerDecision.partnerRowKey == draft.rowKey &&
+        partnerDecision.currentSide != decision.currentSide;
+    if (!valid) {
+      addIssue(
+        draft.rowKey,
+        'transfer_pair_conflict',
+        '人工转账配对无效：双方必须互相选择对方，并分别指定转出与转入方向；请重新配对或排除该行。',
+      );
+      if (partner != null) {
+        addIssue(
+          partner.rowKey,
+          'transfer_pair_conflict',
+          '人工转账配对配置不一致；请双方互相选择或清除配对。',
+        );
+      }
+      continue;
+    }
+    if (claimed.contains(draft.rowKey) || claimed.contains(partner.rowKey)) {
+      addIssue(
+        draft.rowKey,
+        'transfer_pair_conflict',
+        '同一转账记录不能同时参与多个配对，请清除重复配对。',
+      );
+      addIssue(
+        partner.rowKey,
+        'transfer_pair_conflict',
+        '同一转账记录不能同时参与多个配对，请清除重复配对。',
+      );
+      continue;
+    }
+    final outRowKey = decision.currentSide == ImportTransferSide.outgoing
+        ? draft.rowKey
+        : partner.rowKey;
+    final inRowKey = outRowKey == draft.rowKey ? partner.rowKey : draft.rowKey;
+    addPlan(outRowKey: outRowKey, inRowKey: inRowKey, issuerLinked: false);
+  }
+
+  final issuerGroups = <String, List<ImportRowDraft>>{};
+  for (final draft in active) {
+    if (claimed.contains(draft.rowKey)) continue;
+    if (mapping.transferPairDecisions.containsKey(draft.rowKey)) continue;
+    final linkKey = draft.transferLinkKey?.trim();
+    if (linkKey == null || linkKey.isEmpty) continue;
+    issuerGroups.putIfAbsent(linkKey, () => []).add(draft);
+  }
+  for (final entry in issuerGroups.entries) {
+    final group = entry.value;
+    if (group.length < 2) continue;
+    final first = group.first;
+    final second = group[1];
+    final sidesValid =
+        group.length == 2 &&
+        first.transferSide != null &&
+        second.transferSide != null &&
+        first.transferSide != second.transferSide;
+    if (!sidesValid) {
+      for (final draft in group) {
+        addIssue(
+          draft.rowKey,
+          'transfer_pair_conflict',
+          '发行方关联键“${entry.key}”对应多条转账记录或方向不明确；禁止按同时间同金额自动配对，请人工配对或排除冲突行。',
+        );
+      }
+      continue;
+    }
+    final outDraft = first.transferSide == ImportTransferSide.outgoing
+        ? first
+        : second;
+    final inDraft = outDraft == first ? second : first;
+    addPlan(
+      outRowKey: outDraft.rowKey,
+      inRowKey: inDraft.rowKey,
+      issuerLinked: true,
+    );
+  }
+  return _TransferPairPlanning(byRowKey: plans, issuesByRowKey: issues);
+}
+
+_PreparedImportRow _prepareImportRow({
+  required ImportRowDraft draft,
+  required String identityHash,
+  required ImportMapping mapping,
+  required _LiveImportState state,
+  required List<ImportRowIssue> pairIssues,
+}) {
+  final specialKinds = <ImportRowSpecialKind>{...draft.specialKinds};
+  if (draft.automaticallyExcluded ||
+      mapping.excludedRowKeys.contains(draft.rowKey)) {
+    final spec = draft.effectiveEffectSpecs.first;
+    final view = _draftForEffect(draft, spec, [...draft.issues]);
+    return _PreparedImportRow(
+      draft: draft,
+      identityHash: identityHash,
+      effects: [
+        _PreparedImportEffect(draft: view, mapping: mapping, spec: spec),
+      ],
+      rowIssues: const [],
+      specialKinds: specialKinds,
+      specialDetail: draft.specialDetail,
+    );
+  }
+
+  final rowIssues = <ImportRowIssue>[...pairIssues];
+  void addRowIssue(String code, String message, String field) {
+    if (rowIssues.any(
+      (issue) => issue.code == code && issue.message == message,
+    )) {
+      return;
+    }
+    rowIssues.add(ImportRowIssue(code: code, message: message, field: field));
+  }
+
+  var specs = [...draft.effectiveEffectSpecs];
+  var specialDetail = draft.specialDetail;
+  var splitApplied = false;
+  if (draft.requiresPaymentSplit ||
+      mapping.paymentSplitDecisions.containsKey(draft.rowKey)) {
+    specialKinds.add(ImportRowSpecialKind.paymentSplit);
+    if (draft.kind == ImportRowKind.transfer) {
+      addRowIssue(
+        'payment_split_transfer_unsupported',
+        '转账不能按付款账户拆成多个本地收支交易；请使用双方账户明确的单行转账。',
+        'split',
+      );
+    } else {
+      final decision = mapping.paymentSplitDecisions[draft.rowKey];
+      final components = decision?.components ?? const [];
+      if (decision == null || components.length < 2) {
+        addRowIssue(
+          'payment_split_required',
+          '支付来自多个账户，必须提供精确完整的拆分组件金额；系统不会反推。',
+          'split',
+        );
+      } else {
+        final total = draft.amountMinor;
+        final signedComponents = <(ImportPaymentSplitComponent, int)>[];
+        var valid = total != null;
+        var sum = BigInt.zero;
+        final seenAccounts = <String>{};
+        for (final component in components) {
+          final amount = total != null && total < 0
+              ? -component.amountMinor.abs()
+              : component.amountMinor.abs();
+          if (amount == 0) valid = false;
+          if (!seenAccounts.add(component.accountId)) valid = false;
+          sum += BigInt.from(amount);
+          signedComponents.add((component, amount));
+          final account = state.account(component.accountId);
+          if (account == null ||
+              account.metadata.isDeleted ||
+              account.kind != 'leaf' ||
+              account.parentId != null ||
+              account.details.isHidden ||
+              account.details.currencyCode != draft.currencyCode) {
+            valid = false;
+          }
+        }
+        if (total == null || sum != BigInt.from(total)) {
+          valid = false;
+        }
+        if (!valid) {
+          addRowIssue(
+            'payment_split_incomplete',
+            '拆分组件不完整：每个账户必须为存活、未隐藏的独立叶子账户，币种一致，且组件金额精确合计等于来源金额。',
+            'split',
+          );
+        } else {
+          final base = specs.first;
+          final existingFees = specs
+              .where((spec) => spec.isFee)
+              .toList(growable: false);
+          specs = <ImportRowEffectSpec>[];
+          for (var index = 0; index < signedComponents.length; index++) {
+            final (component, amount) = signedComponents[index];
+            final account = state.account(component.accountId)!;
+            specs.add(
+              ImportRowEffectSpec(
+                effectKey: 'split_${index + 1}',
+                kind: base.kind,
+                accountName: account.details.name,
+                currencyCode: account.details.currencyCode,
+                amountMinor: amount,
+                accountIdOverride: account.id,
+                categoryParentName: base.categoryParentName,
+                categoryChildName: base.categoryChildName,
+                note: base.note,
+                isSplitComponent: true,
+              ),
+            );
+          }
+          specs.addAll(existingFees);
+          splitApplied = true;
+          specialDetail = '该笔支付拆分为 ${signedComponents.length} 个账户组件，组件金额已精确校验。';
+        }
+      }
+    }
+  }
+
+  if (draft.feeIncludedInAmount) {
+    specialKinds.add(ImportRowSpecialKind.feeSplitRequired);
+    final total = draft.amountMinor;
+    final fee = mapping.feeAmountDecisions[draft.rowKey];
+    if (draft.kind == ImportRowKind.transfer) {
+      addRowIssue(
+        'transfer_fee_split_unsupported',
+        '转账本金或双方金额不得被手续费拆分改写；请核对来源转账金额，并将手续费作为独立记录导入或排除该行。',
+        'fee',
+      );
+    } else if (total == null || total <= 0) {
+      addRowIssue(
+        'fee_split_invalid',
+        '只有正金额的购买/支出总额才支持人工拆分含手续费金额；退款或零金额行不会反推手续费。',
+        'fee',
+      );
+    } else if (splitApplied) {
+      addRowIssue(
+        'fee_split_multi_account_unsupported',
+        '多账户拆分与“总额含手续费”不能同时由系统推断手续费归属；请先排除或拆分来源记录。',
+        'fee',
+      );
+    } else if (fee == null) {
+      addRowIssue(
+        'fee_split_required',
+        '来源说明总额包含手续费但没有精确拆分金额；必须人工填写大于 0 且小于总额的手续费，系统不会反推。',
+        'fee',
+      );
+    } else if (fee <= 0 || fee >= total) {
+      addRowIssue(
+        'fee_split_invalid',
+        '手续费金额必须大于 0 且严格小于来源总额，系统不会反推或吞掉差额。',
+        'fee',
+      );
+    } else {
+      final mainIndex = specs.indexWhere((spec) => !spec.isFee);
+      if (mainIndex >= 0) {
+        final base = specs[mainIndex];
+        final mainAmount = total - fee;
+        specs[mainIndex] = base.copyWith(amountMinor: mainAmount);
+        specs.add(
+          ImportRowEffectSpec(
+            effectKey: 'fee',
+            kind: ImportRowKind.expense,
+            accountName: base.accountName,
+            currencyCode: base.currencyCode,
+            amountMinor: fee,
+            accountIdOverride: base.accountIdOverride,
+            categoryParentName: '手续费',
+            categoryChildName: '服务费',
+            note: '手续费',
+            isFee: true,
+          ),
+        );
+        specialKinds.add(ImportRowSpecialKind.fee);
+        specialDetail ??= '手续费已拆分为独立支出交易；主交易金额不包含该手续费。';
+      }
+    }
+  }
+
+  if (specs.any((spec) => spec.isFee)) {
+    specialKinds.add(ImportRowSpecialKind.fee);
+  }
+
+  Account? selectedCounterAccount;
+  if (draft.isTransferSideRecord) {
+    specialKinds.add(ImportRowSpecialKind.transferSingleSide);
+    final selectedId = mapping.transferCounterAccountMappings[draft.rowKey];
+    if (selectedId == null) {
+      if (pairIssues.isEmpty) {
+        addRowIssue(
+          'transfer_counterparty_required',
+          '仅单侧账单记录必须在“重复与特殊项”中显式指定对手账户或人工配对；系统不会自动创建外部清算账户。',
+          'counterAccount',
+        );
+      }
+    } else {
+      final account = state.account(selectedId);
+      if (account == null ||
+          account.metadata.isDeleted ||
+          account.kind != 'leaf' ||
+          account.parentId != null ||
+          account.details.isHidden) {
+        addRowIssue(
+          'transfer_counterparty_invalid',
+          '指定的对手账户不存在、已删除、已隐藏或不是独立叶子账户，请重新选择。',
+          'counterAccount',
+        );
+      } else {
+        selectedCounterAccount = account;
+        final side = draft.transferSide;
+        if (side == null) {
+          addRowIssue(
+            'transfer_direction_required',
+            '无法判断该单侧转账的转出/转入方向；请人工配对或排除该行。',
+            'transfer',
+          );
+        } else if (draft.accountName == null) {
+          addRowIssue(
+            'transfer_known_account_required',
+            '单侧转账缺少可映射的本侧账户；请人工配对或排除该行。',
+            'account',
+          );
+        } else {
+          specialDetail ??= side == ImportTransferSide.outgoing
+              ? '已显式指定收款对手账户：${account.details.name} · ${account.details.currencyCode}'
+              : '已显式指定转出对手账户：${account.details.name} · ${account.details.currencyCode}';
+        }
+      }
+    }
+  }
+
+  final effects = <_PreparedImportEffect>[];
+  for (final spec in specs) {
+    final effectiveMappingAccounts = {...mapping.accountMappings};
+    if (spec.accountIdOverride != null) {
+      final account = state.account(spec.accountIdOverride);
+      if (account != null) {
+        effectiveMappingAccounts[ImportScenarioKey.account(
+              account.details.name,
+              account.details.currencyCode,
+            )] =
+            account.id;
+      }
+    }
+    var view = _draftForEffect(draft, spec, [...rowIssues, ...draft.issues]);
+    if (selectedCounterAccount != null) {
+      final counterCurrency = selectedCounterAccount.details.currencyCode;
+      effectiveMappingAccounts[ImportScenarioKey.account(
+            selectedCounterAccount.details.name,
+            counterCurrency,
+          )] =
+          selectedCounterAccount.id;
+      final sameCurrency = draft.currencyCode == counterCurrency;
+      final incomingSide = draft.transferSide == ImportTransferSide.incoming;
+      view = ImportRowDraft(
+        rowKey: view.rowKey,
+        recordIndex: view.recordIndex,
+        startLine: view.startLine,
+        rawContent: view.rawContent,
+        kind: view.kind,
+        strongSourceNamespace: view.strongSourceNamespace,
+        strongSourceId: view.strongSourceId,
+        accountName: incomingSide
+            ? selectedCounterAccount.details.name
+            : view.accountName,
+        currencyCode: incomingSide
+            ? selectedCounterAccount.details.currencyCode
+            : view.currencyCode,
+        amountMinor: incomingSide ? view.amountMinor?.abs() : view.amountMinor,
+        counterAccountName: incomingSide
+            ? view.accountName
+            : selectedCounterAccount.details.name,
+        counterCurrencyCode: incomingSide ? view.currencyCode : counterCurrency,
+        counterAmountMinor: sameCurrency ? view.amountMinor?.abs() : null,
+        categoryParentName: view.categoryParentName,
+        categoryChildName: view.categoryChildName,
+        tagNames: view.tagNames,
+        note: view.note,
+        localDateTime: view.localDateTime,
+        sourceTimezoneName: view.sourceTimezoneName,
+        explicitOffsetMinutes: view.explicitOffsetMinutes,
+        timezoneLockedByConfig: view.timezoneLockedByConfig,
+        timezoneRequiresConfirmation: view.timezoneRequiresConfirmation,
+        issues: view.issues,
+        effectSpecs: view.effectSpecs,
+        specialKinds: view.specialKinds,
+        specialDetail: view.specialDetail,
+        requiresExplicitAccountMapping: true,
+        isTransferSideRecord: false,
+        transferSide: view.transferSide,
+        transferLinkKey: view.transferLinkKey,
+        requiresPaymentSplit: false,
+        feeIncludedInAmount: false,
+      );
+    }
+    final effectiveMapping =
+        effectiveMappingAccounts.length == mapping.accountMappings.length
+        ? mapping
+        : mapping.copyWith(accountMappings: effectiveMappingAccounts);
+    effects.add(
+      _PreparedImportEffect(draft: view, mapping: effectiveMapping, spec: spec),
+    );
+  }
+
+  return _PreparedImportRow(
+    draft: draft,
+    identityHash: identityHash,
+    effects: effects,
+    rowIssues: rowIssues,
+    specialKinds: specialKinds,
+    specialDetail: specialDetail,
+  );
+}
+
+ImportRowDraft _draftForEffect(
+  ImportRowDraft source,
+  ImportRowEffectSpec spec,
+  List<ImportRowIssue> issues,
+) => ImportRowDraft(
+  rowKey: source.rowKey,
+  recordIndex: source.recordIndex,
+  startLine: source.startLine,
+  rawContent: source.rawContent,
+  kind: spec.kind,
+  strongSourceNamespace: source.strongSourceNamespace,
+  strongSourceId: source.strongSourceId,
+  accountName: spec.accountName,
+  currencyCode: spec.currencyCode,
+  amountMinor: spec.amountMinor,
+  counterAccountName: spec.counterAccountName,
+  counterCurrencyCode: spec.counterCurrencyCode,
+  counterAmountMinor: spec.counterAmountMinor,
+  categoryParentName: spec.categoryParentName,
+  categoryChildName: spec.categoryChildName,
+  tagNames: source.tagNames,
+  note: spec.note,
+  occurredAtMs: source.occurredAtMs,
+  utcOffsetMinutes: source.utcOffsetMinutes,
+  localDateTime: source.localDateTime,
+  sourceTimezoneName: source.sourceTimezoneName,
+  explicitOffsetMinutes: source.explicitOffsetMinutes,
+  timezoneLockedByConfig: source.timezoneLockedByConfig,
+  timezoneRequiresConfirmation: source.timezoneRequiresConfirmation,
+  automaticallyExcluded: source.automaticallyExcluded,
+  automaticExclusionReason: source.automaticExclusionReason,
+  issues: issues,
+  effectSpecs: [spec],
+  specialKinds: source.specialKinds,
+  specialDetail: source.specialDetail,
+  requiresExplicitAccountMapping: source.requiresExplicitAccountMapping,
+  isTransferSideRecord: source.isTransferSideRecord,
+  transferSide: source.transferSide,
+  transferLinkKey: source.transferLinkKey,
+  requiresPaymentSplit: source.requiresPaymentSplit,
+  feeIncludedInAmount: source.feeIncludedInAmount,
+);
 
 final class _ImportMappingChecks {
   const _ImportMappingChecks({
@@ -648,29 +1346,37 @@ _ImportMappingChecks _buildImportMappingChecks({
         !_isLogicalKind(draft.kind)) {
       continue;
     }
-    if (draft.accountName != null && draft.currencyCode != null) {
-      final key = ImportScenarioKey.account(
-        draft.accountName!,
-        draft.currencyCode!,
-      );
-      if (mapping.newAccounts.containsKey(key)) usedAccounts.add(key);
+    for (final spec in draft.effectiveEffectSpecs) {
+      if (!_isLogicalKind(spec.kind)) continue;
+      if (spec.accountName != null && spec.currencyCode != null) {
+        final key = ImportScenarioKey.account(
+          spec.accountName!,
+          spec.currencyCode!,
+        );
+        if (mapping.newAccounts.containsKey(key)) usedAccounts.add(key);
+      }
+      if (spec.kind == ImportRowKind.transfer &&
+          spec.counterAccountName != null &&
+          spec.counterCurrencyCode != null) {
+        final key = ImportScenarioKey.account(
+          spec.counterAccountName!,
+          spec.counterCurrencyCode!,
+        );
+        if (mapping.newAccounts.containsKey(key)) usedAccounts.add(key);
+      }
+      if (spec.categoryParentName != null && spec.categoryChildName != null) {
+        addCategory(
+          ImportScenarioKey.category(
+            spec.kind,
+            spec.categoryParentName!,
+            spec.categoryChildName!,
+          ),
+        );
+      }
     }
-    if (draft.kind == ImportRowKind.transfer &&
-        draft.counterAccountName != null &&
-        draft.counterCurrencyCode != null) {
-      final key = ImportScenarioKey.account(
-        draft.counterAccountName!,
-        draft.counterCurrencyCode!,
-      );
-      if (mapping.newAccounts.containsKey(key)) usedAccounts.add(key);
-    }
-    if (draft.categoryParentName != null && draft.categoryChildName != null) {
+    if (draft.feeIncludedInAmount) {
       addCategory(
-        ImportScenarioKey.category(
-          draft.kind,
-          draft.categoryParentName!,
-          draft.categoryChildName!,
-        ),
+        ImportScenarioKey.category(ImportRowKind.expense, '手续费', '服务费'),
       );
     }
     for (final tagName in draft.tagNames) {
@@ -841,6 +1547,444 @@ final class _ResolvedTag {
   final String name;
   final String? existingId;
   final bool isNew;
+}
+
+Future<ImportPreflightRow> _evaluatePreparedRow({
+  required LedgerTx tx,
+  required ImportParsedDocument document,
+  required ImportMapping mapping,
+  required TransactionEditScopePolicy policy,
+  required _LiveImportState state,
+  required _PreparedImportRow prepared,
+  required Map<String, int> activeIdentityCounts,
+  required _ImportMappingChecks mappingChecks,
+  required List<String> evidence,
+}) async {
+  final effects = <ImportPreflightEffect>[];
+  for (final preparedEffect in prepared.effects) {
+    final context = _RowContext(
+      draft: preparedEffect.draft,
+      identityHash: prepared.identityHash,
+      effectKey: preparedEffect.spec.effectKey,
+    );
+    final evaluated = await _evaluateRow(
+      tx: tx,
+      document: document,
+      mapping: preparedEffect.mapping,
+      policy: policy,
+      state: state,
+      context: context,
+      activeIdentityCounts: activeIdentityCounts,
+      mappingChecks: mappingChecks,
+      evidence: evidence,
+    );
+    effects.add(
+      _effectFromEvaluatedRow(evaluated, preparedEffect: preparedEffect),
+    );
+  }
+  return _assemblePreflightRow(
+    draft: prepared.draft,
+    identityHash: prepared.identityHash,
+    effects: effects,
+    rowIssues: prepared.rowIssues,
+    specialKinds: prepared.specialKinds,
+    specialDetail: prepared.specialDetail,
+  );
+}
+
+Future<(ImportPreflightRow, ImportPreflightRow)> _evaluateTransferPair({
+  required LedgerTx tx,
+  required ImportParsedDocument document,
+  required ImportMapping mapping,
+  required TransactionEditScopePolicy policy,
+  required _LiveImportState state,
+  required _RowContext outContext,
+  required _RowContext inContext,
+  required _TransferPairPlan plan,
+  required Map<String, int> activeIdentityCounts,
+  required _ImportMappingChecks mappingChecks,
+  required List<String> evidence,
+}) async {
+  final out = outContext.draft;
+  final incoming = inContext.draft;
+  final pairIssues = <ImportRowIssue>[...out.issues, ...incoming.issues];
+  final canonical = ImportRowDraft(
+    rowKey: out.rowKey,
+    recordIndex: out.recordIndex,
+    startLine: out.startLine,
+    rawContent: out.rawContent,
+    kind: ImportRowKind.transfer,
+    strongSourceNamespace: out.strongSourceNamespace,
+    strongSourceId: out.strongSourceId,
+    accountName: out.accountName,
+    currencyCode: out.currencyCode,
+    amountMinor: out.amountMinor,
+    counterAccountName: incoming.accountName,
+    counterCurrencyCode: incoming.currencyCode,
+    counterAmountMinor: incoming.amountMinor,
+    categoryParentName: out.categoryParentName ?? incoming.categoryParentName,
+    categoryChildName: out.categoryChildName ?? incoming.categoryChildName,
+    tagNames: out.tagNames,
+    note: out.note,
+    localDateTime: out.localDateTime,
+    sourceTimezoneName: out.sourceTimezoneName,
+    explicitOffsetMinutes: out.explicitOffsetMinutes,
+    timezoneLockedByConfig: out.timezoneLockedByConfig,
+    timezoneRequiresConfirmation: out.timezoneRequiresConfirmation,
+    issues: pairIssues,
+    effectSpecs: [
+      ImportRowEffectSpec(
+        effectKey: 'main',
+        kind: ImportRowKind.transfer,
+        accountName: out.accountName,
+        currencyCode: out.currencyCode,
+        amountMinor: out.amountMinor,
+        counterAccountName: incoming.accountName,
+        counterCurrencyCode: incoming.currencyCode,
+        counterAmountMinor: incoming.amountMinor,
+        categoryParentName:
+            out.categoryParentName ?? incoming.categoryParentName,
+        categoryChildName: out.categoryChildName ?? incoming.categoryChildName,
+        note: out.note,
+      ),
+    ],
+    specialKinds: {
+      ...out.specialKinds,
+      ...incoming.specialKinds,
+      ImportRowSpecialKind.transferPairCandidate,
+    },
+    specialDetail:
+        '已与第 ${incoming.recordIndex} 条记录通过${plan.issuerLinked ? '发行方关联键' : '人工配对'}合并为单行转账；两条来源记录分别保留链接。',
+    requiresExplicitAccountMapping: true,
+    transferLinkKey: out.transferLinkKey,
+    transferSide: ImportTransferSide.outgoing,
+  );
+  var pairMapping = mapping;
+  final outDecision = mapping.duplicateDecisions[out.rowKey];
+  final inDecision = mapping.duplicateDecisions[incoming.rowKey];
+  if (outDecision == null && inDecision != null) {
+    pairMapping = mapping.copyWith(
+      duplicateDecisions: {
+        ...mapping.duplicateDecisions,
+        out.rowKey: inDecision,
+      },
+    );
+  }
+  final evaluated = await _evaluateRow(
+    tx: tx,
+    document: document,
+    mapping: pairMapping,
+    policy: policy,
+    state: state,
+    context: _RowContext(
+      draft: canonical,
+      identityHash: outContext.identityHash,
+      effectKey: 'main',
+    ),
+    activeIdentityCounts: activeIdentityCounts,
+    mappingChecks: mappingChecks,
+    evidence: evidence,
+  );
+
+  final issues = <ImportRowIssue>[...evaluated.issues];
+  void addPairIssue(String code, String message) {
+    if (issues.any((issue) => issue.code == code && issue.message == message)) {
+      return;
+    }
+    issues.add(ImportRowIssue(code: code, message: message, field: 'transfer'));
+  }
+
+  final outLink = await tx.importLinkByIdentity(
+    outContext.identityHash,
+    'main',
+  );
+  final inLink = await tx.importLinkByIdentity(inContext.identityHash, 'main');
+  if (evaluated.action == ImportRowAction.definiteDuplicate) {
+    if (outLink == null ||
+        inLink == null ||
+        outLink.transactionId != inLink.transactionId) {
+      addPairIssue(
+        'transfer_pair_partial_duplicate',
+        '转账配对的两条来源记录只有一侧已导入或指向不同交易；为避免拆成半笔转账，整组阻断。',
+      );
+    }
+  } else if (inLink != null) {
+    addPairIssue(
+      'transfer_pair_partial_duplicate',
+      '转账配对的转入侧来源记录已导入但转出侧尚未导入；为避免重复，整组阻断并要求人工核对。',
+    );
+  }
+  if ((activeIdentityCounts['${inContext.identityHash}|main'] ?? 0) > 1) {
+    addPairIssue('source_identity_conflict', '来源交易号在本文件中异常重复；请显式排除冲突行后再确认。');
+  }
+  if (pairIssues.isNotEmpty) {
+    addPairIssue('transfer_pair_invalid_input', '配对记录存在无法解析的字段，请排除或修正后重新预检。');
+  }
+
+  final blocked =
+      issues.isNotEmpty || evaluated.action == ImportRowAction.blocked;
+  final action = blocked ? ImportRowAction.blocked : evaluated.action;
+  final fingerprint = evaluated.contentFingerprintHash;
+  final outAccountKey =
+      canonical.accountName != null && canonical.currencyCode != null
+      ? ImportScenarioKey.account(
+          canonical.accountName!,
+          canonical.currencyCode!,
+        )
+      : null;
+  final inAccountKey =
+      canonical.counterAccountName != null &&
+          canonical.counterCurrencyCode != null
+      ? ImportScenarioKey.account(
+          canonical.counterAccountName!,
+          canonical.counterCurrencyCode!,
+        )
+      : null;
+  final categoryKey =
+      canonical.categoryParentName != null &&
+          canonical.categoryChildName != null
+      ? ImportScenarioKey.category(
+          canonical.kind,
+          canonical.categoryParentName!,
+          canonical.categoryChildName!,
+        )
+      : null;
+  final outEffect = ImportPreflightEffect(
+    effectKey: 'main',
+    kind: ImportRowKind.transfer,
+    action: action,
+    reason: evaluated.reason,
+    issues: issues,
+    candidates: evaluated.candidates,
+    accountId: evaluated.accountId,
+    counterAccountId: evaluated.counterAccountId,
+    categoryId: evaluated.categoryId,
+    occurredAt: evaluated.occurredAt,
+    utcOffsetMinutes: evaluated.utcOffsetMinutes,
+    amountMinor: evaluated.amountMinor,
+    currencyCode: evaluated.currencyCode,
+    counterAmountMinor: evaluated.counterAmountMinor,
+    counterCurrencyCode: evaluated.counterCurrencyCode,
+    note: evaluated.note,
+    linkTransactionId: evaluated.linkTransactionId,
+    linkExpectedRevision: evaluated.linkExpectedRevision,
+    sourceIdentityHash: outContext.identityHash,
+    contentFingerprintHash: fingerprint,
+    tagIdsByName: evaluated.tagIdsByName,
+    transactionGroupKey: plan.groupKey,
+    primaryInGroup: true,
+    accountScenarioKey: outAccountKey,
+    counterAccountScenarioKey: inAccountKey,
+    categoryScenarioKey: categoryKey,
+  );
+  final inEffect = ImportPreflightEffect(
+    effectKey: 'main',
+    kind: ImportRowKind.transfer,
+    action: action,
+    reason: evaluated.reason,
+    issues: issues,
+    candidates: evaluated.candidates,
+    accountId: evaluated.accountId,
+    counterAccountId: evaluated.counterAccountId,
+    categoryId: evaluated.categoryId,
+    occurredAt: evaluated.occurredAt,
+    utcOffsetMinutes: evaluated.utcOffsetMinutes,
+    amountMinor: evaluated.amountMinor,
+    currencyCode: evaluated.currencyCode,
+    counterAmountMinor: evaluated.counterAmountMinor,
+    counterCurrencyCode: evaluated.counterCurrencyCode,
+    note: evaluated.note,
+    linkTransactionId: evaluated.linkTransactionId,
+    linkExpectedRevision: evaluated.linkExpectedRevision,
+    sourceIdentityHash: inContext.identityHash,
+    contentFingerprintHash: fingerprint,
+    tagIdsByName: evaluated.tagIdsByName,
+    transactionGroupKey: plan.groupKey,
+    primaryInGroup: false,
+  );
+  final outRow = _assemblePreflightRow(
+    draft: out,
+    identityHash: outContext.identityHash,
+    effects: [outEffect],
+    rowIssues: const [],
+    specialKinds: {
+      ...out.specialKinds,
+      ImportRowSpecialKind.transferPairCandidate,
+    },
+    specialDetail: canonical.specialDetail,
+    pairedRowKey: incoming.rowKey,
+    transferLinkKey: out.transferLinkKey,
+    transferSide: ImportTransferSide.outgoing,
+  );
+  final inRow = _assemblePreflightRow(
+    draft: incoming,
+    identityHash: inContext.identityHash,
+    effects: [inEffect],
+    rowIssues: const [],
+    specialKinds: {
+      ...incoming.specialKinds,
+      ImportRowSpecialKind.transferPairCandidate,
+    },
+    specialDetail: '已与第 ${out.recordIndex} 条记录合并为同一笔单行转账；仅追加来源链接。',
+    pairedRowKey: out.rowKey,
+    transferLinkKey: incoming.transferLinkKey,
+    transferSide: ImportTransferSide.incoming,
+  );
+  return (outRow, inRow);
+}
+
+ImportPreflightEffect _effectFromEvaluatedRow(
+  ImportPreflightRow evaluated, {
+  required _PreparedImportEffect preparedEffect,
+}) {
+  final draft = preparedEffect.draft;
+  final accountKey = draft.accountName != null && draft.currencyCode != null
+      ? ImportScenarioKey.account(draft.accountName!, draft.currencyCode!)
+      : null;
+  final counterAccountKey =
+      draft.counterAccountName != null && draft.counterCurrencyCode != null
+      ? ImportScenarioKey.account(
+          draft.counterAccountName!,
+          draft.counterCurrencyCode!,
+        )
+      : null;
+  final categoryKey =
+      draft.categoryParentName != null && draft.categoryChildName != null
+      ? ImportScenarioKey.category(
+          draft.kind,
+          draft.categoryParentName!,
+          draft.categoryChildName!,
+        )
+      : null;
+  return ImportPreflightEffect(
+    effectKey: preparedEffect.spec.effectKey,
+    kind: draft.kind,
+    action: evaluated.action,
+    reason: evaluated.reason,
+    issues: evaluated.issues,
+    candidates: evaluated.candidates,
+    accountId: evaluated.accountId,
+    counterAccountId: evaluated.counterAccountId,
+    categoryId: evaluated.categoryId,
+    occurredAt: evaluated.occurredAt,
+    utcOffsetMinutes: evaluated.utcOffsetMinutes,
+    amountMinor: evaluated.amountMinor,
+    currencyCode: evaluated.currencyCode,
+    counterAmountMinor: evaluated.counterAmountMinor,
+    counterCurrencyCode: evaluated.counterCurrencyCode,
+    note: evaluated.note,
+    linkTransactionId: evaluated.linkTransactionId,
+    linkExpectedRevision: evaluated.linkExpectedRevision,
+    sourceIdentityHash: evaluated.sourceIdentityHash,
+    contentFingerprintHash: evaluated.contentFingerprintHash,
+    tagIdsByName: evaluated.tagIdsByName,
+    isFee: preparedEffect.spec.isFee,
+    isSplitComponent: preparedEffect.spec.isSplitComponent,
+    accountScenarioKey: accountKey,
+    counterAccountScenarioKey: counterAccountKey,
+    categoryScenarioKey: categoryKey,
+  );
+}
+
+ImportPreflightRow _assemblePreflightRow({
+  required ImportRowDraft draft,
+  required String identityHash,
+  required List<ImportPreflightEffect> effects,
+  required List<ImportRowIssue> rowIssues,
+  required Set<ImportRowSpecialKind> specialKinds,
+  String? specialDetail,
+  String? pairedRowKey,
+  String? transferLinkKey,
+  ImportTransferSide? transferSide,
+}) {
+  final action = _aggregateEffectAction(effects);
+  final issues = <ImportRowIssue>[];
+  final issueKeys = <String>{};
+  void addIssue(ImportRowIssue issue) {
+    final key = '${issue.code}|${issue.message}|${issue.field}';
+    if (issueKeys.add(key)) issues.add(issue);
+  }
+
+  for (final issue in rowIssues) {
+    addIssue(issue);
+  }
+  for (final effect in effects) {
+    for (final issue in effect.issues) {
+      addIssue(issue);
+    }
+  }
+  final candidates = <ImportSimilarCandidate>[];
+  final candidateIds = <String>{};
+  for (final effect in effects) {
+    for (final candidate in effect.candidates) {
+      if (candidateIds.add(candidate.transactionId)) candidates.add(candidate);
+    }
+  }
+  final resolvedSpecials = {...specialKinds};
+  if (issues.any((issue) => issue.code == 'source_identity_conflict')) {
+    resolvedSpecials.add(ImportRowSpecialKind.sourceIdentityConflict);
+  }
+  final primary = effects.first;
+  final detail =
+      specialDetail ??
+      (effects.length > 1
+          ? '将生成 ${effects.length} 条关联交易：'
+                '${effects.map((effect) => '${effect.effectKey}（${effect.kind.name} ${effect.amountMinor ?? '?'}）').join('、')}'
+          : null);
+  return ImportPreflightRow(
+    rowKey: draft.rowKey,
+    recordIndex: draft.recordIndex,
+    startLine: draft.startLine,
+    sourceSummary: _sourceSummary(draft),
+    action: action,
+    reason: primary.reason,
+    issues: issues,
+    candidates: candidates,
+    accountId: primary.accountId,
+    counterAccountId: primary.counterAccountId,
+    categoryId: primary.categoryId,
+    occurredAt: primary.occurredAt,
+    utcOffsetMinutes: primary.utcOffsetMinutes,
+    amountMinor: primary.amountMinor,
+    currencyCode: primary.currencyCode,
+    counterAmountMinor: primary.counterAmountMinor,
+    counterCurrencyCode: primary.counterCurrencyCode,
+    note: primary.note,
+    linkTransactionId: primary.linkTransactionId,
+    linkExpectedRevision: primary.linkExpectedRevision,
+    sourceIdentityHash: identityHash,
+    effectKey: primary.effectKey,
+    contentFingerprintHash: primary.contentFingerprintHash,
+    tagIdsByName: primary.tagIdsByName,
+    effects: effects,
+    specialKinds: resolvedSpecials,
+    specialDetail: detail,
+    transferLinkKey: transferLinkKey ?? draft.transferLinkKey,
+    transferSide: transferSide ?? draft.transferSide,
+    pairedRowKey: pairedRowKey,
+  );
+}
+
+ImportRowAction _aggregateEffectAction(List<ImportPreflightEffect> effects) {
+  if (effects.isEmpty) return ImportRowAction.excluded;
+  if (effects.any((effect) => effect.action == ImportRowAction.blocked)) {
+    return ImportRowAction.blocked;
+  }
+  if (effects.any((effect) => effect.action == ImportRowAction.needsDecision)) {
+    return ImportRowAction.needsDecision;
+  }
+  if (effects.any((effect) => effect.action == ImportRowAction.readyCreate)) {
+    return ImportRowAction.readyCreate;
+  }
+  if (effects.any((effect) => effect.action == ImportRowAction.readyLink)) {
+    return ImportRowAction.readyLink;
+  }
+  if (effects.every(
+    (effect) => effect.action == ImportRowAction.definiteDuplicate,
+  )) {
+    return ImportRowAction.definiteDuplicate;
+  }
+  return ImportRowAction.excluded;
 }
 
 Future<ImportPreflightRow> _evaluateRow({
@@ -1076,8 +2220,15 @@ Future<ImportPreflightRow> _evaluateRow({
       primaryAccount != null &&
       counterAccount != null &&
       draft.kind == ImportRowKind.transfer) {
-    if (draft.counterCurrencyCode != null &&
-        draft.currencyCode == draft.counterCurrencyCode &&
+    if (draft.counterCurrencyCode == null || draft.counterAmountMinor == null) {
+      issues.add(
+        const ImportRowIssue(
+          code: 'cross_currency_amount_required',
+          message: '转账必须具备双方明确金额与币种；跨币种时不得用当前汇率猜算。',
+          field: 'counterAmount',
+        ),
+      );
+    } else if (draft.currencyCode == draft.counterCurrencyCode &&
         draft.amountMinor != draft.counterAmountMinor) {
       issues.add(
         const ImportRowIssue(
@@ -1270,7 +2421,7 @@ Future<ImportPreflightRow> _evaluateRow({
   }
 
   if (rowCandidates.isNotEmpty) {
-    final decision = mapping.duplicateDecisions[draft.rowKey];
+    final decision = mapping.duplicateDecisions[context.decisionKey];
     if (decision == null) {
       issues.add(
         const ImportRowIssue(
@@ -1364,7 +2515,7 @@ Future<ImportPreflightRow> _evaluateRow({
         tagIdsByName: tagIdsByName,
       );
     }
-  } else if (mapping.duplicateDecisions[draft.rowKey]?.action ==
+  } else if (mapping.duplicateDecisions[context.decisionKey]?.action ==
       ImportDuplicateAction.linkExisting) {
     issues.add(
       const ImportRowIssue(
@@ -1576,7 +2727,8 @@ Future<_ResolvedAccount?> _resolveAccount({
       .toList();
   if (matches.length == 1 &&
       !matches.single.details.isHidden &&
-      matches.single.details.currencyCode == currency) {
+      matches.single.details.currencyCode == currency &&
+      !draft.requiresExplicitAccountMapping) {
     final account = matches.single;
     evidence.add('account:${account.id}:${account.metadata.revision}');
     return _ResolvedAccount(
@@ -1588,7 +2740,9 @@ Future<_ResolvedAccount?> _resolveAccount({
     );
   }
   final String message;
-  if (matches.any((account) => account.details.isHidden)) {
+  if (draft.requiresExplicitAccountMapping) {
+    message = '官方账单账户必须在映射步骤显式映射到本地独立叶子账户；系统不会按名称猜测或自动创建。';
+  } else if (matches.any((account) => account.details.isHidden)) {
     message = '同名账户已隐藏，不能作为新目标。';
   } else if (matches.length > 1) {
     message = '存在重名账户，必须人工选择。';
@@ -2081,51 +3235,53 @@ Future<void> _validateAggregateBalances({
   final deltas = <String, BigInt>{};
   final newOpening = <String, ImportNewAccountSpec>{};
   final labels = <String, String>{};
-  final drafts = {for (final draft in document.rows) draft.rowKey: draft};
   for (final row in rows.where(
     (row) => row.action == ImportRowAction.readyCreate,
   )) {
-    final draft = drafts[row.rowKey];
-    if (draft == null) continue;
-    final primaryKey = ImportScenarioKey.account(
-      draft.accountName!,
-      draft.currencyCode!,
-    );
-    final primary = row.accountId ?? 'new:$primaryKey';
-    if (row.accountId == null) {
-      final spec = mapping.newAccounts[primaryKey];
-      if (spec == null) continue;
-      newOpening[primary] ??= spec;
-      labels[primary] = spec.name;
-    } else {
-      labels[primary] =
-          state.account(row.accountId!)?.details.name ?? row.accountId!;
-    }
-    final amount = BigInt.from(row.amountMinor ?? 0);
-    if (draft.kind == ImportRowKind.income) {
-      deltas[primary] = (deltas[primary] ?? BigInt.zero) + amount;
-    } else {
-      deltas[primary] = (deltas[primary] ?? BigInt.zero) - amount;
-    }
-    if (draft.kind == ImportRowKind.transfer) {
-      final counterKey = ImportScenarioKey.account(
-        draft.counterAccountName!,
-        draft.counterCurrencyCode!,
-      );
-      final counter = row.counterAccountId ?? 'new:$counterKey';
-      if (row.counterAccountId == null) {
-        final spec = mapping.newAccounts[counterKey];
-        if (spec == null) continue;
-        newOpening[counter] ??= spec;
-        labels[counter] = spec.name;
-      } else {
-        labels[counter] =
-            state.account(row.counterAccountId!)?.details.name ??
-            row.counterAccountId!;
+    for (final effect in row.effectiveEffects) {
+      if (effect.action != ImportRowAction.readyCreate ||
+          !effect.primaryInGroup ||
+          !_isLogicalKind(effect.kind) ||
+          effect.amountMinor == null) {
+        continue;
       }
-      deltas[counter] =
-          (deltas[counter] ?? BigInt.zero) +
-          BigInt.from(row.counterAmountMinor ?? 0);
+      final primaryKey = effect.accountScenarioKey;
+      final String primary;
+      if (effect.accountId != null) {
+        primary = effect.accountId!;
+        labels[primary] = state.account(primary)?.details.name ?? primary;
+      } else {
+        if (primaryKey == null) continue;
+        final spec = mapping.newAccounts[primaryKey];
+        if (spec == null) continue;
+        primary = 'new:$primaryKey';
+        newOpening[primary] ??= spec;
+        labels[primary] = spec.name;
+      }
+      final amount = BigInt.from(effect.amountMinor!);
+      if (effect.kind == ImportRowKind.income) {
+        deltas[primary] = (deltas[primary] ?? BigInt.zero) + amount;
+      } else {
+        deltas[primary] = (deltas[primary] ?? BigInt.zero) - amount;
+      }
+      if (effect.kind == ImportRowKind.transfer) {
+        final counterKey = effect.counterAccountScenarioKey;
+        final String? counter;
+        if (effect.counterAccountId != null) {
+          counter = effect.counterAccountId!;
+          labels[counter] = state.account(counter)?.details.name ?? counter;
+        } else {
+          if (counterKey == null) continue;
+          final spec = mapping.newAccounts[counterKey];
+          if (spec == null) continue;
+          counter = 'new:$counterKey';
+          newOpening[counter] ??= spec;
+          labels[counter] = spec.name;
+        }
+        deltas[counter] =
+            (deltas[counter] ?? BigInt.zero) +
+            BigInt.from(effect.counterAmountMinor ?? 0);
+      }
     }
   }
   final accountIds = {...deltas.keys, ...newOpening.keys};
@@ -2263,6 +3419,22 @@ String _planToken({
             'revision': entry.value.expectedRevision,
           },
       },
+      'transferCounterAccounts': mapping.transferCounterAccountMappings,
+      'transferPairs': {
+        for (final entry in mapping.transferPairDecisions.entries)
+          entry.key: {
+            'partner': entry.value.partnerRowKey,
+            'side': entry.value.currentSide.name,
+          },
+      },
+      'paymentSplits': {
+        for (final entry in mapping.paymentSplitDecisions.entries)
+          entry.key: [
+            for (final component in entry.value.components)
+              {'account': component.accountId, 'amount': component.amountMinor},
+          ],
+      },
+      'feeAmounts': mapping.feeAmountDecisions,
       'excluded': mapping.excludedRowKeys.toList()..sort(),
       'timezone': mapping.timezoneOverride,
       'batchTimezone': resolveImportBatchTimezone(document, mapping),
@@ -2289,6 +3461,31 @@ String _planToken({
           'linkRevision': row.linkExpectedRevision,
           'tags': row.tagIdsByName,
           'issues': [for (final issue in row.issues) issue.code],
+          'effects': [
+            for (final effect in row.effectiveEffects)
+              {
+                'effect': effect.effectKey,
+                'kind': effect.kind.name,
+                'action': effect.action.name,
+                'account': effect.accountId,
+                'counter': effect.counterAccountId,
+                'category': effect.categoryId,
+                'at': effect.occurredAt,
+                'offset': effect.utcOffsetMinutes,
+                'amount': effect.amountMinor,
+                'currency': effect.currencyCode,
+                'counterAmount': effect.counterAmountMinor,
+                'counterCurrency': effect.counterCurrencyCode,
+                'identity': effect.sourceIdentityHash,
+                'fingerprint': effect.contentFingerprintHash,
+                'link': effect.linkTransactionId,
+                'linkRevision': effect.linkExpectedRevision,
+                'tags': effect.tagIdsByName,
+                'group': effect.transactionGroupKey,
+                'primary': effect.primaryInGroup,
+                'issues': [for (final issue in effect.issues) issue.code],
+              },
+          ],
         },
     ],
     [for (final issue in globalIssues) issue.code],

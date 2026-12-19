@@ -209,16 +209,24 @@ final class ImportService {
         command.batchId,
         includeDeleted: true,
       );
+      final createdIds = [
+        for (final link in links)
+          if (link.createdTransaction) link.transactionId,
+      ];
+      final createdIdSet = createdIds.toSet();
+      final linkedIds = <String>[];
+      final seenLinkedIds = <String>{};
+      for (final link in links) {
+        if (!link.createdTransaction &&
+            !createdIdSet.contains(link.transactionId) &&
+            seenLinkedIds.add(link.transactionId)) {
+          linkedIds.add(link.transactionId);
+        }
+      }
       return ImportCommitResult(
         batch: existing,
-        createdTransactionIds: [
-          for (final link in links)
-            if (link.createdTransaction) link.transactionId,
-        ],
-        linkedTransactionIds: [
-          for (final link in links)
-            if (!link.createdTransaction) link.transactionId,
-        ],
+        createdTransactionIds: createdIds,
+        linkedTransactionIds: linkedIds,
         skippedSourceRows: existing.skippedSourceRowCount,
         excludedSourceRows: existing.excludedSourceRowCount,
         alreadyCommitted: true,
@@ -242,18 +250,42 @@ final class ImportService {
       );
     }
     final drafts = {for (final draft in document.rows) draft.rowKey: draft};
-    final readyCreate = report.rows
-        .where((row) => row.action == ImportRowAction.readyCreate)
-        .toList();
-    final readyLink = report.rows
-        .where((row) => row.action == ImportRowAction.readyLink)
-        .toList();
-    final createdTransactions = readyCreate.length;
-    final linkedTransactions = readyLink.length;
+    final readyCreateEffects = <_ImportEffectWork>[
+      for (final row in report.rows)
+        if (row.action == ImportRowAction.readyCreate)
+          for (final effect in row.effectiveEffects)
+            if (effect.action == ImportRowAction.readyCreate)
+              _ImportEffectWork(row: row, effect: effect),
+    ];
+    final readyLinkEffects = <_ImportEffectWork>[
+      for (final row in report.rows)
+        if (row.action == ImportRowAction.readyLink ||
+            row.action == ImportRowAction.readyCreate)
+          for (final effect in row.effectiveEffects)
+            if (effect.action == ImportRowAction.readyLink)
+              _ImportEffectWork(row: row, effect: effect),
+    ];
+    final createdGroups = <String>{};
+    for (final work in readyCreateEffects) {
+      if (!work.effect.primaryInGroup) continue;
+      createdGroups.add(_effectGroupKey(work));
+    }
+    final createdTransactions = createdGroups.length;
+    final linkedTransactions = {
+      for (final work in readyLinkEffects) work.effect.linkTransactionId!,
+    }.length;
     final skipped = report.summary.definiteDuplicates;
     final excluded = report.summary.excluded;
-    if (createdTransactions + linkedTransactions + skipped + excluded !=
-        document.rows.length) {
+    final accountedRows = report.rows
+        .where(
+          (row) =>
+              row.action == ImportRowAction.readyCreate ||
+              row.action == ImportRowAction.readyLink ||
+              row.action == ImportRowAction.definiteDuplicate ||
+              row.action == ImportRowAction.excluded,
+        )
+        .length;
+    if (accountedRows != document.rows.length) {
       throw const IntegrityFailure('导入预检动作计数与来源行数不一致。');
     }
     final normalizedDisplayName = document.displayName
@@ -300,8 +332,7 @@ final class ImportService {
     final stamp = await _prepareImportStamp(tx, report);
     final createdAccountIds = <String, String>{};
     for (final key in _usedNewAccountKeys(
-      readyCreate,
-      drafts,
+      readyCreateEffects,
       command.mapping,
     )) {
       final spec = command.mapping.newAccounts[key]!;
@@ -329,8 +360,7 @@ final class ImportService {
 
     final createdCategoryIds = <String, String>{};
     final usedCategories = _usedNewCategoryKeys(
-      readyCreate,
-      drafts,
+      readyCreateEffects,
       command.mapping,
     );
     final parentFirst = [
@@ -369,7 +399,11 @@ final class ImportService {
     }
 
     final createdTagIds = <String, String>{};
-    final usedTagKeys = _usedNewTagKeys(readyCreate, drafts, command.mapping);
+    final usedTagKeys = _usedNewTagKeys(
+      readyCreateEffects,
+      drafts,
+      command.mapping,
+    );
     for (final key in usedTagKeys.toList()..sort()) {
       final name = command.mapping.newTags[key]!;
       createdTagIds[key] = await createTagInTransaction(
@@ -408,64 +442,73 @@ final class ImportService {
 
     final createdIds = <String>[];
     final linkedIds = <String>[];
+    final seenLinkedIds = <String>{};
     final delta = <String, BigInt>{};
     final policy = await loadTransactionEditScopePolicy(tx);
-    for (final row in readyCreate) {
-      final draft = drafts[row.rowKey]!;
-      final accountKey = ImportScenarioKey.account(
-        draft.accountName!,
-        draft.currencyCode!,
+    final groups = <String, List<_ImportEffectWork>>{};
+    for (final work in readyCreateEffects) {
+      groups.putIfAbsent(_effectGroupKey(work), () => []).add(work);
+    }
+    for (final entry in groups.entries) {
+      final works = entry.value;
+      final primaryWork = works.firstWhere(
+        (work) => work.effect.primaryInGroup,
+        orElse: () => works.first,
       );
-      final accountId = row.accountId ?? createdAccountIds[accountKey];
+      final effect = primaryWork.effect;
+      final draft = drafts[primaryWork.row.rowKey]!;
+      final accountKey = effect.accountScenarioKey;
+      final accountId =
+          effect.accountId ??
+          (accountKey == null ? null : createdAccountIds[accountKey]);
       if (accountId == null) {
         throw const IntegrityFailure('导入交易缺少已解析账户。');
       }
       String? counterAccountId;
-      if (draft.kind == ImportRowKind.transfer) {
-        final counterKey = ImportScenarioKey.account(
-          draft.counterAccountName!,
-          draft.counterCurrencyCode!,
-        );
+      if (effect.kind == ImportRowKind.transfer) {
+        final counterKey = effect.counterAccountScenarioKey;
         counterAccountId =
-            row.counterAccountId ?? createdAccountIds[counterKey];
+            effect.counterAccountId ??
+            (counterKey == null ? null : createdAccountIds[counterKey]);
         if (counterAccountId == null) {
           throw const IntegrityFailure('导入转账缺少已解析对方账户。');
         }
       }
-      final categoryKey = ImportScenarioKey.category(
-        draft.kind,
-        draft.categoryParentName!,
-        draft.categoryChildName!,
-      );
-      final categoryId = row.categoryId ?? createdCategoryIds[categoryKey];
+      final categoryKey = effect.categoryScenarioKey;
+      final categoryId =
+          effect.categoryId ??
+          (categoryKey == null ? null : createdCategoryIds[categoryKey]);
       if (categoryId == null) {
         throw const IntegrityFailure('导入交易缺少已解析分类。');
       }
       final tagIds = <String>{};
-      for (final tagName in draft.tagNames) {
-        final key = ImportScenarioKey.tag(tagName);
-        final tagId = row.tagIdsByName[key] ?? createdTagIds[key];
-        if (tagId == null) {
-          throw const IntegrityFailure('导入交易缺少已解析标签。');
+      for (final work in works) {
+        final workDraft = drafts[work.row.rowKey]!;
+        for (final tagName in workDraft.tagNames) {
+          final key = ImportScenarioKey.tag(tagName);
+          final tagId = work.effect.tagIdsByName[key] ?? createdTagIds[key];
+          if (tagId == null) {
+            throw const IntegrityFailure('导入交易缺少已解析标签。');
+          }
+          tagIds.add(tagId);
         }
-        tagIds.add(tagId);
       }
       final details = TransactionDetails(
-        kind: _transactionKind(draft.kind),
+        kind: _transactionKind(effect.kind),
         accountId: accountId,
-        currencyCode: draft.currencyCode!,
-        amountMinor: draft.amountMinor!,
+        currencyCode: effect.currencyCode!,
+        amountMinor: effect.amountMinor!,
         counterAccountId: counterAccountId,
-        counterCurrencyCode: draft.kind == ImportRowKind.transfer
-            ? draft.counterCurrencyCode
+        counterCurrencyCode: effect.kind == ImportRowKind.transfer
+            ? effect.counterCurrencyCode
             : null,
-        counterAmountMinor: draft.kind == ImportRowKind.transfer
-            ? draft.counterAmountMinor
+        counterAmountMinor: effect.kind == ImportRowKind.transfer
+            ? effect.counterAmountMinor
             : null,
         categoryId: categoryId,
-        occurredAt: row.occurredAt!,
-        utcOffsetMinutes: row.utcOffsetMinutes!,
-        note: draft.note,
+        occurredAt: effect.occurredAt!,
+        utcOffsetMinutes: effect.utcOffsetMinutes!,
+        note: effect.note ?? draft.note,
       );
       await validateTransactionInTransaction(tx, details);
       if (tagIds.isNotEmpty) {
@@ -506,33 +549,38 @@ final class ImportService {
         counterCurrencyCode: details.counterCurrencyCode,
         counterAmountMinor: details.counterAmountMinor,
       );
-      await tx.insertImportLink(
-        TransactionImportLink(
-          metadata: RowMetadata(
-            id: ids.generate().value,
-            createdAt: stamp.timeMs,
-            updatedAt: stamp.timeMs,
-            revision: 1,
+      for (var index = 0; index < works.length; index++) {
+        final work = works[index];
+        await tx.insertImportLink(
+          TransactionImportLink(
+            metadata: RowMetadata(
+              id: ids.generate().value,
+              createdAt: stamp.timeMs,
+              updatedAt: stamp.timeMs,
+              revision: 1,
+            ),
+            batchId: batch.id,
+            transactionId: transactionId,
+            sourceIdentityHash: work.effect.sourceIdentityHash!,
+            effectKey: work.effect.effectKey,
+            contentFingerprintHash:
+                work.effect.contentFingerprintHash ?? fingerprint,
+            createdTransaction: index == 0,
           ),
-          batchId: batch.id,
-          transactionId: transactionId,
-          sourceIdentityHash: row.sourceIdentityHash!,
-          effectKey: row.effectKey!,
-          contentFingerprintHash: fingerprint,
-          createdTransaction: true,
-        ),
-        stamp,
-      );
+          stamp,
+        );
+      }
       addContributionDelta(delta, null, next);
       createdIds.add(transactionId);
     }
 
-    for (final row in readyLink) {
-      final target = await tx.transaction(row.linkTransactionId!);
+    for (final work in readyLinkEffects) {
+      final effect = work.effect;
+      final target = await tx.transaction(effect.linkTransactionId!);
       if (target == null || target.metadata.isDeleted) {
         throw const ImportPreviewStale('预检后相似交易已被删除，整批未写入，请重新预检。');
       }
-      if (target.metadata.revision != row.linkExpectedRevision) {
+      if (target.metadata.revision != effect.linkExpectedRevision) {
         throw const ImportPreviewStale('预检后相似交易 revision 已变化，整批未写入，请重新预检。');
       }
       await requireTransactionEditable(tx, policy, target.details);
@@ -546,14 +594,14 @@ final class ImportService {
           ),
           batchId: batch.id,
           transactionId: target.id,
-          sourceIdentityHash: row.sourceIdentityHash!,
-          effectKey: row.effectKey!,
-          contentFingerprintHash: row.contentFingerprintHash!,
+          sourceIdentityHash: effect.sourceIdentityHash!,
+          effectKey: effect.effectKey,
+          contentFingerprintHash: effect.contentFingerprintHash!,
           createdTransaction: false,
         ),
         stamp,
       );
-      linkedIds.add(target.id);
+      if (seenLinkedIds.add(target.id)) linkedIds.add(target.id);
     }
 
     final balances = await computeFinalBalances(tx, delta);
@@ -582,15 +630,21 @@ final class ImportService {
           row.action != ImportRowAction.readyLink) {
         continue;
       }
-      if (row.accountId != null) accountIds.add(row.accountId!);
-      if (row.counterAccountId != null) {
-        accountIds.add(row.counterAccountId!);
-      }
-      if (row.categoryId != null) categoryIds.add(row.categoryId!);
-      tagIds.addAll(row.tagIdsByName.values);
-      if (row.linkTransactionId != null) {
-        final target = await tx.transaction(row.linkTransactionId!);
-        if (target != null) existing.add(target.metadata);
+      for (final effect in row.effectiveEffects) {
+        if (effect.action != ImportRowAction.readyCreate &&
+            effect.action != ImportRowAction.readyLink) {
+          continue;
+        }
+        if (effect.accountId != null) accountIds.add(effect.accountId!);
+        if (effect.counterAccountId != null) {
+          accountIds.add(effect.counterAccountId!);
+        }
+        if (effect.categoryId != null) categoryIds.add(effect.categoryId!);
+        tagIds.addAll(effect.tagIdsByName.values);
+        if (effect.linkTransactionId != null) {
+          final target = await tx.transaction(effect.linkTransactionId!);
+          if (target != null) existing.add(target.metadata);
+        }
       }
     }
     for (final id in accountIds) {
@@ -631,38 +685,81 @@ final class ImportService {
       throw const ReferenceNotFound('导入批次不存在。', field: 'batch');
     }
     final links = await tx.importLinksForBatch(batchId, includeDeleted: true);
+    final createdByBatchIds = {
+      for (final link in links)
+        if (link.createdTransaction) link.transactionId,
+    };
+    final uniqueTransactionIds = {for (final link in links) link.transactionId};
+    final transactionsById = {
+      for (final transaction in await tx.transactionsByIds(
+        uniqueTransactionIds,
+      ))
+        transaction.id: transaction,
+    };
+    final tagsById = {
+      for (final tag in await tx.tags(includeDeleted: true)) tag.id: tag,
+    };
+    final tagsByTransaction = <String, List<String>>{};
+    if (uniqueTransactionIds.isNotEmpty) {
+      for (final relation in await tx.transactionTagLinksForTransactions(
+        uniqueTransactionIds,
+      )) {
+        final tag = tagsById[relation.tagId];
+        if (tag == null || tag.metadata.isDeleted) continue;
+        (tagsByTransaction[relation.ownerId] ??= []).add(tag.details.name);
+      }
+    }
+    final liveCreatedIds = [
+      for (final id in uniqueTransactionIds)
+        if (createdByBatchIds.contains(id) &&
+            transactionsById[id] != null &&
+            !transactionsById[id]!.metadata.isDeleted)
+          id,
+    ];
+    final attachmentsByTransaction = <String, List<Attachment>>{};
+    final linksByTransaction = <String, List<TransactionImportLink>>{};
+    final accountsById = <String, Account>{};
+    if (liveCreatedIds.isNotEmpty) {
+      for (final attachment in await tx.attachmentsForTransactions(
+        liveCreatedIds,
+      )) {
+        (attachmentsByTransaction[attachment.transactionId] ??= []).add(
+          attachment,
+        );
+      }
+      for (final link in await tx.importLinksForTransactions(liveCreatedIds)) {
+        (linksByTransaction[link.transactionId] ??= []).add(link);
+      }
+      for (final account in await tx.accounts(includeDeleted: true)) {
+        accountsById[account.id] = account;
+      }
+    }
     final blockers = <String>[];
     if (batch.status == ImportBatchStatus.reverted) {
       blockers.add('该批次已撤销，无需重复操作。');
     }
     final policy = await loadTransactionEditScopePolicy(tx);
     final items = <ImportBatchTransactionPreview>[];
+    final checkedCreatedTransactions = <String>{};
     for (final link in links) {
-      final transaction = await tx.transaction(link.transactionId);
+      final createdByBatch = createdByBatchIds.contains(link.transactionId);
+      final transaction = transactionsById[link.transactionId];
       final live = transaction != null && !transaction.metadata.isDeleted;
-      final tags = <String>[];
-      if (transaction != null && !transaction.metadata.isDeleted) {
-        for (final tagId in await tx.transactionTagIds(transaction.id)) {
-          tags.add((await tx.tag(tagId))?.details.name ?? tagId);
-        }
-      }
-      final attachments =
-          transaction != null &&
-              !transaction.metadata.isDeleted &&
-              link.createdTransaction
-          ? await tx.attachments(transactionId: transaction.id)
+      final tags = live
+          ? tagsByTransaction[transaction.id] ?? const <String>[]
+          : const <String>[];
+      final attachments = live && createdByBatch
+          ? attachmentsByTransaction[transaction.id] ?? const <Attachment>[]
           : const <Attachment>[];
-      final allLinks =
-          transaction != null &&
-              !transaction.metadata.isDeleted &&
-              link.createdTransaction
-          ? await tx.importLinksForTransaction(transaction.id)
+      final allLinks = live && createdByBatch
+          ? linksByTransaction[transaction.id] ??
+                const <TransactionImportLink>[]
           : const <TransactionImportLink>[];
       final otherLinks = allLinks
           .where((candidate) => candidate.batchId != batch.id)
           .length;
       final modified =
-          link.createdTransaction && live && transaction.metadata.revision > 1;
+          createdByBatch && live && transaction.metadata.revision > 1;
       items.add(
         ImportBatchTransactionPreview(
           link: link,
@@ -671,11 +768,13 @@ final class ImportService {
           liveAttachmentCount: attachments.length,
           otherBatchLinkCount: otherLinks,
           manuallyModified: modified,
+          createdByBatch: createdByBatch,
         ),
       );
-      if (link.createdTransaction &&
+      if (createdByBatch &&
           live &&
-          batch.status == ImportBatchStatus.committed) {
+          batch.status == ImportBatchStatus.committed &&
+          checkedCreatedTransactions.add(transaction.id)) {
         if (attachments.isNotEmpty) {
           blockers.add(
             '交易 ${transaction.id} 仍有 ${attachments.length} 个存活附件，不能整批撤销。',
@@ -690,7 +789,7 @@ final class ImportService {
             transaction.details.counterAccountId!,
         };
         final accounts = <Account?>[
-          for (final id in accountIds) await tx.account(id),
+          for (final id in accountIds) accountsById[id],
         ];
         if (!policy.allows(transaction.details, accounts)) {
           blockers.add(
@@ -727,6 +826,44 @@ final class ImportService {
       throw const RevisionConflict('导入批次在预览后已变化，请重新预览撤销。');
     }
     final links = await tx.importLinksForBatch(command.batchId);
+    final createdByBatchIds = {
+      for (final link in links)
+        if (link.createdTransaction) link.transactionId,
+    };
+    final transactionsById = {
+      for (final transaction in await tx.transactionsByIds(createdByBatchIds))
+        transaction.id: transaction,
+    };
+    final liveCreatedIds = [
+      for (final id in createdByBatchIds)
+        if (transactionsById[id] != null &&
+            !transactionsById[id]!.metadata.isDeleted)
+          id,
+    ];
+    final attachmentsByTransaction = <String, List<Attachment>>{};
+    final linksByTransaction = <String, List<TransactionImportLink>>{};
+    final tagLinksByTransaction = <String, List<TagRelation>>{};
+    final accountsById = <String, Account>{};
+    if (liveCreatedIds.isNotEmpty) {
+      for (final attachment in await tx.attachmentsForTransactions(
+        liveCreatedIds,
+      )) {
+        (attachmentsByTransaction[attachment.transactionId] ??= []).add(
+          attachment,
+        );
+      }
+      for (final link in await tx.importLinksForTransactions(liveCreatedIds)) {
+        (linksByTransaction[link.transactionId] ??= []).add(link);
+      }
+      for (final relation in await tx.transactionTagLinksForTransactions(
+        liveCreatedIds,
+      )) {
+        (tagLinksByTransaction[relation.ownerId] ??= []).add(relation);
+      }
+      for (final account in await tx.accounts(includeDeleted: true)) {
+        accountsById[account.id] = account;
+      }
+    }
     final blockers = <String>[];
     String? scopeError;
     final policy = await loadTransactionEditScopePolicy(tx);
@@ -735,25 +872,29 @@ final class ImportService {
       ...links.map((link) => link.metadata),
     ];
     final delta = <String, BigInt>{};
-    final toDelete = <(LogicalTransaction, List<RowMetadata>)>[];
+    final toDelete = <(LogicalTransaction, List<TagRelation>)>[];
+    final seenCreatedTransactions = <String>{};
     for (final link in links) {
-      final target = await tx.transaction(link.transactionId);
-      if (!link.createdTransaction) continue;
+      final target = transactionsById[link.transactionId];
+      if (!createdByBatchIds.contains(link.transactionId)) continue;
+      if (!seenCreatedTransactions.add(link.transactionId)) continue;
       if (target == null || target.metadata.isDeleted) continue;
-      final attachments = await tx.attachments(transactionId: target.id);
+      final attachments =
+          attachmentsByTransaction[target.id] ?? const <Attachment>[];
       if (attachments.isNotEmpty) {
         blockers.add('交易 ${target.id} 仍有 ${attachments.length} 个存活附件，不能整批撤销。');
       }
-      final others = (await tx.importLinksForTransaction(target.id))
-          .where((candidate) => candidate.batchId != batch.id)
-          .toList();
+      final others =
+          (linksByTransaction[target.id] ?? const <TransactionImportLink>[])
+              .where((candidate) => candidate.batchId != batch.id)
+              .toList();
       if (others.isNotEmpty) {
         blockers.add('交易 ${target.id} 已被后续批次再次链接，不能整批撤销。');
       }
       if (!policy.allows(target.details, <Account?>[
-        await tx.account(target.details.accountId),
+        accountsById[target.details.accountId],
         if (target.details.counterAccountId != null)
-          await tx.account(target.details.counterAccountId!),
+          accountsById[target.details.counterAccountId!],
       ])) {
         scopeError ??=
             '交易 ${target.id} 超出本地可编辑范围“${policy.scope.label}”，整批撤销未执行。';
@@ -764,10 +905,10 @@ final class ImportService {
           '交易 ${target.id} 的 revision 已变化（当前 ${target.metadata.revision}），请重新预览撤销。',
         );
       }
-      final tags = await tx.transactionTagRelations(target.id);
+      final tags = tagLinksByTransaction[target.id] ?? const <TagRelation>[];
       existingMetadata
         ..add(target.metadata)
-        ..addAll(tags);
+        ..addAll(tags.map((relation) => relation.metadata));
       addContributionDelta(delta, target, null);
       toDelete.add((target, tags));
     }
@@ -789,7 +930,7 @@ final class ImportService {
         stamp,
       );
       for (final relation in tags) {
-        await tx.deleteTransactionTag(relation, stamp);
+        await tx.deleteTransactionTag(relation.metadata, stamp);
       }
       deletedIds.add(target.id);
     }
@@ -812,28 +953,33 @@ final class ImportService {
   }
 }
 
+final class _ImportEffectWork {
+  const _ImportEffectWork({required this.row, required this.effect});
+
+  final ImportPreflightRow row;
+  final ImportPreflightEffect effect;
+}
+
+String _effectGroupKey(_ImportEffectWork work) =>
+    work.effect.transactionGroupKey ??
+    'effect:${work.row.rowKey}:${work.effect.effectKey}';
+
 List<String> _usedNewAccountKeys(
-  List<ImportPreflightRow> rows,
-  Map<String, ImportRowDraft> drafts,
+  List<_ImportEffectWork> works,
   ImportMapping mapping,
 ) {
   final keys = <String>{};
-  for (final row in rows) {
-    final draft = drafts[row.rowKey]!;
-    if (draft.accountName != null && draft.currencyCode != null) {
-      final key = ImportScenarioKey.account(
-        draft.accountName!,
-        draft.currencyCode!,
-      );
+  for (final work in works) {
+    final effect = work.effect;
+    if (!effect.primaryInGroup) continue;
+    if (effect.accountId == null && effect.accountScenarioKey != null) {
+      final key = effect.accountScenarioKey!;
       if (mapping.newAccounts.containsKey(key)) keys.add(key);
     }
-    if (draft.kind == ImportRowKind.transfer &&
-        draft.counterAccountName != null &&
-        draft.counterCurrencyCode != null) {
-      final key = ImportScenarioKey.account(
-        draft.counterAccountName!,
-        draft.counterCurrencyCode!,
-      );
+    if (effect.kind == ImportRowKind.transfer &&
+        effect.counterAccountId == null &&
+        effect.counterAccountScenarioKey != null) {
+      final key = effect.counterAccountScenarioKey!;
       if (mapping.newAccounts.containsKey(key)) keys.add(key);
     }
   }
@@ -841,8 +987,7 @@ List<String> _usedNewAccountKeys(
 }
 
 Set<String> _usedNewCategoryKeys(
-  List<ImportPreflightRow> rows,
-  Map<String, ImportRowDraft> drafts,
+  List<_ImportEffectWork> works,
   ImportMapping mapping,
 ) {
   final keys = <String>{};
@@ -854,33 +999,30 @@ Set<String> _usedNewCategoryKeys(
     if (parentKey != null) add(parentKey);
   }
 
-  for (final row in rows) {
-    final draft = drafts[row.rowKey]!;
-    if (draft.categoryParentName == null || draft.categoryChildName == null) {
+  for (final work in works) {
+    final effect = work.effect;
+    if (!effect.primaryInGroup ||
+        effect.categoryId != null ||
+        effect.categoryScenarioKey == null) {
       continue;
     }
-    add(
-      ImportScenarioKey.category(
-        draft.kind,
-        draft.categoryParentName!,
-        draft.categoryChildName!,
-      ),
-    );
+    add(effect.categoryScenarioKey!);
   }
   return keys;
 }
 
 Set<String> _usedNewTagKeys(
-  List<ImportPreflightRow> rows,
+  List<_ImportEffectWork> works,
   Map<String, ImportRowDraft> drafts,
   ImportMapping mapping,
 ) {
   final keys = <String>{};
-  for (final row in rows) {
-    final draft = drafts[row.rowKey]!;
+  for (final work in works) {
+    final draft = drafts[work.row.rowKey]!;
     for (final name in draft.tagNames) {
       final key = ImportScenarioKey.tag(name);
-      if (mapping.newTags.containsKey(key) && row.tagIdsByName[key] == null) {
+      if (mapping.newTags.containsKey(key) &&
+          work.effect.tagIdsByName[key] == null) {
         keys.add(key);
       }
     }
@@ -909,6 +1051,25 @@ Map<String, Object?> _commitMappingPayload(ImportMapping mapping) => {
         'revision': entry.value.expectedRevision,
       },
   },
+  'transferCounterAccountMappings': mapping.transferCounterAccountMappings,
+  'transferPairDecisions': {
+    for (final entry in mapping.transferPairDecisions.entries)
+      entry.key: {
+        'partner': entry.value.partnerRowKey,
+        'side': entry.value.currentSide.name,
+      },
+  },
+  'paymentSplitDecisions': {
+    for (final entry in mapping.paymentSplitDecisions.entries)
+      entry.key: [
+        for (final component in entry.value.components)
+          {
+            'accountId': component.accountId,
+            'amountMinor': component.amountMinor,
+          },
+      ],
+  },
+  'feeAmountDecisions': mapping.feeAmountDecisions,
 };
 
 AccountType _accountType(ImportAccountType type) => switch (type) {

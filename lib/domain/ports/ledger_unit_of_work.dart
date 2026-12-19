@@ -34,6 +34,7 @@ abstract interface class LedgerTx implements LedgerAuditPageReader {
   MutationStamp prepareMutation(Iterable<RowMetadata> existing);
   Future<bool> isEmpty();
   Future<LogicalTransaction?> transaction(String id);
+  Future<List<LogicalTransaction>> transactionsByIds(Iterable<String> ids);
   Future<List<LogicalTransaction>> findImportSimilarTransactions({
     required int startMs,
     required int endMs,
@@ -71,6 +72,9 @@ abstract interface class LedgerTx implements LedgerAuditPageReader {
   Future<OpeningTransaction?> opening(AccountId id);
   Future<BalanceProjection?> projection(AccountId id);
   Future<List<RowMetadata>> transactionTagRelations(String transactionId);
+  Future<List<TagRelation>> transactionTagLinksForTransactions(
+    Iterable<String> transactionIds,
+  );
   Future<void> deleteTransactionTag(RowMetadata relation, MutationStamp stamp);
   Future<LogicalTransaction?> transactionByOccurrence(String occurrenceId);
   Future<void> insertTransactionTag(
@@ -224,6 +228,9 @@ abstract interface class LedgerTx implements LedgerAuditPageReader {
     String? transactionId,
     bool includeDeleted = false,
   });
+  Future<List<Attachment>> attachmentsForTransactions(
+    Iterable<String> transactionIds,
+  );
   Future<List<Attachment>> attachmentsBySha256(String sha256);
   Future<void> insertAttachment(Attachment attachment, MutationStamp stamp);
   Future<void> deleteAttachment(
@@ -274,6 +281,9 @@ abstract interface class LedgerTx implements LedgerAuditPageReader {
   });
   Future<List<TransactionImportLink>> importLinksForTransaction(
     String transactionId,
+  );
+  Future<List<TransactionImportLink>> importLinksForTransactions(
+    Iterable<String> transactionIds,
   );
   Future<void> insertImportLink(
     TransactionImportLink link,

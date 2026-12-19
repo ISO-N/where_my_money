@@ -76,4 +76,32 @@ final class AttachmentDao {
         .get();
     return rows.map(readAttachment).toList();
   }
+
+  Future<List<Attachment>> listForTransactions(
+    Iterable<String> transactionIds, {
+    bool includeDeleted = false,
+  }) async {
+    _ensureActive();
+    final unique = transactionIds.toSet().toList();
+    final result = <Attachment>[];
+    const chunkSize = 400;
+    for (var offset = 0; offset < unique.length; offset += chunkSize) {
+      final end = offset + chunkSize < unique.length
+          ? offset + chunkSize
+          : unique.length;
+      final chunk = unique.sublist(offset, end);
+      final placeholders = List.filled(chunk.length, '?').join(',');
+      final where = includeDeleted ? 'WHERE' : 'WHERE deleted_at IS NULL AND';
+      final rows = await db
+          .customSelect(
+            'SELECT * FROM transaction_attachments '
+            '$where transaction_id IN ($placeholders) '
+            'ORDER BY transaction_id, sort_order, id',
+            variables: chunk.map((id) => Variable<String>(id)).toList(),
+          )
+          .get();
+      result.addAll(rows.map(readAttachment));
+    }
+    return result;
+  }
 }

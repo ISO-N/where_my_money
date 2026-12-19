@@ -18,6 +18,7 @@ final class ChineseCodecTextDecoder implements ImportTextDecoder {
     Uint8List bytes, {
     ImportTextEncoding? selectedEncoding,
   }) {
+    _rejectUnsupportedContainer(bytes);
     final hasUtf8Bom =
         bytes.length >= 3 &&
         bytes[0] == _utf8Bom[0] &&
@@ -65,6 +66,68 @@ final class ChineseCodecTextDecoder implements ImportTextDecoder {
         text: _decodeChinese(bytes, gb18030, ImportTextEncoding.gb18030),
       ),
     };
+  }
+
+  void _rejectUnsupportedContainer(Uint8List bytes) {
+    if (_startsWithAscii(bytes, '%PDF-')) {
+      throw const ImportFormatFailure(
+        '不支持 PDF 账单文件；请从微信支付或支付宝导出未加密官方 CSV 后再导入。',
+        field: 'file',
+      );
+    }
+    if (_startsWith(bytes, const [
+      0xd0,
+      0xcf,
+      0x11,
+      0xe0,
+      0xa1,
+      0xb1,
+      0x1a,
+      0xe1,
+    ])) {
+      throw const ImportFormatFailure(
+        '不支持旧版 XLS（OLE）账单文件；请导出官方未加密 CSV。',
+        field: 'file',
+      );
+    }
+    if (_startsWith(bytes, const [0x50, 0x4b, 0x03, 0x04]) ||
+        _startsWith(bytes, const [0x50, 0x4b, 0x05, 0x06]) ||
+        _startsWith(bytes, const [0x50, 0x4b, 0x07, 0x08])) {
+      throw const ImportFormatFailure(
+        '检测到 ZIP/XLSX 或加密压缩账单容器；请先解开未加密官方 CSV，系统不会绕过密码或猜测内容。',
+        field: 'file',
+      );
+    }
+    if (_startsWithAscii(bytes, 'Rar!\x1a\x07') ||
+        _startsWith(bytes, const [0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c])) {
+      throw const ImportFormatFailure(
+        '检测到压缩或加密账单容器；请导入解压后的官方明文 CSV。',
+        field: 'file',
+      );
+    }
+    if (_startsWithAscii(bytes, '-----BEGIN PGP MESSAGE-----') ||
+        _startsWithAscii(bytes, 'age-encryption.org')) {
+      throw const ImportFormatFailure(
+        '检测到加密账单文本；系统不支持密码、PGP 或 age 解密，也不会猜测内容。',
+        field: 'file',
+      );
+    }
+  }
+
+  bool _startsWith(Uint8List bytes, List<int> prefix) {
+    if (bytes.length < prefix.length) return false;
+    for (var index = 0; index < prefix.length; index++) {
+      if (bytes[index] != prefix[index]) return false;
+    }
+    return true;
+  }
+
+  bool _startsWithAscii(Uint8List bytes, String prefix) {
+    if (bytes.length < prefix.length) return false;
+    for (var index = 0; index < prefix.length; index++) {
+      if (bytes[index] != prefix.codeUnitAt(index)) return false;
+    }
+    return true;
   }
 
   String _decodeUtf8(

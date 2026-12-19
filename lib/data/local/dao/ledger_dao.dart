@@ -266,6 +266,21 @@ final class LedgerDao implements LedgerAuditPageReader {
     return rows.isEmpty ? null : readTransaction(rows.single);
   }
 
+  Future<List<domain.LogicalTransaction>> transactionsByIds(
+    Iterable<String> ids,
+  ) async {
+    final result = <domain.LogicalTransaction>[];
+    for (final chunk in _chunkIds(ids)) {
+      final placeholders = List.filled(chunk.length, '?').join(',');
+      final rows = await _rows(
+        'SELECT * FROM transactions WHERE id IN ($placeholders) ORDER BY id',
+        chunk,
+      );
+      result.addAll(rows.map(readTransaction));
+    }
+    return result;
+  }
+
   Future<import_domain.ImportPreset?> importPreset(String id) async {
     final rows = await _rows('SELECT * FROM import_presets WHERE id = ?', [id]);
     return rows.isEmpty ? null : readImportPreset(rows.single);
@@ -316,6 +331,23 @@ final class LedgerDao implements LedgerAuditPageReader {
     'WHERE transaction_id = ? AND deleted_at IS NULL ORDER BY id',
     [transactionId],
   )).map(readImportLink).toList();
+
+  Future<List<import_domain.TransactionImportLink>> importLinksForTransactions(
+    Iterable<String> transactionIds,
+  ) async {
+    final result = <import_domain.TransactionImportLink>[];
+    for (final chunk in _chunkIds(transactionIds)) {
+      final placeholders = List.filled(chunk.length, '?').join(',');
+      final rows = await _rows(
+        'SELECT * FROM transaction_import_links '
+        'WHERE deleted_at IS NULL AND transaction_id IN ($placeholders) '
+        'ORDER BY transaction_id, id',
+        chunk,
+      );
+      result.addAll(rows.map(readImportLink));
+    }
+    return result;
+  }
 
   Future<List<domain.LogicalTransaction>> findImportSimilarTransactions({
     required int startMs,
@@ -458,6 +490,31 @@ final class LedgerDao implements LedgerAuditPageReader {
         'SELECT r.tag_id FROM transaction_tags r JOIN tags g ON g.id = r.tag_id WHERE r.transaction_id = ? AND r.deleted_at IS NULL AND g.deleted_at IS NULL ORDER BY r.tag_id',
         [transactionId],
       )).map((row) => row.read<String>('tag_id')).toList();
+
+  Future<List<domain.TagRelation>> transactionTagLinksForTransactions(
+    Iterable<String> transactionIds,
+  ) async {
+    final result = <domain.TagRelation>[];
+    for (final chunk in _chunkIds(transactionIds)) {
+      final placeholders = List.filled(chunk.length, '?').join(',');
+      final rows = await _rows(
+        'SELECT * FROM transaction_tags '
+        'WHERE deleted_at IS NULL AND transaction_id IN ($placeholders) '
+        'ORDER BY transaction_id, tag_id, id',
+        chunk,
+      );
+      result.addAll(
+        rows.map(
+          (row) => domain.TagRelation(
+            ownerId: row.read<String>('transaction_id'),
+            tagId: row.read<String>('tag_id'),
+            metadata: readMetadata(row),
+          ),
+        ),
+      );
+    }
+    return result;
+  }
 
   Future<domain.Tag?> tag(String id) async {
     final rows = await _rows('SELECT * FROM tags WHERE id = ?', [id]);
@@ -714,6 +771,21 @@ final class LedgerDao implements LedgerAuditPageReader {
           variables: values.map((value) => Variable<Object>(value)).toList(),
         )
         .get();
+  }
+
+  static Iterable<List<String>> _chunkIds(
+    Iterable<String> ids, {
+    int size = 400,
+  }) sync* {
+    final unique = <String>[];
+    final seen = <String>{};
+    for (final id in ids) {
+      if (seen.add(id)) unique.add(id);
+    }
+    for (var offset = 0; offset < unique.length; offset += size) {
+      final end = offset + size < unique.length ? offset + size : unique.length;
+      yield unique.sublist(offset, end);
+    }
   }
 
   Future<domain.Account?> account(String id) async {

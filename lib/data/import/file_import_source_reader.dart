@@ -44,6 +44,27 @@ final class FileImportSourceReader implements ImportSourceReader {
         field: 'file',
       );
     }
+    final lowerName = displayName.trim().toLowerCase();
+    if (lowerName.endsWith('.pdf')) {
+      throw const ImportFormatFailure(
+        '不支持 PDF 账单文件；请导出官方未加密 CSV 后再导入。',
+        field: 'file',
+      );
+    }
+    if (lowerName.endsWith('.xlsx') || lowerName.endsWith('.xls')) {
+      throw const ImportFormatFailure(
+        '不支持 XLSX/XLS 账单文件；请导出官方未加密 CSV 后再导入。',
+        field: 'file',
+      );
+    }
+    if (lowerName.endsWith('.zip') ||
+        lowerName.endsWith('.rar') ||
+        lowerName.endsWith('.7z')) {
+      throw const ImportFormatFailure(
+        '不支持直接导入压缩或加密账单包；请先解压并使用未加密官方 CSV。',
+        field: 'file',
+      );
+    }
 
     final digestSink = _DigestSink();
     final hashSink = sha256.startChunkedConversion(digestSink);
