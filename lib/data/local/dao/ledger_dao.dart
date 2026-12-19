@@ -4,6 +4,7 @@ import '../../../core/errors/app_failure.dart';
 import '../../../core/time/ledger_calendar.dart';
 import '../../../domain/entities/account.dart' as domain;
 import '../../../domain/entities/exchange_rate.dart' as domain;
+import '../../../domain/entities/import_models.dart' as import_domain;
 import '../../../domain/value_objects/positive_rational.dart';
 import '../../../domain/entities/app_setting.dart' as domain;
 import '../../../domain/entities/category.dart' as domain;
@@ -91,6 +92,52 @@ domain.AppSetting readSetting(QueryRow row) => domain.AppSetting(
   valueJson: row.read<String>('value_json'),
   valueVersion: row.read<int>('value_version'),
 );
+
+import_domain.ImportPreset readImportPreset(QueryRow row) =>
+    import_domain.ImportPreset(
+      metadata: readMetadata(row),
+      name: row.read<String>('name'),
+      nameKey: row.read<String>('name_key'),
+      sourceFormat: row.read<String>('source_format'),
+      configVersion: row.read<int>('config_version'),
+      configJson: row.read<String>('config_json'),
+    );
+
+import_domain.ImportBatch readImportBatch(QueryRow row) =>
+    import_domain.ImportBatch(
+      metadata: readMetadata(row),
+      sourceFormat: row.read<String>('source_format'),
+      parserVersion: row.read<int>('parser_version'),
+      normalizationVersion: row.read<int>('normalization_version'),
+      sourceFileSha256: row.read<String>('source_file_sha256'),
+      sourceFileBytes: row.read<int>('source_file_bytes'),
+      sourceFileName: row.readNullable<String>('source_file_name'),
+      sourceEncoding: row.read<String>('source_encoding'),
+      sourceTimezone: row.read<String>('source_timezone'),
+      configurationJson: row.read<String>('configuration_json'),
+      status: import_domain.ImportBatchStatus.values.firstWhere(
+        (status) => status.wireName == row.read<String>('status'),
+      ),
+      sourceRowCount: row.read<int>('source_row_count'),
+      createdTransactionCount: row.read<int>('created_transaction_count'),
+      linkedExistingTransactionCount: row.read<int>(
+        'linked_existing_transaction_count',
+      ),
+      emittedTransactionCount: row.read<int>('emitted_transaction_count'),
+      skippedSourceRowCount: row.read<int>('skipped_source_row_count'),
+      excludedSourceRowCount: row.read<int>('excluded_source_row_count'),
+    );
+
+import_domain.TransactionImportLink readImportLink(QueryRow row) =>
+    import_domain.TransactionImportLink(
+      metadata: readMetadata(row),
+      batchId: row.read<String>('batch_id'),
+      transactionId: row.read<String>('transaction_id'),
+      sourceIdentityHash: row.read<String>('source_identity_hash'),
+      effectKey: row.read<String>('effect_key'),
+      contentFingerprintHash: row.read<String>('content_fingerprint_hash'),
+      createdTransaction: row.read<int>('created_transaction') == 1,
+    );
 
 domain.LogicalTransaction readTransaction(QueryRow row) =>
     domain.LogicalTransaction(
@@ -205,6 +252,73 @@ final class LedgerDao {
     final rows = await _rows('SELECT * FROM transactions WHERE id = ?', [id]);
     return rows.isEmpty ? null : readTransaction(rows.single);
   }
+
+  Future<import_domain.ImportPreset?> importPreset(String id) async {
+    final rows = await _rows('SELECT * FROM import_presets WHERE id = ?', [id]);
+    return rows.isEmpty ? null : readImportPreset(rows.single);
+  }
+
+  Future<List<import_domain.ImportPreset>> importPresets({
+    bool includeDeleted = false,
+  }) async => (await _rows(
+    'SELECT * FROM import_presets ${includeDeleted ? '' : 'WHERE deleted_at IS NULL '}ORDER BY name_key, id',
+  )).map(readImportPreset).toList();
+
+  Future<import_domain.ImportBatch?> importBatch(String id) async {
+    final rows = await _rows('SELECT * FROM import_batches WHERE id = ?', [id]);
+    return rows.isEmpty ? null : readImportBatch(rows.single);
+  }
+
+  Future<List<import_domain.ImportBatch>> importBatches({
+    bool includeDeleted = false,
+  }) async => (await _rows(
+    'SELECT * FROM import_batches ${includeDeleted ? '' : 'WHERE deleted_at IS NULL '}ORDER BY created_at DESC, id DESC',
+  )).map(readImportBatch).toList();
+
+  Future<import_domain.TransactionImportLink?> importLinkByIdentity(
+    String sourceIdentityHash,
+    String effectKey,
+  ) async {
+    final rows = await _rows(
+      'SELECT * FROM transaction_import_links '
+      'WHERE source_identity_hash = ? AND effect_key = ? AND deleted_at IS NULL',
+      [sourceIdentityHash, effectKey],
+    );
+    return rows.isEmpty ? null : readImportLink(rows.single);
+  }
+
+  Future<List<import_domain.TransactionImportLink>> importLinksForBatch(
+    String batchId, {
+    bool includeDeleted = false,
+  }) async => (await _rows(
+    'SELECT * FROM transaction_import_links WHERE batch_id = ? '
+    '${includeDeleted ? '' : 'AND deleted_at IS NULL '}ORDER BY id',
+    [batchId],
+  )).map(readImportLink).toList();
+
+  Future<List<import_domain.TransactionImportLink>> importLinksForTransaction(
+    String transactionId,
+  ) async => (await _rows(
+    'SELECT * FROM transaction_import_links '
+    'WHERE transaction_id = ? AND deleted_at IS NULL ORDER BY id',
+    [transactionId],
+  )).map(readImportLink).toList();
+
+  Future<List<domain.LogicalTransaction>> findImportSimilarTransactions({
+    required int startMs,
+    required int endMs,
+    required String kind,
+    required String accountId,
+    required String currencyCode,
+    required int amountMinor,
+  }) async => (await _rows(
+    'SELECT * FROM transactions '
+    'WHERE deleted_at IS NULL AND kind <> \'opening\' '
+    'AND occurred_at >= ? AND occurred_at < ? '
+    'AND kind = ? AND account_id = ? AND currency_code = ? '
+    'AND amount_minor = ? ORDER BY occurred_at, id',
+    [startMs, endMs, kind, accountId, currencyCode, amountMinor],
+  )).map(readTransaction).toList();
 
   Future<domain.LogicalTransaction?> transactionByOccurrence(
     String occurrenceId,

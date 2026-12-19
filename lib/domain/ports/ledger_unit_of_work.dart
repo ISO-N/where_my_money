@@ -1,6 +1,7 @@
 import '../entities/account.dart';
 import '../entities/attachment.dart';
 import '../entities/exchange_rate.dart';
+import '../entities/import_models.dart';
 import '../entities/app_setting.dart';
 import '../entities/category.dart';
 import '../entities/balance_audit.dart';
@@ -32,6 +33,14 @@ abstract interface class LedgerTx {
   MutationStamp prepareMutation(Iterable<RowMetadata> existing);
   Future<bool> isEmpty();
   Future<LogicalTransaction?> transaction(String id);
+  Future<List<LogicalTransaction>> findImportSimilarTransactions({
+    required int startMs,
+    required int endMs,
+    required String kind,
+    required String accountId,
+    required String currencyCode,
+    required int amountMinor,
+  });
   Future<List<LogicalTransaction>> liveTransactionsTouchingAccount(
     AccountId accountId,
   );
@@ -223,6 +232,54 @@ abstract interface class LedgerTx {
   );
   Future<void> markAttachmentPurged(
     Attachment attachment,
+    Revision expected,
+    MutationStamp stamp,
+  );
+
+  Future<ImportPreset?> importPreset(String id);
+  Future<List<ImportPreset>> importPresets({bool includeDeleted = false});
+  Future<void> insertImportPreset(ImportPreset preset, MutationStamp stamp);
+  Future<void> updateImportPreset(
+    ImportPreset old,
+    String name,
+    String nameKey,
+    String sourceFormat,
+    int configVersion,
+    String configJson,
+    Revision expected,
+    MutationStamp stamp,
+  );
+  Future<void> deleteImportPreset(
+    ImportPreset preset,
+    Revision expected,
+    MutationStamp stamp,
+  );
+  Future<ImportBatch?> importBatch(String id);
+  Future<List<ImportBatch>> importBatches({bool includeDeleted = false});
+  Future<void> insertImportBatch(ImportBatch batch, MutationStamp stamp);
+  Future<void> updateImportBatchStatus(
+    ImportBatch old,
+    ImportBatchStatus status,
+    Revision expected,
+    MutationStamp stamp,
+  );
+  Future<TransactionImportLink?> importLinkByIdentity(
+    String sourceIdentityHash,
+    String effectKey,
+  );
+  Future<List<TransactionImportLink>> importLinksForBatch(
+    String batchId, {
+    bool includeDeleted = false,
+  });
+  Future<List<TransactionImportLink>> importLinksForTransaction(
+    String transactionId,
+  );
+  Future<void> insertImportLink(
+    TransactionImportLink link,
+    MutationStamp stamp,
+  );
+  Future<void> deleteImportLink(
+    TransactionImportLink link,
     Revision expected,
     MutationStamp stamp,
   );

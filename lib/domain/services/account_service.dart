@@ -152,6 +152,9 @@ final class AccountService {
         );
       }
       final relations = await tx.transactionTagRelations(opening.metadata.id);
+      final importLinks = await tx.importLinksForTransaction(
+        opening.metadata.id,
+      );
       final openingAttachments = await tx.attachments(
         transactionId: opening.metadata.id,
       );
@@ -159,10 +162,18 @@ final class AccountService {
         old.metadata,
         if (!opening.metadata.isDeleted) opening.metadata,
         ...relations,
+        ...importLinks.map((link) => link.metadata),
         ...openingAttachments.map((attachment) => attachment.metadata),
       ]);
       for (final relation in relations) {
         await tx.deleteTransactionTag(relation, stamp);
+      }
+      for (final link in importLinks) {
+        await tx.deleteImportLink(
+          link,
+          Revision(link.metadata.revision),
+          stamp,
+        );
       }
       await deleteTransactionAttachments(tx, openingAttachments, stamp);
       if (!opening.metadata.isDeleted) {
@@ -402,11 +413,14 @@ extension _AccountTransactionOperations on AccountService {
       final beforeBalances = await computeFinalBalances(tx, delta);
 
       final internalLinks = <TagRelation>[];
+      final internalImportLinks = <String, List<RowMetadata>>{};
       final internalAttachments = <String, List<Attachment>>{};
       final attachments = <Attachment>[];
       final occurrences = <String, Occurrence>{};
       for (final internal in plan.internalTransfers) {
         internalLinks.addAll(await tx.transactionTagLinks(internal.id));
+        internalImportLinks[internal.id] =
+            await importLinkMetadataForTransaction(tx, internal.id);
         final transactionAttachments = await tx.attachments(
           transactionId: internal.id,
         );
@@ -418,6 +432,12 @@ extension _AccountTransactionOperations on AccountService {
       final sourceOpeningLinks = sourceOpening == null
           ? const <TagRelation>[]
           : await tx.transactionTagLinks(sourceOpening.metadata.id);
+      final sourceOpeningImportLinks = sourceOpening == null
+          ? const <RowMetadata>[]
+          : await importLinkMetadataForTransaction(
+              tx,
+              sourceOpening.metadata.id,
+            );
       final sourceOpeningAttachments = sourceOpening == null
           ? const <Attachment>[]
           : await tx.attachments(transactionId: sourceOpening.metadata.id);
@@ -438,6 +458,8 @@ extension _AccountTransactionOperations on AccountService {
         if (sourceOpening != null) targetOpening.metadata,
         ...relationMetadata(internalLinks),
         ...relationMetadata(sourceOpeningLinks),
+        for (final links in internalImportLinks.values) ...links,
+        ...sourceOpeningImportLinks,
         ...attachments.map((attachment) => attachment.metadata),
         ...toCancel.map((occurrence) => occurrence.metadata),
       ]);
@@ -456,6 +478,7 @@ extension _AccountTransactionOperations on AccountService {
           Revision(internal.metadata.revision),
           stamp,
         );
+        await deleteImportLinksForTransaction(tx, internal.id, stamp);
         await deleteTransactionAttachments(
           tx,
           internalAttachments[internal.id]!,
@@ -489,6 +512,11 @@ extension _AccountTransactionOperations on AccountService {
           stamp,
         );
         await deleteTransactionAttachments(tx, sourceOpeningAttachments, stamp);
+        await deleteImportLinksForTransaction(
+          tx,
+          sourceOpening.metadata.id,
+          stamp,
+        );
         await tx.deleteOpening(sourceOpening, stamp);
       }
       await writeFinalBalances(tx, beforeBalances, stamp);
@@ -539,6 +567,7 @@ extension _AccountTransactionOperations on AccountService {
 
       final delta = <String, BigInt>{};
       final relations = <TagRelation>[];
+      final importLinksByTransaction = <String, List<RowMetadata>>{};
       final attachmentsByTransaction = <String, List<Attachment>>{};
       final attachments = <Attachment>[];
       final occurrences = <String, Occurrence>{};
@@ -547,6 +576,8 @@ extension _AccountTransactionOperations on AccountService {
           delta[entry.key] = (delta[entry.key] ?? BigInt.zero) + entry.value;
         }
         relations.addAll(await tx.transactionTagLinks(transaction.id));
+        importLinksByTransaction[transaction.id] =
+            await importLinkMetadataForTransaction(tx, transaction.id);
         final transactionAttachments = await tx.attachments(
           transactionId: transaction.id,
         );
@@ -564,6 +595,7 @@ extension _AccountTransactionOperations on AccountService {
       final stamp = tx.prepareMutation([
         ...preview.transactions.map((transaction) => transaction.metadata),
         ...relationMetadata(relations),
+        for (final links in importLinksByTransaction.values) ...links,
         ...attachments.map((attachment) => attachment.metadata),
         ...toCancel.map((occurrence) => occurrence.metadata),
       ]);
@@ -579,6 +611,7 @@ extension _AccountTransactionOperations on AccountService {
           Revision(transaction.metadata.revision),
           stamp,
         );
+        await deleteImportLinksForTransaction(tx, transaction.id, stamp);
         await deleteTransactionAttachments(
           tx,
           attachmentsByTransaction[transaction.id]!,
