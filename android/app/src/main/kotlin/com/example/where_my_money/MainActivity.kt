@@ -27,7 +27,10 @@ class MainActivity : FlutterActivity() {
         val result: MethodChannel.Result,
         val sourcePath: String? = null,
         val targetPath: String? = null,
+        val maxBytes: Long? = null,
     )
+
+    private class FileTooLargeException(message: String) : Exception(message)
 
     private val ioExecutor = Executors.newSingleThreadExecutor()
     private var pendingRequest: PendingRequest? = null
@@ -46,6 +49,7 @@ class MainActivity : FlutterActivity() {
                     "pickFile" -> startPick(
                         call.argument<String>("targetPath"),
                         call.argument<String>("mimeType"),
+                        call.argument<Number>("maxBytes")?.toLong(),
                         result,
                     )
                     "shareFile" -> shareFile(
@@ -99,6 +103,7 @@ class MainActivity : FlutterActivity() {
     private fun startPick(
         targetPath: String?,
         mimeType: String?,
+        maxBytes: Long?,
         result: MethodChannel.Result,
     ) {
         if (pendingRequest != null) {
@@ -107,6 +112,10 @@ class MainActivity : FlutterActivity() {
         }
         if (targetPath.isNullOrBlank()) {
             result.error("storage_io", "A private target path is required.", null)
+            return
+        }
+        if (maxBytes != null && maxBytes <= 0) {
+            result.error("storage_io", "The maximum file size must be positive.", null)
             return
         }
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
@@ -118,6 +127,7 @@ class MainActivity : FlutterActivity() {
                 requestCode = requestPick,
                 result = result,
                 targetPath = targetPath,
+                maxBytes = maxBytes,
             )
             startActivityForResult(intent, requestPick)
         } catch (error: ActivityNotFoundException) {
@@ -203,7 +213,11 @@ class MainActivity : FlutterActivity() {
             try {
                 val response = when (requestCode) {
                     requestSave -> saveToUri(uri, request.sourcePath!!)
-                    requestPick -> pickToPrivateFile(uri, request.targetPath!!)
+                    requestPick -> pickToPrivateFile(
+                        uri,
+                        request.targetPath!!,
+                        request.maxBytes,
+                    )
                     else -> error("Unknown request")
                 }
                 runOnUiThread { request.result.success(response) }
@@ -242,13 +256,29 @@ class MainActivity : FlutterActivity() {
         return mapOf("status" to "completed")
     }
 
-    private fun pickToPrivateFile(uri: Uri, targetPath: String): Map<String, String> {
+    private fun pickToPrivateFile(
+        uri: Uri,
+        targetPath: String,
+        maxBytes: Long?,
+    ): Map<String, String> {
         val target = File(targetPath)
         try {
             target.parentFile?.mkdirs()
             contentResolver.openInputStream(uri)?.use { input ->
                 FileOutputStream(target).use { output ->
-                    input.copyTo(output, 64 * 1024)
+                    val buffer = ByteArray(64 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        total += read
+                        if (maxBytes != null && total > maxBytes) {
+                            throw FileTooLargeException(
+                                "The selected file exceeds the $maxBytes byte limit.",
+                            )
+                        }
+                        output.write(buffer, 0, read)
+                    }
                 }
             } ?: throw FileNotFoundException("The selected document cannot be read.")
         } catch (error: Throwable) {
@@ -268,6 +298,7 @@ class MainActivity : FlutterActivity() {
 
     private fun platformErrorCode(error: Throwable): String {
         if (error is SecurityException) return "permission_denied"
+        if (error is FileTooLargeException) return "too_large"
         val message = error.message?.lowercase().orEmpty()
         if (error is FileNotFoundException &&
             (message.contains("eacces") ||

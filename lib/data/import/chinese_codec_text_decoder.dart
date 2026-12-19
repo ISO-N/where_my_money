@@ -1,0 +1,100 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:chinese_codec/chinese_codec.dart';
+
+import '../../core/errors/app_failure.dart';
+import '../../domain/entities/import_models.dart';
+import '../../domain/ports/import_text_decoder.dart';
+
+/// Wraps chinese_codec behind the project's strict encoding port.
+final class ChineseCodecTextDecoder implements ImportTextDecoder {
+  const ChineseCodecTextDecoder();
+
+  static const _utf8Bom = [0xef, 0xbb, 0xbf];
+
+  @override
+  ImportDecodedText decode(
+    Uint8List bytes, {
+    ImportTextEncoding? selectedEncoding,
+  }) {
+    final hasUtf8Bom =
+        bytes.length >= 3 &&
+        bytes[0] == _utf8Bom[0] &&
+        bytes[1] == _utf8Bom[1] &&
+        bytes[2] == _utf8Bom[2];
+    if (hasUtf8Bom) {
+      if (selectedEncoding != null &&
+          selectedEncoding != ImportTextEncoding.utf8) {
+        throw const ImportEncodingFailure(
+          '文件带有 UTF-8 BOM，编码已确定为 UTF-8，不能按 GBK 或 GB18030 解读。',
+        );
+      }
+      final payload = Uint8List.sublistView(bytes, 3);
+      return ImportDecodedText(
+        encoding: ImportTextEncoding.utf8,
+        text: _decodeUtf8(payload, alternativeEncodingAllowed: false),
+      );
+    }
+
+    if (selectedEncoding == null) {
+      try {
+        return ImportDecodedText(
+          encoding: ImportTextEncoding.utf8,
+          text: utf8.decode(bytes, allowMalformed: false),
+        );
+      } on FormatException catch (error) {
+        throw ImportEncodingSelectionRequired(
+          '文件不是严格 UTF-8，且没有可权威识别的 BOM。请显式选择 GBK 或 GB18030 后重试。',
+          cause: error,
+        );
+      }
+    }
+
+    return switch (selectedEncoding) {
+      ImportTextEncoding.utf8 => ImportDecodedText(
+        encoding: ImportTextEncoding.utf8,
+        text: _decodeUtf8(bytes, alternativeEncodingAllowed: true),
+      ),
+      ImportTextEncoding.gbk => ImportDecodedText(
+        encoding: ImportTextEncoding.gbk,
+        text: _decodeChinese(bytes, gbk, ImportTextEncoding.gbk),
+      ),
+      ImportTextEncoding.gb18030 => ImportDecodedText(
+        encoding: ImportTextEncoding.gb18030,
+        text: _decodeChinese(bytes, gb18030, ImportTextEncoding.gb18030),
+      ),
+    };
+  }
+
+  String _decodeUtf8(
+    Uint8List bytes, {
+    required bool alternativeEncodingAllowed,
+  }) {
+    try {
+      return utf8.decode(bytes, allowMalformed: false);
+    } on FormatException catch (error) {
+      throw ImportEncodingFailure(
+        '文件包含非法 UTF-8 字节序列，已拒绝读取。',
+        cause: error,
+        canRetryWithAnotherEncoding: alternativeEncodingAllowed,
+      );
+    }
+  }
+
+  String _decodeChinese(
+    Uint8List bytes,
+    Encoding codec,
+    ImportTextEncoding encoding,
+  ) {
+    try {
+      return codec.decode(bytes);
+    } on FormatException catch (error) {
+      throw ImportEncodingFailure(
+        '文件包含非法 ${encoding.label} 字节序列，已拒绝读取且不会使用替换字符容错。',
+        cause: error,
+        canRetryWithAnotherEncoding: true,
+      );
+    }
+  }
+}

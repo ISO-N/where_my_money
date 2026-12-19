@@ -1,7 +1,6 @@
 import '../../core/errors/app_failure.dart';
 import '../../core/errors/result.dart';
 import '../../core/ids/uuid_v7_generator.dart';
-import '../entities/account.dart';
 import '../entities/app_setting.dart';
 import '../entities/account_operations.dart';
 import '../entities/attachment.dart';
@@ -15,7 +14,6 @@ import '../value_objects/ledger_validation.dart';
 import '../value_objects/revision.dart';
 import '../value_objects/transaction_commands.dart';
 import '../value_objects/transaction_batch_commands.dart';
-import '../value_objects/transaction_validation.dart';
 import 'balance_projection_service.dart';
 import 'ledger_result.dart';
 import 'tag_references.dart';
@@ -261,6 +259,7 @@ final class TransactionService {
       final balances = await _balances(tx, contributionDelta(old, null));
       final relations = await tx.transactionTagRelations(id);
       final attachments = await tx.attachments(transactionId: id);
+      final importLinks = await tx.importLinksForTransaction(id);
       Occurrence? occurrence;
       if (old.details.scheduledOccurrenceId != null) {
         occurrence = await tx.occurrence(old.details.scheduledOccurrenceId!);
@@ -274,11 +273,13 @@ final class TransactionService {
         old.metadata,
         ...relations,
         ...attachments.map((attachment) => attachment.metadata),
+        ...importLinks.map((link) => link.metadata),
         if (occurrence != null &&
             occurrence.details.status != OccurrenceStatus.cancelled)
           occurrence.metadata,
       ]);
       await tx.deleteTransaction(old, expectedRevision, stamp);
+      await deleteImportLinksForTransaction(tx, id, stamp);
       await deleteTransactionAttachments(tx, attachments, stamp);
       for (final relation in relations) {
         await tx.deleteTransactionTag(relation, stamp);
@@ -461,6 +462,7 @@ final class TransactionService {
     () => unitOfWork.run((tx) async {
       final transactions = await _loadBatch(tx, command.expectedRevisions);
       final linksByTransaction = <String, List<RowMetadata>>{};
+      final importLinksByTransaction = <String, List<RowMetadata>>{};
       final attachmentsByTransaction = <String, List<Attachment>>{};
       final relations = <TagRelation>[];
       final attachments = <Attachment>[];
@@ -470,6 +472,10 @@ final class TransactionService {
         final links = await tx.transactionTagLinks(transaction.id);
         linksByTransaction[transaction.id] = [
           for (final link in links) link.metadata,
+        ];
+        final importLinks = await tx.importLinksForTransaction(transaction.id);
+        importLinksByTransaction[transaction.id] = [
+          for (final link in importLinks) link.metadata,
         ];
         final transactionAttachments = await tx.attachments(
           transactionId: transaction.id,
@@ -493,6 +499,7 @@ final class TransactionService {
         ...transactions.map((transaction) => transaction.metadata),
         ...relationMetadata(relations),
         ...attachments.map((attachment) => attachment.metadata),
+        for (final links in importLinksByTransaction.values) ...links,
         ...toCancel.map((occurrence) => occurrence.metadata),
       ]);
       for (final transaction in transactions) {
@@ -501,6 +508,7 @@ final class TransactionService {
           Revision(transaction.metadata.revision),
           stamp,
         );
+        await deleteImportLinksForTransaction(tx, transaction.id, stamp);
         await deleteTransactionAttachments(
           tx,
           attachmentsByTransaction[transaction.id]!,
@@ -583,79 +591,22 @@ final class TransactionService {
     TransactionDetails d, {
     TransactionDetails? previous,
     bool checkVisibility = true,
-  }) async {
-    validateTransactionDetails(d);
-    final accounts = <String, Account>{};
-    final openings = <String, LogicalTransaction>{};
-    for (final id in d.accountIds) {
-      final a = await tx.account(id);
-      if (a != null) accounts[id] = a;
-      final o = await tx.opening(id);
-      if (o != null) {
-        final t = await tx.transaction(o.metadata.id);
-        if (t != null) openings[id] = t;
-      }
-    }
-    final categories = <String, Category>{};
-    if (d.categoryId != null) {
-      final c = await tx.category(d.categoryId!);
-      if (c != null) {
-        categories[c.id] = c;
-        if (c.details.parentId != null) {
-          final root = await tx.category(c.details.parentId!);
-          if (root != null) categories[root.id] = root;
-        }
-      }
-    }
-    validateTransactionReferences(
-      d,
-      accounts,
-      categories,
-      openings,
-      previousAccounts: previous?.accountIds ?? const {},
-      previousCategory: previous?.categoryId,
-      checkVisibility: checkVisibility,
-    );
-  }
+  }) => validateTransactionInTransaction(
+    tx,
+    d,
+    previous: previous,
+    checkVisibility: checkVisibility,
+  );
 
   /// All final values are checked before the first transaction/projection write.
   Future<Map<String, (int, int)>> _balances(
     LedgerTx tx,
     Map<String, BigInt> delta,
-  ) async {
-    final result = <String, (int, int)>{};
-    for (final id in delta.keys.toList()..sort()) {
-      final a = await tx.account(id);
-      if (a == null || a.kind != 'leaf' || a.metadata.isDeleted) {
-        throw const IntegrityFailure('Affected account must be a live leaf.');
-      }
-      final p = await tx.projection(id);
-      if (p == null) {
-        throw const IntegrityFailure('Affected account projection is missing.');
-      }
-      result[id] = (
-        p.balanceMinor,
-        checkedBalance(BigInt.from(p.balanceMinor) + delta[id]!),
-      );
-    }
-    return result;
-  }
+  ) => computeFinalBalances(tx, delta);
 
   Future<void> _writeBalances(
     LedgerTx tx,
     Map<String, (int, int)> balances,
     MutationStamp stamp,
-  ) async {
-    for (final entry in balances.entries) {
-      final (before, after) = entry.value;
-      if (before != after) {
-        await tx.writeProjection(
-          entry.key,
-          after,
-          stamp,
-          expectedBalance: before,
-        );
-      }
-    }
-  }
+  ) => writeFinalBalances(tx, balances, stamp);
 }

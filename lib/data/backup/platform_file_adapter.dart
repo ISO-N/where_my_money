@@ -5,7 +5,12 @@ import 'package:path/path.dart' as p;
 
 import 'private_file_io.dart';
 
-enum PlatformFileFailureKind { permissionDenied, storageIo, unavailable }
+enum PlatformFileFailureKind {
+  permissionDenied,
+  storageIo,
+  unavailable,
+  tooLarge,
+}
 
 final class PlatformFileFailure implements Exception {
   const PlatformFileFailure(this.kind, this.message, {this.cause});
@@ -78,6 +83,7 @@ abstract interface class PlatformFileAdapter {
   Future<PlatformFilePickResult> pickFile({
     required String mimeType,
     List<String> acceptedExtensions = const [],
+    int? maxBytes,
   });
 
   Future<PlatformFileDeliveryResult> shareFile({
@@ -123,6 +129,7 @@ final class AndroidSafFileAdapter implements PlatformFileAdapter {
   Future<PlatformFilePickResult> pickFile({
     required String mimeType,
     List<String> acceptedExtensions = const [],
+    int? maxBytes,
   }) async {
     Directory? directory;
     try {
@@ -135,6 +142,7 @@ final class AndroidSafFileAdapter implements PlatformFileAdapter {
           'targetPath': target.path,
           'mimeType': mimeType,
           'acceptedExtensions': acceptedExtensions,
+          'maxBytes': maxBytes,
         },
       );
       if (response?['status'] == 'cancelled') {
@@ -227,6 +235,11 @@ final class AndroidSafFileAdapter implements PlatformFileAdapter {
         'permission_denied' => PlatformFileFailure(
           PlatformFileFailureKind.permissionDenied,
           error.message ?? 'The user denied file access.',
+          cause: error,
+        ),
+        'too_large' => PlatformFileFailure(
+          PlatformFileFailureKind.tooLarge,
+          error.message ?? 'The selected file exceeds the size limit.',
           cause: error,
         ),
         'unavailable' => PlatformFileFailure(

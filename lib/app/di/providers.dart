@@ -13,6 +13,8 @@ import '../../data/attachments/file_attachment_blob_store.dart';
 import '../../data/local/app_database.dart' show AppDatabase;
 import '../../data/backup/backup_service.dart';
 import '../../data/export/csv_exporter.dart';
+import '../../data/import/chinese_codec_text_decoder.dart';
+import '../../data/import/file_import_source_reader.dart';
 import '../../data/repositories/drift_attachment_repository.dart';
 import '../../data/repositories/drift_app_settings_repository.dart';
 import '../../data/repositories/drift_ledger_repositories.dart';
@@ -31,6 +33,7 @@ import '../../domain/entities/tag.dart';
 import '../../domain/entities/template.dart';
 import '../../domain/ports/ledger_unit_of_work.dart';
 import '../../domain/ports/attachment_blob_store.dart';
+import '../../domain/ports/import_text_decoder.dart';
 import '../../domain/repositories/attachment_repository.dart';
 import '../../domain/repositories/account_repository.dart';
 import '../../domain/repositories/account_reconciliation_repository.dart';
@@ -52,6 +55,8 @@ import '../../domain/repositories/template_repository.dart';
 import '../../domain/repositories/tag_repository.dart';
 import '../../domain/services/account_reconciliation_service.dart';
 import '../../domain/services/attachment_service.dart';
+import '../../domain/services/import_preset_service.dart';
+import '../../domain/services/import_service.dart';
 import '../../domain/services/exchange_rate_service.dart';
 import '../../domain/services/valuation_service.dart';
 import '../../domain/services/statistics_service.dart';
@@ -133,6 +138,25 @@ final attachmentServiceProvider = Provider<AttachmentService>(
 final platformFileAdapterProvider = Provider<PlatformFileAdapter>(
   (ref) => AndroidSafFileAdapter(
     createTempDirectory: ref.watch(backupTempDirectoryFactoryProvider),
+  ),
+);
+final importTextDecoderProvider = Provider<ImportTextDecoder>(
+  (ref) => const ChineseCodecTextDecoder(),
+);
+final importSourceReaderProvider = Provider<ImportSourceReader>(
+  (ref) => FileImportSourceReader(ref.watch(importTextDecoderProvider)),
+);
+final importServiceProvider = Provider<ImportService>(
+  (ref) => ImportService(
+    ref.watch(ledgerUnitOfWorkProvider),
+    ids: ref.watch(idGeneratorProvider),
+    sourceReader: ref.watch(importSourceReaderProvider),
+  ),
+);
+final importPresetServiceProvider = Provider<ImportPresetService>(
+  (ref) => ImportPresetService(
+    ref.watch(ledgerUnitOfWorkProvider),
+    ids: ref.watch(idGeneratorProvider),
   ),
 );
 final csvExporterProvider = Provider<CsvExporter>(

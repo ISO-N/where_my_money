@@ -2,13 +2,16 @@ import '../../core/errors/app_failure.dart';
 import '../../core/time/ledger_calendar.dart';
 import '../entities/account.dart';
 import '../entities/attachment.dart';
+import '../entities/category.dart';
 import '../entities/logical_transaction.dart';
 import '../entities/template.dart';
 import '../ports/ledger_unit_of_work.dart';
 import '../value_objects/ledger_validation.dart';
 import '../value_objects/revision.dart';
 import '../value_objects/transaction_edit_scope.dart';
+import '../value_objects/transaction_validation.dart';
 import 'balance_projection_service.dart';
+import 'transaction_references.dart';
 
 Future<TransactionEditScopePolicy> loadTransactionEditScopePolicy(
   LedgerTx tx,
@@ -54,6 +57,48 @@ Future<TransactionEditScopePolicy> loadTransactionEditScopePolicy(
     scope: scope,
     nowMs: tx.prepareMutation(const []).timeMs,
     calendar: calendar,
+  );
+}
+
+/// Shared create/update reference validation used by the single-transaction
+/// service, scheduled posting and batched import commit.
+Future<void> validateTransactionInTransaction(
+  LedgerTx tx,
+  TransactionDetails details, {
+  TransactionDetails? previous,
+  bool checkVisibility = true,
+}) async {
+  validateTransactionDetails(details);
+  final accounts = <String, Account>{};
+  final openings = <String, LogicalTransaction>{};
+  for (final id in details.accountIds) {
+    final account = await tx.account(id);
+    if (account != null) accounts[id] = account;
+    final opening = await tx.opening(id);
+    if (opening != null) {
+      final transaction = await tx.transaction(opening.metadata.id);
+      if (transaction != null) openings[id] = transaction;
+    }
+  }
+  final categories = <String, Category>{};
+  if (details.categoryId != null) {
+    final category = await tx.category(details.categoryId!);
+    if (category != null) {
+      categories[category.id] = category;
+      if (category.details.parentId != null) {
+        final root = await tx.category(category.details.parentId!);
+        if (root != null) categories[root.id] = root;
+      }
+    }
+  }
+  validateTransactionReferences(
+    details,
+    accounts,
+    categories,
+    openings,
+    previousAccounts: previous?.accountIds ?? const {},
+    previousCategory: previous?.categoryId,
+    checkVisibility: checkVisibility,
   );
 }
 
@@ -173,6 +218,24 @@ Future<void> deleteTransactionAttachments(
       Revision(attachment.metadata.revision),
       stamp,
     );
+  }
+}
+
+Future<List<RowMetadata>> importLinkMetadataForTransaction(
+  LedgerTx tx,
+  String transactionId,
+) async => [
+  for (final link in await tx.importLinksForTransaction(transactionId))
+    link.metadata,
+];
+
+Future<void> deleteImportLinksForTransaction(
+  LedgerTx tx,
+  String transactionId,
+  MutationStamp stamp,
+) async {
+  for (final link in await tx.importLinksForTransaction(transactionId)) {
+    await tx.deleteImportLink(link, Revision(link.metadata.revision), stamp);
   }
 }
 

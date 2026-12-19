@@ -90,6 +90,41 @@ final class RestoreTargetNotEmpty extends AppFailure {
     : super('restore_target_not_empty', message);
 }
 
+final class ImportEncodingFailure extends AppFailure {
+  const ImportEncodingFailure(
+    String message, {
+    super.cause,
+    this.canRetryWithAnotherEncoding = false,
+  }) : super('import_encoding', message, field: 'encoding');
+
+  final bool canRetryWithAnotherEncoding;
+}
+
+final class ImportEncodingSelectionRequired extends AppFailure {
+  const ImportEncodingSelectionRequired(String message, {super.cause})
+    : super('import_encoding_selection_required', message, field: 'encoding');
+}
+
+final class ImportLimitExceeded extends AppFailure {
+  const ImportLimitExceeded(String message, {super.field})
+    : super('import_limit_exceeded', message);
+}
+
+final class ImportFormatFailure extends AppFailure {
+  const ImportFormatFailure(String message, {super.field, super.cause})
+    : super('import_format', message);
+}
+
+final class ImportPreviewStale extends AppFailure {
+  const ImportPreviewStale(String message)
+    : super('import_preview_stale', message);
+}
+
+final class ImportRevertBlocked extends AppFailure {
+  const ImportRevertBlocked(String message, {super.field})
+    : super('import_revert_blocked', message);
+}
+
 final class StorageFailure extends AppFailure {
   const StorageFailure(String message, {super.cause})
     : super('storage', message);

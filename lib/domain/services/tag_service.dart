@@ -151,3 +151,30 @@ Future<void> _uniqueName(LedgerTx tx, String name, {String? except}) async {
     );
   }
 }
+
+Future<void> validateTagInTransaction(
+  LedgerTx tx,
+  TagDetails details, {
+  String? except,
+}) async {
+  validateTagDetails(details);
+  final key = nameKey(details.name);
+  if ((await tx.tags()).any((tag) => tag.id != except && tag.nameKey == key)) {
+    throw const ValidationFailure(
+      'A tag with this name already exists.',
+      field: 'name',
+    );
+  }
+}
+
+Future<TagId> createTagInTransaction(
+  LedgerTx tx,
+  IdGenerator ids,
+  TagDetails details,
+  MutationStamp stamp,
+) async {
+  await validateTagInTransaction(tx, details);
+  final id = ids.generate().value;
+  await tx.insertTag(id, details, stamp);
+  return id;
+}

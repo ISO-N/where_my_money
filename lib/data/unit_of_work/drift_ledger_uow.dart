@@ -9,6 +9,7 @@ import '../../core/time/ledger_calendar.dart';
 import '../../domain/entities/account.dart' as domain;
 import '../../domain/entities/attachment.dart' as domain;
 import '../../domain/entities/exchange_rate.dart' as domain;
+import '../../domain/entities/import_models.dart' as import_models;
 import '../../domain/entities/app_setting.dart' as domain;
 import '../../domain/entities/category.dart' as domain;
 import '../../domain/entities/logical_transaction.dart' as domain;
@@ -184,6 +185,22 @@ final class DriftLedgerTx implements LedgerTx {
   @override
   Future<domain.LogicalTransaction?> transaction(String id) =>
       dao.transaction(id);
+  @override
+  Future<List<domain.LogicalTransaction>> findImportSimilarTransactions({
+    required int startMs,
+    required int endMs,
+    required String kind,
+    required String accountId,
+    required String currencyCode,
+    required int amountMinor,
+  }) => dao.findImportSimilarTransactions(
+    startMs: startMs,
+    endMs: endMs,
+    kind: kind,
+    accountId: accountId,
+    currencyCode: currencyCode,
+    amountMinor: amountMinor,
+  );
   @override
   Future<List<domain.LogicalTransaction>> liveTransactionsTouchingAccount(
     String accountId,
@@ -808,6 +825,166 @@ final class DriftLedgerTx implements LedgerTx {
     Revision expected,
     MutationStamp stamp,
   ) => writer.purgeAttachment(attachment.id, expected, stamp);
+
+  Map<String, Object?> _presetFields({
+    required String name,
+    required String nameKey,
+    required String sourceFormat,
+    required int configVersion,
+    required String configJson,
+  }) => {
+    'name': name,
+    'name_key': nameKey,
+    'source_format': sourceFormat,
+    'config_version': configVersion,
+    'config_json': configJson,
+  };
+
+  @override
+  Future<import_models.ImportPreset?> importPreset(String id) =>
+      dao.importPreset(id);
+  @override
+  Future<List<import_models.ImportPreset>> importPresets({
+    bool includeDeleted = false,
+  }) => dao.importPresets(includeDeleted: includeDeleted);
+  @override
+  Future<void> insertImportPreset(
+    import_models.ImportPreset preset,
+    MutationStamp stamp,
+  ) => writer.insert(
+    BusinessTable.importPresets,
+    preset.id,
+    _presetFields(
+      name: preset.name,
+      nameKey: preset.nameKey,
+      sourceFormat: preset.sourceFormat,
+      configVersion: preset.configVersion,
+      configJson: preset.configJson,
+    ),
+    stamp,
+  );
+  @override
+  Future<void> updateImportPreset(
+    import_models.ImportPreset old,
+    String name,
+    String nameKey,
+    String sourceFormat,
+    int configVersion,
+    String configJson,
+    Revision expected,
+    MutationStamp stamp,
+  ) => writer.update(
+    BusinessTable.importPresets,
+    old.id,
+    expected,
+    _presetFields(
+      name: name,
+      nameKey: nameKey,
+      sourceFormat: sourceFormat,
+      configVersion: configVersion,
+      configJson: configJson,
+    ),
+    stamp,
+  );
+  @override
+  Future<void> deleteImportPreset(
+    import_models.ImportPreset preset,
+    Revision expected,
+    MutationStamp stamp,
+  ) => writer.update(
+    BusinessTable.importPresets,
+    preset.id,
+    expected,
+    {},
+    stamp,
+    deleted: true,
+  );
+
+  Map<String, Object?> _batchFields(import_models.ImportBatch batch) => {
+    'source_format': batch.sourceFormat,
+    'parser_version': batch.parserVersion,
+    'normalization_version': batch.normalizationVersion,
+    'source_file_sha256': batch.sourceFileSha256,
+    'source_file_bytes': batch.sourceFileBytes,
+    'source_file_name': batch.sourceFileName,
+    'source_encoding': batch.sourceEncoding,
+    'source_timezone': batch.sourceTimezone,
+    'configuration_json': batch.configurationJson,
+    'status': batch.status.wireName,
+    'source_row_count': batch.sourceRowCount,
+    'created_transaction_count': batch.createdTransactionCount,
+    'linked_existing_transaction_count': batch.linkedExistingTransactionCount,
+    'emitted_transaction_count': batch.emittedTransactionCount,
+    'skipped_source_row_count': batch.skippedSourceRowCount,
+    'excluded_source_row_count': batch.excludedSourceRowCount,
+  };
+
+  @override
+  Future<import_models.ImportBatch?> importBatch(String id) =>
+      dao.importBatch(id);
+  @override
+  Future<List<import_models.ImportBatch>> importBatches({
+    bool includeDeleted = false,
+  }) => dao.importBatches(includeDeleted: includeDeleted);
+  @override
+  Future<void> insertImportBatch(
+    import_models.ImportBatch batch,
+    MutationStamp stamp,
+  ) => writer.insert(
+    BusinessTable.importBatches,
+    batch.id,
+    _batchFields(batch),
+    stamp,
+  );
+  @override
+  Future<void> updateImportBatchStatus(
+    import_models.ImportBatch old,
+    import_models.ImportBatchStatus status,
+    Revision expected,
+    MutationStamp stamp,
+  ) => writer.update(BusinessTable.importBatches, old.id, expected, {
+    'status': status.wireName,
+  }, stamp);
+
+  @override
+  Future<import_models.TransactionImportLink?> importLinkByIdentity(
+    String sourceIdentityHash,
+    String effectKey,
+  ) => dao.importLinkByIdentity(sourceIdentityHash, effectKey);
+  @override
+  Future<List<import_models.TransactionImportLink>> importLinksForBatch(
+    String batchId, {
+    bool includeDeleted = false,
+  }) => dao.importLinksForBatch(batchId, includeDeleted: includeDeleted);
+  @override
+  Future<List<import_models.TransactionImportLink>> importLinksForTransaction(
+    String transactionId,
+  ) => dao.importLinksForTransaction(transactionId);
+  @override
+  Future<void> insertImportLink(
+    import_models.TransactionImportLink link,
+    MutationStamp stamp,
+  ) => writer.insert(BusinessTable.transactionImportLinks, link.id, {
+    'batch_id': link.batchId,
+    'transaction_id': link.transactionId,
+    'source_identity_hash': link.sourceIdentityHash,
+    'effect_key': link.effectKey,
+    'content_fingerprint_hash': link.contentFingerprintHash,
+    'created_transaction': link.createdTransaction ? 1 : 0,
+  }, stamp);
+  @override
+  Future<void> deleteImportLink(
+    import_models.TransactionImportLink link,
+    Revision expected,
+    MutationStamp stamp,
+  ) => writer.update(
+    BusinessTable.transactionImportLinks,
+    link.id,
+    expected,
+    {},
+    stamp,
+    deleted: true,
+  );
 
   @override
   void afterCommit(Future<void> Function() action) {

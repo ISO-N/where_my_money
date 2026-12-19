@@ -190,33 +190,7 @@ final class CategoryService {
     LedgerTx tx,
     CategoryDetails details, {
     String? except,
-  }) async {
-    validateCategoryDetails(details);
-    if (details.parentId != null) {
-      if (details.parentId == except) {
-        throw const InvalidCategory('A category cannot parent itself.');
-      }
-      final parent = await _category(tx, details.parentId!);
-      if (parent.details.level != 1 || parent.details.kind != details.kind) {
-        throw const InvalidCategory(
-          'Parent must be a live first-level category of the same kind.',
-        );
-      }
-    }
-    final key = nameKey(details.name);
-    if ((await tx.categories()).any(
-      (row) =>
-          row.id != except &&
-          row.details.kind == details.kind &&
-          row.details.parentId == details.parentId &&
-          row.nameKey == key,
-    )) {
-      throw const ValidationFailure(
-        'Category name is already used under this parent and kind.',
-        field: 'name',
-      );
-    }
-  }
+  }) => validateCategoryInTransaction(tx, details, except: except);
 
   List<Category> _subtree(Category root, List<Category> all) {
     final rows = <Category>[root];
@@ -233,4 +207,62 @@ final class CategoryService {
     }
     return rows;
   }
+}
+
+/// Shared category validation used by CRUD and atomic import commit.
+Future<void> validateCategoryInTransaction(
+  LedgerTx tx,
+  CategoryDetails details, {
+  String? except,
+}) async {
+  validateCategoryDetails(details);
+  if (details.parentId != null) {
+    if (details.parentId == except) {
+      throw const InvalidCategory('A category cannot parent itself.');
+    }
+    UuidV7.parse(details.parentId!);
+    final parent = await tx.category(details.parentId!);
+    if (parent == null) {
+      throw const ReferenceNotFound(
+        'Parent category not found.',
+        field: 'category',
+      );
+    }
+    if (parent.metadata.isDeleted) {
+      throw const ReferenceDeleted(
+        'Parent category is deleted.',
+        field: 'category',
+      );
+    }
+    if (parent.details.level != 1 || parent.details.kind != details.kind) {
+      throw const InvalidCategory(
+        'Parent must be a live first-level category of the same kind.',
+      );
+    }
+  }
+  final key = nameKey(details.name);
+  if ((await tx.categories()).any(
+    (row) =>
+        row.id != except &&
+        row.details.kind == details.kind &&
+        row.details.parentId == details.parentId &&
+        row.nameKey == key,
+  )) {
+    throw const ValidationFailure(
+      'Category name is already used under this parent and kind.',
+      field: 'name',
+    );
+  }
+}
+
+Future<CategoryId> createCategoryInTransaction(
+  LedgerTx tx,
+  IdGenerator ids,
+  CategoryDetails details,
+  MutationStamp stamp,
+) async {
+  await validateCategoryInTransaction(tx, details);
+  final id = ids.generate().value;
+  await tx.insertCategory(id, details, stamp);
+  return id;
 }

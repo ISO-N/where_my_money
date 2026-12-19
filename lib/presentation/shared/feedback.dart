@@ -2,9 +2,23 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/errors/app_failure.dart';
+import '../../data/backup/platform_file_adapter.dart';
 
 String failureMessage(Object error) => switch (error) {
+  ImportEncodingSelectionRequired(:final message) => message,
+  ImportEncodingFailure(:final message) => message,
+  ImportLimitExceeded(:final message) => message,
+  ImportFormatFailure(:final message) => message,
+  ImportPreviewStale(:final message) => message,
+  ImportRevertBlocked(:final message) => message,
+  PlatformFileFailure(:final kind) => switch (kind) {
+    PlatformFileFailureKind.permissionDenied => '没有读取所选文件的权限，请重新选择并允许系统文件访问。',
+    PlatformFileFailureKind.unavailable => '当前设备不支持所需的系统文件操作。',
+    PlatformFileFailureKind.storageIo => '读取或复制所选文件失败，请检查存储空间后重试。',
+    PlatformFileFailureKind.tooLarge => '所选文件超过允许的大小上限，未复制或读取。',
+  },
   TransactionEditScopeRestricted(:final message) => message,
+  RevisionConflict(:final message) when message.contains('撤销') => message,
   RevisionConflict(:final message) when message.contains('aborted') =>
     '操作已取消，未写入任何修改。请刷新后重试：$message',
   RevisionConflict() => '数据已更新，请返回列表重新打开后再试。',
@@ -17,6 +31,7 @@ String failureMessage(Object error) => switch (error) {
     message.contains('target account')
         ? '迁移交易必须严格晚于目标账户期初时刻；系统不会修改期初时刻。'
         : '交易发生时间必须严格晚于双方账户期初时刻；期初时刻不可修改。',
+  IdempotencyConflict(:final message) when message.contains('批次') => message,
   IdempotencyConflict() => '该交易 ID 已用于另一笔提交，请返回核对交易详情。',
   ReferenceInUse(:final message) => '仍有交易、模板或未完成计划引用，不能执行此操作。$message',
   ReferenceNotFound() => '引用的账户或分类不存在，请重新选择。',
@@ -52,6 +67,7 @@ String failureMessage(Object error) => switch (error) {
     _ => '输入未通过校验：$message',
   },
   IntegrityFailure(:final message) => '账本完整性检查未通过：$message',
+  StorageFailure(:final message) when message.contains('导入文件') => message,
   StorageFailure(:final message) => '本地数据库操作失败：$message',
   _ => '无法完成本地操作：$error',
 };
