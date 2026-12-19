@@ -571,6 +571,13 @@ void main() {
           status: '交易成功',
           refund: '20.00',
         ),
+        _alipayWebRow(
+          tradeNo: 'A-TAX-1',
+          merchantNo: 'MT-1',
+          direction: '收入',
+          amount: '10.00',
+          status: '退税成功',
+        ),
       ]),
     );
     final mapping = success(await h.importer.suggestMapping(document)).mapping
@@ -587,6 +594,10 @@ void main() {
           .toList(),
       [('main', 10000), ('refund', -2000)],
     );
+    expect(report.rows[2].action, ImportRowAction.readyCreate);
+    expect(report.rows[2].effectiveEffects.single.kind, ImportRowKind.expense);
+    expect(report.rows[2].amountMinor, -1000);
+    expect(report.rows[2].specialKinds, contains(ImportRowSpecialKind.refund));
     final committed = success(
       await h.importer.commit(
         ImportCommitCommand(
@@ -597,12 +608,12 @@ void main() {
         ),
       ),
     );
-    expect(committed.createdTransactionIds, hasLength(3));
+    expect(committed.createdTransactionIds, hasLength(4));
     expect(
       await h.ledger.uow.run(
         (tx) async => (await tx.projection(alipay))!.balanceMinor,
       ),
-      95000,
+      96000,
     );
     expect((await h.ledger.uow.run((tx) => auditLedger(tx))).isClean, isTrue);
   });

@@ -567,9 +567,7 @@ List<ImportRowDraft> _parseAlipayWeb({
         direction == '不计收支' || direction == '/' || direction.isEmpty;
 
     if (direction == '收入') {
-      if (taxRefund) {
-        kind = ImportRowKind.income;
-      } else if (refunded) {
+      if (refunded || taxRefund) {
         final reversal = _mentionsIncomeReversal(
           '$typeToken ${product ?? ''} ${remark ?? ''}',
         );
@@ -892,9 +890,7 @@ List<ImportRowDraft> _parseAlipayApp({
         direction == '不计收支' || direction == '/' || direction.isEmpty;
 
     if (direction == '收入') {
-      if (taxRefund) {
-        kind = ImportRowKind.income;
-      } else if (refunded) {
+      if (refunded || taxRefund) {
         final reversal = _mentionsIncomeReversal(
           '$categoryToken ${product ?? ''} ${remark ?? ''}',
         );
