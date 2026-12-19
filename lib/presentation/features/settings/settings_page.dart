@@ -77,6 +77,13 @@ class SettingsPage extends ConsumerWidget {
             ),
           ),
           ListTile(
+            key: const Key('settings-edit-scope'),
+            title: const Text('交易可编辑范围'),
+            subtitle: Text('${preferences.editScope.label} · 对单笔、批量、迁移与清理统一生效'),
+            trailing: const Icon(Icons.edit_calendar_outlined),
+            onTap: () => context.push('/settings/edit-scope'),
+          ),
+          ListTile(
             title: const Text('余额一致性检查'),
             trailing: const Icon(Icons.fact_check_outlined),
             onTap: () => context.push('/settings/balance-check'),

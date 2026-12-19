@@ -19,6 +19,7 @@ import '../../data/repositories/drift_tag_repository.dart';
 import '../../data/repositories/drift_template_repository.dart';
 import '../../data/unit_of_work/drift_ledger_uow.dart';
 import '../../domain/entities/account_snapshot.dart';
+import '../../domain/entities/account_operations.dart';
 import '../../domain/entities/app_setting.dart';
 import '../../domain/entities/balance_audit.dart';
 import '../../domain/entities/reconciliation.dart';
@@ -205,6 +206,20 @@ final accountReconciliationServiceProvider =
         ref.watch(ledgerUnitOfWorkProvider),
         repository: ref.watch(accountReconciliationRepositoryProvider),
       ),
+    );
+typedef AccountMigrationPreviewArgs = ({String sourceId, String targetId});
+final accountMigrationPreviewProvider = FutureProvider.autoDispose
+    .family<AccountMigrationPreview, AccountMigrationPreviewArgs>(
+      (ref, args) => ref
+          .watch(accountServiceProvider)
+          .inspectMigration(args.sourceId, args.targetId),
+      retry: (_, _) => null,
+    );
+final accountClearPreviewProvider = FutureProvider.autoDispose
+    .family<AccountClearPreview, String>(
+      (ref, accountId) =>
+          ref.watch(accountServiceProvider).inspectClear(accountId),
+      retry: (_, _) => null,
     );
 final templateServiceProvider = Provider<TemplateService>(
   (ref) => TemplateService(

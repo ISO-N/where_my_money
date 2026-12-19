@@ -184,7 +184,7 @@ void main() {
             .path,
         '/overview',
       );
-      expect(await tester.runAsync(() => h.count('app_settings')), 8);
+      expect(await tester.runAsync(() => h.count('app_settings')), 9);
       expect(
         await tester.runAsync(() => h.count('transaction_categories')),
         31,

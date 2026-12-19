@@ -18,7 +18,7 @@ void main() {
   setUp(() => h = LedgerHarness());
   tearDown(() => h.close());
 
-  test('bootstrap is atomic, persists eight settings and the full two-level presets only once', () async {
+  test('bootstrap is atomic, persists nine settings and the full two-level presets only once', () async {
     expect(await h.bootstrap.isEmpty(), isTrue);
     final ledgerId = success(
       await h.bootstrap.createNewLedger(
@@ -34,12 +34,13 @@ void main() {
     );
     expect(await h.bootstrap.isEmpty(), isFalse);
     final settings = await h.settings.list();
-    expect(settings, hasLength(8));
+    expect(settings, hasLength(9));
     expect((await h.settings.get('ledger.identity'))!.value, {
       'ledgerId': ledgerId,
     });
     expect((await h.settings.get('ledger.timezone'))!.value, 'Asia/Shanghai');
     expect((await h.settings.get('locale'))!.value, 'zh-CN');
+    expect((await h.settings.get('edit_scope'))!.value, 'all');
     final categories = await h.categoryReads.list();
     expect(categories, hasLength(31));
     expect(

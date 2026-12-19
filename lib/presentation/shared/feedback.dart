@@ -4,13 +4,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/errors/app_failure.dart';
 
 String failureMessage(Object error) => switch (error) {
+  TransactionEditScopeRestricted(:final message) => message,
+  RevisionConflict(:final message) when message.contains('aborted') =>
+    '操作已取消，未写入任何修改。请刷新后重试：$message',
   RevisionConflict() => '数据已更新，请返回列表重新打开后再试。',
   CurrencyMismatch(:final message) =>
     message.contains('Same-currency')
         ? '同币种转账的转出与转入金额必须相等。'
         : '账户币种不匹配或已被历史引用锁定，请核对双方原币。',
   SameAccountTransfer() => '转出与转入必须选择不同账户。',
-  InvalidOpeningBoundary() => '交易发生时间必须严格晚于双方账户期初时刻；期初时刻不可修改。',
+  InvalidOpeningBoundary(:final message) =>
+    message.contains('target account')
+        ? '迁移交易必须严格晚于目标账户期初时刻；系统不会修改期初时刻。'
+        : '交易发生时间必须严格晚于双方账户期初时刻；期初时刻不可修改。',
   IdempotencyConflict() => '该交易 ID 已用于另一笔提交，请返回核对交易详情。',
   ReferenceInUse(:final message) => '仍有交易、模板或未完成计划引用，不能执行此操作。$message',
   ReferenceNotFound() => '引用的账户或分类不存在，请重新选择。',
@@ -33,6 +39,11 @@ String failureMessage(Object error) => switch (error) {
     'currencyPair' => message,
     'note' => '备注最多 1000 个字符，且不能包含空字符。',
     'setting' => '偏好内容无效：$message',
+    'tag' when message.toLowerCase().contains('hidden') =>
+      '隐藏标签不能新增到交易；历史绑定仍会保留。',
+    'transaction' => '批量操作只能选择存活普通交易，不能包含期初、已删除或不存在的交易。',
+    'account' when message.toLowerCase().contains('hidden') =>
+      '目标账户已隐藏，不能接收迁移交易。',
     'name' =>
       message.contains('exist') || message.contains('used')
           ? '名称已被使用，请更换名称。'

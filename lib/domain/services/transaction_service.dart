@@ -3,6 +3,7 @@ import '../../core/errors/result.dart';
 import '../../core/ids/uuid_v7_generator.dart';
 import '../entities/account.dart';
 import '../entities/app_setting.dart';
+import '../entities/account_operations.dart';
 import '../entities/category.dart';
 import '../entities/logical_transaction.dart';
 import '../entities/tag.dart';
@@ -12,10 +13,12 @@ import '../ports/ledger_unit_of_work.dart';
 import '../value_objects/ledger_validation.dart';
 import '../value_objects/revision.dart';
 import '../value_objects/transaction_commands.dart';
+import '../value_objects/transaction_batch_commands.dart';
 import '../value_objects/transaction_validation.dart';
 import 'balance_projection_service.dart';
 import 'ledger_result.dart';
 import 'tag_references.dart';
+import 'transaction_mutation_support.dart';
 import 'transaction_references.dart';
 
 final class TransactionService {
@@ -96,6 +99,13 @@ final class TransactionService {
       );
     }
     await _validate(tx, command.details, checkVisibility: !allowScheduled);
+    final editPolicy = await loadTransactionEditScopePolicy(tx);
+    await requireTransactionEditable(
+      tx,
+      editPolicy,
+      command.details,
+      transactionId: command.id,
+    );
     if (command.tagIds.isNotEmpty) {
       await validateTagSelection(
         tx,
@@ -172,6 +182,19 @@ final class TransactionService {
         );
       }
       await _validate(tx, command, previous: previous);
+      final editPolicy = await loadTransactionEditScopePolicy(tx);
+      await requireTransactionEditable(
+        tx,
+        editPolicy,
+        previous,
+        transactionId: id,
+      );
+      await requireTransactionEditable(
+        tx,
+        editPolicy,
+        command,
+        transactionId: id,
+      );
       final currentLinks = tagIds == null
           ? const <TagRelation>[]
           : await tx.transactionTagLinks(id);
@@ -227,6 +250,13 @@ final class TransactionService {
         );
       }
       requireRevision(old.metadata, expectedRevision);
+      final editPolicy = await loadTransactionEditScopePolicy(tx);
+      await requireTransactionEditable(
+        tx,
+        editPolicy,
+        old.details,
+        transactionId: id,
+      );
       final balances = await _balances(tx, contributionDelta(old, null));
       final relations = await tx.transactionTagRelations(id);
       Occurrence? occurrence;
@@ -267,6 +297,262 @@ final class TransactionService {
       );
     }),
   );
+
+  Future<Result<TransactionBatchReport, LedgerFailure>> batchUpdateCategory(
+    BatchUpdateTransactionsCategory command,
+  ) => ledgerResult(
+    () => unitOfWork.run((tx) async {
+      final transactions = await _loadBatch(tx, command.expectedRevisions);
+      UuidV7.parse(command.categoryId);
+      final target = await tx.category(command.categoryId);
+      final categories = <String, Category>{};
+      if (target != null) {
+        categories[target.id] = target;
+        if (target.details.parentId != null) {
+          final parent = await tx.category(target.details.parentId!);
+          if (parent != null) categories[parent.id] = parent;
+        }
+      }
+      for (final transaction in transactions) {
+        validateTransactionCategoryReference(
+          transaction.details.kind,
+          categories,
+          command.categoryId,
+          previousCategory: transaction.details.categoryId,
+        );
+      }
+      final changed = [
+        for (final transaction in transactions)
+          if (transaction.details.categoryId != command.categoryId) transaction,
+      ];
+      if (changed.isEmpty) {
+        return TransactionBatchReport(
+          selectedCount: transactions.length,
+          changedTransactionCount: 0,
+        );
+      }
+      final stamp = tx.prepareMutation(
+        changed.map((transaction) => transaction.metadata),
+      );
+      for (final transaction in changed) {
+        await tx.updateTransaction(
+          transaction,
+          transaction.details.copyWith(categoryId: command.categoryId),
+          Revision(transaction.metadata.revision),
+          stamp,
+        );
+      }
+      return TransactionBatchReport(
+        selectedCount: transactions.length,
+        changedTransactionCount: changed.length,
+      );
+    }),
+  );
+
+  Future<Result<TransactionBatchReport, LedgerFailure>> batchAddTags(
+    BatchAddTransactionsTags command,
+  ) => ledgerResult(
+    () => unitOfWork.run((tx) async {
+      final transactions = await _loadBatch(tx, command.expectedRevisions);
+      await validateTagSelection(tx, command.tagIds);
+      final plan = <(LogicalTransaction, List<TagRelation>, Set<String>)>[];
+      for (final transaction in transactions) {
+        final links = await tx.transactionTagLinks(transaction.id);
+        final existing = {for (final link in links) link.tagId};
+        final missing = command.tagIds.difference(existing);
+        if (missing.isNotEmpty) plan.add((transaction, links, missing));
+      }
+      if (plan.isEmpty) {
+        return TransactionBatchReport(
+          selectedCount: transactions.length,
+          changedTransactionCount: 0,
+        );
+      }
+      final stamp = tx.prepareMutation([
+        for (final (transaction, links, _) in plan) ...[
+          transaction.metadata,
+          ...relationMetadata(links),
+        ],
+      ]);
+      var relationCount = 0;
+      for (final (transaction, _, missing) in plan) {
+        await tx.updateTransaction(
+          transaction,
+          transaction.details,
+          Revision(transaction.metadata.revision),
+          stamp,
+        );
+        for (final tagId in missing.toList()..sort()) {
+          await tx.insertTransactionTag(
+            ids.generate().value,
+            transaction.id,
+            tagId,
+            stamp,
+          );
+          relationCount++;
+        }
+      }
+      return TransactionBatchReport(
+        selectedCount: transactions.length,
+        changedTransactionCount: plan.length,
+        changedRelationCount: relationCount,
+      );
+    }),
+  );
+
+  Future<Result<TransactionBatchReport, LedgerFailure>> batchRemoveTags(
+    BatchRemoveTransactionsTags command,
+  ) => ledgerResult(
+    () => unitOfWork.run((tx) async {
+      final transactions = await _loadBatch(tx, command.expectedRevisions);
+      for (final tagId in command.tagIds) {
+        UuidV7.parse(tagId);
+      }
+      final plan =
+          <(LogicalTransaction, List<TagRelation>, List<TagRelation>)>[];
+      for (final transaction in transactions) {
+        final links = await tx.transactionTagLinks(transaction.id);
+        final removed = [
+          for (final link in links)
+            if (command.tagIds.contains(link.tagId)) link,
+        ];
+        if (removed.isNotEmpty) plan.add((transaction, links, removed));
+      }
+      if (plan.isEmpty) {
+        return TransactionBatchReport(
+          selectedCount: transactions.length,
+          changedTransactionCount: 0,
+        );
+      }
+      final stamp = tx.prepareMutation([
+        for (final (transaction, links, _) in plan) ...[
+          transaction.metadata,
+          ...relationMetadata(links),
+        ],
+      ]);
+      var relationCount = 0;
+      for (final (transaction, _, removed) in plan) {
+        await tx.updateTransaction(
+          transaction,
+          transaction.details,
+          Revision(transaction.metadata.revision),
+          stamp,
+        );
+        for (final relation in removed) {
+          await tx.deleteTransactionTag(relation.metadata, stamp);
+          relationCount++;
+        }
+      }
+      return TransactionBatchReport(
+        selectedCount: transactions.length,
+        changedTransactionCount: plan.length,
+        changedRelationCount: relationCount,
+      );
+    }),
+  );
+
+  Future<Result<TransactionBatchReport, LedgerFailure>> batchDelete(
+    BatchDeleteTransactions command,
+  ) => ledgerResult(
+    () => unitOfWork.run((tx) async {
+      final transactions = await _loadBatch(tx, command.expectedRevisions);
+      final linksByTransaction = <String, List<RowMetadata>>{};
+      final relations = <TagRelation>[];
+      final occurrences = <String, Occurrence>{};
+      final delta = <String, BigInt>{};
+      for (final transaction in transactions) {
+        final links = await tx.transactionTagLinks(transaction.id);
+        linksByTransaction[transaction.id] = [
+          for (final link in links) link.metadata,
+        ];
+        relations.addAll(links);
+        final occurrence = await liveOccurrenceForTransaction(tx, transaction);
+        if (occurrence != null) occurrences[occurrence.id] = occurrence;
+        for (final entry in contributionDelta(transaction, null).entries) {
+          delta[entry.key] = (delta[entry.key] ?? BigInt.zero) + entry.value;
+        }
+      }
+      final balances = await _balances(tx, delta);
+      final toCancel = [
+        for (final occurrence in occurrences.values)
+          if (occurrence.details.status != OccurrenceStatus.cancelled)
+            occurrence,
+      ];
+      final stamp = tx.prepareMutation([
+        ...transactions.map((transaction) => transaction.metadata),
+        ...relationMetadata(relations),
+        ...toCancel.map((occurrence) => occurrence.metadata),
+      ]);
+      for (final transaction in transactions) {
+        await tx.deleteTransaction(
+          transaction,
+          Revision(transaction.metadata.revision),
+          stamp,
+        );
+        for (final relation in linksByTransaction[transaction.id]!) {
+          await tx.deleteTransactionTag(relation, stamp);
+        }
+        final occurrence =
+            occurrences[transaction.details.scheduledOccurrenceId];
+        if (occurrence != null) {
+          await cancelOccurrenceIfNeeded(tx, occurrence, stamp);
+        }
+      }
+      await _writeBalances(tx, balances, stamp);
+      await ensureAuditClean(tx, 'Batch transaction deletion');
+      return TransactionBatchReport(
+        selectedCount: transactions.length,
+        changedTransactionCount: transactions.length,
+        changedRelationCount: relations.length,
+        cancelledOccurrenceCount: toCancel.length,
+      );
+    }),
+  );
+
+  Future<List<LogicalTransaction>> _loadBatch(
+    LedgerTx tx,
+    Map<String, Revision> expectedRevisions,
+  ) async {
+    final editPolicy = await loadTransactionEditScopePolicy(tx);
+    final loaded = <LogicalTransaction>[];
+    for (final id in expectedRevisions.keys.toList()..sort()) {
+      UuidV7.parse(id);
+      final transaction = await tx.transaction(id);
+      if (transaction == null) {
+        throw ReferenceNotFound(
+          'Transaction $id is missing.',
+          field: 'transaction',
+        );
+      }
+      if (transaction.metadata.isDeleted) {
+        throw ReferenceDeleted(
+          'Transaction $id is deleted.',
+          field: 'transaction',
+        );
+      }
+      if (transaction.details.kind == TransactionKind.opening) {
+        throw ValidationFailure(
+          'Opening transactions are excluded from batch operations ($id).',
+          field: 'transaction',
+        );
+      }
+      final expected = expectedRevisions[id]!;
+      if (transaction.metadata.revision != expected.value) {
+        throw RevisionConflict(
+          'Batch aborted: transaction $id has revision '
+          '${transaction.metadata.revision}, expected ${expected.value}.',
+        );
+      }
+      await requireTransactionEditable(
+        tx,
+        editPolicy,
+        transaction.details,
+        transactionId: id,
+      );
+      loaded.add(transaction);
+    }
+    return loaded;
+  }
 
   Future<LogicalTransaction> _existing(LedgerTx tx, String id) async {
     UuidV7.parse(id);

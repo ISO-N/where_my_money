@@ -216,6 +216,13 @@ final class LedgerDao {
     return rows.isEmpty ? null : readTransaction(rows.single);
   }
 
+  Future<List<domain.LogicalTransaction>> liveTransactionsTouchingAccount(
+    String accountId,
+  ) async => (await _rows(
+    "SELECT * FROM transactions WHERE deleted_at IS NULL AND (account_id = ? OR (kind = 'transfer' AND counter_account_id = ?)) ORDER BY occurred_at ASC, id ASC",
+    [accountId, accountId],
+  )).map(readTransaction).toList();
+
   Future<domain.Template?> template(String id) async {
     final rows = await _rows('SELECT * FROM templates WHERE id = ?', [id]);
     return rows.isEmpty ? null : readTemplate(rows.single);

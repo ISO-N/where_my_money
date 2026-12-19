@@ -11,7 +11,10 @@ import '../../presentation/features/restore/restore_page.dart';
 import '../../presentation/features/settings/settings_page.dart';
 import '../../presentation/features/settings/balance_check_page.dart';
 import '../../presentation/features/settings/data_management_page.dart';
+import '../../presentation/features/settings/edit_scope_page.dart';
 import '../../presentation/features/accounts/account_detail_page.dart';
+import '../../presentation/features/accounts/account_cleanup_page.dart';
+import '../../presentation/features/accounts/account_migration_page.dart';
 import '../../presentation/features/accounts/reconciliation_statement_page.dart';
 import '../../presentation/features/exchange_rates/exchange_rate_editor_page.dart';
 import '../../presentation/features/exchange_rates/exchange_rates_page.dart';
@@ -225,6 +228,22 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                           (id) => ReconciliationStatementPage(accountId: id),
                         ),
                       ),
+                      GoRoute(
+                        path: 'migrate',
+                        parentNavigatorKey: root,
+                        builder: (context, state) => _validatedId(
+                          state,
+                          (id) => AccountMigrationPage(accountId: id),
+                        ),
+                      ),
+                      GoRoute(
+                        path: 'clear',
+                        parentNavigatorKey: root,
+                        builder: (context, state) => _validatedId(
+                          state,
+                          (id) => AccountCleanupPage(accountId: id),
+                        ),
+                      ),
                     ],
                   ),
                 ],
@@ -249,6 +268,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                     path: 'preferences',
                     parentNavigatorKey: root,
                     builder: (context, state) => const PreferencesPage(),
+                  ),
+                  GoRoute(
+                    path: 'edit-scope',
+                    parentNavigatorKey: root,
+                    builder: (context, state) => const EditScopePage(),
                   ),
                   GoRoute(
                     path: 'data',

@@ -31,6 +31,9 @@ abstract interface class LedgerTx {
   MutationStamp prepareMutation(Iterable<RowMetadata> existing);
   Future<bool> isEmpty();
   Future<LogicalTransaction?> transaction(String id);
+  Future<List<LogicalTransaction>> liveTransactionsTouchingAccount(
+    AccountId accountId,
+  );
   Future<LedgerSnapshot> auditSnapshot();
   Future<void> replaceProjections(
     Map<String, int> balances,

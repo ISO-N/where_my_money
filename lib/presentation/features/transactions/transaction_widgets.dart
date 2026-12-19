@@ -54,6 +54,10 @@ class TransactionTile extends StatelessWidget {
     this.revealAmounts = false,
     this.category,
     this.account,
+    this.selectionMode = false,
+    this.selected = false,
+    this.selectable = true,
+    this.onSelectionChanged,
   });
   final LogicalTransaction transaction;
   final String timezone;
@@ -64,6 +68,10 @@ class TransactionTile extends StatelessWidget {
   final bool revealAmounts;
   final Category? category;
   final Account? account;
+  final bool selectionMode;
+  final bool selected;
+  final bool selectable;
+  final ValueChanged<bool>? onSelectionChanged;
   @override
   Widget build(BuildContext context) {
     final kind = transaction.details.kind;
@@ -97,31 +105,46 @@ class TransactionTile extends StatelessWidget {
             grouping: useGrouping,
           )
         : '${posting!.currencyCode} ${visibleMinor(BigInt.from(posting!.deltaMinor), hidden: !revealAmounts && (hideAmounts || transaction.details.hideAmount), grouping: useGrouping)}';
+    final subtitle =
+        localTimestamp(
+          transaction.details.occurredAt,
+          timezone,
+          dateFormat: dateFormat,
+        ) +
+        (posting != null && transaction.details.kind == TransactionKind.transfer
+            ? '\n${transactionMoney(transaction, hide: hideAmounts, reveal: revealAmounts, grouping: useGrouping)}'
+            : '') +
+        (transaction.details.note.isEmpty
+            ? ''
+            : String.fromCharCode(10) + transaction.details.note) +
+        (selectionMode && !selectable ? '\n期初记录不参与批量整理' : '');
     return Card(
       child: ListTile(
         key: Key('transaction-${transaction.id}'),
+        selected: selectionMode && selected,
         leading: AppearanceIconBadge(
           key: Key('transaction-badge-${transaction.id}'),
           iconKey: iconKey,
           colorArgb: colorArgb,
         ),
         title: Text('$direction · $amount'),
-        subtitle: Text(
-          localTimestamp(
-                transaction.details.occurredAt,
-                timezone,
-                dateFormat: dateFormat,
-              ) +
-              (posting != null &&
-                      transaction.details.kind == TransactionKind.transfer
-                  ? '\n${transactionMoney(transaction, hide: hideAmounts, reveal: revealAmounts, grouping: useGrouping)}'
-                  : '') +
-              (transaction.details.note.isEmpty
-                  ? ''
-                  : String.fromCharCode(10) + transaction.details.note),
-        ),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () => context.push('/transactions/${transaction.id}'),
+        subtitle: Text(subtitle),
+        trailing: selectionMode
+            ? selectable
+                  ? Checkbox(
+                      key: Key('transaction-checkbox-${transaction.id}'),
+                      value: selected,
+                      onChanged: onSelectionChanged == null
+                          ? null
+                          : (value) => onSelectionChanged!(value ?? false),
+                    )
+                  : const Icon(Icons.lock_outline, size: 18)
+            : const Icon(Icons.chevron_right),
+        onTap: selectionMode
+            ? selectable
+                  ? () => onSelectionChanged?.call(!selected)
+                  : null
+            : () => context.push('/transactions/${transaction.id}'),
       ),
     );
   }
