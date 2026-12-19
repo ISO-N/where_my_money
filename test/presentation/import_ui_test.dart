@@ -12,10 +12,12 @@ import 'package:where_my_money/app/router/app_router.dart';
 import 'package:where_my_money/data/attachments/file_attachment_blob_store.dart';
 import 'package:where_my_money/data/import/chinese_codec_text_decoder.dart';
 import 'package:where_my_money/data/import/file_import_source_reader.dart';
+import 'package:where_my_money/domain/entities/category.dart';
 import 'package:where_my_money/domain/entities/import_config.dart';
 import 'package:where_my_money/domain/entities/import_models.dart';
 import 'package:where_my_money/domain/entities/logical_transaction.dart';
 import 'package:where_my_money/domain/services/attachment_service.dart';
+import 'package:where_my_money/domain/services/balance_projection_service.dart';
 import 'package:where_my_money/domain/services/import_preset_service.dart';
 import 'package:where_my_money/domain/services/import_service.dart';
 import 'package:where_my_money/domain/services/transaction_service.dart';
@@ -69,6 +71,126 @@ List<String> _ezExpense({
   '',
   tags,
   note,
+];
+
+const _wechatUiHeader = [
+  '交易时间',
+  '交易类型',
+  '交易对方',
+  '商品',
+  '收/支',
+  '金额(元)',
+  '支付方式',
+  '当前状态',
+  '交易单号',
+  '商户单号',
+  '备注',
+];
+
+const _alipayWebUiHeader = [
+  '交易号',
+  '商家订单号',
+  '交易创建时间',
+  '付款时间',
+  '最近修改时间',
+  '交易来源地',
+  '类型',
+  '交易对方',
+  '商品名称',
+  '金额（元）',
+  '收/支',
+  '交易状态',
+  '服务费（元）',
+  '成功退款（元）',
+  '备注',
+  '资金状态',
+];
+
+String _csvLine(List<String> cells) => cells
+    .map(
+      (value) =>
+          value.contains(',') || value.contains('"') || value.contains('\n')
+          ? '"${value.replaceAll('"', '""')}"'
+          : value,
+    )
+    .join(',');
+
+List<String> _wechatUiRow({
+  required String time,
+  required String type,
+  required String payment,
+  required String amount,
+  required String txNo,
+  required String merchantNo,
+  String direction = '支出',
+  String status = '支付成功',
+  String product = '商品',
+  String counterparty = '测试商户',
+  String remark = '',
+}) => [
+  time,
+  type,
+  counterparty,
+  product,
+  direction,
+  amount,
+  payment,
+  status,
+  txNo,
+  merchantNo,
+  remark,
+];
+
+String _wechatUiCsv(List<List<String>> rows) => [
+  '微信支付账单明细',
+  '微信昵称：[测试用户]',
+  '',
+  '----------------------微信支付账单明细列表--------------------',
+  _csvLine(_wechatUiHeader),
+  for (final row in rows) _csvLine(row),
+  '-' * 80,
+].join('\r\n');
+
+String _alipayWebUiCsv(List<List<String>> rows) => [
+  '支付宝交易记录明细查询',
+  '账号:[test@example.com]',
+  '---------------------------------交易记录明细列表------------------------------------',
+  _csvLine(_alipayWebUiHeader),
+  for (final row in rows) _csvLine(row),
+  '-' * 80,
+].join('\r\n');
+
+List<String> _alipayWebUiRow({
+  required String tradeNo,
+  required String merchantNo,
+  String time = '2026-06-01 12:00:00',
+  String type = '购物',
+  String counterparty = '测试商户',
+  String product = '商品',
+  String amount = '100.00',
+  String direction = '支出',
+  String status = '交易成功',
+  String fee = '',
+  String refund = '',
+  String remark = '',
+  String funds = '已支出',
+}) => [
+  tradeNo,
+  merchantNo,
+  time,
+  time,
+  time,
+  '网页',
+  type,
+  counterparty,
+  product,
+  amount,
+  direction,
+  status,
+  fee,
+  refund,
+  remark,
+  funds,
 ];
 
 Finder _keyStartingWith(String prefix) => find.byWidgetPredicate((widget) {
@@ -211,6 +333,39 @@ void main() {
         ),
       ),
     );
+  }
+
+  Future<({String bank, String wallet})> seedWechatPlatformData() async {
+    final bank = await ledger.createAccount(
+      name: '招商银行(1234)',
+      currency: 'CNY',
+      amount: 100000,
+      openingTime: 1000,
+    );
+    final wallet = await ledger.createAccount(
+      name: '微信零钱',
+      currency: 'CNY',
+      amount: 100000,
+      openingTime: 1000,
+    );
+    final expenseRoot = await ledger.createCategory('微信支付支出');
+    for (final child in const ['商户消费', '商户消费-退款']) {
+      await ledger.createCategory(child, parent: expenseRoot);
+    }
+    final feeRoot = await ledger.createCategory('手续费');
+    await ledger.createCategory('服务费', parent: feeRoot);
+    final transferRoot = await ledger.createCategory(
+      '转账',
+      kind: CategoryKind.transfer,
+    );
+    for (final child in const ['微信转账转出', '微信转账转入']) {
+      await ledger.createCategory(
+        child,
+        parent: transferRoot,
+        kind: CategoryKind.transfer,
+      );
+    }
+    return (bank: bank, wallet: wallet);
   }
 
   Future<({String manualId, File file})> prepareFullWizard() async {
@@ -1459,4 +1614,696 @@ void main() {
     await pressImportWidget(tester, find.text('取消').last);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'WeChat wizard adjudicates refund, fee split, multi-account split, single-side counterpart and manual pairing end to end',
+    (tester) async {
+      final accounts = (await tester.runAsync(seedWechatPlatformData))!;
+      final file = (await tester.runAsync(
+        () => writeTextFile(
+          'wechat-special-ui.csv',
+          _wechatUiCsv([
+            _wechatUiRow(
+              time: '2026-06-01 10:00:00',
+              type: '商户消费',
+              payment: '微信零钱',
+              amount: '￥100.00',
+              product: '包含手续费的商品',
+              txNo: 'W-UI-FEE',
+              merchantNo: 'M-UI-FEE',
+            ),
+            _wechatUiRow(
+              time: '2026-06-01 11:00:00',
+              type: '商户消费-退款',
+              payment: '微信零钱',
+              amount: '￥30.00',
+              direction: '收入',
+              status: '已全额退款',
+              product: '退款商品',
+              txNo: 'W-UI-REFUND',
+              merchantNo: 'M-UI-REFUND',
+            ),
+            _wechatUiRow(
+              time: '2026-06-01 12:00:00',
+              type: '商户消费',
+              payment: '微信零钱',
+              amount: '￥20.00',
+              status: '已关闭',
+              txNo: 'W-UI-CLOSED',
+              merchantNo: 'M-UI-CLOSED',
+            ),
+            _wechatUiRow(
+              time: '2026-06-01 13:00:00',
+              type: '未知中性类型',
+              payment: '微信零钱',
+              amount: '￥5.00',
+              direction: '/',
+              txNo: 'W-UI-NEUTRAL',
+              merchantNo: 'M-UI-NEUTRAL',
+            ),
+            _wechatUiRow(
+              time: '2026-06-01 14:00:00',
+              type: '微信转账转出',
+              payment: '招商银行(1234)',
+              counterparty: '/',
+              product: '/',
+              amount: '￥50.00',
+              direction: '/',
+              status: '已转账',
+              txNo: 'W-UI-SINGLE',
+              merchantNo: 'M-UI-SINGLE',
+              remark: '/',
+            ),
+            _wechatUiRow(
+              time: '2026-06-01 15:00:00',
+              type: '微信转账转出',
+              payment: '招商银行(1234)',
+              counterparty: '/',
+              product: '/',
+              amount: '￥50.00',
+              direction: '/',
+              status: '已转账',
+              txNo: 'W-UI-PAIR-OUT',
+              merchantNo: 'M-UI-PAIR-OUT',
+              remark: '/',
+            ),
+            _wechatUiRow(
+              time: '2026-06-01 15:00:00',
+              type: '微信转账转入',
+              payment: '微信零钱',
+              counterparty: '/',
+              product: '/',
+              amount: '￥50.00',
+              direction: '/',
+              status: '已转账',
+              txNo: 'W-UI-PAIR-IN',
+              merchantNo: 'M-UI-PAIR-IN',
+              remark: '/',
+            ),
+            _wechatUiRow(
+              time: '2026-06-01 16:00:00',
+              type: '商户消费',
+              payment: '招商银行(1234)+微信零钱',
+              amount: '￥100.00',
+              product: '多账户支付',
+              txNo: 'W-UI-SPLIT',
+              merchantNo: 'M-UI-SPLIT',
+            ),
+          ]),
+        ),
+      ))!;
+      adapter.nextFile = file;
+      adapter.nextName = 'wechat-special-ui.csv';
+      await showApp(tester);
+      await pressImportWidget(
+        tester,
+        find.byKey(const Key('open-import-wizard')),
+      );
+      await pressImportWidget(
+        tester,
+        find.byKey(const Key('wizard-pick-file')),
+      );
+      await waitForImportWidget(
+        tester,
+        find.byKey(const Key('wizard-file-card')),
+      );
+      expect(find.textContaining('微信支付 CSV · 官方 11 列表头'), findsOneWidget);
+      await pressImportWidget(
+        tester,
+        find.byKey(const Key('wizard-next-format')),
+      );
+      await revealImportWidget(
+        tester,
+        find.byKey(const Key('wizard-official-format-card')),
+      );
+      expect(find.textContaining('官方表头指纹：微信支付 CSV'), findsOneWidget);
+      expect(find.textContaining('11 列：交易时间'), findsOneWidget);
+      await pressImportWidget(
+        tester,
+        find.byKey(const Key('wizard-confirm-timezone')),
+      );
+      await pressImportWidget(
+        tester,
+        find.byKey(const Key('confirm-timezone-override')),
+      );
+      await pressImportWidget(
+        tester,
+        find.byKey(const Key('wizard-parse-next')),
+      );
+      await waitForImportWidget(
+        tester,
+        find.byKey(const Key('wizard-mapping-search')),
+      );
+      await pressImportWidget(
+        tester,
+        find.byKey(const Key('wizard-run-preflight')),
+      );
+      await waitForImportWidget(
+        tester,
+        find.byKey(const Key('preflight-summary')),
+      );
+      expect(find.textContaining('待新建 1'), findsOneWidget);
+      expect(find.textContaining('已阻断 5'), findsOneWidget);
+      expect(find.textContaining('已排除 2'), findsOneWidget);
+      await pressImportWidget(
+        tester,
+        find.byKey(const Key('wizard-next-decisions')),
+      );
+      await waitForImportWidget(
+        tester,
+        find.byKey(const Key('decision-filter-blocked')),
+      );
+
+      await pressImportWidget(
+        tester,
+        find.byKey(const Key('decision-fee-split-record:1')),
+      );
+      await waitForImportWidget(
+        tester,
+        find.byKey(const Key('fee-split-amount')),
+      );
+      await tester.enterText(find.byKey(const Key('fee-split-amount')), '2.00');
+      await pressImportWidget(
+        tester,
+        find.byKey(const Key('confirm-fee-split')),
+      );
+      await waitForImportCondition(
+        tester,
+        () => find.byType(CustomScrollView).evaluate().isNotEmpty,
+        reason: 'preflight rerun after fee split',
+      );
+
+      await pressImportWidget(
+        tester,
+        find.byKey(const Key('decision-payment-split-record:8')),
+      );
+      await waitForImportWidget(
+        tester,
+        find.byKey(const Key('payment-split-account-0')),
+      );
+      await chooseImportDropdown(
+        tester,
+        find.byKey(const Key('payment-split-account-0')),
+        '招商银行(1234) · CNY',
+      );
+      await tester.enterText(
+        find.byKey(const Key('payment-split-amount-0')),
+        '60.00',
+      );
+      await chooseImportDropdown(
+        tester,
+        find.byKey(const Key('payment-split-account-1')),
+        '微信零钱 · CNY',
+      );
+      await tester.enterText(
+        find.byKey(const Key('payment-split-amount-1')),
+        '40.00',
+      );
+      await pressImportWidget(
+        tester,
+        find.byKey(const Key('confirm-payment-split')),
+      );
+      await waitForImportCondition(
+        tester,
+        () => find.byType(CustomScrollView).evaluate().isNotEmpty,
+        reason: 'preflight rerun after payment split',
+      );
+
+      await pressImportWidget(
+        tester,
+        find.byKey(const Key('decision-transfer-counter-record:5')),
+      );
+      await waitForImportWidget(
+        tester,
+        find.byKey(Key('picker-option-${accounts.wallet}')),
+      );
+      await pressImportWidget(
+        tester,
+        find.byKey(Key('picker-option-${accounts.wallet}')),
+      );
+      await waitForImportCondition(
+        tester,
+        () => find.byType(CustomScrollView).evaluate().isNotEmpty,
+        reason: 'preflight rerun after counterpart selection',
+      );
+
+      await pressImportWidget(
+        tester,
+        find.byKey(const Key('decision-manual-pair-record:6')),
+      );
+      await waitForImportWidget(tester, find.byKey(const Key('picker-search')));
+      await pressImportWidget(
+        tester,
+        find.byKey(const Key('picker-option-record:7')),
+      );
+      await waitForImportWidget(tester, find.text('确认本行转账方向'));
+      await pressImportWidget(tester, find.text('本行视为转出（付款方）').last);
+
+      await waitForImportCondition(tester, () {
+        final button = tester.widget<FilledButton>(
+          find.byKey(const Key('wizard-next-confirm')),
+        );
+        return button.onPressed != null;
+      }, reason: 'all special decisions resolved');
+      await pressImportWidget(
+        tester,
+        find.byKey(const Key('wizard-next-confirm')),
+      );
+      await waitForImportWidget(
+        tester,
+        find.byKey(const Key('wizard-confirm-summary')),
+      );
+      expect(find.textContaining('计划逻辑交易 7 条'), findsOneWidget);
+      await pressImportWidget(
+        tester,
+        find.byKey(const Key('wizard-commit-confirm-check')),
+      );
+      await pressImportWidget(
+        tester,
+        find.byKey(const Key('wizard-submit-import')),
+      );
+      await waitForImportWidget(
+        tester,
+        find.byKey(const Key('wizard-result-title')),
+      );
+      expect(find.textContaining('新建 7 条'), findsOneWidget);
+      expect(find.textContaining('排除 2 条'), findsOneWidget);
+      expect(await tester.runAsync(() => ledger.count('transactions')), 10);
+      expect(await tester.runAsync(() => ledger.count('import_batches')), 1);
+      expect(
+        await tester.runAsync(() => ledger.count('transaction_import_links')),
+        8,
+      );
+      expect(
+        (await tester.runAsync(
+          () => ledger.uow.run(
+            (tx) async => (await tx.projection(accounts.bank))!.balanceMinor,
+          ),
+        ))!,
+        84000,
+      );
+      expect(
+        (await tester.runAsync(
+          () => ledger.uow.run(
+            (tx) async => (await tx.projection(accounts.wallet))!.balanceMinor,
+          ),
+        ))!,
+        99000,
+      );
+      final audit = (await tester.runAsync(
+        () => ledger.uow.run((tx) => auditLedger(tx)),
+      ))!;
+      expect(audit.isClean, isTrue);
+    },
+  );
+
+  testWidgets(
+    'Alipay GB18030 official web CSV is detected by header fingerprint, parsed, preflighted and committed with fee effect',
+    (tester) async {
+      await tester.runAsync(() async {
+        await ledger.createAccount(
+          name: '支付宝账户',
+          currency: 'CNY',
+          amount: 100000,
+          openingTime: 1000,
+        );
+        final expenseRoot = await ledger.createCategory('支付宝支出');
+        await ledger.createCategory('购物', parent: expenseRoot);
+        final feeRoot = await ledger.createCategory('手续费');
+        await ledger.createCategory('服务费', parent: feeRoot);
+      });
+      final csv = _alipayWebUiCsv([
+        _alipayWebUiRow(
+          tradeNo: 'A-UI-GBK-1',
+          merchantNo: 'M-UI-GBK-1',
+          fee: '1.50',
+        ),
+      ]);
+      final file = (await tester.runAsync(
+        () =>
+            writeTextFile('alipay-gb18030.csv', '', bytes: gb18030.encode(csv)),
+      ))!;
+      adapter.nextFile = file;
+      adapter.nextName = 'alipay-gb18030.csv';
+      await showApp(tester);
+      await pressImportWidget(
+        tester,
+        find.byKey(const Key('open-import-wizard')),
+      );
+      await pressImportWidget(
+        tester,
+        find.byKey(const Key('wizard-pick-file')),
+      );
+      await waitForImportWidget(
+        tester,
+        find.byKey(const Key('wizard-encoding-card')),
+      );
+      await chooseImportDropdown(
+        tester,
+        find.byKey(const Key('wizard-encoding-select')),
+        'GB18030',
+      );
+      await pressImportWidget(
+        tester,
+        find.byKey(const Key('wizard-decode-retry')),
+      );
+      await waitForImportWidget(
+        tester,
+        find.byKey(const Key('wizard-file-sha256')),
+      );
+      expect(
+        find.textContaining('GB18030 · 支付宝 CSV · 网页版 16 列表头'),
+        findsOneWidget,
+      );
+      await pressImportWidget(
+        tester,
+        find.byKey(const Key('wizard-next-format')),
+      );
+      await revealImportWidget(
+        tester,
+        find.byKey(const Key('wizard-official-format-card')),
+      );
+      expect(find.textContaining('16 列：交易号'), findsOneWidget);
+      await pressImportWidget(
+        tester,
+        find.byKey(const Key('wizard-confirm-timezone')),
+      );
+      await pressImportWidget(
+        tester,
+        find.byKey(const Key('confirm-timezone-override')),
+      );
+      await pressImportWidget(
+        tester,
+        find.byKey(const Key('wizard-parse-next')),
+      );
+      await waitForImportWidget(
+        tester,
+        find.byKey(const Key('wizard-mapping-search')),
+      );
+      await pressImportWidget(
+        tester,
+        find.byKey(const Key('wizard-run-preflight')),
+      );
+      await waitForImportWidget(
+        tester,
+        find.byKey(const Key('preflight-summary')),
+      );
+      expect(find.textContaining('待新建 1'), findsOneWidget);
+      expect(find.textContaining('逻辑交易 2'), findsOneWidget);
+      await pressImportWidget(
+        tester,
+        find.byKey(const Key('wizard-next-decisions')),
+      );
+      await waitForImportCondition(tester, () {
+        final button = tester.widget<FilledButton>(
+          find.byKey(const Key('wizard-next-confirm')),
+        );
+        return button.onPressed != null;
+      }, reason: 'Alipay fee split ready to commit');
+      await pressImportWidget(
+        tester,
+        find.byKey(const Key('wizard-next-confirm')),
+      );
+      await pressImportWidget(
+        tester,
+        find.byKey(const Key('wizard-commit-confirm-check')),
+      );
+      await pressImportWidget(
+        tester,
+        find.byKey(const Key('wizard-submit-import')),
+      );
+      await waitForImportWidget(
+        tester,
+        find.byKey(const Key('wizard-result-title')),
+      );
+      expect(find.textContaining('新建 2 条'), findsOneWidget);
+      expect(await tester.runAsync(() => ledger.count('transactions')), 4);
+      expect(
+        await tester.runAsync(() => ledger.count('transaction_import_links')),
+        2,
+      );
+      final account = (await tester.runAsync(
+        () => ledger.uow.run((tx) async {
+          final accounts = await tx.accounts();
+          return accounts.where((item) => item.details.name == '支付宝账户').single;
+        }),
+      ))!;
+      expect(
+        (await tester.runAsync(
+          () => ledger.uow.run(
+            (tx) async => (await tx.projection(account.id))!.balanceMinor,
+          ),
+        ))!,
+        89850,
+      );
+      final audit = (await tester.runAsync(
+        () => ledger.uow.run((tx) => auditLedger(tx)),
+      ))!;
+      expect(audit.isClean, isTrue);
+    },
+  );
+
+  testWidgets(
+    'WeChat special decision cards and fee/split/pair dialogs fit 360x800 at 2.5x in light and dark themes',
+    (tester) async {
+      await tester.runAsync(seedWechatPlatformData);
+      final file = (await tester.runAsync(
+        () => writeTextFile(
+          'wechat-large-special.csv',
+          _wechatUiCsv([
+            _wechatUiRow(
+              time: '2026-06-01 10:00:00',
+              type: '商户消费',
+              payment: '微信零钱',
+              amount: '￥100.00',
+              product: '包含手续费的商品',
+              txNo: 'W-LARGE-FEE',
+              merchantNo: 'M-LARGE-FEE',
+            ),
+            _wechatUiRow(
+              time: '2026-06-01 11:00:00',
+              type: '商户消费',
+              payment: '招商银行(1234)+微信零钱',
+              amount: '￥100.00',
+              product: '多账户支付',
+              txNo: 'W-LARGE-SPLIT',
+              merchantNo: 'M-LARGE-SPLIT',
+            ),
+            _wechatUiRow(
+              time: '2026-06-01 12:00:00',
+              type: '微信转账转出',
+              payment: '招商银行(1234)',
+              counterparty: '/',
+              product: '/',
+              amount: '￥50.00',
+              direction: '/',
+              status: '已转账',
+              txNo: 'W-LARGE-SINGLE',
+              merchantNo: 'M-LARGE-SINGLE',
+              remark: '/',
+            ),
+            _wechatUiRow(
+              time: '2026-06-01 13:00:00',
+              type: '微信转账转出',
+              payment: '招商银行(1234)',
+              counterparty: '/',
+              product: '/',
+              amount: '￥50.00',
+              direction: '/',
+              status: '已转账',
+              txNo: 'W-LARGE-PAIR-OUT',
+              merchantNo: 'M-LARGE-PAIR-OUT',
+              remark: '/',
+            ),
+            _wechatUiRow(
+              time: '2026-06-01 13:00:00',
+              type: '微信转账转入',
+              payment: '微信零钱',
+              counterparty: '/',
+              product: '/',
+              amount: '￥50.00',
+              direction: '/',
+              status: '已转账',
+              txNo: 'W-LARGE-PAIR-IN',
+              merchantNo: 'M-LARGE-PAIR-IN',
+              remark: '/',
+            ),
+            _wechatUiRow(
+              time: '2026-06-01 14:00:00',
+              type: '未知中性类型',
+              payment: '微信零钱',
+              amount: '￥5.00',
+              direction: '/',
+              txNo: 'W-LARGE-NEUTRAL',
+              merchantNo: 'M-LARGE-NEUTRAL',
+            ),
+          ]),
+        ),
+      ))!;
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 2.5;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+        tester.platformDispatcher.clearTextScaleFactorTestValue();
+        tester.platformDispatcher.clearPlatformBrightnessTestValue();
+      });
+      await showApp(tester);
+
+      for (final brightness in [Brightness.light, Brightness.dark]) {
+        tester.platformDispatcher.platformBrightnessTestValue = brightness;
+        await settleImportUi(tester);
+        await go(tester, '/settings/data');
+        await go(tester, '/settings/data/import');
+        adapter.nextFile = file;
+        adapter.nextName = 'wechat-large-special.csv';
+        await pressImportWidget(
+          tester,
+          find.byKey(const Key('wizard-pick-file')),
+        );
+        await waitForImportWidget(
+          tester,
+          find.byKey(const Key('wizard-file-card')),
+        );
+        expect(tester.takeException(), isNull);
+        await pressImportWidget(
+          tester,
+          find.byKey(const Key('wizard-next-format')),
+        );
+        await revealImportWidget(
+          tester,
+          find.byKey(const Key('wizard-official-format-card')),
+        );
+        expect(tester.takeException(), isNull);
+        await pressImportWidget(
+          tester,
+          find.byKey(const Key('wizard-confirm-timezone')),
+        );
+        await pressImportWidget(
+          tester,
+          find.byKey(const Key('confirm-timezone-override')),
+        );
+        await pressImportWidget(
+          tester,
+          find.byKey(const Key('wizard-parse-next')),
+        );
+        await waitForImportWidget(
+          tester,
+          find.byKey(const Key('wizard-mapping-search')),
+        );
+        await pressImportWidget(
+          tester,
+          find.byKey(const Key('wizard-run-preflight')),
+        );
+        await waitForImportWidget(
+          tester,
+          find.byKey(const Key('preflight-summary')),
+        );
+        await pressImportWidget(
+          tester,
+          find.byKey(const Key('wizard-next-decisions')),
+        );
+        await waitForImportWidget(
+          tester,
+          find.byKey(const Key('decision-filter-blocked')),
+        );
+
+        await revealImportWidget(
+          tester,
+          find.byKey(const Key('decision-row-record:1')),
+        );
+        expect(find.text('总额含手续费待拆分'), findsWidgets);
+        expect(tester.takeException(), isNull);
+        await pressImportWidget(
+          tester,
+          find.byKey(const Key('decision-fee-split-record:1')),
+        );
+        await waitForImportWidget(
+          tester,
+          find.byKey(const Key('fee-split-amount')),
+        );
+        await revealImportWidget(
+          tester,
+          find.byKey(const Key('confirm-fee-split')),
+        );
+        expect(tester.takeException(), isNull);
+        if (brightness == Brightness.light) {
+          await tester.enterText(
+            find.byKey(const Key('fee-split-amount')),
+            '2.00',
+          );
+          await pressImportWidget(
+            tester,
+            find.byKey(const Key('confirm-fee-split')),
+          );
+          await waitForImportCondition(
+            tester,
+            () => find.byType(CustomScrollView).evaluate().isNotEmpty,
+            reason: 'preflight rerun after fee split at 2.5x',
+          );
+        } else {
+          await pressImportWidget(tester, find.text('取消').last);
+        }
+        expect(tester.takeException(), isNull);
+
+        await pressImportWidget(
+          tester,
+          find.byKey(const Key('decision-payment-split-record:2')),
+        );
+        await waitForImportWidget(
+          tester,
+          find.byKey(const Key('payment-split-account-0')),
+        );
+        await revealImportWidget(
+          tester,
+          find.byKey(const Key('confirm-payment-split')),
+        );
+        expect(tester.takeException(), isNull);
+        await pressImportWidget(tester, find.text('取消').last);
+        expect(tester.takeException(), isNull);
+
+        await pressImportWidget(
+          tester,
+          find.byKey(const Key('decision-transfer-counter-record:3')),
+        );
+        await waitForImportWidget(
+          tester,
+          find.byKey(const Key('picker-search')),
+        );
+        expect(tester.takeException(), isNull);
+        await pressImportWidget(tester, find.byKey(const Key('picker-close')));
+
+        await pressImportWidget(
+          tester,
+          find.byKey(const Key('decision-manual-pair-record:4')),
+        );
+        await waitForImportWidget(
+          tester,
+          find.byKey(const Key('picker-search')),
+        );
+        await pressImportWidget(
+          tester,
+          find.byKey(const Key('picker-option-record:5')),
+        );
+        await waitForImportWidget(tester, find.text('确认本行转账方向'));
+        await revealImportWidget(tester, find.text('本行视为转出（付款方）').last);
+        expect(tester.takeException(), isNull);
+        await pressImportWidget(tester, find.byKey(const Key('picker-close')));
+
+        if (brightness == Brightness.light) {
+          await pressImportWidget(
+            tester,
+            find.byKey(const Key('decision-filter-excluded')),
+          );
+          await revealImportWidget(
+            tester,
+            find.byKey(const Key('decision-row-record:6')),
+          );
+          expect(find.text('中性/不计收支排除'), findsWidgets);
+          expect(tester.takeException(), isNull);
+        }
+      }
+    },
+  );
 }

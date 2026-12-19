@@ -214,9 +214,7 @@ class _ImportBatchesPageState extends ConsumerState<ImportBatchesPage> {
                             children: [
                               Chip(
                                 label: Text(
-                                  item.link.createdTransaction
-                                      ? '本批新建交易'
-                                      : '仅关联已有交易',
+                                  item.createdByBatch ? '本批新建交易' : '仅关联已有交易',
                                 ),
                               ),
                               if (item.transaction?.metadata.isDeleted == true)
