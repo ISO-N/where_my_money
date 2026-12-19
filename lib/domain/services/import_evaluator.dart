@@ -1142,31 +1142,44 @@ _PreparedImportRow _prepareImportRow({
           );
         } else {
           final base = specs.first;
-          final existingFees = specs
-              .where((spec) => spec.isFee)
+          final unallocatedEffects = specs
+              .skip(1)
+              .where((spec) => !spec.isFee)
               .toList(growable: false);
-          specs = <ImportRowEffectSpec>[];
-          for (var index = 0; index < signedComponents.length; index++) {
-            final (component, amount) = signedComponents[index];
-            final account = state.account(component.accountId)!;
-            specs.add(
-              ImportRowEffectSpec(
-                effectKey: 'split_${index + 1}',
-                kind: base.kind,
-                accountName: account.details.name,
-                currencyCode: account.details.currencyCode,
-                amountMinor: amount,
-                accountIdOverride: account.id,
-                categoryParentName: base.categoryParentName,
-                categoryChildName: base.categoryChildName,
-                note: base.note,
-                isSplitComponent: true,
-              ),
+          if (unallocatedEffects.isNotEmpty) {
+            addRowIssue(
+              'payment_split_effect_unallocated',
+              '该来源行同时包含无法按账户分摊的退款/冲销 effect，不能与多账户拆分同时落地；请拆分来源记录或排除该行，系统不会猜测退款归属。',
+              'split',
             );
+          } else {
+            final existingFees = specs
+                .where((spec) => spec.isFee)
+                .toList(growable: false);
+            specs = <ImportRowEffectSpec>[];
+            for (var index = 0; index < signedComponents.length; index++) {
+              final (component, amount) = signedComponents[index];
+              final account = state.account(component.accountId)!;
+              specs.add(
+                ImportRowEffectSpec(
+                  effectKey: 'split_${index + 1}',
+                  kind: base.kind,
+                  accountName: account.details.name,
+                  currencyCode: account.details.currencyCode,
+                  amountMinor: amount,
+                  accountIdOverride: account.id,
+                  categoryParentName: base.categoryParentName,
+                  categoryChildName: base.categoryChildName,
+                  note: base.note,
+                  isSplitComponent: true,
+                ),
+              );
+            }
+            specs.addAll(existingFees);
+            splitApplied = true;
+            specialDetail =
+                '该笔支付拆分为 ${signedComponents.length} 个账户组件，组件金额已精确校验。';
           }
-          specs.addAll(existingFees);
-          splitApplied = true;
-          specialDetail = '该笔支付拆分为 ${signedComponents.length} 个账户组件，组件金额已精确校验。';
         }
       }
     }

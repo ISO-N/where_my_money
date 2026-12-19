@@ -1505,6 +1505,13 @@ void main() {
       openingTime: 1000,
     );
     await h.createCategoryPath('微信支付支出', '商户消费');
+    final alipay = await h.ledger.createAccount(
+      name: '支付宝账户',
+      currency: 'CNY',
+      amount: 100000,
+      openingTime: 1000,
+    );
+    await h.createCategoryPath('支付宝支出', '余额宝+银行卡');
 
     final splitDoc = await h.parseText(
       'split.csv',
@@ -1600,6 +1607,40 @@ void main() {
         (tx) async => (await tx.projection(wallet))!.balanceMinor,
       ),
       96000,
+    );
+
+    final splitRefundDoc = await h.parseText(
+      'split-refund.csv',
+      _alipayWebDocument([
+        _alipayWebRow(
+          tradeNo: 'A-SPLIT-REFUND',
+          merchantNo: 'MA-SPLIT-REFUND',
+          type: '余额宝+银行卡',
+          amount: '100.00',
+          refund: '20.00',
+        ),
+      ]),
+    );
+    final splitRefundBase = success(
+      await h.importer.suggestMapping(splitRefundDoc),
+    ).mapping.copyWith(timezoneConfirmed: true);
+    final splitRefundMapping = splitRefundBase.copyWith(
+      paymentSplitDecisions: {
+        splitRefundDoc.rows.single.rowKey: ImportPaymentSplitDecision(
+          components: [
+            ImportPaymentSplitComponent(accountId: alipay, amountMinor: 6000),
+            ImportPaymentSplitComponent(accountId: bank, amountMinor: 4000),
+          ],
+        ),
+      },
+    );
+    final splitRefund = success(
+      await h.importer.preflight(splitRefundDoc, splitRefundMapping),
+    );
+    expect(splitRefund.rows.single.action, ImportRowAction.blocked);
+    expect(
+      splitRefund.rows.single.issues.map((issue) => issue.code),
+      contains('payment_split_effect_unallocated'),
     );
 
     final duplicateDoc = await h.parseText(
