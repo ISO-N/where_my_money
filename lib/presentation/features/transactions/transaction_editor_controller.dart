@@ -15,6 +15,8 @@ import '../../../domain/entities/tag.dart';
 import '../../../domain/repositories/app_settings_repository.dart';
 import '../../../domain/services/account_service.dart';
 import '../../../domain/services/transaction_service.dart';
+import '../../../domain/value_objects/attachment_limits.dart';
+import '../../../domain/value_objects/attachment_upload.dart';
 import '../../../domain/value_objects/ledger_commands.dart';
 import '../../../domain/value_objects/revision.dart';
 import '../../../domain/value_objects/transaction_commands.dart';
@@ -192,6 +194,7 @@ class TransactionEditorController extends ChangeNotifier {
   final AccountService accountService;
   final List<Tag> tags;
   final Set<String> tagIds;
+  final List<PendingAttachment> pendingAttachments = [];
   AppSetting? _draft;
   Future<void> _pending = Future.value();
   CreateTransaction? _fixed;
@@ -206,7 +209,8 @@ class TransactionEditorController extends ChangeNotifier {
   late bool hideAmount;
   bool get opening => old?.details.kind == TransactionKind.opening;
   bool get locked => busy || uncertain || done;
-  bool get needsLeaveConfirmation => !done && (dirty || _draft != null);
+  bool get needsLeaveConfirmation =>
+      !done && (dirty || _draft != null || pendingAttachments.isNotEmpty);
   String get draftKey => 'draft.transaction.$id';
   void _notify() {
     if (!_disposed) notifyListeners();
@@ -242,6 +246,62 @@ class TransactionEditorController extends ChangeNotifier {
             (!tag.details.isHidden || tagIds.contains(tag.id)),
       )
       .toList();
+
+  bool addPendingAttachments(Iterable<PendingAttachment> uploads) {
+    if (old != null || locked) return false;
+    final next = [...pendingAttachments];
+    for (final upload in uploads) {
+      if (next.length >= maxLiveAttachmentsPerTransaction) {
+        error = const ValidationFailure(
+          '单笔交易最多保存 10 张图片附件。',
+          field: 'attachment',
+        );
+        _notify();
+        return false;
+      }
+      if (next.any((existing) => existing.sha256 == upload.sha256)) {
+        error = const ValidationFailure(
+          '同一笔交易中不能重复添加相同图片。',
+          field: 'attachment',
+        );
+        _notify();
+        return false;
+      }
+      next.add(upload);
+    }
+    pendingAttachments
+      ..clear()
+      ..addAll(next);
+    dirty = true;
+    error = null;
+    _fixed = null;
+    _notify();
+    return true;
+  }
+
+  void movePendingAttachment(int from, int to) {
+    if (locked || from == to || from < 0 || to < 0) return;
+    if (from >= pendingAttachments.length || to >= pendingAttachments.length) {
+      return;
+    }
+    final item = pendingAttachments.removeAt(from);
+    pendingAttachments.insert(to, item);
+    dirty = true;
+    error = null;
+    _fixed = null;
+    _notify();
+  }
+
+  void removePendingAttachment(String sha256) {
+    if (locked) return;
+    final before = pendingAttachments.length;
+    pendingAttachments.removeWhere((upload) => upload.sha256 == sha256);
+    if (pendingAttachments.length == before) return;
+    dirty = true;
+    error = null;
+    _fixed = null;
+    _notify();
+  }
 
   void change(void Function() action, List<Account> accounts) {
     if (locked) return;
@@ -308,6 +368,7 @@ class TransactionEditorController extends ChangeNotifier {
         );
         _draft = null;
       }
+      pendingAttachments.clear();
       return true;
     } catch (e) {
       error = e;
@@ -381,7 +442,12 @@ class TransactionEditorController extends ChangeNotifier {
             draftId: id,
             tagIds: tagIds,
           );
-          receipt = _unwrap(await service.create(_fixed!));
+          receipt = _unwrap(
+            await service.create(
+              _fixed!,
+              attachments: List.unmodifiable(pendingAttachments),
+            ),
+          );
         } else {
           receipt = _unwrap(
             await service.update(
@@ -418,6 +484,7 @@ class TransactionEditorController extends ChangeNotifier {
       done = true;
       uncertain = false;
       dirty = false;
+      pendingAttachments.clear();
       return receipt;
     } catch (e) {
       error = e;
@@ -433,6 +500,7 @@ class TransactionEditorController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    pendingAttachments.clear();
     super.dispose();
   }
 }

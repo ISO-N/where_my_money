@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/errors/app_failure.dart';
 import '../../data/backup/platform_file_adapter.dart';
+import '../../domain/ports/platform_media_adapter.dart';
 
 String failureMessage(Object error) => switch (error) {
   ImportEncodingSelectionRequired(:final message) => message,
@@ -11,6 +12,14 @@ String failureMessage(Object error) => switch (error) {
   ImportFormatFailure(:final message) => message,
   ImportPreviewStale(:final message) => message,
   ImportRevertBlocked(:final message) => message,
+  PlatformMediaFailure(:final kind) => switch (kind) {
+    PlatformMediaFailureKind.permissionDenied => '没有读取图片的权限，请重新选择并允许访问。',
+    PlatformMediaFailureKind.unavailable => '当前设备不支持相册选图或拍照。',
+    PlatformMediaFailureKind.storageIo => '复制图片到应用私有目录失败，请检查存储空间后重试。',
+    PlatformMediaFailureKind.tooLarge => '单张图片不能超过 15 MiB，未添加该图片。',
+    PlatformMediaFailureKind.tooMany => '所选图片数量超过单笔交易上限 10 张。',
+    PlatformMediaFailureKind.unsupportedFormat => '仅支持完整的 PNG、JPEG 或 WebP 图片。',
+  },
   PlatformFileFailure(:final kind) => switch (kind) {
     PlatformFileFailureKind.permissionDenied => '没有读取所选文件的权限，请重新选择并允许系统文件访问。',
     PlatformFileFailureKind.unavailable => '当前设备不支持所需的系统文件操作。',
@@ -64,6 +73,10 @@ String failureMessage(Object error) => switch (error) {
           ? '名称已被使用，请更换名称。'
           : '名称须为 1～64 个字符，不能全为空白。',
     'currency' => '请选择支持的三位大写币种代码。',
+    'attachment' =>
+      _containsChinese(message)
+          ? message
+          : '图片附件无效，请确认文件是完整的 PNG、JPEG 或 WebP 图片。',
     _ => '输入未通过校验：$message',
   },
   IntegrityFailure(:final message) => '账本完整性检查未通过：$message',
@@ -71,6 +84,9 @@ String failureMessage(Object error) => switch (error) {
   StorageFailure(:final message) => '本地数据库操作失败：$message',
   _ => '无法完成本地操作：$error',
 };
+
+bool _containsChinese(String value) =>
+    value.runes.any((rune) => rune >= 0x4e00 && rune <= 0x9fff);
 
 class ErrorNotice extends StatelessWidget {
   const ErrorNotice(this.error, {super.key});

@@ -57,6 +57,7 @@ class TransactionTile extends StatelessWidget {
     this.selectionMode = false,
     this.selected = false,
     this.selectable = true,
+    this.attachmentCount = 0,
     this.onSelectionChanged,
   });
   final LogicalTransaction transaction;
@@ -71,6 +72,7 @@ class TransactionTile extends StatelessWidget {
   final bool selectionMode;
   final bool selected;
   final bool selectable;
+  final int attachmentCount;
   final ValueChanged<bool>? onSelectionChanged;
   @override
   Widget build(BuildContext context) {
@@ -127,7 +129,20 @@ class TransactionTile extends StatelessWidget {
           iconKey: iconKey,
           colorArgb: colorArgb,
         ),
-        title: Text('$direction · $amount'),
+        title: Row(
+          children: [
+            Expanded(child: Text('$direction · $amount')),
+            if (attachmentCount > 0)
+              Padding(
+                padding: const EdgeInsets.only(left: 6),
+                child: Badge(
+                  key: Key('transaction-attachment-badge-${transaction.id}'),
+                  label: Text('$attachmentCount'),
+                  child: const Icon(Icons.attach_file, size: 16),
+                ),
+              ),
+          ],
+        ),
         subtitle: Text(subtitle),
         trailing: selectionMode
             ? selectable

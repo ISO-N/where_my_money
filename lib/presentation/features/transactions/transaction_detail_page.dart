@@ -8,6 +8,7 @@ import '../../../domain/value_objects/revision.dart';
 import '../../shared/appearance_catalog.dart';
 import '../../shared/feedback.dart';
 import '../../shared/local_preferences.dart';
+import '../attachments/attachment_widgets.dart';
 import 'transaction_providers.dart';
 import 'transaction_widgets.dart';
 
@@ -147,6 +148,12 @@ class _TransactionDetailPageState extends ConsumerState<TransactionDetailPage> {
             ),
           if (d.scheduledOccurrenceId != null)
             SelectableText('计划发生 ID：${d.scheduledOccurrenceId}'),
+          const Divider(height: 32),
+          ExistingAttachmentSection(
+            transaction: t,
+            enabled: !t.metadata.isDeleted,
+          ),
+          const Divider(height: 32),
           if (_error != null) ErrorNotice(_error!),
           if (!t.metadata.isDeleted) ...[
             FilledButton(

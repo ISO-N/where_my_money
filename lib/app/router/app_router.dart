@@ -12,6 +12,7 @@ import '../../presentation/features/settings/settings_page.dart';
 import '../../presentation/features/settings/balance_check_page.dart';
 import '../../presentation/features/settings/data_management_page.dart';
 import '../../presentation/features/settings/edit_scope_page.dart';
+import '../../presentation/features/settings/storage_management_page.dart';
 import '../../presentation/features/accounts/account_detail_page.dart';
 import '../../presentation/features/accounts/account_cleanup_page.dart';
 import '../../presentation/features/accounts/account_migration_page.dart';
@@ -307,6 +308,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                         ],
                       ),
                     ],
+                  ),
+                  GoRoute(
+                    path: 'storage',
+                    parentNavigatorKey: root,
+                    builder: (context, state) => const StorageManagementPage(),
                   ),
                   GoRoute(
                     path: 'balance-check',

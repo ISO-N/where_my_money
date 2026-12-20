@@ -10,7 +10,9 @@ import '../../data/backup/data_transfer_service.dart';
 import '../../data/backup/platform_file_adapter.dart';
 import '../../data/backup/private_file_io.dart';
 import '../../data/attachments/file_attachment_blob_store.dart';
+import '../../data/attachments/file_thumbnail_cache.dart';
 import '../../data/local/app_database.dart' show AppDatabase;
+import '../../data/media/android_platform_media_adapter.dart';
 import '../../data/backup/backup_service.dart';
 import '../../data/export/csv_exporter.dart';
 import '../../data/import/chinese_codec_text_decoder.dart';
@@ -21,6 +23,8 @@ import '../../data/repositories/drift_ledger_repositories.dart';
 import '../../data/repositories/drift_account_reconciliation_repository.dart';
 import '../../data/repositories/drift_tag_repository.dart';
 import '../../data/repositories/drift_template_repository.dart';
+import '../../data/storage/directory_private_temp_storage.dart';
+import '../../data/storage/drift_ledger_storage_metrics.dart';
 import '../../data/unit_of_work/drift_ledger_uow.dart';
 import '../../domain/entities/account_snapshot.dart';
 import '../../domain/entities/account_operations.dart';
@@ -31,9 +35,14 @@ import '../../domain/entities/category.dart';
 import '../../domain/entities/exchange_rate.dart';
 import '../../domain/entities/tag.dart';
 import '../../domain/entities/template.dart';
+import '../../domain/entities/storage_usage.dart';
+import '../../domain/ports/ledger_storage_metrics.dart';
 import '../../domain/ports/ledger_unit_of_work.dart';
 import '../../domain/ports/attachment_blob_store.dart';
 import '../../domain/ports/import_text_decoder.dart';
+import '../../domain/ports/platform_media_adapter.dart';
+import '../../domain/ports/private_temp_storage.dart';
+import '../../domain/ports/thumbnail_cache.dart';
 import '../../domain/repositories/attachment_repository.dart';
 import '../../domain/repositories/account_repository.dart';
 import '../../domain/repositories/account_reconciliation_repository.dart';
@@ -61,6 +70,7 @@ import '../../domain/services/exchange_rate_service.dart';
 import '../../domain/services/valuation_service.dart';
 import '../../domain/services/statistics_service.dart';
 import '../../domain/services/schedule_service.dart';
+import '../../domain/services/storage_management_service.dart';
 import '../../domain/services/template_service.dart';
 import '../../domain/services/tag_service.dart';
 import '../../domain/entities/statistics.dart';
@@ -135,6 +145,42 @@ final attachmentServiceProvider = Provider<AttachmentService>(
     blobs: ref.watch(attachmentBlobStoreProvider),
   ),
 );
+final thumbnailCacheProvider = Provider<ThumbnailCache>(
+  (ref) => FileThumbnailCache.production(
+    blobs: ref.watch(attachmentBlobStoreProvider),
+  ),
+);
+final privateTempStorageProvider = Provider<PrivateTempStorage>(
+  (ref) => DirectoryPrivateTempStorage.production(),
+);
+final ledgerStorageMetricsProvider = Provider<LedgerStorageMetrics>(
+  (ref) => DriftLedgerStorageMetrics(ref.watch(appDatabaseProvider)),
+);
+final storageManagementServiceProvider = Provider<StorageManagementService>(
+  (ref) => StorageManagementService(
+    ref.watch(ledgerUnitOfWorkProvider),
+    attachments: ref.watch(attachmentServiceProvider),
+    attachmentRepository: ref.watch(attachmentRepositoryProvider),
+    blobs: ref.watch(attachmentBlobStoreProvider),
+    thumbnails: ref.watch(thumbnailCacheProvider),
+    temporary: ref.watch(privateTempStorageProvider),
+    metrics: ref.watch(ledgerStorageMetricsProvider),
+  ),
+);
+final storageUsageProvider = FutureProvider.autoDispose<StorageUsage>((
+  ref,
+) async {
+  final result = await ref.watch(storageManagementServiceProvider).loadUsage();
+  return result.fold(
+    success: (value) => value,
+    failure: (error) => throw error,
+  );
+});
+final platformMediaAdapterProvider = Provider<PlatformMediaAdapter>(
+  (ref) => AndroidPlatformMediaAdapter(
+    createTempDirectory: ref.watch(backupTempDirectoryFactoryProvider),
+  ),
+);
 final platformFileAdapterProvider = Provider<PlatformFileAdapter>(
   (ref) => AndroidSafFileAdapter(
     createTempDirectory: ref.watch(backupTempDirectoryFactoryProvider),
@@ -189,6 +235,7 @@ final transactionServiceProvider = Provider<TransactionService>(
   (ref) => TransactionService(
     ref.watch(ledgerUnitOfWorkProvider),
     ids: ref.watch(idGeneratorProvider),
+    blobs: ref.watch(attachmentBlobStoreProvider),
   ),
 );
 final balanceProjectionServiceProvider = Provider<BalanceProjectionService>(
