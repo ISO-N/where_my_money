@@ -6,6 +6,8 @@ import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
+import android.provider.MediaStore
+import android.provider.OpenableColumns
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -20,6 +22,8 @@ class MainActivity : FlutterActivity() {
         private const val channelName = "where_my_money/platform_files"
         private const val requestPick = 4201
         private const val requestSave = 4202
+        private const val requestPickImages = 4203
+        private const val requestCaptureImage = 4204
     }
 
     private data class PendingRequest(
@@ -28,9 +32,12 @@ class MainActivity : FlutterActivity() {
         val sourcePath: String? = null,
         val targetPath: String? = null,
         val maxBytes: Long? = null,
+        val tempDirectoryPath: String? = null,
+        val maxCount: Int? = null,
     )
 
     private class FileTooLargeException(message: String) : Exception(message)
+    private class TooManyImagesException(message: String) : Exception(message)
 
     private val ioExecutor = Executors.newSingleThreadExecutor()
     private var pendingRequest: PendingRequest? = null
@@ -49,6 +56,17 @@ class MainActivity : FlutterActivity() {
                     "pickFile" -> startPick(
                         call.argument<String>("targetPath"),
                         call.argument<String>("mimeType"),
+                        call.argument<Number>("maxBytes")?.toLong(),
+                        result,
+                    )
+                    "pickImages" -> startPickImages(
+                        call.argument<String>("tempDirPath"),
+                        call.argument<Number>("maxBytes")?.toLong(),
+                        call.argument<Number>("maxCount")?.toInt(),
+                        result,
+                    )
+                    "captureImage" -> startCaptureImage(
+                        call.argument<String>("targetPath"),
                         call.argument<Number>("maxBytes")?.toLong(),
                         result,
                     )
@@ -139,6 +157,142 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun startPickImages(
+        tempDirPath: String?,
+        maxBytes: Long?,
+        maxCount: Int?,
+        result: MethodChannel.Result,
+    ) {
+        if (pendingRequest != null) {
+            result.error("unavailable", "Another system file operation is active.", null)
+            return
+        }
+        if (tempDirPath.isNullOrBlank()) {
+            result.error("storage_io", "A private temporary directory is required.", null)
+            return
+        }
+        if (maxBytes != null && maxBytes <= 0) {
+            result.error("storage_io", "The maximum image size must be positive.", null)
+            return
+        }
+        if (maxCount == null || maxCount < 1) {
+            result.error("too_many", "The maximum image count must be positive.", null)
+            return
+        }
+        val directory = try {
+            requireCachePath(File(tempDirPath))
+        } catch (error: SecurityException) {
+            result.error("permission_denied", error.message, null)
+            return
+        }
+        if (!directory.exists() && !directory.mkdirs()) {
+            result.error("storage_io", "The private temporary directory is unavailable.", null)
+            return
+        }
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "image/*"
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+            putExtra(
+                Intent.EXTRA_MIME_TYPES,
+                arrayOf("image/png", "image/jpeg", "image/webp"),
+            )
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        try {
+            pendingRequest = PendingRequest(
+                requestCode = requestPickImages,
+                result = result,
+                tempDirectoryPath = directory.path,
+                maxBytes = maxBytes,
+                maxCount = maxCount,
+            )
+            startActivityForResult(intent, requestPickImages)
+        } catch (error: ActivityNotFoundException) {
+            pendingRequest = null
+            result.error("unavailable", "No image picker is available.", null)
+        } catch (error: SecurityException) {
+            pendingRequest = null
+            result.error("permission_denied", error.message, null)
+        }
+    }
+
+    private fun startCaptureImage(
+        targetPath: String?,
+        maxBytes: Long?,
+        result: MethodChannel.Result,
+    ) {
+        if (pendingRequest != null) {
+            result.error("unavailable", "Another system file operation is active.", null)
+            return
+        }
+        if (targetPath.isNullOrBlank()) {
+            result.error("storage_io", "A private camera target is required.", null)
+            return
+        }
+        if (maxBytes != null && maxBytes <= 0) {
+            result.error("storage_io", "The maximum image size must be positive.", null)
+            return
+        }
+        val target = try {
+            requireCachePath(File(targetPath))
+        } catch (error: SecurityException) {
+            result.error("permission_denied", error.message, null)
+            return
+        }
+        try {
+            if (target.isDirectory) {
+                throw IllegalArgumentException("The camera target is a directory.")
+            }
+            target.parentFile?.let { parent ->
+                if (!parent.exists() && !parent.mkdirs()) {
+                    throw IllegalStateException("Cannot create the camera temp directory.")
+                }
+            }
+            if (target.exists()) target.delete()
+            if (!target.createNewFile()) {
+                throw IllegalStateException("Cannot create the camera temp file.")
+            }
+        } catch (error: Exception) {
+            target.delete()
+            result.error("storage_io", error.message ?: "Cannot prepare camera storage.", null)
+            return
+        }
+        val uri = try {
+            FileProvider.getUriForFile(
+                this,
+                "$packageName.fileprovider",
+                target,
+            )
+        } catch (error: IllegalArgumentException) {
+            target.delete()
+            result.error("storage_io", error.message, null)
+            return
+        }
+        val intent = Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
+            putExtra(MediaStore.EXTRA_OUTPUT, uri)
+            clipData = ClipData.newUri(contentResolver, "camera", uri)
+            addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        try {
+            pendingRequest = PendingRequest(
+                requestCode = requestCaptureImage,
+                result = result,
+                targetPath = target.path,
+                maxBytes = maxBytes,
+            )
+            startActivityForResult(intent, requestCaptureImage)
+        } catch (error: ActivityNotFoundException) {
+            target.delete()
+            pendingRequest = null
+            result.error("unavailable", "No camera app is available.", null)
+        } catch (error: SecurityException) {
+            target.delete()
+            pendingRequest = null
+            result.error("permission_denied", error.message, null)
+        }
+    }
+
     private fun shareFile(
         sourcePath: String?,
         suggestedName: String?,
@@ -204,28 +358,93 @@ class MainActivity : FlutterActivity() {
         val request = pendingRequest ?: return
         if (request.requestCode != requestCode) return
         pendingRequest = null
-        val uri = data?.data
-        if (resultCode != Activity.RESULT_OK || uri == null) {
+        if (requestCode == requestCaptureImage) {
+            handleCaptureResult(request, resultCode)
+            return
+        }
+        val uris = try {
+            if (requestCode == requestPickImages) {
+                collectSelectedImageUris(data, request.maxCount ?: 10)
+            } else {
+                listOfNotNull(data?.data)
+            }
+        } catch (error: Throwable) {
+            cleanupRequestFiles(request)
+            request.result.error(
+                platformErrorCode(error),
+                error.message ?: "The selected images are invalid.",
+                null,
+            )
+            return
+        }
+        if (resultCode != Activity.RESULT_OK || uris.isEmpty()) {
+            cleanupRequestFiles(request)
             request.result.success(mapOf("status" to "cancelled"))
             return
         }
         ioExecutor.execute {
             try {
                 val response = when (requestCode) {
-                    requestSave -> saveToUri(uri, request.sourcePath!!)
+                    requestSave -> saveToUri(uris.single(), request.sourcePath!!)
                     requestPick -> pickToPrivateFile(
-                        uri,
+                        uris.single(),
                         request.targetPath!!,
                         request.maxBytes,
+                    )
+                    requestPickImages -> pickImagesToPrivateDirectory(
+                        uris,
+                        File(request.tempDirectoryPath!!),
+                        request.maxBytes,
+                        request.maxCount ?: uris.size,
                     )
                     else -> error("Unknown request")
                 }
                 runOnUiThread { request.result.success(response) }
             } catch (error: Throwable) {
+                cleanupRequestFiles(request)
                 runOnUiThread {
                     request.result.error(
                         platformErrorCode(error),
                         error.message ?: "The system file operation failed.",
+                        null,
+                    )
+                }
+            }
+        }
+    }
+
+    private fun handleCaptureResult(request: PendingRequest, resultCode: Int) {
+        val target = File(request.targetPath!!)
+        if (resultCode != Activity.RESULT_OK) {
+            target.delete()
+            request.result.success(mapOf("status" to "cancelled"))
+            return
+        }
+        ioExecutor.execute {
+            try {
+                if (!target.isFile || target.length() <= 0L) {
+                    throw FileNotFoundException("The camera did not write an image.")
+                }
+                if (request.maxBytes != null && target.length() > request.maxBytes) {
+                    throw FileTooLargeException(
+                        "The captured image exceeds the ${request.maxBytes} byte limit.",
+                    )
+                }
+                runOnUiThread {
+                    request.result.success(
+                        mapOf(
+                            "status" to "completed",
+                            "path" to target.path,
+                            "displayName" to "camera-${System.currentTimeMillis()}",
+                        ),
+                    )
+                }
+            } catch (error: Throwable) {
+                target.delete()
+                runOnUiThread {
+                    request.result.error(
+                        platformErrorCode(error),
+                        error.message ?: "The camera failed to create an image.",
                         null,
                     )
                 }
@@ -262,6 +481,52 @@ class MainActivity : FlutterActivity() {
         maxBytes: Long?,
     ): Map<String, String> {
         val target = File(targetPath)
+        copyUriToPrivateFile(uri, target, maxBytes)
+        val displayName = resolveDisplayName(uri)
+            ?.takeIf { it.isNotBlank() }
+            ?: target.name
+        return mapOf(
+            "status" to "completed",
+            "displayName" to displayName,
+        )
+    }
+
+    private fun pickImagesToPrivateDirectory(
+        uris: List<Uri>,
+        tempDirectory: File,
+        maxBytes: Long?,
+        maxCount: Int,
+    ): Map<String, Any> {
+        if (uris.size > maxCount) {
+            throw TooManyImagesException("Too many images were selected.")
+        }
+        val directory = requireCachePath(tempDirectory)
+        if (!directory.exists() && !directory.mkdirs()) {
+            throw FileNotFoundException("The private temporary directory is unavailable.")
+        }
+        try {
+            val files = mutableListOf<Map<String, String>>()
+            uris.forEachIndexed { index, uri ->
+                val target = File(directory, "image-$index.part")
+                copyUriToPrivateFile(uri, target, maxBytes)
+                val displayName = resolveDisplayName(uri)
+                    ?.takeIf { it.isNotBlank() }
+                    ?: "image-${index + 1}"
+                files.add(
+                    mapOf(
+                        "path" to target.path,
+                        "displayName" to displayName,
+                    ),
+                )
+            }
+            return mapOf("status" to "completed", "files" to files)
+        } catch (error: Throwable) {
+            directory.listFiles()?.forEach { it.deleteRecursively() }
+            throw error
+        }
+    }
+
+    private fun copyUriToPrivateFile(uri: Uri, target: File, maxBytes: Long?) {
         try {
             target.parentFile?.mkdirs()
             contentResolver.openInputStream(uri)?.use { input ->
@@ -285,20 +550,70 @@ class MainActivity : FlutterActivity() {
             target.delete()
             throw error
         }
-        val displayName = uri.lastPathSegment
+    }
+
+    private fun collectSelectedImageUris(data: Intent?, maxCount: Int): List<Uri> {
+        val uris = mutableListOf<Uri>()
+        val clip = data?.clipData
+        if (clip != null) {
+            for (index in 0 until clip.itemCount) {
+                val uri = clip.getItemAt(index).uri ?: continue
+                if (uris.none { it == uri }) uris.add(uri)
+            }
+        } else {
+            data?.data?.let { uris.add(it) }
+        }
+        if (uris.size > maxCount) {
+            throw TooManyImagesException("Too many images were selected.")
+        }
+        return uris
+    }
+
+    private fun resolveDisplayName(uri: Uri): String? {
+        try {
+            contentResolver.query(
+                uri,
+                arrayOf(OpenableColumns.DISPLAY_NAME),
+                null,
+                null,
+                null,
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (index >= 0) return cursor.getString(index)
+                }
+            }
+        } catch (_: Exception) {
+        }
+        return uri.lastPathSegment
             ?.substringAfterLast('/')
             ?.substringAfterLast(':')
-            ?.takeIf { it.isNotBlank() }
-            ?: target.name
-        return mapOf(
-            "status" to "completed",
-            "displayName" to displayName,
-        )
+    }
+
+    private fun requireCachePath(file: File): File {
+        val canonical = file.canonicalFile
+        val cacheRoot = cacheDir.canonicalFile
+        if (canonical.path != cacheRoot.path &&
+            !canonical.path.startsWith(cacheRoot.path + File.separator)
+        ) {
+            throw SecurityException("Temporary images must stay inside the app cache directory.")
+        }
+        return canonical
+    }
+
+    private fun cleanupRequestFiles(request: PendingRequest) {
+        when (request.requestCode) {
+            requestCaptureImage -> request.targetPath?.let { File(it).delete() }
+            requestPickImages -> request.tempDirectoryPath?.let { path ->
+                File(path).listFiles()?.forEach { it.deleteRecursively() }
+            }
+        }
     }
 
     private fun platformErrorCode(error: Throwable): String {
         if (error is SecurityException) return "permission_denied"
         if (error is FileTooLargeException) return "too_large"
+        if (error is TooManyImagesException) return "too_many"
         val message = error.message?.lowercase().orEmpty()
         if (error is FileNotFoundException &&
             (message.contains("eacces") ||
@@ -311,6 +626,9 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        pendingRequest?.let { request ->
+            cleanupRequestFiles(request)
+        }
         pendingRequest?.result?.success(mapOf("status" to "cancelled"))
         pendingRequest = null
         ioExecutor.shutdownNow()
