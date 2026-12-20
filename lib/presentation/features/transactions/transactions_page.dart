@@ -406,16 +406,19 @@ class _TransactionFeedViewState extends ConsumerState<TransactionFeedView> {
       final calendar = LedgerCalendar(widget.preferences.timezone);
       final children = <Widget>[
         ...widget.header,
-        OutlinedButton.icon(
-          key: const Key('filter-transactions'),
-          onPressed: _chooseFilter,
-          icon: const Icon(Icons.filter_list),
-          label: const Text('筛选账单'),
-        ),
-        const SizedBox(height: 8),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: _ViewModeToggle(gallery: true, onChanged: _setGalleryMode),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            OutlinedButton.icon(
+              key: const Key('filter-transactions'),
+              onPressed: _chooseFilter,
+              icon: const Icon(Icons.filter_list),
+              label: const Text('筛选账单'),
+            ),
+            _ViewModeToggle(gallery: true, onChanged: _setGalleryMode),
+          ],
         ),
         if (_hasFilters(activeQuery))
           Card(
@@ -505,19 +508,31 @@ class _TransactionFeedViewState extends ConsumerState<TransactionFeedView> {
       String? previousDate;
       final children = <Widget>[
         ...widget.header,
-        OutlinedButton.icon(
-          key: const Key('filter-transactions'),
-          onPressed: _chooseFilter,
-          icon: const Icon(Icons.filter_list),
-          label: const Text('筛选账单'),
-        ),
-        if (widget.accountId == null) ...[
-          const SizedBox(height: 8),
+        if (widget.accountId == null)
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              OutlinedButton.icon(
+                key: const Key('filter-transactions'),
+                onPressed: _chooseFilter,
+                icon: const Icon(Icons.filter_list),
+                label: const Text('筛选账单'),
+              ),
+              _ViewModeToggle(gallery: false, onChanged: _setGalleryMode),
+            ],
+          )
+        else
           Align(
             alignment: Alignment.centerLeft,
-            child: _ViewModeToggle(gallery: false, onChanged: _setGalleryMode),
+            child: OutlinedButton.icon(
+              key: const Key('filter-transactions'),
+              onPressed: _chooseFilter,
+              icon: const Icon(Icons.filter_list),
+              label: const Text('筛选账单'),
+            ),
           ),
-        ],
         if (_selectionMode)
           BatchSelectionToolbar(
             selectedCount: _selected.length,
