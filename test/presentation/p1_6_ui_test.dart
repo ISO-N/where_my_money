@@ -12,6 +12,7 @@ import 'package:where_my_money/data/attachments/file_attachment_blob_store.dart'
 import 'package:where_my_money/data/attachments/file_thumbnail_cache.dart';
 import 'package:where_my_money/data/storage/directory_private_temp_storage.dart';
 import 'package:where_my_money/domain/entities/attachment.dart';
+import 'package:where_my_money/domain/entities/storage_usage.dart';
 import 'package:where_my_money/domain/ports/platform_media_adapter.dart';
 import 'package:where_my_money/domain/services/attachment_service.dart';
 import 'package:where_my_money/domain/value_objects/attachment_limits.dart';
@@ -95,7 +96,7 @@ Future<void> settleP16(WidgetTester tester) async {
 Future<void> waitForP16(
   WidgetTester tester,
   Finder finder, {
-  int attempts = 100,
+  int attempts = 200,
 }) async {
   for (var attempt = 0; attempt < attempts; attempt++) {
     if (finder.evaluate().isNotEmpty) {
@@ -103,7 +104,7 @@ Future<void> waitForP16(
       return;
     }
     await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 5)),
+      () => Future<void>.delayed(const Duration(milliseconds: 10)),
     );
     await tester.pump(const Duration(milliseconds: 20));
   }
@@ -141,6 +142,27 @@ Future<void> revealP16(WidgetTester tester, Finder finder) async {
   expect(finder, findsWidgets);
   await Scrollable.ensureVisible(tester.element(finder.first), alignment: 0.45);
   await settleP16(tester);
+}
+
+Future<void> waitForStorageUsageP16(
+  WidgetTester tester,
+  ProviderContainer container,
+  bool Function(StorageUsage usage) predicate, {
+  int attempts = 200,
+}) async {
+  for (var attempt = 0; attempt < attempts; attempt++) {
+    final state = container.read(storageUsageProvider);
+    if (state.hasValue && predicate(state.requireValue)) {
+      await tester.pump();
+      await settleP16(tester);
+      return;
+    }
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 10)),
+    );
+    await tester.pump(const Duration(milliseconds: 20));
+  }
+  fail('Timed out waiting for storage usage predicate.');
 }
 
 Future<void> pressP16(WidgetTester tester, Finder finder) async {
@@ -683,6 +705,13 @@ void main() {
       expect(find.textContaining('缩略图缓存：1 个文件'), findsOneWidget);
 
       await pressP16(tester, find.byKey(const Key('clear-cache')));
+      await waitForStorageUsageP16(
+        tester,
+        scope,
+        (usage) =>
+            usage.thumbnails.fileCount == 0 &&
+            usage.temporary.directoryCount == 0,
+      );
       await revealP16(tester, find.byKey(const Key('storage-success-message')));
       expect(
         tester
@@ -730,6 +759,11 @@ void main() {
 
       await pressP16(tester, find.byKey(const Key('run-attachment-gc')));
       await pressP16(tester, find.text('确认回收'));
+      await waitForStorageUsageP16(
+        tester,
+        scope,
+        (usage) => usage.reclaimable.isEmpty,
+      );
       await revealP16(tester, find.byKey(const Key('storage-success-message')));
       expect(
         tester
