@@ -57,8 +57,10 @@ final class AttachmentGarbageCollection {
   const AttachmentGarbageCollection({
     required this.purgedAttachmentIds,
     required this.removedBlobHashes,
+    this.releasedBytes = 0,
   });
 
   final List<String> purgedAttachmentIds;
   final List<String> removedBlobHashes;
+  final int releasedBytes;
 }

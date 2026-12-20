@@ -7,4 +7,8 @@ abstract interface class AttachmentRepository {
     bool includeDeleted = false,
   });
   Future<List<Attachment>> bySha256(String sha256);
+  Stream<List<Attachment>> watchForTransaction(String transactionId);
+  Future<Map<String, int>> liveCountsForTransactions(
+    Iterable<String> transactionIds,
+  );
 }

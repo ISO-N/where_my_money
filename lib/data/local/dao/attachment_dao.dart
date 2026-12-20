@@ -77,6 +77,52 @@ final class AttachmentDao {
     return rows.map(readAttachment).toList();
   }
 
+  Stream<List<Attachment>> watchForTransaction(String transactionId) {
+    _ensureActive();
+    return db
+        .customSelect(
+          'SELECT * FROM transaction_attachments '
+          'WHERE transaction_id = ? AND deleted_at IS NULL '
+          'ORDER BY sort_order, id',
+          variables: [Variable(transactionId)],
+          readsFrom: {db.transactionAttachments},
+        )
+        .watch()
+        .map((rows) => rows.map(readAttachment).toList());
+  }
+
+  Future<Map<String, int>> liveCountsForTransactions(
+    Iterable<String> transactionIds,
+  ) async {
+    _ensureActive();
+    final unique = transactionIds.toSet().toList();
+    if (unique.isEmpty) return const {};
+    final counts = <String, int>{};
+    const chunkSize = 400;
+    for (var offset = 0; offset < unique.length; offset += chunkSize) {
+      final end = offset + chunkSize < unique.length
+          ? offset + chunkSize
+          : unique.length;
+      final chunk = unique.sublist(offset, end);
+      final placeholders = List.filled(chunk.length, '?').join(',');
+      final rows = await db
+          .customSelect(
+            'SELECT transaction_id, COUNT(*) AS live_count '
+            'FROM transaction_attachments '
+            'WHERE deleted_at IS NULL AND transaction_id IN ($placeholders) '
+            'GROUP BY transaction_id',
+            variables: chunk.map(Variable<String>.new).toList(),
+          )
+          .get();
+      for (final row in rows) {
+        counts[row.read<String>('transaction_id')] = row.read<int>(
+          'live_count',
+        );
+      }
+    }
+    return counts;
+  }
+
   Future<List<Attachment>> listForTransactions(
     Iterable<String> transactionIds, {
     bool includeDeleted = false,

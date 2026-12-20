@@ -8,8 +8,11 @@ import '../entities/category.dart';
 import '../entities/logical_transaction.dart';
 import '../entities/tag.dart';
 import '../entities/template.dart';
+import '../ports/attachment_blob_store.dart';
 import '../ports/id_generator.dart';
 import '../ports/ledger_unit_of_work.dart';
+import '../value_objects/attachment_limits.dart';
+import '../value_objects/attachment_upload.dart';
 import '../value_objects/ledger_validation.dart';
 import '../value_objects/revision.dart';
 import '../value_objects/transaction_commands.dart';
@@ -21,18 +24,43 @@ import 'transaction_mutation_support.dart';
 import 'transaction_references.dart';
 
 final class TransactionService {
-  TransactionService(this.unitOfWork, {IdGenerator? ids})
+  TransactionService(this.unitOfWork, {IdGenerator? ids, this.blobs})
     : ids = ids ?? UuidV7Generator();
   final LedgerUnitOfWork unitOfWork;
   final IdGenerator ids;
+  final AttachmentBlobStore? blobs;
 
   Future<Result<MutationReceipt, LedgerFailure>> create(
-    CreateTransaction command,
-  ) => ledgerResult(
-    () => unitOfWork.run(
-      (tx) => _create(tx, command, allowScheduled: false, consumeDraft: true),
-    ),
-  );
+    CreateTransaction command, {
+    List<PendingAttachment> attachments = const [],
+  }) async {
+    final newlyStoredHashes = <String>{};
+    final result = await ledgerResult(
+      () => unitOfWork.run(
+        (tx) => _create(
+          tx,
+          command,
+          allowScheduled: false,
+          consumeDraft: true,
+          attachments: attachments,
+          newlyStoredHashes: newlyStoredHashes,
+        ),
+      ),
+    );
+    if (result is Failure<MutationReceipt, LedgerFailure>) {
+      final storage = blobs;
+      if (storage != null) {
+        for (final hash in newlyStoredHashes) {
+          try {
+            await storage.delete(hash);
+          } on Object {
+            // GC can recover an unreferenced blob if cleanup is interrupted.
+          }
+        }
+      }
+    }
+    return result;
+  }
 
   /// Used by the schedule posting transaction with an already prepared stamp.
   Future<MutationReceipt> createOccurrenceInTransaction(
@@ -53,6 +81,8 @@ final class TransactionService {
     required bool allowScheduled,
     MutationStamp? existingStamp,
     required bool consumeDraft,
+    List<PendingAttachment> attachments = const [],
+    Set<String>? newlyStoredHashes,
   }) async {
     UuidV7.parse(command.id);
     final old = await tx.transaction(command.id);
@@ -86,6 +116,10 @@ final class TransactionService {
         'Opening is created only with its account.',
       );
     }
+    validatePendingAttachmentBatch(attachments);
+    if (attachments.isNotEmpty && blobs == null) {
+      throw const IntegrityFailure('未配置图片附件存储，无法保存附件。');
+    }
     if (allowScheduled) {
       if (command.details.scheduledOccurrenceId == null) {
         throw const ValidationFailure(
@@ -105,6 +139,15 @@ final class TransactionService {
       command.details,
       transactionId: command.id,
     );
+    for (final upload in attachments) {
+      final priorRows = await tx.attachmentsBySha256(upload.sha256);
+      if (priorRows.any((row) => row.isPurged)) {
+        throw const ValidationFailure(
+          purgedAttachmentReuseMessage,
+          field: 'attachment',
+        );
+      }
+    }
     if (command.tagIds.isNotEmpty) {
       await validateTagSelection(
         tx,
@@ -132,6 +175,38 @@ final class TransactionService {
     );
     final balances = await _balances(tx, contributionDelta(null, next));
     await tx.insertTransaction(next, stamp);
+    if (attachments.isNotEmpty) {
+      final storage = blobs!;
+      for (var index = 0; index < attachments.length; index++) {
+        final upload = attachments[index];
+        final existedBefore = await storage.contains(upload.sha256);
+        final stored = await storage.store(upload.bytes);
+        if (stored.sha256 != upload.sha256 ||
+            stored.byteLength != upload.bytes.length) {
+          throw const IntegrityFailure('附件文件存储返回的元数据与原图不一致。');
+        }
+        if (!existedBefore) newlyStoredHashes?.add(upload.sha256);
+        await tx.insertAttachment(
+          Attachment(
+            metadata: RowMetadata(
+              id: ids.generate().value,
+              createdAt: stamp.timeMs,
+              updatedAt: stamp.timeMs,
+              revision: 1,
+            ),
+            transactionId: command.id,
+            originalName: upload.originalName,
+            mediaType: upload.mediaType,
+            byteLength: upload.bytes.length,
+            sha256: upload.sha256,
+            widthPx: upload.widthPx,
+            heightPx: upload.heightPx,
+            sortOrder: index,
+          ),
+          stamp,
+        );
+      }
+    }
     for (final tagId in command.tagIds.toList()..sort()) {
       await tx.insertTransactionTag(
         ids.generate().value,
