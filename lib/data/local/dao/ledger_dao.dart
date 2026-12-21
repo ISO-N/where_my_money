@@ -71,6 +71,8 @@ domain.Account readAccount(QueryRow row) => domain.Account(
     isHidden: row.read<int>('is_hidden') == 1,
     includeInStatistics: row.read<int>('include_in_statistics') == 1,
     note: row.read<String>('note'),
+    statementDay: row.readNullable<int>('statement_day'),
+    creditLimitMinor: row.readNullable<int>('credit_limit_minor'),
   ),
 );
 
@@ -940,11 +942,16 @@ final class LedgerDao implements LedgerAuditPageReader {
       "SELECT COUNT(*) AS n FROM scheduled_occurrences o JOIN templates t ON t.id = o.template_id WHERE o.deleted_at IS NULL AND o.status IN ('pending','failed') AND (t.account_id = ? OR t.counter_account_id = ?)",
       args,
     );
+    final children = await _count(
+      'SELECT COUNT(*) AS n FROM accounts WHERE deleted_at IS NULL AND parent_id = ?',
+      [id],
+    );
     return ReferenceReport(
       transactions: ordinary,
       templates: templates,
       pendingOccurrences: pending,
       openings: openings,
+      childAccounts: children,
     );
   }
 

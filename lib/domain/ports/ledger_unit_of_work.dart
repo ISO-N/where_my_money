@@ -137,8 +137,10 @@ abstract interface class LedgerTx implements LedgerAuditPageReader {
   Future<void> insertAccount(
     AccountId id,
     AccountDetails details,
-    MutationStamp stamp,
-  );
+    MutationStamp stamp, {
+    String kind = 'leaf',
+    String? parentId,
+  });
   Future<void> updateAccount(
     Account account,
     AccountDetails details,

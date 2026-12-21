@@ -27,6 +27,7 @@ import '../../data/storage/directory_private_temp_storage.dart';
 import '../../data/storage/drift_ledger_storage_metrics.dart';
 import '../../data/unit_of_work/drift_ledger_uow.dart';
 import '../../domain/entities/account_snapshot.dart';
+import '../../domain/entities/account.dart';
 import '../../domain/entities/account_operations.dart';
 import '../../domain/entities/app_setting.dart';
 import '../../domain/entities/balance_audit.dart';
@@ -36,6 +37,7 @@ import '../../domain/entities/exchange_rate.dart';
 import '../../domain/entities/tag.dart';
 import '../../domain/entities/template.dart';
 import '../../domain/entities/storage_usage.dart';
+import '../../domain/entities/valuation.dart';
 import '../../domain/ports/ledger_storage_metrics.dart';
 import '../../domain/ports/ledger_unit_of_work.dart';
 import '../../domain/ports/attachment_blob_store.dart';
@@ -327,6 +329,28 @@ final scheduleServiceProvider = Provider<ScheduleService>(
 final accountsProvider = StreamProvider<List<AccountWithBalance>>(
   (ref) => ref.watch(accountRepositoryProvider).watchWithBalances(),
 );
+final accountHierarchyProvider = StreamProvider<AccountHierarchy>(
+  (ref) => ref.watch(accountRepositoryProvider).watchHierarchy(),
+);
+final allAccountsProvider = Provider<AsyncValue<List<Account>>>(
+  (ref) => ref
+      .watch(accountHierarchyProvider)
+      .whenData((hierarchy) => hierarchy.accounts),
+);
+final accountValuationProvider = FutureProvider.autoDispose<ValuationSnapshot>((
+  ref,
+) async {
+  final settings = await ref.watch(settingsProvider.future);
+  final display = settings
+      .where((setting) => setting.key == 'display.currency')
+      .firstOrNull
+      ?.value;
+  final target = display is String ? display : 'CNY';
+  final rates = await ref.watch(exchangeRatesProvider.future);
+  return ref
+      .watch(valuationServiceProvider)
+      .snapshotFromRates(target, ref.watch(clockProvider).nowMs, rates);
+});
 final categoriesProvider = StreamProvider<List<Category>>(
   (ref) => ref.watch(categoryRepositoryProvider).watch(),
 );

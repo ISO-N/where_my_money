@@ -1,3 +1,5 @@
+import 'package:drift/drift.dart' show QueryRow;
+
 import '../../core/errors/app_failure.dart';
 import '../../domain/entities/account.dart' as domain;
 import '../../domain/entities/account_snapshot.dart';
@@ -33,7 +35,7 @@ final class DriftAccountRepository implements AccountRepository {
       .customSelect(
         'SELECT a.*, p.balance_minor, p.calculated_at FROM accounts a '
         'LEFT JOIN account_balance_projections p ON p.account_id = a.id '
-        "WHERE a.deleted_at IS NULL AND a.kind = 'leaf' AND a.parent_id IS NULL "
+        "WHERE a.deleted_at IS NULL AND a.kind = 'leaf' "
         'ORDER BY a.sort_order, a.id',
         readsFrom: {database.accounts, database.accountBalanceProjections},
       )
@@ -54,6 +56,60 @@ final class DriftAccountRepository implements AccountRepository {
           );
         }).toList(),
       );
+
+  @override
+  Future<AccountHierarchy> loadHierarchy() async {
+    final rows = await database
+        .customSelect(
+          'SELECT a.*, p.balance_minor, p.calculated_at FROM accounts a '
+          'LEFT JOIN account_balance_projections p ON p.account_id = a.id '
+          'WHERE a.deleted_at IS NULL '
+          'ORDER BY a.sort_order, a.id',
+          readsFrom: {database.accounts, database.accountBalanceProjections},
+        )
+        .get();
+    return _readHierarchy(rows);
+  }
+
+  @override
+  Stream<AccountHierarchy> watchHierarchy() => database
+      .customSelect(
+        'SELECT a.*, p.balance_minor, p.calculated_at FROM accounts a '
+        'LEFT JOIN account_balance_projections p ON p.account_id = a.id '
+        'WHERE a.deleted_at IS NULL '
+        'ORDER BY a.sort_order, a.id',
+        readsFrom: {database.accounts, database.accountBalanceProjections},
+      )
+      .watch()
+      .map(_readHierarchy);
+
+  AccountHierarchy _readHierarchy(List<QueryRow> rows) {
+    final accounts = <domain.Account>[];
+    final projections = <domain.BalanceProjection>[];
+    for (final row in rows) {
+      final account = readAccount(row);
+      accounts.add(account);
+      final balance = row.readNullable<int>('balance_minor');
+      final calculatedAt = row.readNullable<int>('calculated_at');
+      if (account.kind == 'group') {
+        if (balance != null || calculatedAt != null) {
+          throw const IntegrityFailure(
+            'Group account must not have an independent balance projection.',
+          );
+        }
+        continue;
+      }
+      if (balance == null || calculatedAt == null) {
+        throw const IntegrityFailure(
+          'Leaf account is missing its balance projection.',
+        );
+      }
+      projections.add(
+        domain.BalanceProjection(account.id, balance, calculatedAt),
+      );
+    }
+    return AccountHierarchy(accounts: accounts, projections: projections);
+  }
 
   @override
   Future<AccountEditorSnapshot?> loadEditor(String id) =>

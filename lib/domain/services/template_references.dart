@@ -2,6 +2,7 @@ import '../../core/errors/app_failure.dart';
 import '../entities/account.dart';
 import '../entities/category.dart';
 import '../entities/template.dart';
+import 'account_visibility.dart';
 
 void validateTemplateReferences(
   TemplateDetails details,
@@ -19,9 +20,9 @@ void validateTemplateReferences(
     if (account.metadata.isDeleted) {
       throw const ReferenceDeleted('Account is deleted.', field: 'account');
     }
-    if (account.kind != 'leaf' || account.parentId != null) {
+    if (account.kind != 'leaf') {
       throw const ValidationFailure(
-        'An independent leaf account is required.',
+        'A live leaf account is required; group accounts cannot be template targets.',
         field: 'account',
       );
     }
@@ -34,7 +35,7 @@ void validateTemplateReferences(
       );
     }
     if (checkVisibility &&
-        account.details.isHidden &&
+        isAccountEffectivelyHidden(account, accounts) &&
         !previousAccounts.contains(id)) {
       throw const ValidationFailure(
         'A new template reference cannot select a hidden account.',

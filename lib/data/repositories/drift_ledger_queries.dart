@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart' show QueryRow, Variable;
 
+import '../../core/errors/app_failure.dart';
 import '../../core/ids/uuid_v7_generator.dart';
 import '../../domain/entities/account_snapshot.dart';
 import '../../domain/entities/attachment.dart';
@@ -65,15 +66,26 @@ final class DriftLedgerQueries implements LedgerQueries {
 
   @override
   Stream<List<AccountWithBalance>> watchAccounts(AccountQuery query) =>
-      DriftAccountRepository(database).watchWithBalances().map(
-        (rows) => rows
-            .where(
-              (row) =>
-                  (query.includeHidden || !row.account.details.isHidden) &&
-                  (query.ids.isEmpty || query.ids.contains(row.account.id)),
-            )
-            .toList(),
-      );
+      DriftAccountRepository(database).watchHierarchy().map((hierarchy) {
+        final rows = <AccountWithBalance>[];
+        for (final account in hierarchy.accounts) {
+          if (account.kind != 'leaf') continue;
+          if (!query.includeHidden && hierarchy.isEffectivelyHidden(account)) {
+            continue;
+          }
+          if (query.ids.isNotEmpty && !query.ids.contains(account.id)) {
+            continue;
+          }
+          final projection = hierarchy.projectionOf(account.id);
+          if (projection == null) {
+            throw const IntegrityFailure(
+              'Leaf account is missing its balance projection.',
+            );
+          }
+          rows.add(AccountWithBalance(account, projection));
+        }
+        return rows;
+      });
 
   @override
   Stream<Page<AccountPosting>> watchAccountPostings(

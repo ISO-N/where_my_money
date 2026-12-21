@@ -4,13 +4,18 @@ final class ReferenceReport {
     this.templates = 0,
     this.pendingOccurrences = 0,
     this.openings = 0,
+    this.childAccounts = 0,
   });
   final int transactions;
   final int templates;
   final int pendingOccurrences;
   final int openings;
+  final int childAccounts;
   bool get canDelete =>
-      transactions == 0 && templates == 0 && pendingOccurrences == 0;
+      transactions == 0 &&
+      templates == 0 &&
+      pendingOccurrences == 0 &&
+      childAccounts == 0;
 }
 
 final class TagReferenceReport {

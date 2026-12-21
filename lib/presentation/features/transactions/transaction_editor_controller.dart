@@ -216,19 +216,31 @@ class TransactionEditorController extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
-  List<Account> selectableAccounts(
-    List<Account> rows, {
-    bool counter = false,
-  }) => rows
-      .where(
-        (a) =>
-            a.kind == 'leaf' &&
-            !a.metadata.isDeleted &&
-            (!a.details.isHidden ||
-                (old?.details.accountIds.contains(a.id) == true &&
-                    a.id == (counter ? counterAccountId : accountId))),
-      )
-      .toList();
+  List<Account> selectableAccounts(List<Account> rows, {bool counter = false}) {
+    bool effectivelyHidden(Account account) {
+      if (account.details.isHidden) return true;
+      final parentId = account.parentId;
+      if (parentId == null) return false;
+      return rows
+              .where((candidate) => candidate.id == parentId)
+              .firstOrNull
+              ?.details
+              .isHidden ==
+          true;
+    }
+
+    return rows
+        .where(
+          (a) =>
+              a.kind == 'leaf' &&
+              !a.metadata.isDeleted &&
+              (!effectivelyHidden(a) ||
+                  (old?.details.accountIds.contains(a.id) == true &&
+                      a.id == (counter ? counterAccountId : accountId))),
+        )
+        .toList();
+  }
+
   List<Category> selectableCategories(List<Category> rows) => rows.where((c) {
     final p = rows.where((p) => p.id == c.details.parentId).firstOrNull;
     return !c.metadata.isDeleted &&

@@ -138,9 +138,12 @@ final class StatisticsService {
       utcRange: calendar.between(start, end),
       accountIds: selected,
       excludedCategoryIds: excluded,
-      hiddenAccountIds: selected
-          .where((id) => live[id]!.details.isHidden)
-          .toSet(),
+      hiddenAccountIds: selected.where((id) {
+        final account = live[id]!;
+        if (account.details.isHidden) return true;
+        final parentId = account.parentId;
+        return parentId != null && live[parentId]?.details.isHidden == true;
+      }).toSet(),
       unavailableAccountIds: requestedIds?.difference(live.keys.toSet()) ?? {},
       tagFilters: request.tagFilters,
       noTags: request.noTags,

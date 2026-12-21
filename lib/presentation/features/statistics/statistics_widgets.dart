@@ -206,16 +206,55 @@ class _StatisticsScopeDialogState extends State<StatisticsScopeDialog> {
   final Set<String> _tagSelection = {};
   Object? _tagError;
 
-  List<Account> get _liveAccounts {
-    final rows = widget.accounts
-        .where((account) => account.kind == 'leaf')
-        .toList();
-    rows.sort((a, b) {
-      final order = a.details.sortOrder.compareTo(b.details.sortOrder);
-      return order != 0 ? order : a.details.name.compareTo(b.details.name);
-    });
-    return rows;
+  List<Account> _sorted(Iterable<Account> source) =>
+      source.toList()..sort((a, b) {
+        final order = a.details.sortOrder.compareTo(b.details.sortOrder);
+        return order != 0 ? order : a.id.compareTo(b.id);
+      });
+
+  List<Account> get _liveLeaves =>
+      _sorted(widget.accounts.where((account) => account.kind == 'leaf'));
+
+  List<Account> get _rootAccounts =>
+      _sorted(widget.accounts.where((account) => account.parentId == null));
+
+  List<Account> _childrenOfAccount(String groupId) =>
+      _sorted(widget.accounts.where((account) => account.parentId == groupId));
+
+  bool _effectivelyHidden(Account account) {
+    if (account.details.isHidden) return true;
+    final parentId = account.parentId;
+    if (parentId == null) return false;
+    return widget.accounts
+            .where((candidate) => candidate.id == parentId)
+            .firstOrNull
+            ?.details
+            .isHidden ==
+        true;
   }
+
+  Widget _accountCheckbox(
+    Account account, {
+    bool child = false,
+  }) => CheckboxListTile(
+    key: Key('stats-account-${account.id}'),
+    contentPadding: EdgeInsets.zero,
+    value: _accounts.contains(account.id),
+    title: Text(
+      '${child ? '↳ ' : ''}${account.details.name}'
+      '${_effectivelyHidden(account) ? '（隐藏）' : ''}',
+    ),
+    subtitle: Text(
+      '${account.details.currencyCode} · ${account.details.includeInStatistics ? '默认计入统计' : '默认不计入统计'}',
+    ),
+    onChanged: (selected) => setState(() {
+      if (selected == true) {
+        _accounts.add(account.id);
+      } else {
+        _accounts.remove(account.id);
+      }
+    }),
+  );
 
   List<Category> _roots() {
     final rows = widget.categories
@@ -245,7 +284,8 @@ class _StatisticsScopeDialogState extends State<StatisticsScopeDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final accounts = _liveAccounts;
+    final accounts = _liveLeaves;
+    final roots = _rootAccounts;
     return Dialog.fullscreen(
       child: Scaffold(
         appBar: AppBar(
@@ -284,25 +324,51 @@ class _StatisticsScopeDialogState extends State<StatisticsScopeDialog> {
               style: Theme.of(context).textTheme.titleMedium,
             ),
             if (accounts.isEmpty) const Text('暂无存活账户。'),
-            for (final account in accounts)
-              CheckboxListTile(
-                key: Key('stats-account-${account.id}'),
-                contentPadding: EdgeInsets.zero,
-                value: _accounts.contains(account.id),
-                title: Text(
-                  '${account.details.name}${account.details.isHidden ? '（隐藏）' : ''}',
-                ),
-                subtitle: Text(
-                  '${account.details.currencyCode} · ${account.details.includeInStatistics ? '默认计入统计' : '默认不计入统计'}',
-                ),
-                onChanged: (selected) => setState(() {
-                  if (selected == true) {
-                    _accounts.add(account.id);
-                  } else {
-                    _accounts.remove(account.id);
-                  }
-                }),
-              ),
+            for (final root in roots)
+              if (root.isGroup)
+                ExpansionTile(
+                  key: Key('stats-group-${root.id}'),
+                  tilePadding: EdgeInsets.zero,
+                  childrenPadding: const EdgeInsets.only(left: 12),
+                  initiallyExpanded: true,
+                  title: Text(
+                    '${root.details.name}（组合账户，仅作分组）'
+                    '${root.details.isHidden ? '（隐藏）' : ''}',
+                  ),
+                  subtitle: Text(
+                    '${_childrenOfAccount(root.id).length} 个子账户；父级不可作为统计账户选择',
+                  ),
+                  children: [
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        TextButton(
+                          key: Key('stats-group-select-${root.id}'),
+                          onPressed: () => setState(() {
+                            _accounts.addAll(
+                              _childrenOfAccount(root.id)
+                                  .map((account) => account.id),
+                            );
+                          }),
+                          child: const Text('选择本组子账户'),
+                        ),
+                        TextButton(
+                          key: Key('stats-group-clear-${root.id}'),
+                          onPressed: () => setState(() {
+                            for (final child in _childrenOfAccount(root.id)) {
+                              _accounts.remove(child.id);
+                            }
+                          }),
+                          child: const Text('取消本组'),
+                        ),
+                      ],
+                    ),
+                    for (final child in _childrenOfAccount(root.id))
+                      _accountCheckbox(child, child: true),
+                  ],
+                )
+              else
+                _accountCheckbox(root),
             if (!widget.showTransactionFilters) ...[
               const Divider(height: 32),
               const Text(

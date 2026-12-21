@@ -546,10 +546,10 @@ Future<void> _suggestAccount({
         ? '预设目标账户已删除或不存在'
         : mapped.metadata.isDeleted
         ? '预设目标账户已删除'
-        : mapped.details.isHidden
-        ? '预设目标账户已隐藏，不能接收导入交易'
-        : mapped.kind != 'leaf' || mapped.parentId != null
-        ? '预设目标不是独立叶子账户'
+        : state.isEffectivelyHidden(mapped)
+        ? '预设目标账户自身或其组合父级已隐藏，不能接收导入交易'
+        : mapped.kind != 'leaf'
+        ? '预设目标不是叶子账户；组合父账户不可直接入账'
         : mapped.details.currencyCode != currency
         ? '预设目标币种为 ${mapped.details.currencyCode}，与来源 $currency 不一致'
         : null;
@@ -586,15 +586,10 @@ Future<void> _suggestAccount({
   }
   final folded = nameKey(name);
   final live = state.liveAccounts
-      .where(
-        (account) =>
-            account.parentId == null &&
-            account.kind == 'leaf' &&
-            account.nameKey == folded,
-      )
+      .where((account) => account.kind == 'leaf' && account.nameKey == folded)
       .toList();
   if (live.length == 1 &&
-      !live.single.details.isHidden &&
+      !state.isEffectivelyHidden(live.single) &&
       live.single.details.currencyCode == currency) {
     mappings[key] = live.single.id;
     needs.add(
@@ -610,8 +605,8 @@ Future<void> _suggestAccount({
   String detail;
   if (live.isEmpty) {
     detail = '未找到同名账户；账户默认不自动创建，请显式映射或批量确认新建';
-  } else if (live.any((account) => account.details.isHidden)) {
-    detail = '同名账户已隐藏，不能作为新目标';
+  } else if (live.any(state.isEffectivelyHidden)) {
+    detail = '同名账户自身或其组合父级已隐藏，不能作为新目标';
   } else if (live.length > 1) {
     detail = '存在重名账户，必须人工选择';
   } else {
@@ -730,6 +725,13 @@ final class _LiveImportState {
 
   List<Account> get liveAccounts =>
       accountsById.values.where((row) => !row.metadata.isDeleted).toList();
+  bool isEffectivelyHidden(Account account) {
+    if (account.details.isHidden) return true;
+    final parentId = account.parentId;
+    if (parentId == null) return false;
+    return accountsById[parentId]?.details.isHidden == true;
+  }
+
   List<Category> get liveCategories =>
       categoriesById.values.where((row) => !row.metadata.isDeleted).toList();
   List<Tag> get liveTags =>
@@ -1129,8 +1131,7 @@ _PreparedImportRow _prepareImportRow({
           if (account == null ||
               account.metadata.isDeleted ||
               account.kind != 'leaf' ||
-              account.parentId != null ||
-              account.details.isHidden ||
+              state.isEffectivelyHidden(account) ||
               account.details.currencyCode != draft.currencyCode) {
             valid = false;
           }
@@ -1141,7 +1142,7 @@ _PreparedImportRow _prepareImportRow({
         if (!valid) {
           addRowIssue(
             'payment_split_incomplete',
-            '拆分组件不完整：每个账户必须为存活、未隐藏的独立叶子账户，币种一致，且组件金额精确合计等于来源金额。',
+            '拆分组件不完整：每个账户必须为存活、未隐藏的叶子账户（可为组合子账户），币种一致，且组件金额精确合计等于来源金额。',
             'split',
           );
         } else {
@@ -1270,11 +1271,10 @@ _PreparedImportRow _prepareImportRow({
       if (account == null ||
           account.metadata.isDeleted ||
           account.kind != 'leaf' ||
-          account.parentId != null ||
-          account.details.isHidden) {
+          state.isEffectivelyHidden(account)) {
         addRowIssue(
           'transfer_counterparty_invalid',
-          '指定的对手账户不存在、已删除、已隐藏或不是独立叶子账户，请重新选择。',
+          '指定的对手账户不存在、已删除、已隐藏或不是叶子账户，请重新选择。',
           'counterAccount',
         );
       } else {
@@ -2847,21 +2847,21 @@ Future<_ResolvedAccount?> _resolveAccount({
       );
       return null;
     }
-    if (account.kind != 'leaf' || account.parentId != null) {
+    if (account.kind != 'leaf') {
       issues.add(
         ImportRowIssue(
           code: 'account_not_leaf',
-          message: '只能映射到独立叶子账户。',
+          message: '只能映射到叶子账户；组合父账户不可直接入账。',
           field: field,
         ),
       );
       return null;
     }
-    if (account.details.isHidden) {
+    if (state.isEffectivelyHidden(account)) {
       issues.add(
         ImportRowIssue(
           code: 'account_hidden',
-          message: '映射的本地账户已隐藏，隐藏账户不能作为新目标。',
+          message: '映射的本地账户自身或其组合父级已隐藏，隐藏账户不能作为新目标。',
           field: field,
         ),
       );
@@ -2889,15 +2889,10 @@ Future<_ResolvedAccount?> _resolveAccount({
 
   final folded = nameKey(name);
   final matches = state.liveAccounts
-      .where(
-        (account) =>
-            account.parentId == null &&
-            account.kind == 'leaf' &&
-            account.nameKey == folded,
-      )
+      .where((account) => account.kind == 'leaf' && account.nameKey == folded)
       .toList();
   if (matches.length == 1 &&
-      !matches.single.details.isHidden &&
+      !state.isEffectivelyHidden(matches.single) &&
       matches.single.details.currencyCode == currency &&
       !draft.requiresExplicitAccountMapping) {
     final account = matches.single;
@@ -2912,9 +2907,9 @@ Future<_ResolvedAccount?> _resolveAccount({
   }
   final String message;
   if (draft.requiresExplicitAccountMapping) {
-    message = '官方账单账户必须在映射步骤显式映射到本地独立叶子账户；系统不会按名称猜测或自动创建。';
-  } else if (matches.any((account) => account.details.isHidden)) {
-    message = '同名账户已隐藏，不能作为新目标。';
+    message = '官方账单账户必须在映射步骤显式映射到本地叶子账户；系统不会按名称猜测或自动创建。';
+  } else if (matches.any(state.isEffectivelyHidden)) {
+    message = '同名账户自身或其组合父级已隐藏，不能作为新目标。';
   } else if (matches.length > 1) {
     message = '存在重名账户，必须人工选择。';
   } else if (matches.length == 1) {
