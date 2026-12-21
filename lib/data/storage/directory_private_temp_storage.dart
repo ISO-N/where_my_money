@@ -14,7 +14,7 @@ final class DirectoryPrivateTempStorage implements PrivateTempStorage {
   DirectoryPrivateTempStorage.production()
     : _rootProvider = getTemporaryDirectory;
 
-  static const prefixes = <String>['wmm-data-', 'wmm-media-'];
+  static const prefixes = <String>['wmm-'];
 
   final Future<Directory> Function() _rootProvider;
   Future<Directory>? _rootFuture;

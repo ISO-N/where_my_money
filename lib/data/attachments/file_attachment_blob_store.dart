@@ -213,6 +213,20 @@ final class FileAttachmentBlobStore implements AttachmentBlobStore {
     hashes.sort();
     return hashes;
   }
+
+  @override
+  Future<void> clearAll() async {
+    final root = await _root();
+    final directory = Directory(p.join(root.path, 'attachments', 'sha256'));
+    try {
+      if (await directory.exists()) await directory.delete(recursive: true);
+    } on FileSystemException catch (error) {
+      throw StorageFailure(
+        'Could not clear the attachment blob directory.',
+        cause: error,
+      );
+    }
+  }
 }
 
 final class _DigestCapture implements Sink<crypto.Digest> {
