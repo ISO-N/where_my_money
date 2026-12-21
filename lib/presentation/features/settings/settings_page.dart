@@ -65,7 +65,7 @@ class SettingsPage extends ConsumerWidget {
           ListTile(
             key: const Key('settings-data'),
             title: const Text('数据管理'),
-            subtitle: const Text('CSV 导出、完整备份、空库恢复与完整性诊断'),
+            subtitle: const Text('数据量、全量清空、CSV 导出、完整备份、空库恢复与完整性诊断'),
             trailing: const Icon(Icons.folder_copy_outlined),
             onTap: () => context.push('/settings/data'),
           ),

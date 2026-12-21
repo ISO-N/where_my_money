@@ -12,6 +12,7 @@ import '../../presentation/features/restore/restore_page.dart';
 import '../../presentation/features/settings/settings_page.dart';
 import '../../presentation/features/settings/balance_check_page.dart';
 import '../../presentation/features/settings/data_management_page.dart';
+import '../../presentation/features/settings/data_volume_page.dart';
 import '../../presentation/features/settings/edit_scope_page.dart';
 import '../../presentation/features/settings/storage_management_page.dart';
 import '../../presentation/features/accounts/account_detail_page.dart';
@@ -313,6 +314,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                       );
                     },
                     routes: [
+                      GoRoute(
+                        path: 'volume',
+                        parentNavigatorKey: root,
+                        builder: (context, state) => const DataVolumePage(),
+                      ),
                       GoRoute(
                         path: 'import',
                         parentNavigatorKey: root,
