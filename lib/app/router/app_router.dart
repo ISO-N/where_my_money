@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/ids/uuid_v7_generator.dart';
+import '../../core/time/ledger_calendar.dart';
 import '../../presentation/features/accounts/accounts_page.dart';
 import '../../presentation/features/accounts/account_editor_page.dart';
 import '../../presentation/features/categories/categories_page.dart';
@@ -145,8 +146,25 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                         final query = state.uri.queryParameters;
                         final accountId = query['accountId'];
                         final draftId = query['draftId'];
+                        final date = query['date'];
                         if (accountId != null) UuidV7.parse(accountId);
                         if (draftId != null) UuidV7.parse(draftId);
+                        LocalDate? occurredOn;
+                        if (date != null) {
+                          final parts = date
+                              .split('-')
+                              .map(int.tryParse)
+                              .toList();
+                          if (parts.length != 3 ||
+                              parts.any((part) => part == null)) {
+                            throw const FormatException('Invalid local date.');
+                          }
+                          occurredOn = LocalDate(
+                            parts[0]!,
+                            parts[1]!,
+                            parts[2]!,
+                          );
+                        }
                         final kind = query['kind'] == null
                             ? null
                             : TransactionKind.values.byName(query['kind']!);
@@ -160,6 +178,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                             accountId: accountId,
                             kind: kind,
                           ),
+                          occurredOn: occurredOn,
                         );
                       } catch (_) {
                         return const _RouteError();

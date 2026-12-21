@@ -2,8 +2,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/di/providers.dart';
 import '../../../core/time/ledger_calendar.dart';
+import '../../../domain/entities/calendar_month.dart';
 import '../../../domain/entities/gallery_item.dart';
 import '../../../domain/entities/logical_transaction.dart';
+import '../../../domain/value_objects/calendar_request.dart';
 import '../../../domain/value_objects/gallery_query.dart';
 import '../../../domain/value_objects/transaction_query.dart';
 import '../../shared/local_preferences.dart';
@@ -36,6 +38,54 @@ final feedOptionsProvider =
     );
 const transactionPageSize = 20;
 const galleryPageSize = 24;
+
+final class TransactionCalendarArgs {
+  TransactionCalendarArgs({
+    required this.month,
+    required this.query,
+    required this.timezone,
+  });
+
+  final LocalDate month;
+  final TransactionQuery query;
+  final String timezone;
+
+  @override
+  bool operator ==(Object other) =>
+      other is TransactionCalendarArgs &&
+      other.month == month &&
+      other.timezone == timezone &&
+      identical(other.query, query);
+
+  @override
+  int get hashCode => Object.hash(month, timezone, identityHashCode(query));
+}
+
+TransactionQuery _calendarFilter(TransactionQuery query, String timezone) =>
+    TransactionQuery(
+      timezone: timezone,
+      matchNone: query.matchNone,
+      startDate: query.startDate,
+      endDateExclusive: query.endDateExclusive,
+      kinds: query.kinds,
+      accountIds: query.accountIds,
+      categoryIds: query.categoryIds,
+      excludedCategoryIds: query.excludedCategoryIds,
+      tagFilters: query.tagFilters,
+      noTags: query.noTags,
+      amount: query.amount,
+      noteKeyword: query.noteKeyword,
+      limit: 500,
+    );
+
+final transactionCalendarProvider = StreamProvider.autoDispose
+    .family<CalendarMonthSnapshot, TransactionCalendarArgs>((ref, args) {
+      final query = _calendarFilter(args.query, args.timezone);
+      return ref
+          .watch(transactionCalendarServiceProvider)
+          .watchMonth(CalendarMonthRequest(month: args.month, filter: query));
+    });
+
 TransactionQuery queryPage(
   TransactionQuery q, {
   TransactionCursor? cursor,

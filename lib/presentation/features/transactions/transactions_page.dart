@@ -25,6 +25,7 @@ import '../attachments/attachment_widgets.dart';
 import '../templates/template_controller.dart';
 import 'batch_selection_toolbar.dart';
 import 'batch_transaction_dialogs.dart';
+import 'transaction_calendar_view.dart';
 import 'transaction_providers.dart';
 import 'transaction_widgets.dart';
 import 'transaction_filter_dialog.dart';
@@ -179,7 +180,7 @@ class TransactionFeedView extends ConsumerStatefulWidget {
 class _TransactionFeedViewState extends ConsumerState<TransactionFeedView> {
   final _selected = <String, LogicalTransaction>{};
   bool _selectionMode = false;
-  bool _galleryMode = false;
+  _TransactionViewMode _viewMode = _TransactionViewMode.list;
   bool _busy = false;
   Object? _selectionError;
 
@@ -189,6 +190,7 @@ class _TransactionFeedViewState extends ConsumerState<TransactionFeedView> {
     if (oldWidget.accountId != widget.accountId) {
       _selected.clear();
       _selectionMode = false;
+      _viewMode = _TransactionViewMode.list;
       _selectionError = null;
     }
   }
@@ -346,16 +348,35 @@ class _TransactionFeedViewState extends ConsumerState<TransactionFeedView> {
     }
   }
 
-  void _setGalleryMode(bool gallery) {
+  void _setViewMode(_TransactionViewMode mode) {
     setState(() {
-      _galleryMode = gallery;
-      if (gallery) {
+      _viewMode = mode;
+      if (mode != _TransactionViewMode.list) {
         _selectionMode = false;
         _selected.clear();
         _selectionError = null;
       }
     });
   }
+
+  Widget _toolbar() => Wrap(
+    spacing: 8,
+    runSpacing: 8,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    children: [
+      OutlinedButton.icon(
+        key: const Key('filter-transactions'),
+        onPressed: _chooseFilter,
+        icon: const Icon(Icons.filter_list),
+        label: const Text('筛选账单'),
+      ),
+      _ViewModeToggle(
+        mode: _viewMode,
+        allowCalendar: widget.accountId == null,
+        onChanged: _setViewMode,
+      ),
+    ],
+  );
 
   Future<void> _openGalleryViewer(
     List<GalleryItem> items,
@@ -406,20 +427,7 @@ class _TransactionFeedViewState extends ConsumerState<TransactionFeedView> {
       final calendar = LedgerCalendar(widget.preferences.timezone);
       final children = <Widget>[
         ...widget.header,
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            OutlinedButton.icon(
-              key: const Key('filter-transactions'),
-              onPressed: _chooseFilter,
-              icon: const Icon(Icons.filter_list),
-              label: const Text('筛选账单'),
-            ),
-            _ViewModeToggle(gallery: true, onChanged: _setGalleryMode),
-          ],
-        ),
+        _toolbar(),
         if (_hasFilters(activeQuery))
           Card(
             key: const Key('active-transaction-filter'),
@@ -484,7 +492,26 @@ class _TransactionFeedViewState extends ConsumerState<TransactionFeedView> {
 
   @override
   Widget build(BuildContext context) {
-    if (_galleryMode && widget.accountId == null) {
+    if (_viewMode == _TransactionViewMode.calendar &&
+        widget.accountId == null) {
+      final activeQuery = ref.watch(feedOptionsProvider(null)).query;
+      return TransactionCalendarView(
+        preferences: widget.preferences,
+        header: [
+          ...widget.header,
+          _toolbar(),
+          if (_hasFilters(activeQuery))
+            Card(
+              key: const Key('active-transaction-filter'),
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Text(_filterSummary(activeQuery, widget.preferences)),
+              ),
+            ),
+        ],
+      );
+    }
+    if (_viewMode == _TransactionViewMode.gallery && widget.accountId == null) {
       return _buildGallery(context);
     }
     return asyncContent(ref.watch(transactionFeedProvider(widget.accountId)), (
@@ -509,20 +536,7 @@ class _TransactionFeedViewState extends ConsumerState<TransactionFeedView> {
       final children = <Widget>[
         ...widget.header,
         if (widget.accountId == null)
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              OutlinedButton.icon(
-                key: const Key('filter-transactions'),
-                onPressed: _chooseFilter,
-                icon: const Icon(Icons.filter_list),
-                label: const Text('筛选账单'),
-              ),
-              _ViewModeToggle(gallery: false, onChanged: _setGalleryMode),
-            ],
-          )
+          _toolbar()
         else
           Align(
             alignment: Alignment.centerLeft,
@@ -687,36 +701,59 @@ class _TransactionFeedViewState extends ConsumerState<TransactionFeedView> {
   }
 }
 
-class _ViewModeToggle extends StatelessWidget {
-  const _ViewModeToggle({required this.gallery, required this.onChanged});
+enum _TransactionViewMode { list, calendar, gallery }
 
-  final bool gallery;
-  final ValueChanged<bool> onChanged;
+class _ViewModeToggle extends StatelessWidget {
+  const _ViewModeToggle({
+    required this.mode,
+    required this.allowCalendar,
+    required this.onChanged,
+  });
+
+  final _TransactionViewMode mode;
+  final bool allowCalendar;
+  final ValueChanged<_TransactionViewMode> onChanged;
 
   @override
-  Widget build(BuildContext context) => SegmentedButton<bool>(
+  Widget build(BuildContext context) => Wrap(
     key: const Key('transaction-view-toggle'),
-    showSelectedIcon: false,
-    style: const ButtonStyle(
-      visualDensity: VisualDensity.compact,
-      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-    ),
-    segments: const [
-      ButtonSegment<bool>(
-        value: false,
-        icon: Icon(Icons.view_list_outlined, size: 18),
-        label: Text('列表'),
+    spacing: 6,
+    runSpacing: 6,
+    children: [
+      _chip(
+        mode: _TransactionViewMode.list,
+        keyName: 'transaction-view-list',
+        label: '列表',
+        icon: Icons.view_list_outlined,
       ),
-      ButtonSegment<bool>(
-        value: true,
-        icon: Icon(Icons.grid_view_outlined, size: 18),
-        label: Text('图库'),
+      if (allowCalendar)
+        _chip(
+          mode: _TransactionViewMode.calendar,
+          keyName: 'transaction-view-calendar',
+          label: '日历',
+          icon: Icons.calendar_month_outlined,
+        ),
+      _chip(
+        mode: _TransactionViewMode.gallery,
+        keyName: 'transaction-view-gallery',
+        label: '图库',
+        icon: Icons.grid_view_outlined,
       ),
     ],
-    selected: {gallery},
-    onSelectionChanged: (values) {
-      if (values.isNotEmpty) onChanged(values.first);
-    },
+  );
+
+  Widget _chip({
+    required _TransactionViewMode mode,
+    required String keyName,
+    required String label,
+    required IconData icon,
+  }) => ChoiceChip(
+    key: Key(keyName),
+    avatar: Icon(icon, size: 18),
+    label: Text(label),
+    selected: this.mode == mode,
+    visualDensity: VisualDensity.compact,
+    onSelected: (_) => onChanged(mode),
   );
 }
 
