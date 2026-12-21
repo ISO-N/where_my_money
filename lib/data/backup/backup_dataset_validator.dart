@@ -9,6 +9,7 @@ import '../../domain/value_objects/attachment_image.dart';
 import '../../domain/value_objects/ledger_validation.dart';
 import '../../domain/value_objects/schedule_rule.dart';
 import '../../domain/value_objects/settings_policy.dart';
+import '../../domain/entities/account.dart';
 import 'backup_codec.dart';
 import 'backup_manifest.dart';
 import 'backup_table_specs.dart';
@@ -446,20 +447,9 @@ void _validateAccounts(Map<String, Map<String, Object?>> rows) {
     final accountType = _string(row, 'account_type');
     final nature = _string(row, 'nature');
     final currency = _nullableString(row, 'currency_code');
-    try {
-      validateName(name);
-      validateAppearance(
-        name: name,
-        iconKey: _string(row, 'icon_key'),
-        colorArgb: _integer(row, 'color_argb'),
-        note: _string(row, 'note'),
-      );
-    } on AppFailure catch (error) {
-      throw BackupIncompatible('Invalid account $id.', cause: error);
-    }
-    if (_string(row, 'name_key') != nameKey(name)) {
-      throw BackupIncompatible('Account $id has an invalid name_key.');
-    }
+    final statementDay = _nullableInteger(row, 'statement_day');
+    final creditLimit = _nullableInteger(row, 'credit_limit_minor');
+    final reconciledUntilAt = _nullableInteger(row, 'reconciled_until_at');
     if (!{'leaf', 'group'}.contains(kind) ||
         !{
           'cash',
@@ -473,9 +463,38 @@ void _validateAccounts(Map<String, Map<String, Object?>> rows) {
         !{'asset', 'liability'}.contains(nature)) {
       throw BackupIncompatible('Account $id has an unsupported type.');
     }
+    try {
+      validateName(name);
+      validateAccountDetails(
+        AccountDetails(
+          name: name,
+          currencyCode: currency ?? '',
+          accountType: accountType == 'credit_card'
+              ? AccountType.creditCard
+              : AccountType.values.byName(accountType),
+          nature: AccountNature.values.byName(nature),
+          iconKey: _string(row, 'icon_key'),
+          colorArgb: _integer(row, 'color_argb'),
+          statementDay: statementDay,
+          creditLimitMinor: creditLimit,
+          note: _string(row, 'note'),
+        ),
+        kind: kind,
+      );
+    } on AppFailure catch (error) {
+      throw BackupIncompatible('Invalid account $id.', cause: error);
+    }
+    if (_string(row, 'name_key') != nameKey(name)) {
+      throw BackupIncompatible('Account $id has an invalid name_key.');
+    }
     if (kind == 'group') {
       if (currency != null || parentId != null) {
         throw BackupIncompatible('Account group $id has leaf fields.');
+      }
+      if (reconciledUntilAt != null) {
+        throw BackupIncompatible(
+          'Account group $id has reconciliation progress.',
+        );
       }
       continue;
     }
@@ -483,10 +502,17 @@ void _validateAccounts(Map<String, Map<String, Object?>> rows) {
       throw BackupIncompatible('Leaf account $id has no currency.');
     }
     _currency(currency, 'accounts.currency_code');
+    if (reconciledUntilAt != null && reconciledUntilAt < 0) {
+      throw BackupIncompatible(
+        'Account $id has a negative reconciliation watermark.',
+      );
+    }
     if (parentId != null) {
       _uuid(parentId, 'accounts.parent_id');
       final parent = rows[parentId];
-      if (parent == null || _string(parent, 'kind') != 'group') {
+      if (parent == null ||
+          _string(parent, 'kind') != 'group' ||
+          _nullableString(parent, 'parent_id') != null) {
         throw BackupIncompatible('Account $id has an invalid group parent.');
       }
       if (_live(row) && !_live(parent)) {
@@ -494,23 +520,12 @@ void _validateAccounts(Map<String, Map<String, Object?>> rows) {
           'Live account $id references a deleted group.',
         );
       }
-    }
-    final statementDay = _nullableInteger(row, 'statement_day');
-    final creditLimit = _nullableInteger(row, 'credit_limit_minor');
-    final reconciledUntilAt = _nullableInteger(row, 'reconciled_until_at');
-    if (statementDay != null && (statementDay < 1 || statementDay > 31)) {
-      throw BackupIncompatible('Account $id has invalid statement day.');
-    }
-    if (creditLimit != null) {
-      if (creditLimit < 0) {
-        throw BackupIncompatible('Account $id has negative credit limit.');
+      if (_string(parent, 'account_type') != accountType ||
+          _string(parent, 'nature') != nature) {
+        throw BackupIncompatible(
+          'Account $id type/nature differs from its group parent.',
+        );
       }
-      _amount(creditLimit, 'accounts.credit_limit_minor');
-    }
-    if (reconciledUntilAt != null && reconciledUntilAt < 0) {
-      throw BackupIncompatible(
-        'Account $id has a negative reconciliation watermark.',
-      );
     }
   }
 }

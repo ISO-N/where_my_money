@@ -229,11 +229,7 @@ final class _LedgerAuditAccumulator {
     for (final account in _accountList) {
       _check(_accountIssues, () {
         _metadata(account.metadata);
-        if (account.kind == 'leaf') {
-          validateAccountDetails(account.details);
-        } else if (account.kind != 'group') {
-          throw const IntegrityFailure('Unknown account kind.');
-        }
+        validateAccountDetails(account.details, kind: account.kind);
         if (account.nameKey != nameKey(account.details.name)) {
           throw const IntegrityFailure(
             'Account name key differs from its normalized name.',
@@ -245,13 +241,20 @@ final class _LedgerAuditAccumulator {
             'Account reconciliation time is negative.',
           );
         }
+        if (account.isGroup && account.reconciledUntilAt != null) {
+          throw const IntegrityFailure(
+            'Group accounts cannot carry reconciliation progress.',
+          );
+        }
         if (account.parentId != null) {
           final parent = _accounts[account.parentId];
           if (account.kind != 'leaf' ||
               parent == null ||
               parent.kind != 'group' ||
               parent.parentId != null ||
-              (!account.metadata.isDeleted && parent.metadata.isDeleted)) {
+              (!account.metadata.isDeleted && parent.metadata.isDeleted) ||
+              parent.details.accountType != account.details.accountType ||
+              parent.details.nature != account.details.nature) {
             throw const IntegrityFailure('Account hierarchy is invalid.');
           }
         }
