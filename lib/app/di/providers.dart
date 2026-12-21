@@ -60,8 +60,10 @@ import '../../data/repositories/drift_ledger_queries.dart';
 import '../bootstrap.dart';
 import '../../data/repositories/drift_exchange_rate_repository.dart';
 import '../../data/repositories/drift_report_repository.dart';
+import '../../data/repositories/drift_transaction_calendar_repository.dart';
 import '../../domain/repositories/exchange_rate_repository.dart';
 import '../../domain/repositories/report_repository.dart';
+import '../../domain/repositories/transaction_calendar_repository.dart';
 import '../../domain/repositories/template_repository.dart';
 import '../../domain/repositories/tag_repository.dart';
 import '../../domain/services/account_reconciliation_service.dart';
@@ -71,6 +73,7 @@ import '../../domain/services/import_service.dart';
 import '../../domain/services/exchange_rate_service.dart';
 import '../../domain/services/valuation_service.dart';
 import '../../domain/services/statistics_service.dart';
+import '../../domain/services/transaction_calendar_service.dart';
 import '../../domain/services/schedule_service.dart';
 import '../../domain/services/storage_management_service.dart';
 import '../../domain/services/template_service.dart';
@@ -97,6 +100,18 @@ final reportRepositoryProvider = Provider<ReportRepository>(
 final statisticsServiceProvider = Provider<StatisticsService>(
   (ref) => StatisticsService(
     ref.watch(reportRepositoryProvider),
+    ref.watch(valuationServiceProvider),
+    clock: ref.watch(clockProvider),
+  ),
+);
+final transactionCalendarRepositoryProvider =
+    Provider<TransactionCalendarRepository>(
+      (ref) =>
+          DriftTransactionCalendarRepository(ref.watch(appDatabaseProvider)),
+    );
+final transactionCalendarServiceProvider = Provider<TransactionCalendarService>(
+  (ref) => TransactionCalendarService(
+    ref.watch(transactionCalendarRepositoryProvider),
     ref.watch(valuationServiceProvider),
     clock: ref.watch(clockProvider),
   ),
