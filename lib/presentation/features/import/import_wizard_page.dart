@@ -131,6 +131,7 @@ class _ImportWizardPageState extends ConsumerState<ImportWizardPage> {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(accountHierarchyProvider);
     final accounts =
         ref.watch(accountsProvider).asData?.value ??
         const <AccountWithBalance>[];
@@ -2063,8 +2064,7 @@ class _ImportWizardPageState extends ConsumerState<ImportWizardPage> {
               (account) =>
                   !account.metadata.isDeleted &&
                   account.kind == 'leaf' &&
-                  account.parentId == null &&
-                  !account.details.isHidden &&
+                  !_effectivelyHiddenAccount(account) &&
                   account.details.currencyCode == currency,
             )
             .toList()
@@ -3351,14 +3351,18 @@ class _ImportWizardPageState extends ConsumerState<ImportWizardPage> {
               (account) =>
                   !account.metadata.isDeleted &&
                   account.kind == 'leaf' &&
-                  account.parentId == null &&
-                  !account.details.isHidden &&
+                  !_effectivelyHiddenAccount(account) &&
                   (currencyCode == null ||
                       account.details.currencyCode == currencyCode),
             )
             .toList()
           ..sort((left, right) => left.nameKey.compareTo(right.nameKey));
     return eligible;
+  }
+
+  bool _effectivelyHiddenAccount(Account account) {
+    final hierarchy = ref.read(accountHierarchyProvider).asData?.value;
+    return hierarchy?.isEffectivelyHidden(account) ?? account.details.isHidden;
   }
 
   Future<void> _editFeeSplit(ImportPreflightRow row) async {
@@ -3410,7 +3414,9 @@ class _ImportWizardPageState extends ConsumerState<ImportWizardPage> {
     }
     final eligible = _eligibleLeafAccounts(accounts, currencyCode: currency);
     if (eligible.length < 2) {
-      setState(() => _notice = '至少需要两个存活、未隐藏且币种为 $currency 的独立叶子账户才能拆分。');
+      setState(
+        () => _notice = '至少需要两个存活、未隐藏且币种为 $currency 的叶子账户（可为组合子账户）才能拆分。',
+      );
       return;
     }
     final decision = await showImportPaymentSplitDialog(
@@ -3452,14 +3458,15 @@ class _ImportWizardPageState extends ConsumerState<ImportWizardPage> {
     final eligible = _eligibleLeafAccounts(accounts, currencyCode: currency);
     if (eligible.isEmpty) {
       setState(
-        () => _notice = '没有币种为 ${currency ?? '未知'} 的可用独立叶子账户；单侧转账不会自动创建外部清算账户。',
+        () => _notice =
+            '没有币种为 ${currency ?? '未知'} 的可用叶子账户（组合父账户不可选）；单侧转账不会自动创建外部清算账户。',
       );
       return;
     }
     final picked = await _showPicker<String>(
       context,
       title: '指定单侧转账对手账户',
-      hint: '搜索同币种独立叶子账户',
+      hint: '搜索同币种叶子账户（组合子账户可选）',
       options: [
         for (final account in eligible)
           (

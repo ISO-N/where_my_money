@@ -10,14 +10,24 @@ List<Account> templateSelectableAccounts(
   List<Account> accounts, {
   Set<String> retainedIds = const {},
   bool counter = false,
-}) => accounts
-    .where(
-      (account) =>
-          account.kind == 'leaf' &&
-          !account.metadata.isDeleted &&
-          (!account.details.isHidden || retainedIds.contains(account.id)),
-    )
-    .toList();
+}) {
+  final byId = {for (final account in accounts) account.id: account};
+  bool effectivelyHidden(Account account) {
+    if (account.details.isHidden) return true;
+    final parentId = account.parentId;
+    if (parentId == null) return false;
+    return byId[parentId]?.details.isHidden == true;
+  }
+
+  return accounts
+      .where(
+        (account) =>
+            account.kind == 'leaf' &&
+            !account.metadata.isDeleted &&
+            (!effectivelyHidden(account) || retainedIds.contains(account.id)),
+      )
+      .toList();
+}
 
 List<Category> templateSelectableCategories(
   List<Category> categories,

@@ -59,8 +59,7 @@ class _StatisticsPageState extends ConsumerState<StatisticsPage> {
       body: asyncContent(ref.watch(settingsProvider), (settings) {
         final preferences = LocalPreferences(settings);
         final hidden = preferences.hideAmounts && !_revealed;
-        return asyncContent(ref.watch(accountsProvider), (accountRows) {
-          final accounts = accountRows.map((row) => row.account).toList();
+        return asyncContent(ref.watch(allAccountsProvider), (accounts) {
           return asyncContent(ref.watch(categoriesProvider), (categories) {
             final options = ref.watch(statisticsOptionsProvider);
             final tags = ref.watch(tagsProvider).asData?.value ?? const <Tag>[];

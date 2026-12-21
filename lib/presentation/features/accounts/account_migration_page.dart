@@ -90,10 +90,14 @@ class _AccountMigrationPageState extends ConsumerState<AccountMigrationPage> {
         return const PageList(children: [Text('账户不存在或已删除。')]);
       }
       final source = snapshot.account;
+      if (source.isGroup) {
+        return const PageList(children: [Text('组合父账户不能直接迁移；请选择具体存活叶子子账户。')]);
+      }
       return asyncContent(ref.watch(accountsProvider), (rows) {
         final preferences = LocalPreferences(
           ref.watch(settingsProvider).asData?.value ?? const [],
         );
+        final hierarchy = ref.watch(accountHierarchyProvider).asData?.value;
         final sourceRow = rows
             .where((row) => row.account.id == source.id)
             .firstOrNull;
@@ -103,9 +107,9 @@ class _AccountMigrationPageState extends ConsumerState<AccountMigrationPage> {
               (account) =>
                   account.id != source.id &&
                   account.kind == 'leaf' &&
-                  account.parentId == null &&
                   !account.metadata.isDeleted &&
-                  !account.details.isHidden &&
+                  !(hierarchy?.isEffectivelyHidden(account) ??
+                      account.details.isHidden) &&
                   account.details.currencyCode == source.details.currencyCode,
             )
             .toList();

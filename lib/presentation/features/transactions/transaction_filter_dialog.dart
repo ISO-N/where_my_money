@@ -5,6 +5,7 @@ import '../../../app/di/providers.dart';
 import '../../../core/errors/app_failure.dart';
 import '../../../core/money/money_parser.dart';
 import '../../../core/time/ledger_calendar.dart';
+import '../../../domain/entities/account_snapshot.dart';
 import '../../../domain/entities/logical_transaction.dart';
 import '../../../domain/entities/tag.dart';
 import '../../../domain/value_objects/transaction_query.dart';
@@ -191,9 +192,84 @@ class _TransactionFilterDialogState
     }
   }
 
+  List<Widget> _accountFilterRows(AccountHierarchy hierarchy) {
+    final widgets = <Widget>[];
+    for (final root in hierarchy.roots()) {
+      if (root.isGroup) {
+        final children = hierarchy.childrenOf(root.id);
+        widgets.add(
+          ExpansionTile(
+            key: Key('filter-account-group-${root.id}'),
+            tilePadding: EdgeInsets.zero,
+            childrenPadding: const EdgeInsets.only(left: 12),
+            initiallyExpanded: true,
+            title: Text(
+              '${root.details.name}（组合分组，不可直接筛选）'
+              '${root.details.isHidden ? '（隐藏）' : ''}',
+            ),
+            subtitle: Text('${children.length} 个子账户'),
+            children: [
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  key: Key('filter-account-group-all-${root.id}'),
+                  onPressed: children.isEmpty
+                      ? null
+                      : () => setState(() {
+                          _accounts.addAll(children.map((child) => child.id));
+                          _matchNone = false;
+                        }),
+                  child: const Text('选择本组全部子账户'),
+                ),
+              ),
+              for (final child in children)
+                CheckboxListTile(
+                  key: Key('filter-account-${child.id}'),
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(
+                    '↳ ${child.details.name} · ${child.details.currencyCode}'
+                    '${hierarchy.isEffectivelyHidden(child) ? '（隐藏）' : ''}',
+                  ),
+                  value: _accounts.contains(child.id),
+                  onChanged: (value) => setState(() {
+                    if (value == true) {
+                      _accounts.add(child.id);
+                      _matchNone = false;
+                    } else {
+                      _accounts.remove(child.id);
+                    }
+                  }),
+                ),
+            ],
+          ),
+        );
+      } else {
+        widgets.add(
+          CheckboxListTile(
+            key: Key('filter-account-${root.id}'),
+            contentPadding: EdgeInsets.zero,
+            title: Text(
+              root.details.name + (root.details.isHidden ? '（隐藏）' : ''),
+            ),
+            value: _accounts.contains(root.id),
+            onChanged: (value) => setState(() {
+              if (value == true) {
+                _accounts.add(root.id);
+                _matchNone = false;
+              } else {
+                _accounts.remove(root.id);
+              }
+            }),
+          ),
+        );
+      }
+    }
+    return widgets;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final accounts = ref.watch(accountsProvider).asData?.value ?? [];
+    final hierarchy = ref.watch(accountHierarchyProvider).asData?.value;
     final categories = ref.watch(categoriesProvider).asData?.value ?? [];
     final tags = ref.watch(tagsProvider).asData?.value ?? const <Tag>[];
     final preferences = LocalPreferences(
@@ -272,23 +348,8 @@ class _TransactionFilterDialogState
             ),
             if (widget.accountId != null)
               const Text('当前账户流水范围固定。')
-            else
-              for (final row in accounts)
-                CheckboxListTile(
-                  key: Key('filter-account-${row.account.id}'),
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(
-                    row.account.details.name +
-                        (row.account.details.isHidden ? '（隐藏）' : ''),
-                  ),
-                  value: _accounts.contains(row.account.id),
-                  onChanged: (v) {
-                    toggle(_accounts, row.account.id, v!);
-                    if (v == true && _matchNone) {
-                      setState(() => _matchNone = false);
-                    }
-                  },
-                ),
+            else if (hierarchy != null)
+              ..._accountFilterRows(hierarchy),
             const Text('分类（一级自动包含二级）'),
             for (final c in categories)
               CheckboxListTile(

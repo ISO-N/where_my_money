@@ -22,7 +22,7 @@ class TransactionEditorPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) => asyncContent(
     ref.watch(transactionEditorProvider(request)),
     (editor) => asyncContent(
-      ref.watch(accountsProvider),
+      ref.watch(allAccountsProvider),
       (accounts) => asyncContent(
         ref.watch(categoriesProvider),
         (categories) => asyncContent(
@@ -30,7 +30,7 @@ class TransactionEditorPage extends ConsumerWidget {
           (tags) => _EditorForm(
             key: ValueKey(editor),
             editor: editor,
-            accounts: accounts.map((r) => r.account).toList(),
+            accounts: accounts,
             categories: categories,
             tags: tags,
           ),
@@ -39,6 +39,63 @@ class TransactionEditorPage extends ConsumerWidget {
     ),
     title: '记账',
   );
+}
+
+List<DropdownMenuItem<String>> _hierarchicalAccountItems(
+  List<Account> allAccounts,
+  Set<String> selectableIds,
+) {
+  final roots =
+      allAccounts.where((account) => account.parentId == null).toList()
+        ..sort(_compareAccounts);
+  final items = <DropdownMenuItem<String>>[];
+  for (final root in roots) {
+    if (root.isGroup) {
+      items.add(
+        DropdownMenuItem(
+          value: 'group:${root.id}',
+          enabled: false,
+          child: Text(
+            '${root.details.name}（组合分组，不可记账）${root.details.isHidden ? '（隐藏）' : ''}',
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      );
+      final children =
+          allAccounts
+              .where((account) => account.parentId == root.id)
+              .where((account) => selectableIds.contains(account.id))
+              .toList()
+            ..sort(_compareAccounts);
+      for (final child in children) {
+        items.add(
+          DropdownMenuItem(
+            value: child.id,
+            child: Text(
+              '　↳ ${child.details.name} · ${child.details.currencyCode}',
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        );
+      }
+    } else if (selectableIds.contains(root.id)) {
+      items.add(
+        DropdownMenuItem(
+          value: root.id,
+          child: Text(
+            '${root.details.name} · ${root.details.currencyCode}',
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      );
+    }
+  }
+  return items;
+}
+
+int _compareAccounts(Account left, Account right) {
+  final order = left.details.sortOrder.compareTo(right.details.sortOrder);
+  return order != 0 ? order : left.id.compareTo(right.id);
 }
 
 class _EditorForm extends StatefulWidget {
@@ -172,10 +229,19 @@ class _EditorFormState extends State<_EditorForm> {
         final rows = counter ? counterAccounts : accounts;
         final id = counter ? validCounter : validAccount;
         final selected = rows.where((a) => a.id == id).firstOrNull;
-        final hidden = selected?.details.isHidden == true;
+        final hidden =
+            selected != null &&
+            (selected.details.isHidden ||
+                (selected.parentId != null &&
+                    widget.accounts
+                            .where((row) => row.id == selected.parentId)
+                            .firstOrNull
+                            ?.details
+                            .isHidden ==
+                        true));
         final current = hidden
             ? Text(
-                '${selected!.details.name} · ${selected.details.currencyCode}（历史隐藏）',
+                '${selected.details.name} · ${selected.details.currencyCode}（历史隐藏）',
               )
             : null;
         return DropdownButtonFormField<String>(
@@ -188,14 +254,26 @@ class _EditorFormState extends State<_EditorForm> {
           isExpanded: true,
           decoration: InputDecoration(
             labelText: counter ? '转入账户' : '账户 / 转出账户',
+            helperText: '组合账户仅作分组标题，不可作为记账目标；请选择其叶子子账户或独立账户。',
+            helperMaxLines: 3,
           ),
-          items: [
-            for (final a in rows.where((a) => !a.details.isHidden))
-              DropdownMenuItem(
-                value: a.id,
-                child: Text('${a.details.name} · ${a.details.currencyCode}'),
-              ),
-          ],
+          items: _hierarchicalAccountItems(
+            widget.accounts,
+            rows
+                .where(
+                  (a) =>
+                      !a.details.isHidden &&
+                      !(a.parentId != null &&
+                          widget.accounts
+                                  .where((row) => row.id == a.parentId)
+                                  .firstOrNull
+                                  ?.details
+                                  .isHidden ==
+                              true),
+                )
+                .map((a) => a.id)
+                .toSet(),
+          ),
           onChanged: e.locked || e.opening
               ? null
               : (value) => change(() {

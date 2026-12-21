@@ -103,6 +103,18 @@ final accountControllerProvider =
     NotifierProvider<AccountController, CommandState>(AccountController.new);
 
 class AccountController extends CommandController {
+  Future<AccountId?> createGroup(CreateAccountGroup command) =>
+      execute(() => ref.read(accountServiceProvider).createGroup(command));
+
+  Future<AccountId?> createSubAccount(
+    AccountId parentId,
+    CreateAccountWithOpening child,
+  ) => execute(
+    () => ref
+        .read(accountServiceProvider)
+        .createSubAccount(CreateSubAccount(parentId: parentId, child: child)),
+  );
+
   Future<bool> create(
     AccountDetails details,
     String amount,

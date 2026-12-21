@@ -35,7 +35,7 @@ class ScheduleEditorPage extends ConsumerWidget {
     ref.watch(settingsProvider),
     (settings) {
       final preferences = LocalPreferences(settings);
-      return asyncContent(ref.watch(accountsProvider), (accountRows) {
+      return asyncContent(ref.watch(allAccountsProvider), (accounts) {
         return asyncContent(ref.watch(categoriesProvider), (categories) {
           return asyncContent(ref.watch(tagsProvider), (tags) {
             final templates =
@@ -66,7 +66,7 @@ class ScheduleEditorPage extends ConsumerWidget {
               preferences: preferences,
               old: old,
               templates: templates,
-              accounts: accountRows.map((row) => row.account).toList(),
+              accounts: accounts,
               categories: categories,
               tags: tags,
               initialTagIds: tagIds,
