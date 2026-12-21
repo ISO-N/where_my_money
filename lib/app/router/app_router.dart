@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/ids/uuid_v7_generator.dart';
+import '../../core/time/ledger_calendar.dart';
 import '../../presentation/features/accounts/accounts_page.dart';
 import '../../presentation/features/accounts/account_editor_page.dart';
 import '../../presentation/features/categories/categories_page.dart';
@@ -11,6 +12,7 @@ import '../../presentation/features/restore/restore_page.dart';
 import '../../presentation/features/settings/settings_page.dart';
 import '../../presentation/features/settings/balance_check_page.dart';
 import '../../presentation/features/settings/data_management_page.dart';
+import '../../presentation/features/settings/data_volume_page.dart';
 import '../../presentation/features/settings/edit_scope_page.dart';
 import '../../presentation/features/settings/storage_management_page.dart';
 import '../../presentation/features/accounts/account_detail_page.dart';
@@ -23,6 +25,7 @@ import '../../presentation/features/import/import_batches_page.dart';
 import '../../presentation/features/import/import_presets_page.dart';
 import '../../presentation/features/import/import_wizard_page.dart';
 import '../../presentation/features/overview/overview_page.dart';
+import '../../presentation/features/overview/overview_layout_page.dart';
 import '../../presentation/features/statistics/statistics_page.dart';
 import '../../presentation/features/schedules/schedule_editor_page.dart';
 import '../../presentation/features/schedules/schedules_page.dart';
@@ -144,8 +147,25 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                         final query = state.uri.queryParameters;
                         final accountId = query['accountId'];
                         final draftId = query['draftId'];
+                        final date = query['date'];
                         if (accountId != null) UuidV7.parse(accountId);
                         if (draftId != null) UuidV7.parse(draftId);
+                        LocalDate? occurredOn;
+                        if (date != null) {
+                          final parts = date
+                              .split('-')
+                              .map(int.tryParse)
+                              .toList();
+                          if (parts.length != 3 ||
+                              parts.any((part) => part == null)) {
+                            throw const FormatException('Invalid local date.');
+                          }
+                          occurredOn = LocalDate(
+                            parts[0]!,
+                            parts[1]!,
+                            parts[2]!,
+                          );
+                        }
                         final kind = query['kind'] == null
                             ? null
                             : TransactionKind.values.byName(query['kind']!);
@@ -159,6 +179,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                             accountId: accountId,
                             kind: kind,
                           ),
+                          occurredOn: occurredOn,
                         );
                       } catch (_) {
                         return const _RouteError();
@@ -269,6 +290,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 builder: (context, state) => const SettingsPage(),
                 routes: [
                   GoRoute(
+                    path: 'overview-layout',
+                    parentNavigatorKey: root,
+                    builder: (context, state) => const OverviewLayoutPage(),
+                  ),
+                  GoRoute(
                     path: 'preferences',
                     parentNavigatorKey: root,
                     builder: (context, state) => const PreferencesPage(),
@@ -288,6 +314,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                       );
                     },
                     routes: [
+                      GoRoute(
+                        path: 'volume',
+                        parentNavigatorKey: root,
+                        builder: (context, state) => const DataVolumePage(),
+                      ),
                       GoRoute(
                         path: 'import',
                         parentNavigatorKey: root,

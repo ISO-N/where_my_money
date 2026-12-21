@@ -19,6 +19,8 @@ import '../../data/import/chinese_codec_text_decoder.dart';
 import '../../data/import/file_import_source_reader.dart';
 import '../../data/repositories/drift_attachment_repository.dart';
 import '../../data/repositories/drift_app_settings_repository.dart';
+import '../../data/repositories/drift_ledger_data_volume_reader.dart';
+import '../../data/repositories/drift_ledger_reset_store.dart';
 import '../../data/repositories/drift_ledger_repositories.dart';
 import '../../data/repositories/drift_account_reconciliation_repository.dart';
 import '../../data/repositories/drift_tag_repository.dart';
@@ -34,11 +36,13 @@ import '../../domain/entities/balance_audit.dart';
 import '../../domain/entities/reconciliation.dart';
 import '../../domain/entities/category.dart';
 import '../../domain/entities/exchange_rate.dart';
+import '../../domain/entities/ledger_data_volume.dart';
 import '../../domain/entities/tag.dart';
 import '../../domain/entities/template.dart';
 import '../../domain/entities/storage_usage.dart';
 import '../../domain/entities/valuation.dart';
 import '../../domain/ports/ledger_storage_metrics.dart';
+import '../../domain/ports/ledger_data_maintenance.dart';
 import '../../domain/ports/ledger_unit_of_work.dart';
 import '../../domain/ports/attachment_blob_store.dart';
 import '../../domain/ports/import_text_decoder.dart';
@@ -53,6 +57,7 @@ import '../../domain/repositories/category_repository.dart';
 import '../../domain/services/account_service.dart';
 import '../../domain/services/category_service.dart';
 import '../../domain/services/ledger_bootstrap_service.dart';
+import '../../domain/services/ledger_data_service.dart';
 import '../../domain/services/transaction_service.dart';
 import '../../domain/services/balance_projection_service.dart';
 import '../../domain/repositories/ledger_queries.dart';
@@ -60,8 +65,10 @@ import '../../data/repositories/drift_ledger_queries.dart';
 import '../bootstrap.dart';
 import '../../data/repositories/drift_exchange_rate_repository.dart';
 import '../../data/repositories/drift_report_repository.dart';
+import '../../data/repositories/drift_transaction_calendar_repository.dart';
 import '../../domain/repositories/exchange_rate_repository.dart';
 import '../../domain/repositories/report_repository.dart';
+import '../../domain/repositories/transaction_calendar_repository.dart';
 import '../../domain/repositories/template_repository.dart';
 import '../../domain/repositories/tag_repository.dart';
 import '../../domain/services/account_reconciliation_service.dart';
@@ -71,6 +78,7 @@ import '../../domain/services/import_service.dart';
 import '../../domain/services/exchange_rate_service.dart';
 import '../../domain/services/valuation_service.dart';
 import '../../domain/services/statistics_service.dart';
+import '../../domain/services/transaction_calendar_service.dart';
 import '../../domain/services/schedule_service.dart';
 import '../../domain/services/storage_management_service.dart';
 import '../../domain/services/template_service.dart';
@@ -97,6 +105,18 @@ final reportRepositoryProvider = Provider<ReportRepository>(
 final statisticsServiceProvider = Provider<StatisticsService>(
   (ref) => StatisticsService(
     ref.watch(reportRepositoryProvider),
+    ref.watch(valuationServiceProvider),
+    clock: ref.watch(clockProvider),
+  ),
+);
+final transactionCalendarRepositoryProvider =
+    Provider<TransactionCalendarRepository>(
+      (ref) =>
+          DriftTransactionCalendarRepository(ref.watch(appDatabaseProvider)),
+    );
+final transactionCalendarServiceProvider = Provider<TransactionCalendarService>(
+  (ref) => TransactionCalendarService(
+    ref.watch(transactionCalendarRepositoryProvider),
     ref.watch(valuationServiceProvider),
     clock: ref.watch(clockProvider),
   ),
@@ -173,6 +193,31 @@ final storageUsageProvider = FutureProvider.autoDispose<StorageUsage>((
   ref,
 ) async {
   final result = await ref.watch(storageManagementServiceProvider).loadUsage();
+  return result.fold(
+    success: (value) => value,
+    failure: (error) => throw error,
+  );
+});
+final ledgerDataVolumeReaderProvider = Provider<LedgerDataVolumeReader>(
+  (ref) => DriftLedgerDataVolumeReader(ref.watch(appDatabaseProvider)),
+);
+final ledgerResetStoreProvider = Provider<LedgerResetStore>(
+  (ref) => DriftLedgerResetStore(ref.watch(appDatabaseProvider)),
+);
+final ledgerDataServiceProvider = Provider<LedgerDataService>(
+  (ref) => LedgerDataService(
+    ref.watch(ledgerUnitOfWorkProvider),
+    volumeReader: ref.watch(ledgerDataVolumeReaderProvider),
+    resetStore: ref.watch(ledgerResetStoreProvider),
+    blobs: ref.watch(attachmentBlobStoreProvider),
+    thumbnails: ref.watch(thumbnailCacheProvider),
+    temporary: ref.watch(privateTempStorageProvider),
+  ),
+);
+final ledgerDataVolumeProvider = FutureProvider.autoDispose<LedgerDataVolume>((
+  ref,
+) async {
+  final result = await ref.watch(ledgerDataServiceProvider).loadVolume();
   return result.fold(
     success: (value) => value,
     failure: (error) => throw error,
@@ -450,4 +495,11 @@ class BootstrapController extends AsyncNotifier<BootstrapInfo> {
   }
 
   void ledgerRestored() => ledgerCreated();
+
+  void ledgerCleared() {
+    final info = state.requireValue;
+    state = AsyncData(
+      BootstrapInfo(sqliteVersion: info.sqliteVersion, isEmpty: true),
+    );
+  }
 }

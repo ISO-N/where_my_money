@@ -30,6 +30,13 @@ class SettingsPage extends ConsumerWidget {
             onTap: () => context.push('/settings/preferences'),
           ),
           ListTile(
+            key: const Key('settings-overview-layout'),
+            title: const Text('总览布局'),
+            subtitle: const Text('调整总览卡片顺序、显隐并支持恢复默认'),
+            trailing: const Icon(Icons.dashboard_customize_outlined),
+            onTap: () => context.push('/settings/overview-layout'),
+          ),
+          ListTile(
             title: const Text('分类管理'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => context.push('/categories'),
@@ -58,7 +65,7 @@ class SettingsPage extends ConsumerWidget {
           ListTile(
             key: const Key('settings-data'),
             title: const Text('数据管理'),
-            subtitle: const Text('CSV 导出、完整备份、空库恢复与完整性诊断'),
+            subtitle: const Text('数据量、全量清空、CSV 导出、完整备份、空库恢复与完整性诊断'),
             trailing: const Icon(Icons.folder_copy_outlined),
             onTap: () => context.push('/settings/data'),
           ),

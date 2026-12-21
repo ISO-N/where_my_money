@@ -12,4 +12,5 @@ abstract interface class AttachmentBlobStore {
   Future<int?> byteLength(String sha256);
   Future<void> delete(String sha256);
   Future<List<String>> listHashes();
+  Future<void> clearAll();
 }

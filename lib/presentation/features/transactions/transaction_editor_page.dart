@@ -16,11 +16,25 @@ import 'transaction_editor_controller.dart';
 import 'transaction_widgets.dart';
 
 class TransactionEditorPage extends ConsumerWidget {
-  const TransactionEditorPage({super.key, required this.request});
+  const TransactionEditorPage({
+    super.key,
+    required this.request,
+    this.occurredOn,
+  });
   final EditorRequest request;
+  final LocalDate? occurredOn;
   @override
   Widget build(BuildContext context, WidgetRef ref) => asyncContent(
-    ref.watch(transactionEditorProvider(request)),
+    ref.watch(
+      occurredOn == null
+          ? transactionEditorProvider(request)
+          : newTransactionEditorProvider((
+              draftId: request.draftId,
+              accountId: request.accountId,
+              kind: request.kind,
+              occurredOn: occurredOn,
+            )),
+    ),
     (editor) => asyncContent(
       ref.watch(allAccountsProvider),
       (accounts) => asyncContent(

@@ -29,77 +29,105 @@ typedef EditorRequest = ({
 });
 
 final transactionEditorProvider = FutureProvider.autoDispose
-    .family<TransactionEditorController, EditorRequest>((ref, request) async {
-      final settings = ref.read(appSettingsRepositoryProvider);
-      final queries = ref.read(ledgerQueriesProvider);
-      final ids = ref.read(idGeneratorProvider);
-      final accountRepository = ref.read(accountRepositoryProvider);
-      final categoryRepository = ref.read(categoryRepositoryProvider);
-      final tagRepository = ref.read(tagRepositoryProvider);
-      final service = ref.read(transactionServiceProvider);
-      final accountService = ref.read(accountServiceProvider);
-      final clock = ref.read(clockProvider);
-      TransactionEditorController? ownedController;
-      var disposed = false;
-      ref.onDispose(() {
-        disposed = true;
-        ownedController?.dispose();
-      });
-      final old = request.id == null
-          ? null
-          : await queries.watchTransaction(request.id!).first;
-      if (request.id != null && old == null) {
-        throw const ReferenceNotFound('交易不存在。');
-      }
-      if (old?.metadata.isDeleted == true) {
-        throw const ReferenceDeleted('该交易已删除。');
-      }
-      final draft = request.draftId == null
-          ? null
-          : await settings.get('draft.transaction.${request.draftId!}');
-      if (request.draftId != null && draft == null) {
-        throw const ReferenceDeleted('草稿已提交或丢弃，请返回账单。');
-      }
-      final rows = await settings.list();
-      final prefs =
-          rows.where((s) => s.key == 'entry.preferences').firstOrNull?.value
-              as Map? ??
-          {};
-      final timezone =
-          rows.where((s) => s.key == 'ledger.timezone').firstOrNull?.value
-              as String? ??
-          'Etc/UTC';
-      final tags = await tagRepository.list();
-      Set<String> initialTags = {};
-      if (old != null) {
-        initialTags = await tagRepository.watchTransactionTagIds(old.id).first;
-      } else if (draft != null) {
-        final storedTags = (draft.value as Map?)?['tagIds'];
-        if (storedTags is List) {
-          initialTags = storedTags.whereType<String>().toSet();
-        }
-      }
-      final controller = TransactionEditorController(
-        id: old?.id ?? request.draftId ?? ids.generate().value,
-        old: old,
-        draft: draft,
-        preferences: prefs,
-        timezone: timezone,
-        accounts: await accountRepository.list(),
-        categories: await categoryRepository.list(),
-        tags: tags,
-        initialTagIds: initialTags,
+    .family<TransactionEditorController, EditorRequest>(
+      (ref, request) => _loadTransactionEditor(ref, request),
+      retry: (_, _) => null,
+    );
+
+typedef NewTransactionEditorRequest = ({
+  String? draftId,
+  String? accountId,
+  TransactionKind? kind,
+  LocalDate? occurredOn,
+});
+
+final newTransactionEditorProvider = FutureProvider.autoDispose
+    .family<TransactionEditorController, NewTransactionEditorRequest>(
+      (ref, request) => _loadTransactionEditor(ref, (
+        id: null,
+        draftId: request.draftId,
         accountId: request.accountId,
-        initialKind: request.kind,
-        settings: settings,
-        service: service,
-        accountService: accountService,
-        clock: clock,
-      );
-      ownedController = controller;
-      if (disposed) controller.dispose();
-      return controller;
-    }, retry: (_, _) => null);
+        kind: request.kind,
+      ), occurredOn: request.occurredOn),
+      retry: (_, _) => null,
+    );
+
+Future<TransactionEditorController> _loadTransactionEditor(
+  Ref ref,
+  EditorRequest request, {
+  LocalDate? occurredOn,
+}) async {
+  final settings = ref.read(appSettingsRepositoryProvider);
+  final queries = ref.read(ledgerQueriesProvider);
+  final ids = ref.read(idGeneratorProvider);
+  final accountRepository = ref.read(accountRepositoryProvider);
+  final categoryRepository = ref.read(categoryRepositoryProvider);
+  final tagRepository = ref.read(tagRepositoryProvider);
+  final service = ref.read(transactionServiceProvider);
+  final accountService = ref.read(accountServiceProvider);
+  final clock = ref.read(clockProvider);
+  TransactionEditorController? ownedController;
+  var disposed = false;
+  ref.onDispose(() {
+    disposed = true;
+    ownedController?.dispose();
+  });
+  final old = request.id == null
+      ? null
+      : await queries.watchTransaction(request.id!).first;
+  if (request.id != null && old == null) {
+    throw const ReferenceNotFound('交易不存在。');
+  }
+  if (old?.metadata.isDeleted == true) {
+    throw const ReferenceDeleted('该交易已删除。');
+  }
+  final draft = request.draftId == null
+      ? null
+      : await settings.get('draft.transaction.${request.draftId!}');
+  if (request.draftId != null && draft == null) {
+    throw const ReferenceDeleted('草稿已提交或丢弃，请返回账单。');
+  }
+  final rows = await settings.list();
+  final prefs =
+      rows.where((s) => s.key == 'entry.preferences').firstOrNull?.value
+          as Map? ??
+      {};
+  final timezone =
+      rows.where((s) => s.key == 'ledger.timezone').firstOrNull?.value
+          as String? ??
+      'Etc/UTC';
+  final tags = await tagRepository.list();
+  Set<String> initialTags = {};
+  if (old != null) {
+    initialTags = await tagRepository.watchTransactionTagIds(old.id).first;
+  } else if (draft != null) {
+    final storedTags = (draft.value as Map?)?['tagIds'];
+    if (storedTags is List) {
+      initialTags = storedTags.whereType<String>().toSet();
+    }
+  }
+  final controller = TransactionEditorController(
+    id: old?.id ?? request.draftId ?? ids.generate().value,
+    old: old,
+    draft: draft,
+    preferences: prefs,
+    timezone: timezone,
+    accounts: await accountRepository.list(),
+    categories: await categoryRepository.list(),
+    tags: tags,
+    initialTagIds: initialTags,
+    accountId: request.accountId,
+    initialKind: request.kind,
+    initialDate: occurredOn,
+    settings: settings,
+    service: service,
+    accountService: accountService,
+    clock: clock,
+  );
+  ownedController = controller;
+  if (disposed) controller.dispose();
+  return controller;
+}
 
 /// Owns one editor command and a serialized draft queue. Navigation never writes facts.
 class TransactionEditorController extends ChangeNotifier {
@@ -119,6 +147,7 @@ class TransactionEditorController extends ChangeNotifier {
     required Clock clock,
     String? accountId,
     TransactionKind? initialKind,
+    LocalDate? initialDate,
   }) : _draft = draft,
        tagIds = {...initialTagIds} {
     final stored = draft?.value as Map? ?? {};
@@ -155,7 +184,12 @@ class TransactionEditorController extends ChangeNotifier {
     counterAmount = d?.counterAmountMinor == null
         ? stored['counterAmount'] as String? ?? ''
         : const MoneyParser().format(d!.counterAmountMinor!);
-    occurredAt = d?.occurredAt ?? stored['occurredAt'] as int? ?? clock.nowMs;
+    occurredAt =
+        d?.occurredAt ??
+        stored['occurredAt'] as int? ??
+        (initialDate == null
+            ? clock.nowMs
+            : LedgerCalendar(timezone).startOfDate(initialDate));
     note = d?.note ?? stored['note'] as String? ?? '';
     hideAmount = d?.hideAmount ?? stored['hideAmount'] as bool? ?? false;
     final selected = selectableAccounts(accounts).map((a) => a.id).toSet();

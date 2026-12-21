@@ -366,11 +366,12 @@ CREATE UNIQUE INDEX ux_settings_live_key ON app_settings(setting_key)
 | locale | 语言代码字符串 | P0 zh-CN |
 | format.preferences | 日期格式、小数/分组显示、weekStartsOn | 周起始 1～7（周一～周日） |
 | ui.preferences | hideAmounts、themeMode、文字相关偏好 | 字号跟随系统，金额显隐不改数据 |
+| overview.layout | `{schemaVersion: 1, cards: [{id, visible}]}` 有序白名单卡片与显隐开关 | 卡片 ID 仅限当前总览模块；无重复、结构严格且至少保留 1 张可见卡片；缺失时运行期回落全部可见的默认布局，非法 JSON/未知 ID 由设置策略与备份恢复校验拒绝 |
 | entry.preferences | 最近类型、常用账户/分类 ID | 引用失效时回退选择器 |
 | draft.transaction.&lt;uuid&gt; | 完整表单草稿，金额为字符串 | 只保存草稿，不参与余额/统计；成功提交后同事务软删草稿 |
 | reports.default_scope | 默认账户范围/分类排除项 | 不以 is_hidden 推导范围 |
 
-JSON 的语法、类型、字段白名单和版本由设置仓库验证，DDL 不依赖可选 JSON 扩展。引用型草稿/最近选择不是已入账引用，不阻塞账户/分类删除；加载时显示失效并要求重新选择。它们仍是 SQLite 中的本地状态，备份保留。设备令牌、系统文件 URI 权限和未来解锁密钥不放入此业务设置表。
+JSON 的语法、类型、字段白名单和版本由设置仓库验证，DDL 不依赖可选 JSON 扩展。引用型草稿/最近选择不是已入账引用，不阻塞账户/分类删除；加载时显示失效并要求重新选择。总览布局只保存白名单卡片 ID 与显示开关，不建立业务外键；任何展示偏好 ID 均不会阻塞对应账户、分类或标签的删除或隐藏。它们仍是 SQLite 中的本地状态，备份保留。设备令牌、系统文件 URI 权限和未来解锁密钥不放入此业务设置表。
 
 ### 4.6 P1 预留：tags、templates、scheduled_occurrences
 
@@ -968,7 +969,7 @@ P0 普通收入/支出/转账允许互转，均使用统一替换和贡献公式
 | 对象 | 必查范围 | 允许删除时的原子动作 |
 | --- | --- | --- |
 | 叶子账户 | 所有存活 transactions 的 `account_id OR counter_account_id`；所有存活 templates 的双方账户；P1 未终结 occurrence 的模板 | 仅允许无普通交易、最多唯一 opening；同事务软删 opening、账户及相关可删关系，重置其投影为 0 |
-| P1 group | 自身和全部子账户的上述范围 | 采用整组校验后整组软删，不自动迁移；单删子账户至少保留一个存活子账户 |
+| P1 group | 自身和全部子账户的上述范围 | 采用整组校验后整组软删，不自动迁移；允许按上述范围单个软删子账户，清空全部存活子账户后允许软删父级组合账户 |
 | 一级分类 | 自身及所有二级分类的活交易/模板引用 | 无引用才可同事务软删整棵两级子树 |
 | 二级分类 | 活交易 category_id、所有活模板 category_id | 无引用才软删自身 |
 | P1 标签 | 活 transaction_tags、template_tags；同时检查关联交易/模板状态 | 有活引用则拒绝；如发现活关系指向已删对象，先报告完整性错误，不静默放行 |
@@ -1250,9 +1251,9 @@ P2 需新建本地系统表 `outbox_operations / inbox_operations / sync_cursors
 | --- | --- | --- |
 | /bootstrap | 打开数据库、迁移、检查恢复状态 | 完成前阻止业务页；迁移错误有可解释状态 |
 | /onboarding | 创建新账本或从完整备份恢复 | 无网络可用；设置默认币种/账本时区/首个账户 |
-| /overview | 固定首页 | 显示范围、报价日期、未折算金额与完整性 |
-| /transactions | 账单列表/搜索/筛选/月合计 | 日期、kind、accountIds、categoryIds、currency、金额、关键词 |
-| /transactions/new | 收入/支出/转账 | query kind/accountId 仅作为初值；可加载草稿 |
+| /overview | 可配置首页 | 按 `overview.layout` 顺序/显隐渲染；显示范围、报价日期、未折算金额与完整性；提供布局编辑入口 |
+| /transactions | 账单列表/日历/图库、搜索/筛选/月合计 | 三视图共享 TransactionQuery；日历按账本 IANA 时区有界加载当前月，固定 valuationAsOf 折算并支持点选日期查看/新建 |
+| /transactions/new | 收入/支出/转账 | query kind/accountId/date 仅作为初值；可加载草稿 |
 | /transactions/:id | 单笔详情 | UUIDv7；墓碑显示“已删除”，不再提供修改 |
 | /transactions/:id/edit | 修改交易 | 读当前 revision，提交 CAS；opening 受专门限制 |
 | /accounts | 账户列表 | 原币余额、排序、隐藏可见开关、资产/负债分类 |
@@ -1261,10 +1262,12 @@ P2 需新建本地系统表 `outbox_operations / inbox_operations / sync_cursors
 | /accounts/:id/edit | 账户元数据/期初维护 | 隐藏、统计参与分开；已引用币种锁定 |
 | /categories | 分类维护 | kind 切换、两级树、预设/增改/排序/删除 |
 | /statistics | 分类/账户收入支出与下钻 | 明确日期、账户范围；缺报价与负净额解释 |
-| /settings | 设置入口 | 数据管理、报价、分类、显示与地区偏好 |
+| /settings | 设置入口 | 总览布局、数据量与清空、数据管理、报价、分类、显示与地区偏好 |
+| /settings/overview-layout | 总览布局编辑 | 卡片显隐、上移/下移、恢复默认；保存经 UoW 写入 `overview.layout` |
 | /settings/preferences | 币种、时区、格式、金额显隐等 | 持久化 app_settings；修改时区刷新日期边界 |
 | /settings/exchange-rates | 本地手工报价列表/录入/修改 | 原币对、分子分母、报价时间；无在线依赖 |
-| /settings/data | CSV、完整备份、恢复、校验入口 | 显示文件生成/校验/成功/失败状态 |
+| /settings/data | 数据量、全量清空、CSV、完整备份、恢复、校验入口 | 显示文件生成/校验/成功/失败状态；可进入独立数据量页与存储管理页 |
+| /settings/data/volume | 数据量查看与全量清空 | 14 张业务表存活/墓碑分项、存储摘要；强二次确认后清空账本与受管缓存并回到空库引导 |
 | /restore | 选包、预检、恢复进度和结果 | 仅空库可提交；从 onboarding 或数据管理进入 |
 
 静态路由 `new` 在动态 `:id` 匹配前注册，路由解析层校验 UUID 和参数；`new/edit` 不承担登录守卫。不存在、已删除和正在恢复是独立页面状态；Android 返回键必须保留/明确丢弃草稿。路由携带的账户/分类 ID 再次从 SQLite 读取，不信任过期对象。

@@ -44,6 +44,26 @@ class _DataManagementPageState extends ConsumerState<DataManagementPage> {
       appBar: AppBar(title: const Text('数据管理')),
       body: PageList(
         children: [
+          Text('数据量与全量清空', style: Theme.of(context).textTheme.titleLarge),
+          const Card(
+            child: Padding(
+              padding: EdgeInsets.all(12),
+              child: Text(
+                '逐表查看存活记录与软删墓碑、数据库和附件占用，并在强二次确认后清空全部账本数据与受管缓存；清空后可直接重新开账或从 .wmmbackup 恢复。',
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.tonalIcon(
+              key: const Key('open-data-volume'),
+              onPressed: () => context.push('/settings/data/volume'),
+              icon: const Icon(Icons.inventory_2_outlined),
+              label: const Text('查看数据量与清空账本'),
+            ),
+          ),
+          const Divider(height: 36),
           Text('本地存储管理', style: Theme.of(context).textTheme.titleLarge),
           const Card(
             child: Padding(

@@ -424,12 +424,12 @@ void main() {
       expect(find.textContaining('12.34'), findsNothing);
       router.go('/settings');
       await tester.pumpAndSettle();
-      expect(
-        find.text(
-          container.read(appBootstrapProvider).requireValue.sqliteVersion,
-        ),
-        findsOneWidget,
-      );
+      final sqliteVersion = container
+          .read(appBootstrapProvider)
+          .requireValue
+          .sqliteVersion;
+      await reveal(tester, find.text(sqliteVersion));
+      expect(find.text(sqliteVersion), findsOneWidget);
     },
   );
 
