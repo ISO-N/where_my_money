@@ -458,10 +458,16 @@ final class DriftLedgerTx implements LedgerTx {
     deleted: true,
   );
 
-  Map<String, Object?> _accountFields(domain.AccountDetails value) => {
+  Map<String, Object?> _accountFields(
+    domain.AccountDetails value, {
+    required String kind,
+    required String? parentId,
+  }) => {
     'name': validateName(value.name),
     'name_key': nameKey(value.name),
-    'currency_code': value.currencyCode,
+    'kind': kind,
+    'parent_id': parentId,
+    'currency_code': kind == 'group' ? null : value.currencyCode,
     'account_type': value.accountType == domain.AccountType.creditCard
         ? 'credit_card'
         : value.accountType.name,
@@ -472,6 +478,8 @@ final class DriftLedgerTx implements LedgerTx {
     'is_hidden': value.isHidden ? 1 : 0,
     'include_in_statistics': value.includeInStatistics ? 1 : 0,
     'note': value.note,
+    'statement_day': value.statementDay,
+    'credit_limit_minor': value.creditLimitMinor,
   };
   Map<String, Object?> _categoryFields(domain.CategoryDetails value) => {
     'name': validateName(value.name),
@@ -490,9 +498,15 @@ final class DriftLedgerTx implements LedgerTx {
   Future<void> insertAccount(
     String id,
     domain.AccountDetails details,
-    MutationStamp stamp,
-  ) =>
-      writer.insert(BusinessTable.accounts, id, _accountFields(details), stamp);
+    MutationStamp stamp, {
+    String kind = 'leaf',
+    String? parentId,
+  }) => writer.insert(
+    BusinessTable.accounts,
+    id,
+    _accountFields(details, kind: kind, parentId: parentId),
+    stamp,
+  );
   @override
   Future<void> updateAccount(
     domain.Account account,
@@ -503,7 +517,7 @@ final class DriftLedgerTx implements LedgerTx {
     BusinessTable.accounts,
     account.id,
     expected,
-    _accountFields(details),
+    _accountFields(details, kind: account.kind, parentId: account.parentId),
     stamp,
   );
   @override

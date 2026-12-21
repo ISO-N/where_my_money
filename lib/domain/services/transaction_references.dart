@@ -2,6 +2,7 @@ import '../../core/errors/app_failure.dart';
 import '../entities/account.dart';
 import '../entities/category.dart';
 import '../entities/logical_transaction.dart';
+import 'account_visibility.dart';
 
 /// Validation shared by ordinary commands and the full fact audit.
 void validateTransactionReferences(
@@ -21,14 +22,14 @@ void validateTransactionReferences(
     if (account.metadata.isDeleted) {
       throw const ReferenceDeleted('Account is deleted.', field: 'account');
     }
-    if (account.kind != 'leaf' || account.parentId != null) {
+    if (account.kind != 'leaf') {
       throw const ValidationFailure(
-        'An independent leaf account is required.',
+        'A live leaf account is required; group accounts cannot record transactions.',
         field: 'account',
       );
     }
     if (checkVisibility &&
-        account.details.isHidden &&
+        isAccountEffectivelyHidden(account, accounts) &&
         !previousAccounts.contains(id)) {
       throw const ValidationFailure(
         'A new reference cannot select a hidden account.',

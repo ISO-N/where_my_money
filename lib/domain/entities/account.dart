@@ -26,8 +26,13 @@ final class AccountDetails {
     this.isHidden = false,
     this.includeInStatistics = true,
     this.note = '',
+    this.statementDay,
+    this.creditLimitMinor,
   });
   final String name;
+
+  /// Leaf accounts store a supported ISO currency code. Group accounts use an
+  /// empty string as the in-memory sentinel for SQLite's NULL currency.
   final String currencyCode;
   final AccountType accountType;
   final AccountNature nature;
@@ -37,6 +42,8 @@ final class AccountDetails {
   final bool isHidden;
   final bool includeInStatistics;
   final String note;
+  final int? statementDay;
+  final int? creditLimitMinor;
 }
 
 final class Account {
@@ -55,6 +62,8 @@ final class Account {
   final String? parentId;
   final int? reconciledUntilAt;
   AccountId get id => metadata.id;
+  bool get isGroup => kind == 'group';
+  bool get isLeaf => kind == 'leaf';
 }
 
 final class OpeningTransaction {

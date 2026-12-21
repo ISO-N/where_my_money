@@ -289,6 +289,12 @@ final class TemplateService {
       final account = await tx.account(id);
       if (account != null) accounts[id] = account;
     }
+    for (final account in accounts.values.toList()) {
+      final parentId = account.parentId;
+      if (parentId == null || accounts.containsKey(parentId)) continue;
+      final parent = await tx.account(parentId);
+      if (parent != null) accounts[parent.id] = parent;
+    }
     final categories = <String, Category>{};
     final category = await tx.category(details.categoryId);
     if (category != null) {

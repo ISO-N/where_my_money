@@ -6,6 +6,8 @@ abstract interface class AccountRepository {
   Future<List<Account>> list();
   Stream<List<Account>> watch();
   Stream<List<AccountWithBalance>> watchWithBalances();
+  Future<AccountHierarchy> loadHierarchy();
+  Stream<AccountHierarchy> watchHierarchy();
 
   /// Includes tombstones so an editor can distinguish deleted from missing.
   Future<AccountEditorSnapshot?> loadEditor(AccountId id);

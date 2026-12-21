@@ -35,18 +35,47 @@ final class AccountService {
     () => unitOfWork.run((tx) => createAccountInTransaction(tx, ids, command)),
   );
 
+  Future<Result<AccountId, LedgerFailure>> createGroup(
+    CreateAccountGroup command,
+  ) => ledgerResult(() => unitOfWork.run((tx) => _createGroup(tx, command)));
+
+  Future<Result<AccountId, LedgerFailure>> createSubAccount(
+    CreateSubAccount command,
+  ) => ledgerResult(
+    () => unitOfWork.run((tx) => _createSubAccount(tx, command)),
+  );
+
   Future<Result<void, LedgerFailure>> update(UpdateAccount command) =>
       ledgerResult(
         () => unitOfWork.run((tx) async {
-          final old = await _account(tx, command.id);
+          final old = await _liveAccount(tx, command.id);
           requireRevision(old.metadata, command.expectedRevision);
-          validateAccountDetails(command.details);
-          await _uniqueName(tx, command.details.name, except: old.id);
-          if (old.details.currencyCode != command.details.currencyCode &&
-              await tx.accountCurrencyReferenced(old.id)) {
-            throw const CurrencyMismatch(
-              'Currency is locked by a transaction or template, including tombstones.',
-            );
+          validateAccountDetails(command.details, kind: old.kind);
+          await _uniqueName(
+            tx,
+            command.details.name,
+            parentId: old.parentId,
+            except: old.id,
+          );
+          if (old.isGroup) {
+            if (old.details.accountType != command.details.accountType ||
+                old.details.nature != command.details.nature) {
+              throw const ValidationFailure(
+                '组合账户创建后不可修改类别或资产/负债属性，以保持全部存活及历史子账户一致。',
+                field: 'accountType',
+              );
+            }
+          } else {
+            if (old.parentId != null) {
+              final parent = await _liveGroup(tx, old.parentId!);
+              _requireChildMatchesParent(parent, command.details);
+            }
+            if (old.details.currencyCode != command.details.currencyCode &&
+                await tx.accountCurrencyReferenced(old.id)) {
+              throw const CurrencyMismatch(
+                'Currency is locked by a transaction or template, including tombstones.',
+              );
+            }
           }
           await tx.updateAccount(
             old,
@@ -60,7 +89,7 @@ final class AccountService {
   Future<Result<void, LedgerFailure>> reorder(ReorderAccounts command) =>
       ledgerResult(
         () => unitOfWork.run((tx) async {
-          if (command.ordered.length < 2) return;
+          if (command.ordered.isEmpty) return;
           final loaded = <Account>[];
           final orderedIds = <String>{};
           for (final requested in command.ordered) {
@@ -70,21 +99,44 @@ final class AccountService {
                 field: 'account',
               );
             }
-            final current = await _account(tx, requested.id);
+            final current = await _liveAccount(tx, requested.id);
+            if (current.parentId != command.ordered.first.parentId) {
+              throw const ValidationFailure(
+                'Account reorder must contain one sibling level.',
+                field: 'account',
+              );
+            }
             requireRevision(
               current.metadata,
               Revision(requested.metadata.revision),
             );
             loaded.add(current);
           }
+          final scopeParent = loaded.first.parentId;
+          if (scopeParent != null) {
+            final parent = await _liveGroup(tx, scopeParent);
+            final parentId = parent.id;
+            for (final account in loaded) {
+              if (account.parentId != parentId) {
+                throw const ValidationFailure(
+                  'Account reorder must not mix different groups.',
+                  field: 'account',
+                );
+              }
+            }
+          }
           final siblings = (await tx.accounts())
-              .where((row) => row.kind == 'leaf' && row.parentId == null)
+              .where(
+                (row) => row.parentId == scopeParent && !row.metadata.isDeleted,
+              )
               .map((row) => row.id)
               .toSet();
           if (siblings.length != orderedIds.length ||
               !siblings.containsAll(orderedIds)) {
-            throw const ValidationFailure(
-              'Account reorder must include every live root account.',
+            throw ValidationFailure(
+              scopeParent == null
+                  ? 'Account reorder must include every live root account.'
+                  : 'Account reorder must include every live sub-account.',
               field: 'account',
             );
           }
@@ -108,6 +160,8 @@ final class AccountService {
                 isHidden: details.isHidden,
                 includeInStatistics: details.includeInStatistics,
                 note: details.note,
+                statementDay: details.statementDay,
+                creditLimitMinor: details.creditLimitMinor,
               ),
               Revision(current.metadata.revision),
               stamp,
@@ -118,7 +172,7 @@ final class AccountService {
 
   Future<ReferenceReport> inspectDelete(AccountId id) =>
       unitOfWork.run((tx) async {
-        await _account(tx, id);
+        await _liveAccount(tx, id);
         return tx.accountReferences(id);
       });
 
@@ -127,12 +181,32 @@ final class AccountService {
     Revision expected,
   ) => ledgerResult(
     () => unitOfWork.run((tx) async {
-      final old = await _account(tx, id);
+      final old = await _liveAccount(tx, id);
       requireRevision(old.metadata, expected);
       final references = await tx.accountReferences(id);
+      if (old.isGroup) {
+        if (references.childAccounts > 0) {
+          throw ReferenceInUse(
+            '组合账户下仍有 ${references.childAccounts} 个存活子账户，请先删除或迁移子账户后再删除组合账户。',
+            field: 'account',
+          );
+        }
+        if (!references.canDelete || references.openings != 0) {
+          throw const IntegrityFailure('组合账户不应被交易、模板或期初记录引用。');
+        }
+        if (await tx.opening(id) != null || await tx.projection(id) != null) {
+          throw const IntegrityFailure('组合账户不应持有期初记录或独立余额投影。');
+        }
+        await tx.deleteAccount(
+          old,
+          expected,
+          tx.prepareMutation([old.metadata]),
+        );
+        return;
+      }
       if (!references.canDelete || references.openings > 1) {
         throw ReferenceInUse(
-          'Account has live references: ${references.transactions} transactions, ${references.templates} templates, ${references.pendingOccurrences} pending occurrences.',
+          '账户仍有存活引用：交易 ${references.transactions} 笔、模板 ${references.templates} 个、未完成计划 ${references.pendingOccurrences} 个。',
           field: 'account',
         );
       }
@@ -192,7 +266,7 @@ final class AccountService {
   Future<Result<void, LedgerFailure>> updateOpening(UpdateOpening command) =>
       ledgerResult(
         () => unitOfWork.run((tx) async {
-          await _account(tx, command.accountId);
+          await _liveLeaf(tx, command.accountId);
           final opening = await tx.opening(command.accountId);
           final projection = await tx.projection(command.accountId);
           if (opening == null || projection == null) {
@@ -274,7 +348,7 @@ final class AccountService {
     ClearAccountTransactions command,
   ) => _AccountTransactionOperations(this).clearTransactions(command);
 
-  Future<Account> _account(LedgerTx tx, String id) async {
+  Future<Account> _liveAccount(LedgerTx tx, String id) async {
     UuidV7.parse(id);
     final value = await tx.account(id);
     if (value == null) {
@@ -283,29 +357,155 @@ final class AccountService {
     if (value.metadata.isDeleted) {
       throw const ReferenceDeleted('Account is deleted.', field: 'account');
     }
-    if (value.kind != 'leaf' || value.parentId != null) {
-      throw const ValidationFailure(
-        'P0 only supports independent leaf accounts.',
-      );
+    if (value.kind != 'leaf' && value.kind != 'group') {
+      throw const IntegrityFailure('Unknown account kind.');
     }
     return value;
   }
+
+  Future<Account> _liveGroup(LedgerTx tx, String id) async {
+    final account = await _liveAccount(tx, id);
+    if (!account.isGroup || account.parentId != null) {
+      throw const ValidationFailure(
+        'Only a top-level group account can contain sub-accounts.',
+        field: 'account',
+      );
+    }
+    return account;
+  }
+
+  Future<Account> _liveLeaf(LedgerTx tx, String id) async {
+    final account = await _liveAccount(tx, id);
+    if (!account.isLeaf) {
+      throw const ValidationFailure(
+        'A live leaf account is required.',
+        field: 'account',
+      );
+    }
+    return account;
+  }
+
+  Future<AccountId> _createGroup(
+    LedgerTx tx,
+    CreateAccountGroup command,
+  ) async {
+    validateAccountDetails(command.details, kind: 'group');
+    if (command.subAccounts.isEmpty) {
+      throw const ValidationFailure(
+        '新建组合账户时必须同时创建至少一个初始子账户。',
+        field: 'subAccounts',
+      );
+    }
+    final childNames = <String>{};
+    for (final child in command.subAccounts) {
+      validateAccountDetails(child.details);
+      _validateOpening(child, fieldPrefix: 'subAccounts');
+      _requireChildMatchesParentDetails(command.details, child.details);
+      if (!childNames.add(nameKey(child.details.name))) {
+        throw const ValidationFailure(
+          '同一组合账户下的子账户名称不能重复。',
+          field: 'subAccounts',
+        );
+      }
+    }
+    await _uniqueName(tx, command.details.name, parentId: null);
+    final time = tx.prepareMutation(const []);
+    final groupId = ids.generate().value;
+    await tx.insertAccount(groupId, command.details, time, kind: 'group');
+    for (final child in command.subAccounts) {
+      await _insertLeaf(tx, ids, child, parentId: groupId, stamp: time);
+    }
+    return groupId;
+  }
+
+  Future<AccountId> _createSubAccount(
+    LedgerTx tx,
+    CreateSubAccount command,
+  ) async {
+    final parent = await _liveGroup(tx, command.parentId);
+    final child = command.child;
+    validateAccountDetails(child.details);
+    _validateOpening(child, fieldPrefix: 'child');
+    _requireChildMatchesParent(parent, child.details);
+    await _uniqueName(tx, child.details.name, parentId: parent.id);
+    return _insertLeaf(
+      tx,
+      ids,
+      child,
+      parentId: parent.id,
+      stamp: tx.prepareMutation(const []),
+    );
+  }
 }
 
-Future<void> _uniqueName(LedgerTx tx, String name, {String? except}) async {
+Future<void> _uniqueName(
+  LedgerTx tx,
+  String name, {
+  required String? parentId,
+  String? except,
+}) async {
   final key = nameKey(name);
   if ((await tx.accounts()).any(
     (account) =>
         account.id != except &&
-        account.parentId == null &&
+        account.parentId == parentId &&
         account.nameKey == key,
   )) {
-    throw const ValidationFailure(
-      'An account with this name already exists.',
+    throw ValidationFailure(
+      parentId == null
+          ? 'An account with this name already exists at root level.'
+          : 'An account with this name already exists in this group.',
       field: 'name',
     );
   }
 }
+
+void _validateOpening(
+  CreateAccountWithOpening command, {
+  String fieldPrefix = 'account',
+}) {
+  validateAmount(command.openingAmountMinor);
+  if (command.occurredAt < 0 ||
+      command.utcOffsetMinutes < -840 ||
+      command.utcOffsetMinutes > 840) {
+    throw ValidationFailure(
+      'Invalid opening occurrence time or UTC offset.',
+      field: fieldPrefix == 'account'
+          ? 'occurredAt'
+          : '$fieldPrefix.occurredAt',
+    );
+  }
+}
+
+void _requireChildMatchesParentDetails(
+  AccountDetails parent,
+  AccountDetails child,
+) {
+  if (child.accountType != parent.accountType ||
+      child.nature != parent.nature) {
+    throw const ValidationFailure(
+      '子账户的账户类别与资产/负债属性必须与组合账户一致。',
+      field: 'accountType',
+    );
+  }
+}
+
+void _requireChildMatchesParent(Account parent, AccountDetails child) =>
+    _requireChildMatchesParentDetails(parent.details, child);
+
+Future<AccountId> _insertLeaf(
+  LedgerTx tx,
+  IdGenerator ids,
+  CreateAccountWithOpening command, {
+  required String parentId,
+  required MutationStamp stamp,
+}) => insertLeafAccountInTransaction(
+  tx,
+  ids,
+  command,
+  parentId: parentId,
+  stamp: stamp,
+);
 
 /// Shared with bootstrap; it reuses the caller's transaction and common stamp.
 Future<AccountId> createAccountInTransaction(
@@ -324,10 +524,20 @@ Future<AccountId> createAccountInTransaction(
       field: 'occurredAt',
     );
   }
-  await _uniqueName(tx, command.details.name);
+  await _uniqueName(tx, command.details.name, parentId: null);
+  return insertLeafAccountInTransaction(tx, ids, command, stamp: stamp);
+}
+
+Future<AccountId> insertLeafAccountInTransaction(
+  LedgerTx tx,
+  IdGenerator ids,
+  CreateAccountWithOpening command, {
+  String? parentId,
+  MutationStamp? stamp,
+}) async {
   final accountId = ids.generate().value;
   final openingId = ids.generate().value;
-  final time = stamp ?? tx.prepareMutation([]);
+  final time = stamp ?? tx.prepareMutation(const []);
   final opening = OpeningTransaction(
     metadata: RowMetadata(
       id: openingId,
@@ -349,7 +559,13 @@ Future<AccountId> createAccountInTransaction(
       utcOffsetMinutes: command.utcOffsetMinutes,
     ),
   );
-  await tx.insertAccount(accountId, command.details, time);
+  await tx.insertAccount(
+    accountId,
+    command.details,
+    time,
+    kind: 'leaf',
+    parentId: parentId,
+  );
   await tx.insertOpening(opening, time);
   await tx.writeProjection(accountId, command.openingAmountMinor, time);
   return accountId;
@@ -372,8 +588,8 @@ extension _AccountTransactionOperations on AccountService {
     MigrateAccountTransactions command,
   ) => ledgerResult(
     () => unitOfWork.run((tx) async {
-      final source = await _account(tx, command.sourceAccountId);
-      final target = await _account(tx, command.targetAccountId);
+      final source = await _liveLeaf(tx, command.sourceAccountId);
+      final target = await _liveLeaf(tx, command.targetAccountId);
       requireRevision(source.metadata, command.expectedSourceRevision);
       requireRevision(target.metadata, command.expectedTargetRevision);
       final plan = await _planMigration(
@@ -547,7 +763,7 @@ extension _AccountTransactionOperations on AccountService {
     ClearAccountTransactions command,
   ) => ledgerResult(
     () => unitOfWork.run((tx) async {
-      final account = await _account(tx, command.accountId);
+      final account = await _liveLeaf(tx, command.accountId);
       requireRevision(account.metadata, command.expectedAccountRevision);
       final preview = await _planClear(tx, command.accountId);
       _ensureRevisionPlanMatches(
@@ -650,17 +866,17 @@ extension _AccountTransactionOperations on AccountService {
     String targetAccountId, {
     required bool enforceEditScope,
   }) async {
-    final source = await _account(tx, sourceAccountId);
-    final target = await _account(tx, targetAccountId);
+    final source = await _liveLeaf(tx, sourceAccountId);
+    final target = await _liveLeaf(tx, targetAccountId);
     if (source.id == target.id) {
       throw const ValidationFailure(
         'Source and target accounts must differ.',
         field: 'account',
       );
     }
-    if (target.details.isHidden) {
+    if (await _isEffectivelyHidden(tx, target)) {
       throw const ValidationFailure(
-        'Target account is hidden and cannot receive migrated transactions.',
+        '目标账户自身或其组合父级已隐藏，不能接收迁移交易。',
         field: 'account',
       );
     }
@@ -861,8 +1077,16 @@ extension _AccountTransactionOperations on AccountService {
     );
   }
 
+  Future<bool> _isEffectivelyHidden(LedgerTx tx, Account account) async {
+    if (account.details.isHidden) return true;
+    final parentId = account.parentId;
+    if (parentId == null) return false;
+    final parent = await _liveGroup(tx, parentId);
+    return parent.details.isHidden;
+  }
+
   Future<AccountClearPreview> _planClear(LedgerTx tx, String accountId) async {
-    final account = await _account(tx, accountId);
+    final account = await _liveLeaf(tx, accountId);
     final opening = await tx.opening(account.id);
     if (opening == null) {
       throw const IntegrityFailure('Account has no lifetime opening identity.');

@@ -15,6 +15,21 @@ final class CreateAccountWithOpening {
   final int utcOffsetMinutes;
 }
 
+final class CreateSubAccount {
+  const CreateSubAccount({required this.parentId, required this.child});
+  final AccountId parentId;
+  final CreateAccountWithOpening child;
+}
+
+final class CreateAccountGroup {
+  CreateAccountGroup({
+    required this.details,
+    required Iterable<CreateAccountWithOpening> subAccounts,
+  }) : subAccounts = List.unmodifiable(subAccounts);
+  final AccountDetails details;
+  final List<CreateAccountWithOpening> subAccounts;
+}
+
 final class UpdateAccount {
   const UpdateAccount({
     required this.id,

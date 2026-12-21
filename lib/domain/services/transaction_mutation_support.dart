@@ -90,6 +90,14 @@ Future<void> validateTransactionInTransaction(
       }
     }
   }
+  for (final account in accounts.values.toList()) {
+    final parentId = account.parentId;
+    if (parentId == null || accounts.containsKey(parentId)) continue;
+    final parent = knownAccounts == null
+        ? await tx.account(parentId)
+        : knownAccounts[parentId] ?? await tx.account(parentId);
+    if (parent != null) accounts[parent.id] = parent;
+  }
   final categories = <String, Category>{};
   if (details.categoryId != null) {
     final category = knownCategories == null
@@ -133,10 +141,7 @@ Future<void> requireTransactionEditable(
   }
   if (accounts.any(
     (account) =>
-        account == null ||
-        account.metadata.isDeleted ||
-        account.kind != 'leaf' ||
-        account.parentId != null,
+        account == null || account.metadata.isDeleted || account.kind != 'leaf',
   )) {
     throw const IntegrityFailure(
       'Transaction references a missing, deleted, or non-leaf account.',
