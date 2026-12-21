@@ -23,6 +23,7 @@ import '../../presentation/features/import/import_batches_page.dart';
 import '../../presentation/features/import/import_presets_page.dart';
 import '../../presentation/features/import/import_wizard_page.dart';
 import '../../presentation/features/overview/overview_page.dart';
+import '../../presentation/features/overview/overview_layout_page.dart';
 import '../../presentation/features/statistics/statistics_page.dart';
 import '../../presentation/features/schedules/schedule_editor_page.dart';
 import '../../presentation/features/schedules/schedules_page.dart';
@@ -268,6 +269,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 path: '/settings',
                 builder: (context, state) => const SettingsPage(),
                 routes: [
+                  GoRoute(
+                    path: 'overview-layout',
+                    parentNavigatorKey: root,
+                    builder: (context, state) => const OverviewLayoutPage(),
+                  ),
                   GoRoute(
                     path: 'preferences',
                     parentNavigatorKey: root,

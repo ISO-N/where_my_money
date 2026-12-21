@@ -30,6 +30,13 @@ class SettingsPage extends ConsumerWidget {
             onTap: () => context.push('/settings/preferences'),
           ),
           ListTile(
+            key: const Key('settings-overview-layout'),
+            title: const Text('总览布局'),
+            subtitle: const Text('调整总览卡片顺序、显隐并支持恢复默认'),
+            trailing: const Icon(Icons.dashboard_customize_outlined),
+            onTap: () => context.push('/settings/overview-layout'),
+          ),
+          ListTile(
             title: const Text('分类管理'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => context.push('/categories'),

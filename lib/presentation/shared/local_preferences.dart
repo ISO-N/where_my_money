@@ -1,4 +1,6 @@
 import '../../domain/entities/app_setting.dart';
+import '../../domain/entities/overview_layout.dart';
+import '../../domain/value_objects/overview_layout_policy.dart';
 import '../../domain/value_objects/transaction_edit_scope.dart';
 
 final class LocalPreferences {
@@ -28,6 +30,14 @@ final class LocalPreferences {
   );
   bool get hideAmounts => ui['hideAmounts'] == true;
   String get themeMode => ui['themeMode'] as String? ?? 'system';
+  AppSetting? get overviewLayoutSetting => settings['overview.layout'];
+  OverviewLayout get overviewLayout {
+    final setting = overviewLayoutSetting;
+    return setting == null
+        ? OverviewLayout.defaults()
+        : const OverviewLayoutPolicy().decode(setting.value);
+  }
+
   AppSetting? get editScopeSetting => settings['edit_scope'];
   TransactionEditScope get editScope {
     final setting = editScopeSetting;

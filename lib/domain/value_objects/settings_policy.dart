@@ -4,6 +4,7 @@ import '../../core/errors/app_failure.dart';
 import '../../core/ids/uuid_v7_generator.dart';
 import '../../core/time/ledger_calendar.dart';
 import 'currency.dart';
+import 'overview_layout_policy.dart';
 import 'transaction_edit_scope.dart';
 
 final class SettingsPolicy {
@@ -77,6 +78,8 @@ final class SettingsPolicy {
             !{'system', 'light', 'dark'}.contains(object['themeMode'])) {
           _invalid('Invalid theme mode.');
         }
+      case 'overview.layout':
+        const OverviewLayoutPolicy().decode(value);
       case 'entry.preferences':
         final object = _object(value, {
           'recentKind',
