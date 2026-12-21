@@ -120,7 +120,7 @@ class CreditCardLimitView extends StatelessWidget {
                       color: theme.colorScheme.error,
                       fontWeight: FontWeight.w600,
                     ),
-                  )
+                  ),
               ],
             ),
             const SizedBox(height: 6),

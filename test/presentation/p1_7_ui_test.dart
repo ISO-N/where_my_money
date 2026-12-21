@@ -347,7 +347,10 @@ void main() {
         tester,
         find.byKey(const Key('account-group-combined-feed')),
       );
-      await _waitFor(tester, find.byKey(const Key('active-transaction-filter')));
+      await _waitFor(
+        tester,
+        find.byKey(const Key('active-transaction-filter')),
+      );
       expect(
         _text(
           tester,
