@@ -6,8 +6,11 @@ import '../../../app/di/providers.dart';
 import '../../../core/errors/app_failure.dart';
 import '../../../core/errors/result.dart';
 import '../../../core/time/ledger_calendar.dart';
+import '../../../domain/entities/account.dart';
 import '../../../domain/entities/account_operations.dart';
+import '../../../domain/entities/account_snapshot.dart';
 import '../../../domain/entities/category.dart';
+import '../../../domain/entities/gallery_item.dart';
 import '../../../domain/entities/logical_transaction.dart';
 import '../../../domain/entities/tag.dart';
 import '../../../domain/entities/template.dart';
@@ -17,6 +20,8 @@ import '../../../domain/value_objects/transaction_query.dart';
 import '../../shared/feedback.dart';
 import '../../shared/formatting.dart';
 import '../../shared/local_preferences.dart';
+import '../attachments/attachment_viewer_page.dart';
+import '../attachments/attachment_widgets.dart';
 import '../templates/template_controller.dart';
 import 'batch_selection_toolbar.dart';
 import 'batch_transaction_dialogs.dart';
@@ -174,6 +179,7 @@ class TransactionFeedView extends ConsumerStatefulWidget {
 class _TransactionFeedViewState extends ConsumerState<TransactionFeedView> {
   final _selected = <String, LogicalTransaction>{};
   bool _selectionMode = false;
+  bool _galleryMode = false;
   bool _busy = false;
   Object? _selectionError;
 
@@ -323,149 +329,315 @@ class _TransactionFeedViewState extends ConsumerState<TransactionFeedView> {
     );
   }
 
-  @override
-  Widget build(
-    BuildContext context,
-  ) => asyncContent(ref.watch(transactionFeedProvider(widget.accountId)), (
-    feed,
-  ) {
+  Future<void> _chooseFilter() async {
+    final query = await showDialog<TransactionQueryResult>(
+      context: context,
+      builder: (_) => TransactionFilterDialog(
+        query: ref.read(feedOptionsProvider(widget.accountId)).query,
+        accountId: widget.accountId,
+      ),
+    );
+    if (query == null || !mounted) return;
+    ref
+        .read(feedOptionsProvider(widget.accountId).notifier)
+        .filter(query.query);
+    if (widget.accountId == null) {
+      ref.invalidate(galleryPageCountProvider);
+    }
+  }
+
+  void _setGalleryMode(bool gallery) {
+    setState(() {
+      _galleryMode = gallery;
+      if (gallery) {
+        _selectionMode = false;
+        _selected.clear();
+        _selectionError = null;
+      }
+    });
+  }
+
+  Future<void> _openGalleryViewer(
+    List<GalleryItem> items,
+    int index,
+    Map<String, Account> accounts,
+    Map<String, Category> categories,
+  ) async {
+    final viewerItems = <AttachmentViewerItem>[];
+    for (final item in items) {
+      final transaction = item.transaction;
+      final account = accounts[transaction.details.accountId];
+      viewerItems.add(
+        attachmentViewerItem(
+          transaction: transaction,
+          attachment: item.attachment,
+          preferences: widget.preferences,
+          accountName: account?.details.name,
+          categoryName:
+              categories[transaction.details.categoryId]?.details.name,
+          attachmentCount: item.liveAttachmentCount,
+        ),
+      );
+    }
+    final transactionId = await showAttachmentViewer(
+      context,
+      items: viewerItems,
+      initialIndex: index,
+    );
+    if (transactionId != null && mounted) {
+      context.push('/transactions/$transactionId');
+    }
+  }
+
+  Widget _buildGallery(BuildContext context) {
+    final activeQuery = ref.watch(feedOptionsProvider(null)).query;
     final categories = <String, Category>{
       for (final category
           in ref.watch(categoriesProvider).asData?.value ?? const <Category>[])
         category.id: category,
     };
-    final accounts = {
-      for (final row in ref.watch(accountsProvider).asData?.value ?? [])
+    final accounts = <String, Account>{
+      for (final row
+          in ref.watch(accountsProvider).asData?.value ??
+              const <AccountWithBalance>[])
         row.account.id: row.account,
     };
-    final activeQuery = ref.watch(feedOptionsProvider(widget.accountId)).query;
-    final calendar = LedgerCalendar(widget.preferences.timezone);
-    final selectableRows = feed.rows.where(_selectable).toList();
-    String? previousDate;
-    final children = <Widget>[
-      ...widget.header,
-      OutlinedButton.icon(
-        key: const Key('filter-transactions'),
-        onPressed: () async {
-          final query = await showDialog<TransactionQueryResult>(
-            context: context,
-            builder: (_) => TransactionFilterDialog(
-              query: ref.read(feedOptionsProvider(widget.accountId)).query,
-              accountId: widget.accountId,
+    return asyncContent(ref.watch(galleryFeedProvider), (feed) {
+      final calendar = LedgerCalendar(widget.preferences.timezone);
+      final children = <Widget>[
+        ...widget.header,
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            OutlinedButton.icon(
+              key: const Key('filter-transactions'),
+              onPressed: _chooseFilter,
+              icon: const Icon(Icons.filter_list),
+              label: const Text('筛选账单'),
+            ),
+            _ViewModeToggle(gallery: true, onChanged: _setGalleryMode),
+          ],
+        ),
+        if (_hasFilters(activeQuery))
+          Card(
+            key: const Key('active-transaction-filter'),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Text(_filterSummary(activeQuery, widget.preferences)),
+            ),
+          ),
+        if (feed.items.isEmpty)
+          const Text('没有符合条件的图片附件。', key: Key('gallery-empty')),
+      ];
+      if (feed.items.isNotEmpty) {
+        final grouped = <String, List<int>>{};
+        for (var index = 0; index < feed.items.length; index++) {
+          final date = calendar
+              .localDateAt(feed.items[index].transaction.details.occurredAt)
+              .toString();
+          grouped.putIfAbsent(date, () => []).add(index);
+        }
+        for (final entry in grouped.entries) {
+          final first = feed.items[entry.value.first];
+          final localDate = calendar.localDateAt(
+            first.transaction.details.occurredAt,
+          );
+          children.add(
+            Padding(
+              padding: const EdgeInsets.only(top: 16, bottom: 8),
+              child: Text(
+                '${formatDate(localDate, pattern: widget.preferences.dateFormat)} · ${weekdayLabel(localDate)}',
+                key: Key('gallery-date-${entry.key}'),
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
             ),
           );
-          if (query != null) {
-            ref
-                .read(feedOptionsProvider(widget.accountId).notifier)
-                .filter(query.query);
-          }
-        },
-        icon: const Icon(Icons.filter_list),
-        label: const Text('筛选账单'),
-      ),
-      if (_selectionMode)
-        BatchSelectionToolbar(
-          selectedCount: _selected.length,
-          selectableCount: selectableRows.length,
-          busy: _busy,
-          error: _selectionError,
-          onSelectAll: () => setState(() {
-            _selectionError = null;
-            for (final row in selectableRows) {
-              _selected[row.id] = row;
-            }
-          }),
-          onClear: () => setState(() {
-            _selectionError = null;
-            _selected.clear();
-          }),
-          onCancel: _exitSelection,
-          onCategory: () => _batchCategory(categories.values.toList()),
-          onAddTags: () => _batchTags(add: true),
-          onRemoveTags: () => _batchTags(add: false),
-          onDelete: _batchDelete,
-        )
-      else
-        Align(
-          alignment: Alignment.centerLeft,
-          child: OutlinedButton.icon(
-            key: const Key('toggle-batch-selection'),
-            onPressed: _busy || selectableRows.isEmpty
-                ? null
-                : () => setState(() {
-                    _selectionMode = true;
-                    _selected.clear();
-                    _selectionError = null;
-                  }),
-            icon: const Icon(Icons.checklist),
-            label: const Text('多选整理'),
-          ),
-        ),
-      if (widget.accountId == null && _hasFilters(activeQuery))
-        Card(
-          key: const Key('active-transaction-filter'),
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Text(_filterSummary(activeQuery, widget.preferences)),
-          ),
-        ),
-      if (widget.accountId == null) ...[
-        const Text('月合计 · 当前筛选范围，按原币分别计算，仅含收入与支出'),
-        for (final key
-            in feed.totals.keys.toList()..sort((a, b) => b.compareTo(a)))
-          Text(
-            '${_formatMonthTotalKey(key, widget.preferences)} 收入 ${widget.preferences.hideAmounts ? '••••' : bigMoney(feed.totals[key]!.income, grouping: widget.preferences.useGrouping)} · 支出 ${widget.preferences.hideAmounts ? '••••' : bigMoney(feed.totals[key]!.expense, grouping: widget.preferences.useGrouping)}',
-          ),
-      ],
-      if (feed.rows.isEmpty) const Text('没有符合条件的账单。'),
-    ];
-    for (final transaction in feed.rows) {
-      final localDate = calendar.localDateAt(transaction.details.occurredAt);
-      final date = localDate.toString();
-      if (date != previousDate) {
-        children.add(
-          Padding(
-            padding: const EdgeInsets.only(top: 16),
-            child: Text(
-              '${formatDate(localDate, pattern: widget.preferences.dateFormat)} · ${weekdayLabel(localDate)}',
-              key: Key('date-$date'),
-              style: Theme.of(context).textTheme.titleMedium,
+          children.add(
+            _GalleryGrid(
+              items: feed.items,
+              indices: entry.value,
+              preferences: widget.preferences,
+              onOpen: (index) =>
+                  _openGalleryViewer(feed.items, index, accounts, categories),
+            ),
+          );
+        }
+        if (feed.hasMore) {
+          children.add(
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: OutlinedButton(
+                key: const Key('load-more-gallery'),
+                onPressed: () =>
+                    ref.read(galleryPageCountProvider.notifier).more(),
+                child: const Text('加载更多图片'),
+              ),
+            ),
+          );
+        }
+      }
+      return PageList(children: children);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_galleryMode && widget.accountId == null) {
+      return _buildGallery(context);
+    }
+    return asyncContent(ref.watch(transactionFeedProvider(widget.accountId)), (
+      feed,
+    ) {
+      final categories = <String, Category>{
+        for (final category
+            in ref.watch(categoriesProvider).asData?.value ??
+                const <Category>[])
+          category.id: category,
+      };
+      final accounts = {
+        for (final row in ref.watch(accountsProvider).asData?.value ?? [])
+          row.account.id: row.account,
+      };
+      final activeQuery = ref
+          .watch(feedOptionsProvider(widget.accountId))
+          .query;
+      final calendar = LedgerCalendar(widget.preferences.timezone);
+      final selectableRows = feed.rows.where(_selectable).toList();
+      String? previousDate;
+      final children = <Widget>[
+        ...widget.header,
+        if (widget.accountId == null)
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              OutlinedButton.icon(
+                key: const Key('filter-transactions'),
+                onPressed: _chooseFilter,
+                icon: const Icon(Icons.filter_list),
+                label: const Text('筛选账单'),
+              ),
+              _ViewModeToggle(gallery: false, onChanged: _setGalleryMode),
+            ],
+          )
+        else
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              key: const Key('filter-transactions'),
+              onPressed: _chooseFilter,
+              icon: const Icon(Icons.filter_list),
+              label: const Text('筛选账单'),
             ),
           ),
+        if (_selectionMode)
+          BatchSelectionToolbar(
+            selectedCount: _selected.length,
+            selectableCount: selectableRows.length,
+            busy: _busy,
+            error: _selectionError,
+            onSelectAll: () => setState(() {
+              _selectionError = null;
+              for (final row in selectableRows) {
+                _selected[row.id] = row;
+              }
+            }),
+            onClear: () => setState(() {
+              _selectionError = null;
+              _selected.clear();
+            }),
+            onCancel: _exitSelection,
+            onCategory: () => _batchCategory(categories.values.toList()),
+            onAddTags: () => _batchTags(add: true),
+            onRemoveTags: () => _batchTags(add: false),
+            onDelete: _batchDelete,
+          )
+        else
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              key: const Key('toggle-batch-selection'),
+              onPressed: _busy || selectableRows.isEmpty
+                  ? null
+                  : () => setState(() {
+                      _selectionMode = true;
+                      _selected.clear();
+                      _selectionError = null;
+                    }),
+              icon: const Icon(Icons.checklist),
+              label: const Text('多选整理'),
+            ),
+          ),
+        if (widget.accountId == null && _hasFilters(activeQuery))
+          Card(
+            key: const Key('active-transaction-filter'),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Text(_filterSummary(activeQuery, widget.preferences)),
+            ),
+          ),
+        if (widget.accountId == null) ...[
+          const Text('月合计 · 当前筛选范围，按原币分别计算，仅含收入与支出'),
+          for (final key
+              in feed.totals.keys.toList()..sort((a, b) => b.compareTo(a)))
+            Text(
+              '${_formatMonthTotalKey(key, widget.preferences)} 收入 ${widget.preferences.hideAmounts ? '••••' : bigMoney(feed.totals[key]!.income, grouping: widget.preferences.useGrouping)} · 支出 ${widget.preferences.hideAmounts ? '••••' : bigMoney(feed.totals[key]!.expense, grouping: widget.preferences.useGrouping)}',
+            ),
+        ],
+        if (feed.rows.isEmpty) const Text('没有符合条件的账单。'),
+      ];
+      for (final transaction in feed.rows) {
+        final localDate = calendar.localDateAt(transaction.details.occurredAt);
+        final date = localDate.toString();
+        if (date != previousDate) {
+          children.add(
+            Padding(
+              padding: const EdgeInsets.only(top: 16),
+              child: Text(
+                '${formatDate(localDate, pattern: widget.preferences.dateFormat)} · ${weekdayLabel(localDate)}',
+                key: Key('date-$date'),
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+          );
+          previousDate = date;
+        }
+        children.add(
+          TransactionTile(
+            transaction: transaction,
+            timezone: widget.preferences.timezone,
+            hideAmounts: widget.preferences.hideAmounts,
+            posting: feed.postings[transaction.id],
+            dateFormat: widget.preferences.dateFormat,
+            useGrouping: widget.preferences.useGrouping,
+            category: categories[transaction.details.categoryId],
+            account: accounts[transaction.details.accountId],
+            selectionMode: _selectionMode,
+            selected: _selected.containsKey(transaction.id),
+            selectable: _selectable(transaction),
+            attachmentCount: feed.attachmentCounts[transaction.id] ?? 0,
+            onSelectionChanged: _selectionMode && _selectable(transaction)
+                ? (value) => _toggle(transaction, value)
+                : null,
+          ),
         );
-        previousDate = date;
       }
-      children.add(
-        TransactionTile(
-          transaction: transaction,
-          timezone: widget.preferences.timezone,
-          hideAmounts: widget.preferences.hideAmounts,
-          posting: feed.postings[transaction.id],
-          dateFormat: widget.preferences.dateFormat,
-          useGrouping: widget.preferences.useGrouping,
-          category: categories[transaction.details.categoryId],
-          account: accounts[transaction.details.accountId],
-          selectionMode: _selectionMode,
-          selected: _selected.containsKey(transaction.id),
-          selectable: _selectable(transaction),
-          onSelectionChanged: _selectionMode && _selectable(transaction)
-              ? (value) => _toggle(transaction, value)
-              : null,
-        ),
-      );
-    }
-    if (feed.hasMore) {
-      children.add(
-        OutlinedButton(
-          key: const Key('load-more-transactions'),
-          onPressed: () =>
-              ref.read(feedOptionsProvider(widget.accountId).notifier).more(),
-          child: const Text('加载更多'),
-        ),
-      );
-    }
-    return PageList(children: children);
-  });
+      if (feed.hasMore) {
+        children.add(
+          OutlinedButton(
+            key: const Key('load-more-transactions'),
+            onPressed: () =>
+                ref.read(feedOptionsProvider(widget.accountId).notifier).more(),
+            child: const Text('加载更多'),
+          ),
+        );
+      }
+      return PageList(children: children);
+    });
+  }
 
   bool _hasFilters(TransactionQuery query) =>
       query.matchNone ||
@@ -512,5 +684,202 @@ class _TransactionFeedViewState extends ConsumerState<TransactionFeedView> {
     final number = int.tryParse(month[1]);
     if (year == null || number == null) return key;
     return '${formatYearMonth(year, number, pattern: preferences.dateFormat)} $currency';
+  }
+}
+
+class _ViewModeToggle extends StatelessWidget {
+  const _ViewModeToggle({required this.gallery, required this.onChanged});
+
+  final bool gallery;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) => SegmentedButton<bool>(
+    key: const Key('transaction-view-toggle'),
+    showSelectedIcon: false,
+    style: const ButtonStyle(
+      visualDensity: VisualDensity.compact,
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    ),
+    segments: const [
+      ButtonSegment<bool>(
+        value: false,
+        icon: Icon(Icons.view_list_outlined, size: 18),
+        label: Text('列表'),
+      ),
+      ButtonSegment<bool>(
+        value: true,
+        icon: Icon(Icons.grid_view_outlined, size: 18),
+        label: Text('图库'),
+      ),
+    ],
+    selected: {gallery},
+    onSelectionChanged: (values) {
+      if (values.isNotEmpty) onChanged(values.first);
+    },
+  );
+}
+
+class _GalleryGrid extends StatelessWidget {
+  const _GalleryGrid({
+    required this.items,
+    required this.indices,
+    required this.preferences,
+    required this.onOpen,
+  });
+
+  final List<GalleryItem> items;
+  final List<int> indices;
+  final LocalPreferences preferences;
+  final ValueChanged<int> onOpen;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final columns = constraints.maxWidth >= 600
+          ? 4
+          : constraints.maxWidth >= 420
+          ? 3
+          : 2;
+      const spacing = 12.0;
+      final cardWidth =
+          (constraints.maxWidth - spacing * (columns - 1)) / columns;
+      return Wrap(
+        spacing: spacing,
+        runSpacing: spacing,
+        children: [
+          for (final index in indices)
+            SizedBox(
+              width: cardWidth,
+              child: _GalleryCard(
+                item: items[index],
+                preferences: preferences,
+                onTap: () => onOpen(index),
+              ),
+            ),
+        ],
+      );
+    },
+  );
+}
+
+class _GalleryCard extends StatelessWidget {
+  const _GalleryCard({
+    required this.item,
+    required this.preferences,
+    required this.onTap,
+  });
+
+  final GalleryItem item;
+  final LocalPreferences preferences;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final attachment = item.attachment;
+    final transaction = item.transaction;
+    final amount = transactionMoney(
+      transaction,
+      hide: preferences.hideAmounts,
+      grouping: preferences.useGrouping,
+    );
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      margin: EdgeInsets.zero,
+      child: InkWell(
+        key: Key('gallery-item-${attachment.id}'),
+        onTap: onTap,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AspectRatio(
+              aspectRatio: 1,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  AttachmentThumbnail(attachment: attachment),
+                  Positioned(
+                    left: 6,
+                    right: 6,
+                    bottom: 6,
+                    child: Align(
+                      alignment: Alignment.bottomLeft,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.68),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 4,
+                          ),
+                          child: Text(
+                            amount,
+                            key: Key('gallery-amount-${attachment.id}'),
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${transactionLabels[transaction.details.kind]} · ${attachment.originalName}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.labelSmall,
+                  ),
+                  const SizedBox(height: 4),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        '${attachment.widthPx}×${attachment.heightPx}',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                      if (item.liveAttachmentCount > 1)
+                        DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .secondaryContainer,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            child: Text(
+                              '${item.liveAttachmentCount} 张',
+                              style: Theme.of(context).textTheme.labelSmall,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }

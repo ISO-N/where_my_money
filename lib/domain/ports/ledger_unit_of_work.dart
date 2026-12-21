@@ -21,6 +21,7 @@ typedef TransactionTagInsert = ({
 
 abstract interface class LedgerUnitOfWork {
   Future<T> run<T>(Future<T> Function(LedgerTx tx) body);
+  Future<T> runExclusive<T>(Future<T> Function() body);
 }
 
 /// Only valid during run(). Contains typed operations, never SQL or a database.
@@ -260,6 +261,12 @@ abstract interface class LedgerTx implements LedgerAuditPageReader {
   );
   Future<List<Attachment>> attachmentsBySha256(String sha256);
   Future<void> insertAttachment(Attachment attachment, MutationStamp stamp);
+  Future<void> updateAttachmentSortOrder(
+    Attachment attachment,
+    int sortOrder,
+    Revision expected,
+    MutationStamp stamp,
+  );
   Future<void> deleteAttachment(
     Attachment attachment,
     Revision expected,

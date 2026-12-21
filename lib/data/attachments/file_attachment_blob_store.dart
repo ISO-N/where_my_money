@@ -152,6 +152,24 @@ final class FileAttachmentBlobStore implements AttachmentBlobStore {
   }
 
   @override
+  Future<int?> byteLength(String sha256) async {
+    validateAttachmentSha256(sha256);
+    final file = await _fileFor(sha256);
+    try {
+      if (!await file.exists() ||
+          await FileSystemEntity.isDirectory(file.path)) {
+        return null;
+      }
+      return await file.length();
+    } on FileSystemException catch (error) {
+      throw StorageFailure(
+        'Could not inspect the attachment blob size.',
+        cause: error,
+      );
+    }
+  }
+
+  @override
   Future<void> delete(String sha256) async {
     final file = await _fileFor(sha256);
     try {

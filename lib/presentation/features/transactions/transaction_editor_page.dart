@@ -9,6 +9,7 @@ import '../../../domain/entities/account.dart';
 import '../../../domain/entities/category.dart';
 import '../../../domain/entities/logical_transaction.dart';
 import '../../../domain/entities/tag.dart';
+import '../attachments/attachment_widgets.dart';
 import '../../shared/feedback.dart';
 import '../../shared/tag_selector.dart';
 import 'transaction_editor_controller.dart';
@@ -116,7 +117,9 @@ class _EditorFormState extends State<_EditorForm> {
       builder: (context) => AlertDialog(
         title: Text(e.old == null ? '保留这笔草稿？' : '放弃未保存修改？'),
         content: Text(
-          e.old == null ? '返回后可从账单页继续未提交的新增草稿。' : '本次修改尚未提交。放弃修改后将保留原交易。',
+          e.old == null
+              ? '返回后可从账单页继续未提交的新增草稿；尚未保存的图片附件不会跨页面保留。'
+              : '本次修改尚未提交。放弃修改后将保留原交易。',
         ),
         actions: [
           TextButton(
@@ -364,6 +367,16 @@ class _EditorFormState extends State<_EditorForm> {
               if (e.draftError != null) ...[
                 const Text('草稿未保存，请处理错误后再提交。'),
                 ErrorNotice(e.draftError!),
+              ],
+              if (!e.opening) ...[
+                const Divider(height: 32),
+                if (e.old == null)
+                  PendingAttachmentSection(editor: e)
+                else
+                  ExistingAttachmentSection(
+                    transaction: e.old!,
+                    enabled: !e.locked,
+                  ),
               ],
               if (e.error != null) ErrorNotice(e.error!),
               if (e.uncertain) const Text('上次提交结果尚未确认。重试将沿用同一交易 ID 和命令。'),

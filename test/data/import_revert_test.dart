@@ -302,6 +302,86 @@ void main() {
     },
   );
 
+  test(
+    'soft-deleting the only live attachment restores import revert eligibility',
+    () async {
+      final accountId = await h.ledger.createAccount(
+        name: '现金',
+        currency: 'CNY',
+        amount: 100000,
+      );
+      await h.createCategoryPath('日常', '餐饮');
+      final batch = await _importExpense(
+        h,
+        fileName: 'attachment-only.csv',
+        account: '现金',
+        amount: '30.00',
+        note: '仅附件阻断',
+        occurredAt: '2026-06-02 12:00:00',
+      );
+      final transactionId = batch.createdTransactionIds.single;
+      final blobDirectory = await Directory.systemTemp.createTemp(
+        'wmm_import_attach_only_',
+      );
+      addTearDown(() async {
+        if (await blobDirectory.exists()) {
+          await blobDirectory.delete(recursive: true);
+        }
+      });
+      final attachmentService = AttachmentService(
+        h.ledger.uow,
+        ids: h.ledger.ids,
+        blobs: FileAttachmentBlobStore(blobDirectory),
+      );
+      final attachment = success(
+        await attachmentService.add(
+          transactionId: transactionId,
+          originalName: 'receipt.png',
+          bytes: pngImageBytes(width: 12, height: 8),
+        ),
+      );
+      var preview = success(await h.importer.previewRevert(batch.id));
+      expect(preview.canRevert, isFalse);
+      expect(preview.blockingReasons.single, contains('存活附件'));
+      expect(
+        failure(
+          await h.importer.revert(
+            ImportRevertCommand(
+              batchId: batch.id,
+              expectedBatchRevision: batch.metadata.revision,
+              expectedTransactionRevisions:
+                  preview.expectedTransactionRevisions,
+            ),
+          ),
+        ),
+        isA<ImportRevertBlocked>(),
+      );
+
+      success(
+        await attachmentService.delete(
+          attachment.id,
+          Revision(attachment.metadata.revision),
+        ),
+      );
+      preview = success(await h.importer.previewRevert(batch.id));
+      expect(preview.canRevert, isTrue);
+      final reverted = success(
+        await h.importer.revert(
+          ImportRevertCommand(
+            batchId: batch.id,
+            expectedBatchRevision: batch.metadata.revision,
+            expectedTransactionRevisions: preview.expectedTransactionRevisions,
+          ),
+        ),
+      );
+      expect(reverted.batch.status, ImportBatchStatus.reverted);
+      final projection = await h.ledger.uow.run(
+        (tx) => tx.projection(accountId),
+      );
+      expect(projection!.balanceMinor, 100000);
+    },
+  );
+
   test('manually modified imported transaction is marked and reverted with revision CAS', () async {
     final accountId = await h.ledger.createAccount(
       name: '现金',

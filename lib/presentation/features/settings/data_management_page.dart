@@ -44,6 +44,29 @@ class _DataManagementPageState extends ConsumerState<DataManagementPage> {
       appBar: AppBar(title: const Text('数据管理')),
       body: PageList(
         children: [
+          Text('本地存储管理', style: Theme.of(context).textTheme.titleLarge),
+          const Card(
+            child: Padding(
+              padding: EdgeInsets.all(12),
+              child: Text(
+                '查看账本数据库、去重后的存活原图、缩略图缓存、临时文件与待回收附件空间，'
+                '并可独立清理缓存或执行附件空间回收（GC）。',
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.tonal(
+              key: const Key('open-storage-management'),
+              onPressed: () => context.push('/settings/storage'),
+              child: const Padding(
+                padding: EdgeInsets.symmetric(vertical: 4),
+                child: Text('存储与缓存管理', textAlign: TextAlign.center),
+              ),
+            ),
+          ),
+          const Divider(height: 36),
           Text('多来源账单导入', style: Theme.of(context).textTheme.titleLarge),
           const Card(
             child: Padding(

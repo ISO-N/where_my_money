@@ -1,5 +1,6 @@
 import '../../domain/entities/attachment.dart';
 import '../../domain/repositories/attachment_repository.dart';
+import '../../core/ids/uuid_v7_generator.dart';
 import '../local/app_database.dart';
 import '../local/dao/attachment_dao.dart';
 
@@ -19,4 +20,20 @@ final class DriftAttachmentRepository implements AttachmentRepository {
 
   @override
   Future<List<Attachment>> bySha256(String sha256) => _dao.bySha256(sha256);
+
+  @override
+  Stream<List<Attachment>> watchForTransaction(String transactionId) {
+    UuidV7.parse(transactionId);
+    return _dao.watchForTransaction(transactionId);
+  }
+
+  @override
+  Future<Map<String, int>> liveCountsForTransactions(
+    Iterable<String> transactionIds,
+  ) {
+    for (final id in transactionIds) {
+      UuidV7.parse(id);
+    }
+    return _dao.liveCountsForTransactions(transactionIds);
+  }
 }

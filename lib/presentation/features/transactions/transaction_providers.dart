@@ -2,7 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/di/providers.dart';
 import '../../../core/time/ledger_calendar.dart';
+import '../../../domain/entities/gallery_item.dart';
 import '../../../domain/entities/logical_transaction.dart';
+import '../../../domain/value_objects/gallery_query.dart';
 import '../../../domain/value_objects/transaction_query.dart';
 import '../../shared/local_preferences.dart';
 
@@ -33,6 +35,7 @@ final feedOptionsProvider =
       FeedController.new,
     );
 const transactionPageSize = 20;
+const galleryPageSize = 24;
 TransactionQuery queryPage(
   TransactionQuery q, {
   TransactionCursor? cursor,
@@ -65,17 +68,25 @@ class MonthlyTotal {
 }
 
 class TransactionFeed {
-  TransactionFeed(this.rows, this.postings, this.hasMore, this.totals);
+  TransactionFeed(
+    this.rows,
+    this.postings,
+    this.hasMore,
+    this.totals,
+    this.attachmentCounts,
+  );
   final List<LogicalTransaction> rows;
   final Map<String, AccountPosting> postings;
   final bool hasMore;
   final Map<String, MonthlyTotal> totals;
+  final Map<String, int> attachmentCounts;
 }
 
 final transactionFeedProvider = StreamProvider.autoDispose
     .family<TransactionFeed, String?>((ref, accountId) async* {
       final options = ref.watch(feedOptionsProvider(accountId));
       final queries = ref.watch(ledgerQueriesProvider);
+      final attachments = ref.watch(attachmentRepositoryProvider);
       final settings = await ref.watch(settingsProvider.future);
       final calendar = LedgerCalendar(LocalPreferences(settings).timezone);
       final q = queryPage(options.query, accountId: accountId);
@@ -124,6 +135,60 @@ final transactionFeedProvider = StreamProvider.autoDispose
             totalCursor = result.nextCursor;
           } while (totalCursor != null);
         }
-        yield TransactionFeed(rows, postings, cursor != null, totals);
+        final attachmentCounts = await attachments.liveCountsForTransactions(
+          rows.map((row) => row.id),
+        );
+        yield TransactionFeed(
+          rows,
+          postings,
+          cursor != null,
+          totals,
+          attachmentCounts,
+        );
       }
     });
+
+class GalleryFeed {
+  const GalleryFeed({required this.items, required this.hasMore});
+
+  final List<GalleryItem> items;
+  final bool hasMore;
+}
+
+class GalleryPaginationController extends Notifier<int> {
+  @override
+  int build() => 1;
+
+  void more() => state++;
+}
+
+final galleryPageCountProvider =
+    NotifierProvider.autoDispose<GalleryPaginationController, int>(
+      GalleryPaginationController.new,
+    );
+
+final galleryFeedProvider = StreamProvider.autoDispose<GalleryFeed>((
+  ref,
+) async* {
+  final options = ref.watch(feedOptionsProvider(null));
+  final pages = ref.watch(galleryPageCountProvider);
+  final queries = ref.watch(ledgerQueriesProvider);
+  final query = options.query;
+  await for (final _ in queries.watchGallery(
+    GalleryQuery(filter: query, limit: 1),
+  )) {
+    final items = <GalleryItem>[];
+    GalleryCursor? cursor;
+    var hasMore = false;
+    for (var page = 0; page < pages; page++) {
+      final result = await queries.gallery(
+        GalleryQuery(filter: query, cursor: cursor, limit: galleryPageSize),
+      );
+      items.addAll(result.items);
+      cursor = result.nextCursor;
+      hasMore = cursor != null;
+      if (cursor == null) break;
+    }
+    yield GalleryFeed(items: List.unmodifiable(items), hasMore: hasMore);
+  }
+});

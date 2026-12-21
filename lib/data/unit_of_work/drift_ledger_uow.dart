@@ -101,6 +101,14 @@ final class DriftLedgerUnitOfWork implements LedgerUnitOfWork {
       () => runZoned(() => body(database), zoneValues: {_zoneKey: _queue}),
     );
   }
+
+  @override
+  Future<T> runExclusive<T>(Future<T> Function() body) {
+    if (identical(Zone.current[_zoneKey], _queue)) {
+      throw StateError('Nested exclusive operation would deadlock.');
+    }
+    return _queue.run(() => runZoned(body, zoneValues: {_zoneKey: _queue}));
+  }
 }
 
 /// Data adapter: its writer is available to infrastructure jobs inside this tx.
@@ -874,6 +882,20 @@ final class DriftLedgerTx implements LedgerTx {
       stamp,
     );
   }
+
+  @override
+  Future<void> updateAttachmentSortOrder(
+    domain.Attachment attachment,
+    int sortOrder,
+    Revision expected,
+    MutationStamp stamp,
+  ) => writer.update(
+    BusinessTable.transactionAttachments,
+    attachment.id,
+    expected,
+    {'sort_order': sortOrder},
+    stamp,
+  );
 
   @override
   Future<void> deleteAttachment(

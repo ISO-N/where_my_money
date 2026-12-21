@@ -1,5 +1,6 @@
 import '../entities/account_snapshot.dart';
 import '../entities/logical_transaction.dart';
+import '../value_objects/gallery_query.dart';
 import '../value_objects/transaction_query.dart';
 
 abstract interface class LedgerQueries {
@@ -17,4 +18,6 @@ abstract interface class LedgerQueries {
     String accountId,
     TransactionQuery query,
   );
+  Stream<GalleryPage> watchGallery(GalleryQuery query);
+  Future<GalleryPage> gallery(GalleryQuery query);
 }
