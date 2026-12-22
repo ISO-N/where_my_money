@@ -129,3 +129,37 @@ final class StorageFailure extends AppFailure {
   const StorageFailure(String message, {super.cause})
     : super('storage', message);
 }
+
+enum AppLockFailureKind {
+  invalidPinFormat,
+  pinConfirmationMismatch,
+  wrongPin,
+  pinLocked,
+  alreadyEnabled,
+  notEnabled,
+  biometricUnavailable,
+  biometricNotEnrolled,
+  biometricDisabled,
+  biometricCancelled,
+  biometricFailed,
+  biometricLocked,
+  storageUnavailable,
+  storageCorrupt,
+  keyInvalidated,
+  screenPrivacyFailed,
+  busy,
+}
+
+final class AppLockFailure extends AppFailure {
+  const AppLockFailure(
+    this.kind,
+    String message, {
+    this.failedAttempts,
+    this.waitSeconds,
+    super.cause,
+  }) : super('app_lock', message);
+
+  final AppLockFailureKind kind;
+  final int? failedAttempts;
+  final int? waitSeconds;
+}
