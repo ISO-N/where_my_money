@@ -1230,6 +1230,15 @@ P1 首期每天一个 main 槽；夏令时不存在的当地时刻取当日下�
 | 趋势 | 重用 account_postings、账本时区和快照估值；流量 Sum、余额 Last |
 | 应用锁 | 系统安全存储与 UI 状态独立；凭据不进业务备份，无联网依赖 |
 
+应用锁是设备本地能力，不是账本事实，不新增 Schema 表、不写 `app_settings`，也不进入 `.wmmbackup` 的导出或恢复：
+
+- 领域端口 `AppLockStoragePort`、`BiometricAuthPort`、`ScreenPrivacyPort` 与 `ExternalPickerGuard` 隔离平台实现；`AppLockController` 在纯 Dart 中管理 6 位数字 PIN 校验、失败锁定、自动锁定和外部选择器宽限。
+- PIN 使用每用户独立 16 字节随机盐的 `PBKDF2-HMAC-SHA256`（不少于 100,000 次迭代，派生 32 字节）与常时间字节比较，不保存明文或裸散列。连续失败 5/8/10 次触发 30/120/300 秒阶梯冷却并持久化失败数与截止时刻；冷启动、冷却期或系统时钟回拨均 fail-closed。
+- 自动锁定支持立即（0 秒）、1 分钟、5 分钟、15 分钟四档；应用进入 `hidden` / `paused` 记录时间，恢复前台达到阈值或时钟回拨立即锁定。SAF（备份导出/恢复、账单导入/CSV）与相册/拍照系统选择器运行期间存在有界、单次消费的外部选择器宽限窗口，普通切后台仍按超时锁定。
+- Android 生产实现在 `where_my_money/app_lock` MethodChannel 中完成：Android Keystore 生成 AES-256-GCM 密钥并加密应用锁 JSON，密文仅写入 `noBackupFilesDir/app_lock/state.v1.json`；`BiometricManager` / `BiometricPrompt` 返回结构化认证结果；`WindowManager.LayoutParams.FLAG_SECURE` 在锁屏期间强制开启，并按用户“隐私防截屏保护”开关全局同步。`MainActivity` 使用 `FlutterFragmentActivity` 与 AppCompat 主题，既有 `where_my_money/platform_files` SAF、相册多选、拍照和 `FileProvider` 通道保持兼容。
+- `MaterialApp.builder` 根部挂载全屏锁屏覆盖层，锁定期间拦截底层点击、焦点、语义与系统返回键；解锁后保留原路由栈和未保存表单状态。`/settings/app-lock` 提供开启/关闭、修改 PIN、生物识别开关、四档超时与防截屏开关。
+- `07-06` 全量清空只清账本业务数据及受管附件/缓存/临时目录，不清除设备本地应用锁配置；恢复合法 `.wmmbackup` 也不覆盖当前设备的应用锁状态。非 Android 平台使用明确不可用的存储/生物识别回退，不宣称跨平台已交付。
+
 ### 8.3 P2 同步与在线增强
 
 四个公共字段只是同步准备。`revision` 是本地单行 CAS 版本，不是跨设备全局顺序；不同设备的 revision 相同不表示相同内容，也不能只按 updated_at 选胜者。UUIDv7 解决身份，不解决冲突。
@@ -1262,8 +1271,9 @@ P2 需新建本地系统表 `outbox_operations / inbox_operations / sync_cursors
 | /accounts/:id/edit | 账户元数据/期初维护 | 隐藏、统计参与分开；已引用币种锁定 |
 | /categories | 分类维护 | kind 切换、两级树、预设/增改/排序/删除 |
 | /statistics | 分类/账户收入支出与下钻 | 明确日期、账户范围；缺报价与负净额解释 |
-| /settings | 设置入口 | 总览布局、数据量与清空、数据管理、报价、分类、显示与地区偏好 |
+| /settings | 设置入口 | 总览布局、应用锁与隐私保护、数据量与清空、数据管理、报价、分类、显示与地区偏好 |
 | /settings/overview-layout | 总览布局编辑 | 卡片显隐、上移/下移、恢复默认；保存经 UoW 写入 `overview.layout` |
+| /settings/app-lock | 应用锁与隐私保护设置 | 6 位 PIN 开启/修改/验证关闭、生物识别解锁、后台自动锁定四档与隐私防截屏；配置仅在设备安全存储，不进入 SQLite 或备份 |
 | /settings/preferences | 币种、时区、格式、金额显隐等 | 持久化 app_settings；修改时区刷新日期边界 |
 | /settings/exchange-rates | 本地手工报价列表/录入/修改 | 原币对、分子分母、报价时间；无在线依赖 |
 | /settings/data | 数据量、全量清空、CSV、完整备份、恢复、校验入口 | 显示文件生成/校验/成功/失败状态；可进入独立数据量页与存储管理页 |
