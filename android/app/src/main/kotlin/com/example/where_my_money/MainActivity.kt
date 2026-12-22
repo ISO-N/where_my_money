@@ -5,25 +5,52 @@ import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
+import android.os.Bundle
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyPermanentlyInvalidatedException
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import android.view.WindowManager
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
 import androidx.core.content.FileProvider
-import io.flutter.embedding.android.FlutterActivity
+import androidx.core.content.ContextCompat
+import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileNotFoundException
 import java.io.FileOutputStream
+import java.io.IOException
+import java.security.GeneralSecurityException
+import java.security.InvalidKeyException
+import java.security.KeyStore
+import java.security.UnrecoverableKeyException
 import java.util.concurrent.Executors
+import javax.crypto.AEADBadTagException
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+import org.json.JSONObject
 
-class MainActivity : FlutterActivity() {
+class MainActivity : FlutterFragmentActivity() {
     companion object {
         private const val channelName = "where_my_money/platform_files"
+        private const val appLockChannelName = "where_my_money/app_lock"
         private const val requestPick = 4201
         private const val requestSave = 4202
         private const val requestPickImages = 4203
         private const val requestCaptureImage = 4204
+        private const val appLockKeyAlias = "where_my_money_app_lock_v1"
+        private const val appLockEnvelopeVersion = 1
+        private const val appLockPayloadLimitBytes = 64 * 1024
+        private const val appLockEnvelopeLimitBytes = 192 * 1024
+        private const val appLockGcmTagBits = 128
     }
 
     private data class PendingRequest(
@@ -38,9 +65,19 @@ class MainActivity : FlutterActivity() {
 
     private class FileTooLargeException(message: String) : Exception(message)
     private class TooManyImagesException(message: String) : Exception(message)
+    private class AppLockChannelException(
+        val code: String,
+        message: String,
+    ) : Exception(message)
 
     private val ioExecutor = Executors.newSingleThreadExecutor()
     private var pendingRequest: PendingRequest? = null
+    private var pendingBiometricResult: MethodChannel.Result? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -80,6 +117,425 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, appLockChannelName)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "readConfig" -> readAppLockConfig(result)
+                    "writeConfig" -> writeAppLockConfig(
+                        call.argument<String>("payload"),
+                        result,
+                    )
+                    "deleteConfig" -> deleteAppLockConfig(result)
+                    "biometricAvailability" -> result.success(biometricAvailability())
+                    "authenticate" -> authenticateBiometric(call, result)
+                    "setSecureScreen" -> setSecureScreen(
+                        call.argument<Boolean>("enabled"),
+                        result,
+                    )
+                    else -> result.notImplemented()
+                }
+            }
+    }
+
+    private fun setSecureScreen(enabled: Boolean?, result: MethodChannel.Result) {
+        val secure = enabled ?: true
+        try {
+            if (secure) {
+                window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            } else {
+                window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            }
+            result.success(null)
+        } catch (error: Exception) {
+            result.error("storage_io", "Cannot update FLAG_SECURE.", null)
+        }
+    }
+
+    private fun readAppLockConfig(result: MethodChannel.Result) {
+        try {
+            val file = appLockFile()
+            if (!file.exists()) {
+                result.success(null)
+                return
+            }
+            if (!file.isFile || file.length() > appLockEnvelopeLimitBytes) {
+                throw AppLockChannelException(
+                    "keystore_corrupt",
+                    "Encrypted app lock storage is invalid.",
+                )
+            }
+            val envelope = FileInputStream(file).bufferedReader(Charsets.UTF_8).use {
+                it.readText()
+            }
+            result.success(decryptAppLockEnvelope(envelope))
+        } catch (error: AppLockChannelException) {
+            result.error(error.code, error.message, null)
+        } catch (error: IOException) {
+            result.error("storage_io", "Cannot read encrypted app lock storage.", null)
+        } catch (error: Exception) {
+            result.error("keystore_corrupt", "Encrypted app lock storage is corrupt.", null)
+        }
+    }
+
+    private fun writeAppLockConfig(
+        payload: String?,
+        result: MethodChannel.Result,
+    ) {
+        if (payload.isNullOrEmpty() ||
+            payload.toByteArray(Charsets.UTF_8).size > appLockPayloadLimitBytes
+        ) {
+            result.error("invalid_payload", "App lock payload is invalid.", null)
+            return
+        }
+        try {
+            val encrypted = encryptAppLockPayload(payload)
+            val directory = File(noBackupFilesDir, "app_lock")
+            if (!directory.exists() && !directory.mkdirs()) {
+                throw IOException("Cannot create private app lock storage.")
+            }
+            val target = File(directory, "state.v1.json")
+            val temp = File(directory, ".state.v1.json.${System.nanoTime()}.tmp")
+            try {
+                FileOutputStream(temp).use { output ->
+                    output.write(encrypted.toByteArray(Charsets.UTF_8))
+                    output.flush()
+                    output.fd.sync()
+                }
+                if (!temp.renameTo(target)) {
+                    throw IOException("Cannot atomically replace app lock storage.")
+                }
+            } finally {
+                if (temp.exists()) temp.delete()
+            }
+            result.success(null)
+        } catch (error: AppLockChannelException) {
+            result.error(error.code, error.message, null)
+        } catch (error: IOException) {
+            result.error("storage_io", "Cannot persist encrypted app lock storage.", null)
+        } catch (error: GeneralSecurityException) {
+            result.error("keystore_unavailable", "Android Keystore is unavailable.", null)
+        } catch (error: Exception) {
+            result.error("storage_io", "Cannot persist encrypted app lock storage.", null)
+        }
+    }
+
+    private fun deleteAppLockConfig(result: MethodChannel.Result) {
+        try {
+            val directory = File(noBackupFilesDir, "app_lock")
+            val target = File(directory, "state.v1.json")
+            if (target.exists() && !target.delete()) {
+                throw IOException("Cannot remove encrypted app lock storage.")
+            }
+            directory.listFiles()?.forEach { candidate ->
+                if (candidate.name.startsWith(".state.v1.json.")) {
+                    candidate.delete()
+                }
+            }
+            result.success(null)
+        } catch (error: IOException) {
+            result.error("storage_io", "Cannot remove encrypted app lock storage.", null)
+        }
+    }
+
+    private fun appLockFile(): File =
+        File(File(noBackupFilesDir, "app_lock"), "state.v1.json")
+
+    private fun appLockAad(): ByteArray =
+        "wmm-app-lock-v1:$appLockKeyAlias".toByteArray(Charsets.UTF_8)
+
+    private fun getOrCreateAppLockKey(): SecretKey {
+        val keyStore = try {
+            KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        } catch (error: GeneralSecurityException) {
+            throw AppLockChannelException(
+                "keystore_unavailable",
+                "Android Keystore is unavailable.",
+            )
+        } catch (error: IOException) {
+            throw AppLockChannelException(
+                "keystore_unavailable",
+                "Android Keystore is unavailable.",
+            )
+        }
+        try {
+            val existing = keyStore.getEntry(appLockKeyAlias, null)
+            if (existing is KeyStore.SecretKeyEntry) return existing.secretKey
+        } catch (error: UnrecoverableKeyException) {
+            throw AppLockChannelException(
+                "keystore_key_invalidated",
+                "Android Keystore key was invalidated.",
+            )
+        } catch (error: GeneralSecurityException) {
+            throw AppLockChannelException(
+                "keystore_unavailable",
+                "Android Keystore is unavailable.",
+            )
+        }
+        try {
+            val generator = KeyGenerator.getInstance(
+                KeyProperties.KEY_ALGORITHM_AES,
+                "AndroidKeyStore",
+            )
+            val spec = KeyGenParameterSpec.Builder(
+                appLockKeyAlias,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
+            )
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256)
+                .setRandomizedEncryptionRequired(true)
+                .build()
+            generator.init(spec)
+            return generator.generateKey()
+        } catch (error: GeneralSecurityException) {
+            throw AppLockChannelException(
+                "keystore_unavailable",
+                "Android Keystore is unavailable.",
+            )
+        }
+    }
+
+    private fun encryptAppLockPayload(payload: String): String {
+        val key = getOrCreateAppLockKey()
+        try {
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.ENCRYPT_MODE, key)
+            cipher.updateAAD(appLockAad())
+            val ciphertext = cipher.doFinal(payload.toByteArray(Charsets.UTF_8))
+            return JSONObject()
+                .put("version", appLockEnvelopeVersion)
+                .put("alias", appLockKeyAlias)
+                .put("iv", Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
+                .put(
+                    "ciphertext",
+                    Base64.encodeToString(ciphertext, Base64.NO_WRAP),
+                )
+                .toString()
+        } catch (error: InvalidKeyException) {
+            throw AppLockChannelException(
+                "keystore_key_invalidated",
+                "Android Keystore key was invalidated.",
+            )
+        } catch (error: GeneralSecurityException) {
+            throw AppLockChannelException(
+                "keystore_unavailable",
+                "Android Keystore encryption failed.",
+            )
+        }
+    }
+
+    private fun decryptAppLockEnvelope(envelopeText: String): String {
+        val envelope = try {
+            JSONObject(envelopeText)
+        } catch (error: Exception) {
+            throw AppLockChannelException(
+                "keystore_corrupt",
+                "Encrypted app lock envelope is corrupt.",
+            )
+        }
+        if (envelope.optInt("version", -1) != appLockEnvelopeVersion ||
+            envelope.optString("alias") != appLockKeyAlias
+        ) {
+            throw AppLockChannelException(
+                "keystore_corrupt",
+                "Encrypted app lock envelope metadata is invalid.",
+            )
+        }
+        val iv = decodeEnvelopeField(envelope, "iv")
+        val ciphertext = decodeEnvelopeField(envelope, "ciphertext")
+        if (iv.size != 12 || ciphertext.isEmpty()) {
+            throw AppLockChannelException(
+                "keystore_corrupt",
+                "Encrypted app lock envelope fields are invalid.",
+            )
+        }
+        val keyStore = try {
+            KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        } catch (error: Exception) {
+            throw AppLockChannelException(
+                "keystore_unavailable",
+                "Android Keystore is unavailable.",
+            )
+        }
+        val key = try {
+            (keyStore.getEntry(appLockKeyAlias, null) as? KeyStore.SecretKeyEntry)
+                ?.secretKey
+                ?: throw AppLockChannelException(
+                    "keystore_key_invalidated",
+                    "Android Keystore key is missing.",
+                )
+        } catch (error: AppLockChannelException) {
+            throw error
+        } catch (error: UnrecoverableKeyException) {
+            throw AppLockChannelException(
+                "keystore_key_invalidated",
+                "Android Keystore key was invalidated.",
+            )
+        } catch (error: GeneralSecurityException) {
+            throw AppLockChannelException(
+                "keystore_unavailable",
+                "Android Keystore is unavailable.",
+            )
+        }
+        try {
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(
+                Cipher.DECRYPT_MODE,
+                key,
+                GCMParameterSpec(appLockGcmTagBits, iv),
+            )
+            cipher.updateAAD(appLockAad())
+            return String(cipher.doFinal(ciphertext), Charsets.UTF_8)
+        } catch (error: KeyPermanentlyInvalidatedException) {
+            throw AppLockChannelException(
+                "keystore_key_invalidated",
+                "Android Keystore key was permanently invalidated.",
+            )
+        } catch (error: AEADBadTagException) {
+            throw AppLockChannelException(
+                "keystore_corrupt",
+                "Encrypted app lock payload failed authentication.",
+            )
+        } catch (error: InvalidKeyException) {
+            throw AppLockChannelException(
+                "keystore_key_invalidated",
+                "Android Keystore key is invalid.",
+            )
+        } catch (error: GeneralSecurityException) {
+            throw AppLockChannelException(
+                "keystore_corrupt",
+                "Encrypted app lock payload cannot be decrypted.",
+            )
+        } catch (error: IllegalArgumentException) {
+            throw AppLockChannelException(
+                "keystore_corrupt",
+                "Encrypted app lock envelope parameters are invalid.",
+            )
+        }
+    }
+
+    private fun decodeEnvelopeField(envelope: JSONObject, key: String): ByteArray {
+        val encoded = envelope.optString(key)
+        if (encoded.isEmpty()) {
+            throw AppLockChannelException(
+                "keystore_corrupt",
+                "Encrypted app lock envelope field is missing.",
+            )
+        }
+        return try {
+            Base64.decode(encoded, Base64.NO_WRAP)
+        } catch (error: IllegalArgumentException) {
+            throw AppLockChannelException(
+                "keystore_corrupt",
+                "Encrypted app lock envelope encoding is invalid.",
+            )
+        }
+    }
+
+    private fun biometricAvailability(): String {
+        return try {
+            when (
+                BiometricManager.from(this).canAuthenticate(
+                    BiometricManager.Authenticators.BIOMETRIC_WEAK,
+                )
+            ) {
+                BiometricManager.BIOMETRIC_SUCCESS -> "available"
+                BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED -> "notEnrolled"
+                else -> "notSupported"
+            }
+        } catch (error: Exception) {
+            "notSupported"
+        }
+    }
+
+    private fun authenticateBiometric(
+        call: io.flutter.plugin.common.MethodCall,
+        result: MethodChannel.Result,
+    ) {
+        if (pendingBiometricResult != null) {
+            result.error("busy", "Another biometric prompt is active.", null)
+            return
+        }
+        val availability = biometricAvailability()
+        if (availability != "available") {
+            result.success(
+                mapOf(
+                    "status" to if (availability == "notEnrolled") {
+                        "notEnrolled"
+                    } else {
+                        "notAvailable"
+                    },
+                ),
+            )
+            return
+        }
+        val title = call.argument<String>("title")
+            ?.takeIf { it.isNotBlank() }
+            ?: "生物识别验证"
+        val subtitle = call.argument<String>("subtitle")
+            ?.takeIf { it.isNotBlank() }
+            ?: "验证后继续使用应用"
+        val negativeButtonText = call.argument<String>("negativeButtonText")
+            ?.takeIf { it.isNotBlank() }
+            ?: "使用 PIN 码"
+        val prompt = BiometricPrompt(
+            this,
+            ContextCompat.getMainExecutor(this),
+            object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(
+                    authResult: BiometricPrompt.AuthenticationResult,
+                ) {
+                    completeBiometric(mapOf("status" to "authenticated"))
+                }
+
+                override fun onAuthenticationError(
+                    errorCode: Int,
+                    errString: CharSequence,
+                ) {
+                    completeBiometric(
+                        mapOf("status" to mapBiometricError(errorCode)),
+                    )
+                }
+
+                override fun onAuthenticationFailed() {
+                }
+            },
+        )
+        val promptInfo = BiometricPrompt.PromptInfo.Builder()
+            .setTitle(title)
+            .setSubtitle(subtitle)
+            .setNegativeButtonText(negativeButtonText)
+            .setAllowedAuthenticators(
+                BiometricManager.Authenticators.BIOMETRIC_WEAK,
+            )
+            .build()
+        pendingBiometricResult = result
+        try {
+            prompt.authenticate(promptInfo)
+        } catch (error: Exception) {
+            completeBiometric(mapOf("status" to "failed"))
+        }
+    }
+
+    private fun completeBiometric(response: Map<String, String>) {
+        val pending = pendingBiometricResult ?: return
+        pendingBiometricResult = null
+        pending.success(response)
+    }
+
+    private fun mapBiometricError(errorCode: Int): String = when (errorCode) {
+        BiometricPrompt.ERROR_CANCELED,
+        BiometricPrompt.ERROR_NEGATIVE_BUTTON,
+        BiometricPrompt.ERROR_USER_CANCELED,
+        -> "cancelled"
+        BiometricPrompt.ERROR_LOCKOUT,
+        BiometricPrompt.ERROR_LOCKOUT_PERMANENT,
+        -> "lockout"
+        BiometricPrompt.ERROR_NO_BIOMETRICS -> "notEnrolled"
+        BiometricPrompt.ERROR_HW_NOT_PRESENT,
+        BiometricPrompt.ERROR_HW_UNAVAILABLE,
+        -> "notAvailable"
+        else -> "failed"
     }
 
     private fun startSave(
@@ -626,6 +1082,8 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        pendingBiometricResult?.success(mapOf("status" to "cancelled"))
+        pendingBiometricResult = null
         pendingRequest?.let { request ->
             cleanupRequestFiles(request)
         }

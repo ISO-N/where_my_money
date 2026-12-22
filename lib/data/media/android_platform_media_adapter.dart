@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
 import '../../core/errors/app_failure.dart';
+import '../../domain/ports/external_picker_guard.dart';
 import '../../domain/ports/platform_media_adapter.dart';
 import '../../domain/value_objects/attachment_image.dart';
 import '../backup/private_file_io.dart';
@@ -12,10 +13,12 @@ final class AndroidPlatformMediaAdapter implements PlatformMediaAdapter {
   AndroidPlatformMediaAdapter({
     this.channel = const MethodChannel('where_my_money/platform_files'),
     PrivateTempDirectoryFactory? createTempDirectory,
+    this.externalPickerGuard,
   }) : _createTempDirectory = createTempDirectory ?? createPrivateTempDirectory;
 
   final MethodChannel channel;
   final PrivateTempDirectoryFactory _createTempDirectory;
+  final ExternalPickerGuard? externalPickerGuard;
 
   @override
   Future<List<PickedMedia>> pickImages({
@@ -36,15 +39,15 @@ final class AndroidPlatformMediaAdapter implements PlatformMediaAdapter {
     }
     Directory? working;
     try {
-      working = await _createTempDirectory();
-      final response = await channel.invokeMapMethod<String, Object?>(
-        'pickImages',
-        {
-          'tempDirPath': working.path,
+      final directory = await _createTempDirectory();
+      working = directory;
+      final response = await _guardExternalPicker(
+        () => channel.invokeMapMethod<String, Object?>('pickImages', {
+          'tempDirPath': directory.path,
           'maxBytes': maxBytes,
           'maxCount': maxCount,
           'mimeTypes': const [pngMediaType, jpegMediaType, webpMediaType],
-        },
+        }),
       );
       if (response?['status'] == 'cancelled') return const [];
       if (response?['status'] != 'completed') {
@@ -66,7 +69,7 @@ final class AndroidPlatformMediaAdapter implements PlatformMediaAdapter {
           'Too many images were selected.',
         );
       }
-      final root = p.canonicalize(working.path);
+      final root = p.canonicalize(directory.path);
       final items = <PickedMedia>[];
       for (final raw in rawFiles) {
         if (raw is! Map) {
@@ -150,9 +153,11 @@ final class AndroidPlatformMediaAdapter implements PlatformMediaAdapter {
     try {
       working = await _createTempDirectory();
       final target = File(p.join(working.path, 'camera.jpg'));
-      final response = await channel.invokeMapMethod<String, Object?>(
-        'captureImage',
-        {'targetPath': target.path, 'maxBytes': maxBytes},
+      final response = await _guardExternalPicker(
+        () => channel.invokeMapMethod<String, Object?>('captureImage', {
+          'targetPath': target.path,
+          'maxBytes': maxBytes,
+        }),
       );
       if (response?['status'] == 'cancelled') return null;
       if (response?['status'] != 'completed') {
@@ -230,6 +235,16 @@ final class AndroidPlatformMediaAdapter implements PlatformMediaAdapter {
       return extension.isEmpty ? name : '$name$extension';
     } on AppFailure {
       return name;
+    }
+  }
+
+  Future<T> _guardExternalPicker<T>(Future<T> Function() action) async {
+    final guard = externalPickerGuard;
+    guard?.beginExternalPicker();
+    try {
+      return await action();
+    } finally {
+      guard?.endExternalPicker();
     }
   }
 

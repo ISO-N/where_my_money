@@ -15,6 +15,7 @@ import '../../presentation/features/settings/data_management_page.dart';
 import '../../presentation/features/settings/data_volume_page.dart';
 import '../../presentation/features/settings/edit_scope_page.dart';
 import '../../presentation/features/settings/storage_management_page.dart';
+import '../../presentation/features/app_lock/app_lock_settings_page.dart';
 import '../../presentation/features/accounts/account_detail_page.dart';
 import '../../presentation/features/accounts/account_cleanup_page.dart';
 import '../../presentation/features/accounts/account_migration_page.dart';
@@ -42,6 +43,21 @@ import '../../presentation/shared/feedback.dart';
 import '../di/providers.dart';
 
 final initialLocationProvider = Provider<String>((ref) => '/bootstrap');
+final appLockBackButtonDispatcherProvider = Provider<RootBackButtonDispatcher>(
+  (ref) => _AppLockBackButtonDispatcher(() {
+    final state = ref.read(appLockControllerProvider).state;
+    return !state.initialized || state.locked || state.fatalFailure != null;
+  }),
+);
+final appRouterViewConfigProvider = Provider<RouterConfig<Object>>((ref) {
+  final router = ref.watch(appRouterProvider);
+  return RouterConfig<Object>(
+    routeInformationProvider: router.routeInformationProvider,
+    routeInformationParser: router.routeInformationParser,
+    routerDelegate: router.routerDelegate,
+    backButtonDispatcher: ref.watch(appLockBackButtonDispatcherProvider),
+  );
+});
 final appRouterProvider = Provider<GoRouter>((ref) {
   final root = GlobalKey<NavigatorState>();
   final refresh = _RouterRefresh();
@@ -305,6 +321,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                     builder: (context, state) => const EditScopePage(),
                   ),
                   GoRoute(
+                    path: 'app-lock',
+                    parentNavigatorKey: root,
+                    builder: (context, state) => const AppLockSettingsPage(),
+                  ),
+                  GoRoute(
                     path: 'data',
                     parentNavigatorKey: root,
                     builder: (context, state) {
@@ -403,6 +424,18 @@ Widget _validatedId(GoRouterState state, Widget Function(String) page) {
 
 class _RouterRefresh extends ChangeNotifier {
   void changed() => notifyListeners();
+}
+
+class _AppLockBackButtonDispatcher extends RootBackButtonDispatcher {
+  _AppLockBackButtonDispatcher(this._isLocked);
+
+  final bool Function() _isLocked;
+
+  @override
+  Future<bool> didPopRoute() async {
+    if (_isLocked()) return true;
+    return super.didPopRoute();
+  }
 }
 
 class _RouteError extends StatelessWidget {

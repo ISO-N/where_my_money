@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' as io;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -9,6 +10,10 @@ import '../../core/time/ledger_calendar.dart';
 import '../../data/backup/data_transfer_service.dart';
 import '../../data/backup/platform_file_adapter.dart';
 import '../../data/backup/private_file_io.dart';
+import '../../data/app_lock/android_app_lock_storage.dart';
+import '../../data/app_lock/android_biometric_auth.dart';
+import '../../data/app_lock/android_screen_privacy.dart';
+import '../../data/app_lock/platform_lock_fallbacks.dart';
 import '../../data/attachments/file_attachment_blob_store.dart';
 import '../../data/attachments/file_thumbnail_cache.dart';
 import '../../data/local/app_database.dart' show AppDatabase;
@@ -45,9 +50,12 @@ import '../../domain/ports/ledger_storage_metrics.dart';
 import '../../domain/ports/ledger_data_maintenance.dart';
 import '../../domain/ports/ledger_unit_of_work.dart';
 import '../../domain/ports/attachment_blob_store.dart';
+import '../../domain/ports/app_lock_storage.dart';
+import '../../domain/ports/biometric_auth.dart';
 import '../../domain/ports/import_text_decoder.dart';
 import '../../domain/ports/platform_media_adapter.dart';
 import '../../domain/ports/private_temp_storage.dart';
+import '../../domain/ports/screen_privacy.dart';
 import '../../domain/ports/thumbnail_cache.dart';
 import '../../domain/repositories/attachment_repository.dart';
 import '../../domain/repositories/account_repository.dart';
@@ -73,6 +81,7 @@ import '../../domain/repositories/template_repository.dart';
 import '../../domain/repositories/tag_repository.dart';
 import '../../domain/services/account_reconciliation_service.dart';
 import '../../domain/services/attachment_service.dart';
+import '../../domain/services/app_lock_controller.dart';
 import '../../domain/services/import_preset_service.dart';
 import '../../domain/services/import_service.dart';
 import '../../domain/services/exchange_rate_service.dart';
@@ -135,6 +144,36 @@ final exchangeRateProvider = FutureProvider.autoDispose
 final clockProvider = Provider<Clock>((ref) => const SystemClock());
 final idGeneratorProvider = Provider<IdGenerator>(
   (ref) => UuidV7Generator(clock: ref.watch(clockProvider)),
+);
+
+final appLockStorageProvider = Provider<AppLockStoragePort>(
+  (ref) => io.Platform.isAndroid
+      ? AndroidAppLockStorage()
+      : const UnsupportedAppLockStorage(),
+);
+final appLockBiometricAuthProvider = Provider<BiometricAuthPort>(
+  (ref) => io.Platform.isAndroid
+      ? AndroidBiometricAuth()
+      : const UnsupportedBiometricAuth(),
+);
+final appLockScreenPrivacyProvider = Provider<ScreenPrivacyPort>(
+  (ref) => io.Platform.isAndroid
+      ? AndroidScreenPrivacy()
+      : const NoopScreenPrivacy(),
+);
+final appLockControllerProvider = Provider<AppLockController>((ref) {
+  final controller = AppLockController(
+    storage: ref.watch(appLockStorageProvider),
+    biometrics: ref.watch(appLockBiometricAuthProvider),
+    screenPrivacy: ref.watch(appLockScreenPrivacyProvider),
+    clock: ref.watch(clockProvider),
+  );
+  ref.onDispose(controller.dispose);
+  unawaited(controller.initialize());
+  return controller;
+});
+final appLockStateProvider = StreamProvider<AppLockRuntimeState>(
+  (ref) => ref.watch(appLockControllerProvider).states,
 );
 
 /// One owned instance per root container. Navigation never recreates it.
@@ -226,11 +265,13 @@ final ledgerDataVolumeProvider = FutureProvider.autoDispose<LedgerDataVolume>((
 final platformMediaAdapterProvider = Provider<PlatformMediaAdapter>(
   (ref) => AndroidPlatformMediaAdapter(
     createTempDirectory: ref.watch(backupTempDirectoryFactoryProvider),
+    externalPickerGuard: ref.watch(appLockControllerProvider),
   ),
 );
 final platformFileAdapterProvider = Provider<PlatformFileAdapter>(
   (ref) => AndroidSafFileAdapter(
     createTempDirectory: ref.watch(backupTempDirectoryFactoryProvider),
+    externalPickerGuard: ref.watch(appLockControllerProvider),
   ),
 );
 final importTextDecoderProvider = Provider<ImportTextDecoder>(

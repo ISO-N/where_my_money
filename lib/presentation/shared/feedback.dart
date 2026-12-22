@@ -26,6 +26,27 @@ String failureMessage(Object error) => switch (error) {
     PlatformFileFailureKind.storageIo => '读取或复制所选文件失败，请检查存储空间后重试。',
     PlatformFileFailureKind.tooLarge => '所选文件超过允许的大小上限，未复制或读取。',
   },
+  AppLockFailure(:final kind, :final failedAttempts, :final waitSeconds) =>
+    switch (kind) {
+      AppLockFailureKind.invalidPinFormat => '请输入 6 位纯数字 PIN 码。',
+      AppLockFailureKind.pinConfirmationMismatch => '两次输入的 PIN 码不一致，请重新设置。',
+      AppLockFailureKind.wrongPin => 'PIN 码错误（连续错误 ${failedAttempts ?? 1} 次）。',
+      AppLockFailureKind.pinLocked =>
+        'PIN 码错误次数过多（连续错误 ${failedAttempts ?? 0} 次），请在 ${waitSeconds ?? 0} 秒后重试。',
+      AppLockFailureKind.alreadyEnabled => '应用锁已经开启。',
+      AppLockFailureKind.notEnabled => '应用锁尚未开启。',
+      AppLockFailureKind.biometricUnavailable => '当前设备不支持可用的生物识别。',
+      AppLockFailureKind.biometricNotEnrolled => '当前设备未录入生物识别，请先在系统设置中录入指纹或面容。',
+      AppLockFailureKind.biometricDisabled => '生物识别解锁尚未开启。',
+      AppLockFailureKind.biometricCancelled => '已取消生物识别，可使用 PIN 码解锁。',
+      AppLockFailureKind.biometricFailed => '生物识别未通过，请重试或使用 PIN 码解锁。',
+      AppLockFailureKind.biometricLocked => '生物识别暂时不可用，请使用 PIN 码解锁。',
+      AppLockFailureKind.storageUnavailable => '应用锁安全存储不可用，为保护账本已保持锁定。',
+      AppLockFailureKind.storageCorrupt => '应用锁安全配置已损坏，为保护账本已保持锁定。',
+      AppLockFailureKind.keyInvalidated => '应用锁安全密钥已失效，为保护账本已保持锁定。',
+      AppLockFailureKind.screenPrivacyFailed => '无法同步系统防截屏设置，请稍后重试。',
+      AppLockFailureKind.busy => '正在处理上一项应用锁操作，请稍候。',
+    },
   TransactionEditScopeRestricted(:final message) => message,
   RevisionConflict(:final message) when message.contains('撤销') => message,
   RevisionConflict(:final message) when message.contains('aborted') =>

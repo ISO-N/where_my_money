@@ -37,6 +37,13 @@ class SettingsPage extends ConsumerWidget {
             onTap: () => context.push('/settings/overview-layout'),
           ),
           ListTile(
+            key: const Key('settings-app-lock'),
+            title: const Text('应用锁与隐私保护'),
+            subtitle: const Text('PIN 码、生物识别、后台自动锁定与防截屏'),
+            trailing: const Icon(Icons.lock_outline),
+            onTap: () => context.push('/settings/app-lock'),
+          ),
+          ListTile(
             title: const Text('分类管理'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => context.push('/categories'),
