@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../presentation/features/schedules/schedule_controller.dart';
+import '../presentation/features/app_lock/app_lock_shell.dart';
 import '../presentation/shared/local_preferences.dart';
 import 'di/providers.dart';
 import 'router/app_router.dart';
@@ -34,7 +35,18 @@ class _LedgerAppState extends ConsumerState<LedgerApp>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && mounted) _runScan();
+    final appLock = ref.read(appLockControllerProvider);
+    switch (state) {
+      case AppLifecycleState.paused:
+      case AppLifecycleState.hidden:
+        appLock.onAppBackgrounded();
+      case AppLifecycleState.resumed:
+        unawaited(appLock.onAppResumed());
+        if (mounted) _runScan();
+      case AppLifecycleState.inactive:
+      case AppLifecycleState.detached:
+        break;
+    }
   }
 
   void _queueInitialScan() {
@@ -97,7 +109,9 @@ class _LedgerAppState extends ConsumerState<LedgerApp>
         'dark' => ThemeMode.dark,
         _ => ThemeMode.system,
       },
-      routerConfig: ref.watch(appRouterProvider),
+      builder: (context, child) =>
+          AppLockShell(child: child ?? const SizedBox.shrink()),
+      routerConfig: ref.watch(appRouterViewConfigProvider),
     );
   }
 }
