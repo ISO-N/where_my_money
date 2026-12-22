@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
+import '../../domain/ports/external_picker_guard.dart';
 import 'private_file_io.dart';
 
 enum PlatformFileFailureKind {
@@ -98,10 +99,12 @@ final class AndroidSafFileAdapter implements PlatformFileAdapter {
   AndroidSafFileAdapter({
     this.channel = const MethodChannel('where_my_money/platform_files'),
     PrivateTempDirectoryFactory? createTempDirectory,
+    this.externalPickerGuard,
   }) : _createTempDirectory = createTempDirectory ?? createPrivateTempDirectory;
 
   final MethodChannel channel;
   final PrivateTempDirectoryFactory _createTempDirectory;
+  final ExternalPickerGuard? externalPickerGuard;
 
   @override
   Future<PlatformFileDeliveryResult> saveFile({
@@ -111,13 +114,12 @@ final class AndroidSafFileAdapter implements PlatformFileAdapter {
   }) async {
     await _requireSource(source);
     try {
-      final response = await channel.invokeMapMethod<String, Object?>(
-        'saveFile',
-        {
+      final response = await _guardExternalPicker(
+        () => channel.invokeMapMethod<String, Object?>('saveFile', {
           'sourcePath': source.path,
           'suggestedName': suggestedName,
           'mimeType': mimeType,
-        },
+        }),
       );
       return _deliveryResult(response);
     } catch (error) {
@@ -136,14 +138,13 @@ final class AndroidSafFileAdapter implements PlatformFileAdapter {
       final working = await _createTempDirectory();
       directory = working;
       final target = File(p.join(working.path, 'selected.input'));
-      final response = await channel.invokeMapMethod<String, Object?>(
-        'pickFile',
-        {
+      final response = await _guardExternalPicker(
+        () => channel.invokeMapMethod<String, Object?>('pickFile', {
           'targetPath': target.path,
           'mimeType': mimeType,
           'acceptedExtensions': acceptedExtensions,
           'maxBytes': maxBytes,
-        },
+        }),
       );
       if (response?['status'] == 'cancelled') {
         await deleteTemporaryDirectory(working);
@@ -187,14 +188,13 @@ final class AndroidSafFileAdapter implements PlatformFileAdapter {
   }) async {
     await _requireSource(source);
     try {
-      final response = await channel.invokeMapMethod<String, Object?>(
-        'shareFile',
-        {
+      final response = await _guardExternalPicker(
+        () => channel.invokeMapMethod<String, Object?>('shareFile', {
           'sourcePath': source.path,
           'suggestedName': suggestedName,
           'mimeType': mimeType,
           'subject': subject,
-        },
+        }),
       );
       return _deliveryResult(response);
     } catch (error) {
@@ -208,6 +208,16 @@ final class AndroidSafFileAdapter implements PlatformFileAdapter {
         PlatformFileFailureKind.storageIo,
         'The private source file is missing or unreadable.',
       );
+    }
+  }
+
+  Future<T> _guardExternalPicker<T>(Future<T> Function() action) async {
+    final guard = externalPickerGuard;
+    guard?.beginExternalPicker();
+    try {
+      return await action();
+    } finally {
+      guard?.endExternalPicker();
     }
   }
 
