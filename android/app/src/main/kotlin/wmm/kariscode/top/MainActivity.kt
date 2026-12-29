@@ -1,4 +1,4 @@
-package com.example.where_my_money
+package wmm.kariscode.top
 
 import io.flutter.embedding.android.FlutterActivity
 

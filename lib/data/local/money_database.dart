@@ -1,0 +1,382 @@
+import 'dart:io';
+
+import 'package:sqflite/sqflite.dart';
+import 'package:uuid/uuid.dart';
+
+import '../../domain/account.dart';
+import '../../domain/entry_template.dart';
+import '../../domain/journal.dart';
+import '../../domain/rates.dart';
+import '../../domain/receipt.dart';
+import '../debug/sample_data.dart';
+import 'journal_reader.dart';
+import 'schema.dart';
+import 'template_store.dart';
+
+String _newId() => const Uuid().v4();
+
+Map<String, Object?> _accountRow(String id, Account account) => {
+  'id': id,
+  'type': account.typeId,
+  'name': account.name.trim(),
+  'group_name': account.group.trim(),
+  'opening': account.opening,
+  'currency': account.code,
+  'icon': account.customIcon,
+  'color': account.color,
+};
+
+Map<String, Object?> _entryRow(Entry entry) => {
+  'version': entry.version + 1,
+  'type': entry.type.name,
+  'occurred': entry.time.millisecondsSinceEpoch,
+  'offset_minutes': entry.offset,
+  'currency': entry.code,
+  'total': entry.total,
+  'title': entry.title,
+  'note': entry.note,
+};
+
+Map<String, Object?> _valuationRow(Valuation point) => {
+  'account': point.accountId,
+  'value': point.value,
+  'note': point.note,
+  'version': point.version + 1,
+  'occurred': point.time.millisecondsSinceEpoch,
+  'offset_minutes': point.offset ?? point.time.timeZoneOffset.inMinutes,
+};
+
+void _insertDetails(Batch batch, Entry entry) {
+  for (final (index, m) in entry.movements.indexed) {
+    batch.insert('account_movement', {
+      'tx': entry.id,
+      'id': m.id ?? _newId(),
+      'position': index,
+      'account': m.accountId,
+      'amount': m.amount,
+      'settled': m.settled,
+    });
+  }
+  for (final (index, line) in entry.totals.lines.indexed) {
+    final item = line.item;
+    batch.insert('line_item', {
+      'tx': entry.id,
+      'id': item.id ?? _newId(),
+      'position': index,
+      'ledger': item.ledger.id,
+      'category': item.category.id,
+      'name': item.name,
+      'price': item.price,
+      'quantity': item.quantity,
+      'fixed_discount': item.fixedDiscount,
+      'actual': line.amount,
+    });
+  }
+  for (final rate in entry.fx.values) {
+    batch.insert('transaction_fx', {'tx': entry.id, ..._quoteRow(rate)});
+  }
+}
+
+Map<String, Object?> _quoteRow(Quote q) => {
+  'source': q.from,
+  'target': q.to,
+  'rate': q.rate,
+  'day': q.day,
+  'manual': q.manual ? 1 : 0,
+};
+
+Future<void> _mark(
+  Transaction db,
+  String entity,
+  String id, {
+  bool deleted = false,
+}) async {
+  await db.insert('pending_changes', {
+    'entity': entity,
+    'record_id': id,
+    'operation_id': _newId(),
+    'deleted': deleted ? 1 : 0,
+  }, conflictAlgorithm: ConflictAlgorithm.replace);
+}
+
+const _conflict = FormatException('这条记录已更改，请重新打开后再试');
+
+class MoneyDatabase {
+  MoneyDatabase._(this._db, this._photos);
+  final Database _db;
+  final Directory _photos;
+
+  static Future<MoneyDatabase> open({
+    DatabaseFactory? factory,
+    String? path,
+  }) async {
+    final driver = factory ?? databaseFactory;
+    final database = await driver.openDatabase(
+      path ?? '${await driver.getDatabasesPath()}/where_my_money.db',
+      options: OpenDatabaseOptions(
+        version: 3,
+        onConfigure: (db) => db.execute('PRAGMA foreign_keys=ON'),
+        onCreate: createSchema,
+        onUpgrade: upgradeSchema,
+      ),
+    );
+    final photos = Directory('${database.path}.photos');
+    return MoneyDatabase._(database, photos);
+  }
+
+  Future<Journal> load() async {
+    await _photos.create(recursive: true);
+    final snapshot = await _db.transaction(_read);
+    final used = {for (final entry in snapshot.entries) ...entry.photos};
+    await for (final file in _photos.list()) {
+      if (file is File && !used.contains(file.path)) await _removeFile(file);
+    }
+    return snapshot;
+  }
+
+  Future<Journal> _read(Transaction db) => readJournal(db, _photos.path);
+  Future<void> close() => _db.close();
+
+  // Read back inside the transaction so mapping failures roll back the entire change.
+  Future<Journal> _write(Future<void> Function(Transaction) action) async {
+    try {
+      return await _db.transaction((db) async {
+        await action(db);
+        return _read(db);
+      });
+    } on DatabaseException catch (error) {
+      if (error.isUniqueConstraintError()) {
+        throw const FormatException('该记录已存在，请检查名称、账户或时间');
+      }
+      rethrow;
+    }
+  }
+
+  Future<Journal> addAccount(String id, Account account) => _write((db) async {
+    await db.insert('accounts', _accountRow(id, account));
+    await _mark(db, 'account', id);
+  });
+  Future<Journal> addBook(Ledger book) => _write((db) async {
+    await db.insert('ledgers', {'id': book.id, 'label': book.label});
+    await _mark(db, 'ledger', book.id);
+  });
+
+  Future<Journal> setDefaultAccount(Ledger book, String? account) =>
+      _write((db) async {
+        final count = await db.update(
+          'ledgers',
+          {'default_account': account},
+          where: 'id=?',
+          whereArgs: [book.id],
+        );
+        if (count != 1) throw _conflict;
+        await _mark(db, 'ledger', book.id);
+      });
+
+  Future<Journal> changeBase(String code) => _write((db) async {
+    await db.update('profile', {'base': code});
+    await _mark(db, 'profile', 'base');
+  });
+
+  static Future<void> _removeFile(File file) async {
+    try {
+      await file.delete();
+    } on FileSystemException {
+      // The next cold start retries cleanup of unreferenced files.
+    }
+  }
+
+  Future<void> _saveTemplate(Transaction db, EntryTemplate template) async {
+    await writeTemplate(db, template);
+    await _mark(db, 'template', template.id);
+  }
+
+  Future<Journal> saveTemplate(EntryTemplate template) =>
+      _write((db) => _saveTemplate(db, template));
+
+  Future<Journal> deleteTemplate(EntryTemplate template) =>
+      _delete('entry_template', 'template', template.id, template.version);
+
+  Future<Journal> save(Entry entry, {EntryTemplate? template}) async {
+    final Journal snapshot;
+    final copied = <File>[];
+    final removed = <File>[];
+    try {
+      snapshot = await _write((db) async {
+        final row = _entryRow(entry);
+        if (entry.version == 0) {
+          await db.insert('transactions', {'id': entry.id, ...row});
+        } else {
+          final count = await db.update(
+            'transactions',
+            row,
+            where: 'id=? AND version=?',
+            whereArgs: [entry.id, entry.version],
+          );
+          if (count != 1) throw _conflict;
+        }
+        final existing = await db.query(
+          'attachments',
+          where: 'tx=?',
+          whereArgs: [entry.id],
+        );
+        final oldPaths = {
+          for (final r in existing) '${_photos.path}/${r['file']}',
+        };
+        for (final path in oldPaths.difference(entry.photos.toSet())) {
+          removed.add(File(path));
+        }
+        final files = <String>[];
+        for (final path in entry.photos) {
+          if (oldPaths.contains(path)) {
+            files.add(File(path).uri.pathSegments.last);
+          } else {
+            final name = _newId();
+            final destination = File('${_photos.path}/$name');
+            copied.add(destination);
+            await File(path).copy(destination.path);
+            files.add(name);
+          }
+        }
+        final batch = db.batch();
+        if (entry.version > 0) {
+          for (final table in [
+            'account_movement',
+            'line_item',
+            'transaction_fx',
+            'attachments',
+          ]) {
+            batch.delete(table, where: 'tx=?', whereArgs: [entry.id]);
+          }
+        }
+        _insertDetails(batch, entry);
+        for (final name in files) {
+          batch.insert('attachments', {'tx': entry.id, 'file': name});
+        }
+        await batch.commit(noResult: true);
+        await _mark(db, 'transaction', entry.id);
+        if (template != null) await _saveTemplate(db, template);
+      });
+    } catch (_) {
+      for (final file in copied) {
+        await _removeFile(file);
+      }
+      rethrow;
+    }
+    for (final file in removed) {
+      await _removeFile(file);
+    }
+    return snapshot;
+  }
+
+  Future<Journal> _delete(
+    String table,
+    String entity,
+    String id,
+    int version,
+  ) => _write((db) async {
+    final count = await db.delete(
+      table,
+      where: 'id=? AND version=?',
+      whereArgs: [id, version],
+    );
+    if (count != 1) throw _conflict;
+    await _mark(db, entity, id, deleted: true);
+  });
+
+  Future<Journal> delete(Entry entry) async {
+    final snapshot = await _delete(
+      'transactions',
+      'transaction',
+      entry.id,
+      entry.version,
+    );
+    for (final path in entry.photos) {
+      await _removeFile(File(path));
+    }
+    return snapshot;
+  }
+
+  Future<Journal> saveValue(Valuation point) => _write((db) async {
+    final row = _valuationRow(point);
+    final duplicate = await db.query(
+      'asset_valuation',
+      columns: ['id'],
+      where: 'account=? AND occurred=? AND id<>?',
+      whereArgs: [point.accountId, point.time.millisecondsSinceEpoch, point.id],
+    );
+    if (duplicate.isNotEmpty) throw const FormatException('该时间已有估值，请修改原记录');
+    if (point.version == 0) {
+      await db.insert('asset_valuation', {'id': point.id, ...row});
+    } else {
+      final count = await db.update(
+        'asset_valuation',
+        row,
+        where: 'id=? AND account=? AND version=?',
+        whereArgs: [point.id, point.accountId, point.version],
+      );
+      if (count != 1) throw _conflict;
+    }
+    await _mark(db, 'valuation', point.id);
+  });
+
+  Future<Journal> deleteValue(Valuation point) =>
+      _delete('asset_valuation', 'valuation', point.id, point.version);
+
+  // Seed in one transaction and read the journal once. Respect local deletions on retries.
+  Future<Journal> addSamples(SampleData samples) => _write((db) async {
+    final deletions = await db.query(
+      'pending_changes',
+      columns: ['record_id'],
+      where: 'deleted=1',
+    );
+    final deleted = deletions.map((r) => r['record_id']).toSet();
+    final batch = db.batch();
+    for (final account in samples.accounts.entries) {
+      batch.insert('accounts', _accountRow(account.key, account.value));
+    }
+    for (final entry in samples.entries) {
+      if (deleted.contains(entry.id)) continue;
+      batch.insert('transactions', {'id': entry.id, ..._entryRow(entry)});
+      _insertDetails(batch, entry);
+    }
+    for (final point in samples.valuations) {
+      if (deleted.contains(point.id)) continue;
+      batch.insert('asset_valuation', {
+        'id': point.id,
+        ..._valuationRow(point),
+      }, conflictAlgorithm: ConflictAlgorithm.ignore);
+    }
+    if (samples.quote case final quote?) {
+      batch.insert('exchange_rate', {
+        ..._quoteRow(quote),
+        'fetched': DateTime.now().millisecondsSinceEpoch,
+      });
+    }
+    await batch.commit(noResult: true);
+  });
+
+  Future<Journal> saveQuotes(List<Quote> quotes) => _write((db) async {
+    for (final q in quotes) {
+      await db.insert('exchange_rate', {
+        ..._quoteRow(q),
+        'fetched': DateTime.now().millisecondsSinceEpoch,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+      if (q.manual) await _mark(db, 'rate', '${q.from}/${q.to}/${q.day}');
+    }
+  });
+
+  Future<Set<String>> recentQuotes(
+    String base,
+    int since,
+    String earliestDay,
+  ) async {
+    final fresh = await _db.query(
+      'exchange_rate',
+      columns: ['source'],
+      where: 'target=? AND manual=0 AND fetched>? AND day>=?',
+      whereArgs: [base, since, earliestDay],
+    );
+    return {for (final r in fresh) r['source'] as String};
+  }
+}

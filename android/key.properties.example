@@ -1,0 +1,6 @@
+# Copy to android/key.properties and fill in your own values.
+# Use an absolute path, with forward slashes on Windows. Do not use ~ or $HOME here.
+storeFile=/absolute/path/to/where-my-money-release.jks
+storePassword=REPLACE_WITH_YOUR_KEYSTORE_PASSWORD
+keyAlias=release
+keyPassword=REPLACE_WITH_YOUR_KEY_PASSWORD

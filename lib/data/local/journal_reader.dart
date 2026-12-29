@@ -1,0 +1,158 @@
+import 'package:sqflite/sqflite.dart';
+
+import '../../domain/account.dart';
+import '../../domain/journal.dart';
+import '../../domain/presets.dart';
+import '../../domain/rates.dart';
+import '../../domain/receipt.dart';
+import 'template_store.dart';
+
+typedef RowData = Map<String, Object?>;
+
+DateTime _time(RowData row) =>
+    DateTime.fromMillisecondsSinceEpoch(row['occurred'] as int, isUtc: true);
+Quote _quote(RowData r) => Quote(
+  r['source'] as String,
+  r['target'] as String,
+  r['day'] as String,
+  r['rate'] as String,
+  manual: r['manual'] == 1,
+);
+
+Future<Journal> readJournal(Transaction db, String photoDirectory) async {
+  final profile = (await db.query('profile')).single;
+  final accounts = <String, Account>{};
+  for (final r in await db.query('accounts', orderBy: 'rowid')) {
+    accounts[r['id'] as String] = Account(
+      r['name'] as String,
+      r['type'] as String,
+      r['opening'] as int,
+      group: r['group_name'] as String,
+      code: r['currency'] as String,
+      customIcon: r['icon'] as int?,
+      color: r['color'] as int,
+    );
+  }
+  final books = <String, Ledger>{};
+  final fixedAccounts = <Ledger, String>{};
+  for (final row in await db.query('ledgers', orderBy: 'rowid')) {
+    final book = Ledger(row['id'] as String, row['label'] as String);
+    books[book.id] = book;
+    if (row['default_account'] case final String account)
+      fixedAccounts[book] = account;
+  }
+  final categories = {for (final c in Category.values) c.id: c};
+  for (final row in await db.query('categories')) {
+    final id = row['id'] as String;
+    categories.putIfAbsent(
+      id,
+      () => Category(
+        row['parent'] as String,
+        row['label'] as String,
+        row['icon'] as int,
+        kind: LineKind.values.byName(row['kind'] as String),
+        color: row['color'] as int,
+        presetKey: id,
+      ),
+    );
+  }
+  final payments = <String, List<Movement>>{};
+  for (final r in await db.query('account_movement', orderBy: 'tx,position')) {
+    (payments[r['tx'] as String] ??= []).add(
+      Movement(
+        r['account'] as String,
+        r['amount'] as int,
+        r['settled'] as int,
+        id: r['id'] as String,
+      ),
+    );
+  }
+  final lines = <String, List<Item>>{};
+  for (final r in await db.query('line_item', orderBy: 'tx,position')) {
+    (lines[r['tx'] as String] ??= []).add(
+      Item(
+        r['name'] as String,
+        r['price'] as int,
+        r['quantity'] as int,
+        books[r['ledger']]!,
+        categories[r['category']]!,
+        fixedDiscount: r['fixed_discount'] as int?,
+        id: r['id'] as String,
+      ),
+    );
+  }
+  final snapshots = <String, Map<String, Quote>>{};
+  for (final r in await db.query('transaction_fx')) {
+    (snapshots[r['tx'] as String] ??= {})[r['target'] as String] = _quote(r);
+  }
+  final photos = <String, List<String>>{};
+  for (final r in await db.query('attachments', orderBy: 'rowid')) {
+    (photos[r['tx'] as String] ??= []).add('$photoDirectory/${r['file']}');
+  }
+  final entries = <Entry>[];
+  final lastPayments = <Ledger, ({int sequence, String account})>{};
+  final transactions = await db.rawQuery(
+    'SELECT *, rowid AS sequence FROM transactions ORDER BY occurred DESC,rowid DESC',
+  );
+  for (final row in transactions) {
+    final id = row['id'] as String;
+    final entry = Entry(
+      id: id,
+      type: CategoryType.values.byName(row['type'] as String),
+      version: row['version'] as int,
+      time: _time(row),
+      offset: row['offset_minutes'] as int,
+      code: row['currency'] as String,
+      total: row['total'] as int,
+      title: row['title'] as String,
+      note: row['note'] as String,
+      items: lines[id]!,
+      movements: payments[id]!,
+      fx: snapshots[id] ?? const {},
+      photos: photos[id] ?? const [],
+    );
+    entries.add(entry);
+    // Use insertion order so backdated expenses count and editing an old receipt
+    // doesn't displace the last payment. Each book shares the first payment.
+    if (entry.type == CategoryType.expense) {
+      final sequence = row['sequence'] as int;
+      for (final item in entry.items) {
+        final previous = lastPayments[item.ledger];
+        if (previous == null || previous.sequence < sequence) {
+          lastPayments[item.ledger] = (
+            sequence: sequence,
+            account: entry.movements.first.accountId,
+          );
+        }
+      }
+    }
+  }
+  final valuations = [
+    for (final r in await db.query('asset_valuation', orderBy: 'occurred DESC'))
+      Valuation(
+        r['id'] as String,
+        r['account'] as String,
+        _time(r),
+        r['value'] as int,
+        offset: r['offset_minutes'] as int,
+        note: r['note'] as String,
+        version: r['version'] as int,
+      ),
+  ];
+  return Journal(
+    base: profile['base'] as String,
+    accounts: accounts,
+    books: books.values.toList(),
+    fixedAccounts: fixedAccounts,
+    templates: await readTemplates(db, books, categories),
+    lastPayments: lastPayments.map(
+      (book, last) => MapEntry(book, last.account),
+    ),
+    entries: entries,
+    valuations: valuations,
+    quotes: (await db.query(
+      'exchange_rate',
+      orderBy: 'day DESC, manual DESC',
+    )).map(_quote).toList(),
+  );
+}
