@@ -72,7 +72,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: moneyTheme(),
-        home: MoneyHome(store, autoRefresh: false),
+        home: MoneyHome(store, autoRefresh: false, autoBackup: false),
       ),
     );
     await tester.pumpAndSettle();

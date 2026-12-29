@@ -10,8 +10,9 @@ import 'ui/features/home/home.dart';
 void main() => runApp(const MyApp());
 
 class MyApp extends StatelessWidget {
-  const MyApp({super.key, this.store});
+  const MyApp({super.key, this.store, this.autoBackup = true});
   final MoneyRepository? store;
+  final bool autoBackup;
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: kDebugMode ? 'WMM Debug' : 'Where My Money',
@@ -19,7 +20,9 @@ class MyApp extends StatelessWidget {
     theme: moneyTheme(reducedMotion: MediaQuery.disableAnimationsOf(context)),
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
     supportedLocales: const [Locale('zh', 'CN')],
-    home: store == null ? const _Startup() : MoneyHome(store!),
+    home: store == null
+        ? const _Startup()
+        : MoneyHome(store!, autoBackup: autoBackup),
   );
 }
 

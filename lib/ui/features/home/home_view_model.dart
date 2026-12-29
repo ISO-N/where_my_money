@@ -18,6 +18,7 @@ class EntryDay {
 
 class HomeViewModel extends ChangeNotifier {
   HomeViewModel(this._repository, {this.autoRefresh = true}) {
+    _restoreGeneration = _repository.restoreGeneration;
     _repository.addListener(_onJournalChanged);
     _scheduleMidnight();
     if (autoRefresh) {
@@ -41,6 +42,7 @@ class HomeViewModel extends ChangeNotifier {
   late int? _focusDay = _today.day;
   List<EntryDay>? _days;
   bool _gross = false;
+  int _restoreGeneration = 0;
   String? _accountFilter;
   List<Entry>? _entries;
   Report? _report;
@@ -177,6 +179,17 @@ class HomeViewModel extends ChangeNotifier {
   Future<void> generateSamples() => _repository.generateSamples();
 
   void _onJournalChanged() {
+    if (_restoreGeneration != _repository.restoreGeneration) {
+      _restoreGeneration = _repository.restoreGeneration;
+      _tab = HomeTab.entries;
+      _book = null;
+      _accountFilter = null;
+      _gross = false;
+      _today = DateTime.now();
+      _month = _today;
+      _focusDay = _today.day;
+      _currencyPairs.clear();
+    }
     if (autoRefresh) _refreshNewCurrencies();
     _invalidate();
   }

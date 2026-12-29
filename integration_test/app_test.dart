@@ -138,7 +138,8 @@ void main() {
         const RateSettings(provider: RateProvider.custom),
       );
       await launch(t);
-      await t.tapOn(find.byTooltip('汇率与本位币'));
+      await t.tapOn(find.byTooltip('更多'));
+      await t.tapOn(find.text('汇率与本位币'));
       await t.tapOn(find.byTooltip('添加汇率'));
       await t.fill(
         find.byKey(const ValueKey('custom-rate-base-amount')),
@@ -182,7 +183,8 @@ void main() {
       expect(store.data.rateSettings.autoUpdate, isFalse);
       expect(store.data.quote('USD')!.convert(100), 720);
       expect(tables.attempts, 0);
-      await t.tapOn(find.byTooltip('汇率与本位币'));
+      await t.tapOn(find.byTooltip('更多'));
+      await t.tapOn(find.text('汇率与本位币'));
       await t.fill(find.byKey(const ValueKey('rate-currency-search')), 'USD');
       await t.tapOn(find.byKey(const ValueKey('rate-row-USD')));
       await t.tapOn(find.text('删除该币种的自定义汇率'));
@@ -199,7 +201,8 @@ void main() {
       await store.saveQuotes([const Quote('GBP', 'CNY', '2025-01-01', '9')]);
       tables.offline = false;
       await launch(t);
-      await t.tapOn(find.byTooltip('汇率与本位币'));
+      await t.tapOn(find.byTooltip('更多'));
+      await t.tapOn(find.text('汇率与本位币'));
       await waitData(t, () => store.data.rateChecks.isNotEmpty);
       await t.tapOn(find.byTooltip('汇率设置'));
       await t.tapOn(find.text('汇率数据源'));
@@ -250,7 +253,8 @@ void main() {
         ),
       );
       await launch(t);
-      await t.tapOn(find.byTooltip('汇率与本位币'));
+      await t.tapOn(find.byTooltip('更多'));
+      await t.tapOn(find.text('汇率与本位币'));
       await t.waitForView(find.textContaining('暂时无法获取报价'));
       await t.fill(find.byKey(const ValueKey('rate-conversion-amount')), '72');
       await t.fill(find.byKey(const ValueKey('rate-currency-search')), 'USD');
@@ -324,7 +328,8 @@ void main() {
         final code = available.isEmpty ? 'GBP' : 'USD';
         final amount = store.data.quote(code)!.convert(100);
         await launch(t);
-        await t.tapOn(find.byTooltip('汇率与本位币'));
+        await t.tapOn(find.byTooltip('更多'));
+        await t.tapOn(find.text('汇率与本位币'));
         await t.fill(
           find.byKey(const ValueKey('rate-conversion-amount')),
           '100',

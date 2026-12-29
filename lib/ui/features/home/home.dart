@@ -16,15 +16,23 @@ import '../categories/category_presets.dart';
 import '../entries/entry_editor.dart';
 import '../entries/template_views.dart';
 import '../rates/rates_view.dart';
+import '../settings/settings_view.dart';
+import '../settings/backup_view.dart';
 import '../statistics/statistics_view.dart';
 import '../statistics/statistics_view_model.dart';
 import 'entry_days.dart';
 import 'home_view_model.dart';
 
 class MoneyHome extends StatefulWidget {
-  const MoneyHome(this.store, {super.key, this.autoRefresh = true});
+  const MoneyHome(
+    this.store, {
+    super.key,
+    this.autoRefresh = true,
+    this.autoBackup = true,
+  });
   final MoneyRepository store;
   final bool autoRefresh;
+  final bool autoBackup;
   @override
   State<MoneyHome> createState() => _MoneyHomeState();
 }
@@ -41,10 +49,14 @@ class _MoneyHomeState extends State<MoneyHome> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    store.setBackupForeground(widget.autoBackup);
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    store.setBackupForeground(
+      widget.autoBackup && state == AppLifecycleState.resumed,
+    );
     if (state == AppLifecycleState.resumed) {
       model.updateToday();
       unawaited(model.refreshIfNeeded());
@@ -54,6 +66,7 @@ class _MoneyHomeState extends State<MoneyHome> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    store.setBackupForeground(false);
     accounts.dispose();
     statistics.dispose();
     model.dispose();
@@ -292,12 +305,30 @@ class _MoneyHomeState extends State<MoneyHome> with WidgetsBindingObserver {
                 icon: const Icon(Icons.add_rounded),
                 onPressed: () => createAccount(context, store),
               ),
-            ] else
-              IconButton(
-                tooltip: '汇率与本位币',
-                icon: const Icon(Icons.currency_exchange_rounded, size: 23),
-                onPressed: showRates,
-              ),
+            ],
+            PopupMenuButton<String>(
+              tooltip: '更多',
+              icon: const Icon(Icons.more_horiz_rounded),
+              onSelected: (value) {
+                if (value == 'rates') {
+                  showRates();
+                  return;
+                }
+                Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (_) => value == 'backup'
+                        ? BackupView(store)
+                        : SettingsView(money: store),
+                  ),
+                );
+              },
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 'backup', child: Text('备份与恢复')),
+                PopupMenuItem(value: 'rates', child: Text('汇率与本位币')),
+                PopupMenuItem(value: 'settings', child: Text('设置')),
+              ],
+            ),
           ],
         ),
         body: ReadingArea(maxWidth: empty ? 880 : 760, child: _body()),
