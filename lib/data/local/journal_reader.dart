@@ -5,6 +5,7 @@ import '../../domain/journal.dart';
 import '../../domain/presets.dart';
 import '../../domain/rates.dart';
 import '../../domain/receipt.dart';
+import '../../domain/refund.dart';
 import 'template_store.dart';
 
 typedef RowData = Map<String, Object?>;
@@ -17,6 +18,10 @@ Quote _quote(RowData r) => Quote(
   r['day'] as String,
   r['rate'] as String,
   manual: r['manual'] == 1,
+  providerId: r['provider'] as String?,
+  numerator: r['numerator'] as String?,
+  denominator: r['denominator'] as String?,
+  fetched: r['fetched'] as int?,
 );
 
 Future<Journal> readJournal(Transaction db, String photoDirectory) async {
@@ -38,8 +43,9 @@ Future<Journal> readJournal(Transaction db, String photoDirectory) async {
   for (final row in await db.query('ledgers', orderBy: 'rowid')) {
     final book = Ledger(row['id'] as String, row['label'] as String);
     books[book.id] = book;
-    if (row['default_account'] case final String account)
+    if (row['default_account'] case final String account) {
       fixedAccounts[book] = account;
+    }
   }
   final categories = {for (final c in Category.values) c.id: c};
   for (final row in await db.query('categories')) {
@@ -78,6 +84,8 @@ Future<Journal> readJournal(Transaction db, String photoDirectory) async {
         categories[r['category']]!,
         fixedDiscount: r['fixed_discount'] as int?,
         id: r['id'] as String,
+        originalItemId: r['original_item'] as String?,
+        returnedQuantity: r['returned_quantity'] as int?,
       ),
     );
   }
@@ -100,6 +108,7 @@ Future<Journal> readJournal(Transaction db, String photoDirectory) async {
       id: id,
       type: CategoryType.values.byName(row['type'] as String),
       version: row['version'] as int,
+      refundOf: row['refund_of'] as String?,
       time: _time(row),
       offset: row['offset_minutes'] as int,
       code: row['currency'] as String,
@@ -114,7 +123,7 @@ Future<Journal> readJournal(Transaction db, String photoDirectory) async {
     entries.add(entry);
     // Use insertion order so backdated expenses count and editing an old receipt
     // doesn't displace the last payment. Each book shares the first payment.
-    if (entry.type == CategoryType.expense) {
+    if (entry.type == CategoryType.expense && !entry.isRefund) {
       final sequence = row['sequence'] as int;
       for (final item in entry.items) {
         final previous = lastPayments[item.ledger];
@@ -139,8 +148,24 @@ Future<Journal> readJournal(Transaction db, String photoDirectory) async {
         version: r['version'] as int,
       ),
   ];
-  return Journal(
+  final journal = Journal(
     base: profile['base'] as String,
+    rateSettings: RateSettings(
+      provider:
+          RateProvider.byId(profile['rate_provider'] as String) ??
+          (throw const FormatException('汇率数据源设置无效')),
+      autoUpdate: profile['rate_auto_update'] == 1,
+      cacheSeconds: profile['rate_cache_seconds'] as int,
+    ),
+    rateChecks: [
+      for (final row in await db.query('rate_refresh'))
+        RateCheck(
+          row['provider'] as String,
+          DateTime.fromMillisecondsSinceEpoch(row['checked'] as int),
+          row['day'] as String,
+          complete: row['complete'] == 1,
+        ),
+    ],
     accounts: accounts,
     books: books.values.toList(),
     fixedAccounts: fixedAccounts,
@@ -155,4 +180,11 @@ Future<Journal> readJournal(Transaction db, String photoDirectory) async {
       orderBy: 'day DESC, manual DESC',
     )).map(_quote).toList(),
   );
+  if (!journal.rateSettings.valid || journal.quotes.any((q) => !q.valid)) {
+    throw const FormatException('本地汇率或缓存设置无效');
+  }
+  for (final entry in entries.where((e) => e.isRefund)) {
+    journal.validateEntrySave(entry);
+  }
+  return journal;
 }
