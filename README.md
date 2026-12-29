@@ -22,9 +22,10 @@ Where My Money 是一款使用 Flutter 构建的个人记账应用，以 Android
 
 - **共享账户与多账本**：按银行、支付平台等分组管理资产和负债账户，每个账户可独立设置币种、类型、图标和期初余额；同一笔交易可拆分归属日常生活、旅行、工作等多个账本。
 - **完整小票与优惠分摊**：记录商品名称、数量、单价、分类和归属账本；输入实付金额后按原价比例分摊优惠，支持指定单项优惠、排除商品和最小货币单位余数分配。
+- **按商品退款**：从原小票选择商品，记录部分或分次退货数量及实际退款，支持仅退差价。原付款与优惠保留，退款到账后冲减对应账本和分类的支出，并可查看、编辑或删除关联退款。
 - **收入与多账户收付**：工资等收入支持多个加项与扣项，并可在净收入、毛收入口径间切换；支持多账户共同付款、跨币种转账及账户原币流水对账。
 - **交易模板**：把常用账户、分类、备注、待填金额或待填明细保存为模板，在任意账本复用或另存。
-- **汇率与本位币**：支持联网刷新、手工报价和历史汇率缓存；每笔外币交易保存当时的汇率快照，当前资产使用最近可用报价，缺汇率时仍可保存原币记录。
+- **汇率与本位币**：支持金额换算、搜索币种、切换换算基准和复制结果；提供 Frankfurter、20 个央行来源与离线自定义汇率，支持自动更新和缓存设置。每笔外币交易保留汇率快照，缺汇率时仍可保存原币记录。详见[汇率业务语义](docs/exchange-rates.md)。
 - **资产估值**：为投资和固定资产账户记录历史估值，查看当前推算价值、累计净投入和累计增减值，并纳入资产趋势。
 - **内置统计**：按分类、账户、币种、账本和时段分析收支，支持环形图、条形图、趋势图和资产趋势；图表与排行可下钻到相关交易。
 - **移动端体验**：简体中文界面，适配窄屏、横屏、大字号和软键盘，遵循系统“移除动画”设置，并保留焦点与滚动位置。
@@ -77,7 +78,9 @@ flutter build apk --debug --target-platform android-arm64 --target=integration_t
 flutter drive -d DEVICE_ID --driver=test_driver/integration_test.dart --target=integration_test/app_test.dart --use-application-binary=build/app/outputs/flutter-apk/app-debug.apk
 ```
 
-将 `DEVICE_ID` 替换为 `flutter devices` 显示的设备标识。集成测试使用临时数据库和故意失败的汇率服务，不会写入正式账本。
+将 `DEVICE_ID` 替换为 `flutter devices` 显示的设备标识。集成测试使用临时数据库与模拟汇率服务，不会写入正式账本；构建时加 `--dart-define=WMM_LIVE_RATES=true` 可另行记录真实来源连接结果，见[汇率真机验收](docs/exchange-rate-device-acceptance.md)。
+
+退款流程的真机验收与复现方法见[商品退款真机验收](docs/refund-device-acceptance.md)。驱动会将退款截图保存到 `build/integration_screenshots/`。测试目标会占用通用的 `app-debug.apk` 路径，结束后运行 `flutter build apk --debug --no-pub` 可恢复普通 WMM Debug 安装包。
 
 ## 架构与数据
 
