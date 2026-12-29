@@ -1,0 +1,14 @@
+[
+  {
+    "Cur_Abbreviation": "USD",
+    "Cur_Scale": 1,
+    "Cur_OfficialRate": 4,
+    "Date": "2026-10-02T00:00:00"
+  },
+  {
+    "Cur_Abbreviation": "JPY",
+    "Cur_Scale": 100,
+    "Cur_OfficialRate": 2,
+    "Date": "2026-10-02T00:00:00"
+  }
+]

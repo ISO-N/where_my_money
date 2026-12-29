@@ -10,9 +10,15 @@ import 'package:where_my_money/domain/journal.dart';
 import 'package:where_my_money/domain/presets.dart';
 import 'package:where_my_money/domain/rates.dart';
 import 'package:where_my_money/domain/receipt.dart';
+import 'package:where_my_money/domain/refund.dart';
+import 'package:where_my_money/domain/statistics.dart';
 import 'package:where_my_money/main.dart';
 import 'package:where_my_money/ui/features/entries/entry_view.dart';
 import 'package:where_my_money/ui/features/entries/payment_editor.dart';
+import 'package:where_my_money/ui/features/entries/refund_editor.dart';
+import 'package:where_my_money/ui/features/rates/rates_view.dart';
+
+import '../test/fixtures/receipts.dart' show purchase, purchaseItems;
 
 class _OfflineRates implements ExchangeRateService {
   int attempts = 0;
@@ -23,19 +29,53 @@ class _OfflineRates implements ExchangeRateService {
   }
 }
 
+class _DeviceTables extends ExchangeRateTableService {
+  bool offline = true;
+  int attempts = 0;
+  @override
+  Future<RateTable> fetch(RateProvider provider) async {
+    attempts++;
+    if (offline) throw const SocketException('offline');
+    return RateTable(
+      provider: provider,
+      base: 'EUR',
+      quotes: [
+        for (final (code, rate) in [
+          ('USD', '1.2'),
+          ('CNY', '8.4'),
+          ('JPY', '180'),
+        ])
+          Quote(
+            'EUR',
+            code,
+            dayKey(DateTime.now()),
+            rate,
+            manual: false,
+            providerId: provider.id,
+          ),
+      ],
+    );
+  }
+}
+
 void main() {
-  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   late Directory dir;
   late MoneyRepository store;
   late _OfflineRates rates;
+  late _DeviceTables tables;
+  var screenshotReady = false;
   Future<MoneyRepository> open() => MoneyRepository.open(
     path: '${dir.path}/journal.db',
     exchangeRates: rates,
+    tableRates: tables,
   );
   setUp(() async {
     dir = await Directory.systemTemp.createTemp('wmm-test-');
     rates = _OfflineRates();
+    tables = _DeviceTables();
     store = await open();
+    screenshotReady = false;
   });
   tearDown(() async {
     await store.close();
@@ -54,7 +94,515 @@ void main() {
     await launch(tester);
   }
 
-  testWidgets(
+  Future<void> screenshot(
+    WidgetTester tester,
+    String name, {
+    Finder? anchor,
+  }) async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    if (anchor != null) await tester.reveal(anchor);
+    if (!screenshotReady) {
+      await binding.convertFlutterSurfaceToImage();
+      screenshotReady = true;
+    }
+    await tester.pumpAndSettle();
+    await binding.takeScreenshot(name);
+  }
+
+  void testJournal(String description, WidgetTesterCallback callback) {
+    testWidgets(description, (tester) async {
+      try {
+        await callback(tester);
+      } finally {
+        // Failed tests also need to unmount listeners before closing SQLite.
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
+      }
+    });
+  }
+
+  Future<void> waitData(WidgetTester tester, bool Function() ready) async {
+    for (var attempt = 0; attempt < 100 && !ready(); attempt++) {
+      await tester.pump(const Duration(milliseconds: 80));
+    }
+    expect(ready(), isTrue);
+    await tester.pumpAndSettle();
+  }
+
+  testJournal(
+    'create offline custom rates, change the conversion baseline, reopen and delete a currency',
+    (t) async {
+      await store.addAccount(const Account('银行卡', 'ebk:8', 100000));
+      await store.setRateSettings(
+        const RateSettings(provider: RateProvider.custom),
+      );
+      await launch(t);
+      await t.tapOn(find.byTooltip('汇率与本位币'));
+      await t.tapOn(find.byTooltip('添加汇率'));
+      await t.fill(
+        find.byKey(const ValueKey('custom-rate-base-amount')),
+        '7.2',
+      );
+      await t.fill(
+        find.byKey(const ValueKey('custom-rate-target-amount')),
+        '1',
+      );
+      await screenshot(
+        t,
+        'rates-01-custom-two-amounts',
+        anchor: find.text('保存汇率'),
+      );
+      await t.tapOn(find.text('保存汇率'));
+      await t.waitForView(find.byType(RatesView));
+      await t.fill(find.byKey(const ValueKey('rate-conversion-amount')), '7.2');
+      await t.fill(find.byKey(const ValueKey('rate-currency-search')), 'USD');
+      await t.tapOn(find.byKey(const ValueKey('rate-row-USD')));
+      await t.tapOn(find.text('设为换算基准'));
+      await screenshot(
+        t,
+        'rates-02-conversion-baseline',
+        anchor: find.byKey(const ValueKey('rate-conversion-amount')),
+      );
+      expect(
+        t
+            .widget<TextField>(
+              find.byKey(const ValueKey('rate-conversion-amount')),
+            )
+            .controller!
+            .text,
+        '1.00',
+      );
+      expect(store.data.base, 'CNY');
+      await t.tapOn(find.byTooltip('汇率设置'));
+      await t.tapOn(find.text('自动更新汇率'));
+      await waitData(t, () => !store.data.rateSettings.autoUpdate);
+      await reopen(t);
+      expect(store.data.rateSettings.provider, RateProvider.custom);
+      expect(store.data.rateSettings.autoUpdate, isFalse);
+      expect(store.data.quote('USD')!.convert(100), 720);
+      expect(tables.attempts, 0);
+      await t.tapOn(find.byTooltip('汇率与本位币'));
+      await t.fill(find.byKey(const ValueKey('rate-currency-search')), 'USD');
+      await t.tapOn(find.byKey(const ValueKey('rate-row-USD')));
+      await t.tapOn(find.text('删除该币种的自定义汇率'));
+      await t.tapOn(find.text('删除'));
+      await waitData(t, () => store.data.quote('USD') == null);
+      await screenshot(t, 'rates-03-custom-deleted');
+    },
+  );
+
+  testJournal(
+    'switch source, persist cache policy and clear only network quotes',
+    (t) async {
+      await store.addAccount(const Account('银行卡', 'ebk:8', 100000));
+      await store.saveQuotes([const Quote('GBP', 'CNY', '2025-01-01', '9')]);
+      tables.offline = false;
+      await launch(t);
+      await t.tapOn(find.byTooltip('汇率与本位币'));
+      await waitData(t, () => store.data.rateChecks.isNotEmpty);
+      await t.tapOn(find.byTooltip('汇率设置'));
+      await t.tapOn(find.text('汇率数据源'));
+      await t.fill(find.byType(TextField).last, '欧洲中央银行');
+      await t.tapOn(find.widgetWithText(ListTile, '欧洲中央银行'));
+      await waitData(
+        t,
+        () => store.data.quotes.any((q) => q.provider == RateProvider.ecb.id),
+      );
+      await t.tapOn(find.text('自动更新汇率'));
+      await waitData(t, () => !store.data.rateSettings.autoUpdate);
+      await t.tapOn(find.text('联网缓存期限'));
+      await t.tapOn(find.text('1 天'));
+      await waitData(t, () => store.data.rateSettings.cacheSeconds == 86400);
+      await screenshot(t, 'rates-04-source-and-policy');
+      await t.tapOn(find.text('清除联网缓存'));
+      await t.tapOn(find.text('清除缓存'));
+      await waitData(t, () => store.data.quotes.every((q) => q.manual));
+      await screenshot(t, 'rates-05-cleared-cache');
+      await reopen(t);
+      expect(store.data.rateSettings.provider, RateProvider.ecb);
+      expect(store.data.rateSettings.cacheSeconds, 86400);
+      expect(store.data.rateSettings.autoUpdate, isFalse);
+      expect(store.data.quote('GBP')!.convert(100), 900);
+      expect(store.data.quote('USD'), isNull);
+    },
+  );
+
+  testJournal(
+    'failed latest refresh keeps offline conversion and retry preserves original transaction FX',
+    (t) async {
+      final usd = await store.addAccount(
+        const Account('外币卡', 'ebk:8', 10000, code: 'USD'),
+      );
+      final day = dayKey(DateTime.now());
+      final old = Quote('USD', 'CNY', day, '7.2', manual: false);
+      await store.saveQuotes([old]);
+      await store.save(
+        Entry(
+          id: 'fx-original',
+          type: CategoryType.expense,
+          time: DateTime.now(),
+          code: 'USD',
+          total: 300,
+          fx: {'CNY': old},
+          movements: [Movement(usd, -300, 300)],
+          items: [const Item('测试消费', 300, 1000, Ledger.daily, Category.home)],
+        ),
+      );
+      await launch(t);
+      await t.tapOn(find.byTooltip('汇率与本位币'));
+      await t.waitForView(find.textContaining('暂时无法获取报价'));
+      await t.fill(find.byKey(const ValueKey('rate-conversion-amount')), '72');
+      await t.fill(find.byKey(const ValueKey('rate-currency-search')), 'USD');
+      await t.reveal(find.byKey(const ValueKey('rate-row-USD')));
+      expect(find.text('10.00'), findsOneWidget);
+      await screenshot(t, 'rates-06-offline-cache');
+      tables.offline = false;
+      await t.tapOn(find.text('重试'));
+      await waitData(t, () => store.data.quote('USD')!.convert(100) == 700);
+      await t.reveal(find.byKey(const ValueKey('rate-row-USD')));
+      expect(find.text('10.29'), findsOneWidget);
+      expect(Report(store.data.entries, 'CNY').expenses, 2160);
+      await screenshot(t, 'rates-07-refreshed-cache');
+      await reopen(t);
+      expect(store.data.entries.single.fx['CNY']!.rate, '7.2');
+      expect(Report(store.data.entries, 'CNY').expenses, 2160);
+    },
+  );
+
+  if (const bool.fromEnvironment('WMM_LIVE_RATES')) {
+    testJournal(
+      'record live source connectivity and preserve local conversion on the physical device',
+      (t) async {
+        await store.addAccount(const Account('银行卡', 'ebk:8', 100000));
+        await store.saveQuotes([const Quote('GBP', 'CNY', '2025-01-01', '9')]);
+        await store.close();
+        store = await MoneyRepository.open(
+          path: '${dir.path}/journal.db',
+          exchangeRates: rates,
+        );
+        final outcomes = <Map<String, Object>>[];
+        final available = <RateProvider>[];
+        for (final provider in [
+          RateProvider.frankfurter,
+          RateProvider.ecb,
+          RateProvider.hungary,
+        ]) {
+          await store.setRateSettings(
+            RateSettings(provider: provider, autoUpdate: false),
+          );
+          try {
+            final result = await store.refreshRates();
+            expect(result.count, greaterThan(10));
+            expect(store.data.quote('USD'), isNotNull);
+            available.add(provider);
+            outcomes.add({
+              'provider': provider.id,
+              'status': 'available',
+              'currencies': result.count,
+              'day': store.data.quote('USD')!.day,
+            });
+          } on Exception catch (error) {
+            expect(
+              store.data.quotes.where((q) => q.provider == provider.id),
+              isEmpty,
+            );
+            outcomes.add({
+              'provider': provider.id,
+              'status': 'unavailable',
+              'error': error.runtimeType.toString(),
+            });
+          }
+          expect(store.data.quotes.where((q) => q.manual).single.rate, '9');
+        }
+        binding.reportData ??= <String, dynamic>{};
+        binding.reportData!['live_exchange_sources'] = outcomes;
+        final selected = available.firstOrNull ?? RateProvider.custom;
+        await store.setRateSettings(
+          RateSettings(provider: selected, autoUpdate: false),
+        );
+        final code = available.isEmpty ? 'GBP' : 'USD';
+        final amount = store.data.quote(code)!.convert(100);
+        await launch(t);
+        await t.tapOn(find.byTooltip('汇率与本位币'));
+        await t.fill(
+          find.byKey(const ValueKey('rate-conversion-amount')),
+          '100',
+        );
+        await t.fill(find.byKey(const ValueKey('rate-currency-search')), code);
+        await t.reveal(find.byKey(ValueKey('rate-row-$code')));
+        await screenshot(
+          t,
+          available.isEmpty
+              ? 'rates-08-live-unavailable'
+              : 'rates-08-live-source',
+        );
+        await reopen(t);
+        expect(store.data.quote(code)!.convert(100), amount);
+      },
+    );
+  }
+
+  testJournal(
+    'refund an item, reopen the ledger, edit the actual amount and delete the refund',
+    (t) async {
+      final bank = await store.addAccount(
+        const Account('银行卡', 'ebk:8', 100000),
+      );
+      await store.save(purchase(bank, paid: 10800));
+      final original = store.data.entryById('purchase')!;
+      final milk = original.items.first.id!;
+      await launch(t);
+      await t.tapOn(find.byType(EntryTile));
+      await t.tapOn(find.byKey(const Key('start_refund')));
+      await t.tapOn(find.byKey(Key('refund_select_$milk')));
+      await t.fill(find.byKey(Key('refund_quantity_$milk')), '1');
+      expect(
+        t
+            .widget<TextField>(find.byKey(Key('refund_amount_$milk')))
+            .controller!
+            .text,
+        '11.25',
+      );
+      await screenshot(t, 'refund-01-partial-form', anchor: find.text('鲜牛奶'));
+      await t.tapOn(find.byKey(const Key('save_refund')));
+      await t.waitForView(find.byKey(const Key('start_refund')));
+      expect(find.byType(RefundEditor), findsNothing);
+      expect(find.textContaining('已退 1 · 剩余可退 1'), findsOneWidget);
+      await t.reveal(find.text('累计退款'));
+      await screenshot(t, 'refund-02-receipt-summary');
+      await reopen(t);
+      final summary = store.data.refundsFor(store.data.entryById(original.id)!);
+      expect((summary.amount, summary.net), (1125, 9675));
+      expect(
+        (summary.item(milk)!.quantity, summary.item(milk)!.remainingQuantity),
+        (1000, 1000),
+      );
+      expect(store.data.positions()[bank]!.balance, 90325);
+      expect(Report(store.data.entries, 'CNY').expenses, 9675);
+      expect(Report(store.data.entries, 'CNY').income, 0);
+      expect(store.data.entryById(original.id)!.total, 10800);
+      await t.tapOn(find.text(summary.refunds.single.label));
+      await t.tapOn(find.text('编辑'));
+      await t.fill(find.byKey(Key('refund_amount_$milk')), '10');
+      await t.tapOn(find.byKey(const Key('save_refund')));
+      await t.waitForView(find.text('退款详情'));
+      expect(
+        store.data.refundsFor(store.data.entryById(original.id)!).amount,
+        1000,
+      );
+      expect(store.data.positions()[bank]!.balance, 90200);
+      await t.tapOn(find.text('编辑'));
+      await t.tapOn(find.byTooltip('删除退款'));
+      await t.tapOn(find.text('删除'));
+      await t.waitForView(find.byType(EntryTile));
+      await reopen(t);
+      expect(store.data.entries, hasLength(1));
+      expect(store.data.refundsFor(store.data.entries.single).refunds, isEmpty);
+      expect(store.data.positions()[bank]!.balance, 89200);
+    },
+  );
+
+  testJournal(
+    'reject excess return quantity, preserve the draft and record a price-only refund',
+    (t) async {
+      final bank = await store.addAccount(
+        const Account('银行卡', 'ebk:8', 100000),
+      );
+      await store.save(purchase(bank, paid: 10800));
+      final milk = store.data.entryById('purchase')!.items.first.id!;
+      await launch(t);
+      await t.tapOn(find.byType(EntryTile));
+      await t.tapOn(find.byKey(const Key('start_refund')));
+      await t.tapOn(find.byKey(Key('refund_select_$milk')));
+      await t.fill(find.byKey(Key('refund_quantity_$milk')), '3');
+      expect(find.text('最多可退 2'), findsWidgets);
+      expect(
+        t.widget<FilledButton>(find.byKey(const Key('save_refund'))).onPressed,
+        isNull,
+      );
+      await screenshot(
+        t,
+        'refund-03-quantity-validation',
+        anchor: find.text('鲜牛奶'),
+      );
+      await t.tapOn(find.byKey(Key('refund_adjustment_$milk')));
+      expect(
+        t.widget<TextField>(find.byKey(Key('refund_quantity_$milk'))).enabled,
+        isFalse,
+      );
+      await t.fill(find.byKey(Key('refund_amount_$milk')), '3');
+      await t.tapOn(find.byType(BackButton));
+      await t.tapOn(find.text('继续编辑'));
+      expect(
+        t
+            .widget<TextField>(find.byKey(Key('refund_amount_$milk')))
+            .controller!
+            .text,
+        '3',
+      );
+      await t.tapOn(find.byKey(const Key('save_refund')));
+      await t.waitForView(find.byKey(const Key('start_refund')));
+      await reopen(t);
+      final source = store.data.entryById('purchase')!;
+      final summary = store.data.refundsFor(source);
+      expect(
+        (summary.item(milk)!.quantity, summary.item(milk)!.remainingQuantity),
+        (0, 2000),
+      );
+      expect(summary.amount, 300);
+      expect(store.data.positions()[bank]!.balance, 89500);
+      await t.tapOn(find.text('超市采购'));
+      await t.tapOn(find.text('编辑'));
+      await t.tapOn(find.byTooltip('删除交易'));
+      await t.tapOn(find.text('删除'));
+      await t.waitForView(find.text('这张小票有关联退款，请先删除退款后再删除原小票'));
+      expect(store.data.entries, hasLength(2));
+      await screenshot(t, 'refund-04-original-protection');
+    },
+  );
+
+  testJournal(
+    'refund items across ledgers to an explicitly selected account after a split payment',
+    (t) async {
+      final bank = await store.addAccount(
+        const Account('银行卡', 'ebk:8', 100000),
+      );
+      final wallet = await store.addAccount(
+        const Account('微信零钱', 'ebk:4', 5000),
+      );
+      await store.save(
+        Entry(
+          id: 'split-refund',
+          type: CategoryType.expense,
+          time: DateTime.now(),
+          title: '多账户超市采购',
+          code: 'CNY',
+          total: 10800,
+          items: purchaseItems,
+          movements: [
+            Movement(bank, -8000, 8000),
+            Movement(wallet, -2800, 2800),
+          ],
+        ),
+      );
+      final source = store.data.entryById('split-refund')!;
+      final milk = source.items.first.id!;
+      final bag = source.items[2].id!;
+      await launch(t);
+      await t.tapOn(find.byType(EntryTile));
+      await t.tapOn(find.byKey(const Key('start_refund')));
+      await t.tapOn(find.byKey(Key('refund_select_$milk')));
+      await t.fill(find.byKey(Key('refund_quantity_$milk')), '1');
+      await t.tapOn(find.byKey(Key('refund_select_$bag')));
+      expect(
+        t.widget<FilledButton>(find.byKey(const Key('save_refund'))).onPressed,
+        isNull,
+      );
+      await t.tapOn(find.byKey(const Key('refund_account')));
+      await t.tapOn(find.text('微信零钱'));
+      await screenshot(t, 'refund-05-split-account');
+      await t.tapOn(find.byKey(const Key('save_refund')));
+      await t.waitForView(find.byKey(const Key('start_refund')));
+      await reopen(t);
+      final summary = store.data.refundsFor(store.data.entryById(source.id)!);
+      expect(summary.amount, 5445);
+      expect(summary.refunds.single.movements.single.accountId, wallet);
+      expect(store.data.positions()[bank]!.balance, 92000);
+      expect(store.data.positions()[wallet]!.balance, 7645);
+      expect(
+        Report(store.data.entries, 'CNY', ledger: Ledger.daily).expenses,
+        2475,
+      );
+      expect(
+        Report(store.data.entries, 'CNY', ledger: Ledger.trip).expenses,
+        0,
+      );
+      expect(
+        Report(store.data.entries, 'CNY', ledger: Ledger.work).expenses,
+        2880,
+      );
+      final report = Report(store.data.entries, 'CNY');
+      expect(
+        ChartData.transactions(
+          store.data,
+          Metric.inflow,
+          report,
+          entries: store.data.entries,
+        ).total,
+        5445,
+      );
+      await t.tapOn(find.text('多账户超市采购'));
+      await t.reveal(find.text('累计退款'));
+      await screenshot(t, 'refund-06-cross-ledger-summary');
+    },
+  );
+
+  testJournal(
+    'refund a foreign-currency purchase using cached FX and an actual local-currency deposit',
+    (t) async {
+      final bank = await store.addAccount(
+        const Account('人民币卡', 'ebk:8', 100000),
+      );
+      final usd = await store.addAccount(
+        const Account('美元卡', 'ebk:8', 20000, code: 'USD'),
+      );
+      final today = DateTime.now();
+      final yesterday = DateTime(today.year, today.month, today.day - 1, 12);
+      final originalRate = Quote('USD', 'CNY', dayKey(yesterday), '7.20');
+      await store.saveQuotes([
+        originalRate,
+        Quote('USD', 'CNY', dayKey(DateTime.now()), '6.80'),
+      ]);
+      await store.save(
+        Entry(
+          id: 'foreign-refund',
+          type: CategoryType.expense,
+          time: yesterday,
+          title: '外币商品',
+          code: 'USD',
+          total: 10000,
+          items: const [
+            Item('旅行商品', 10000, 1000, Ledger.trip, Category.travel),
+          ],
+          movements: [Movement(usd, -10000, 10000)],
+          fx: {'CNY': originalRate},
+        ),
+      );
+      final item = store.data.entryById('foreign-refund')!.items.single.id!;
+      await launch(t);
+      if (yesterday.month == today.month && yesterday.year == today.year) {
+        await t.tapOn(find.text('昨天'));
+      } else {
+        await t.tapOn(find.byTooltip('上个月'));
+      }
+      await t.tapOn(find.byType(EntryTile));
+      await t.tapOn(find.byKey(const Key('start_refund')));
+      await t.tapOn(find.byKey(Key('refund_select_$item')));
+      await t.fill(find.byKey(Key('refund_quantity_$item')), '0.5');
+      await t.tapOn(find.byKey(const Key('refund_account')));
+      await t.tapOn(find.text('人民币卡'));
+      await t.fill(
+        find.byKey(ValueKey<(String, String?)>(('refund_actual', bank))),
+        '340.00',
+      );
+      await screenshot(t, 'refund-07-foreign-actual-deposit');
+      await t.tapOn(find.byKey(const Key('save_refund')));
+      await t.waitForView(find.byKey(const Key('start_refund')));
+      await reopen(t);
+      final source = store.data.entryById('foreign-refund')!;
+      final refund = store.data.refundsFor(source).refunds.single;
+      expect((refund.total, refund.movements.single.amount), (5000, 34000));
+      expect(refund.items.single.returnedQuantity, 500);
+      expect(refund.fx['CNY']!.rate, '6.80');
+      expect(source.fx['CNY']!.rate, '7.20');
+      expect(store.data.positions()[bank]!.balance, 134000);
+      expect(store.data.positions()[usd]!.balance, 10000);
+      expect(Report([source, refund], 'CNY').expenses, 38000);
+    },
+  );
+
+  testJournal(
     'create a flexible template, use it in another book, edit and delete it',
     (t) async {
       await store.addAccount(const Account('银行卡', 'ebk:8', 100000));
@@ -105,7 +653,7 @@ void main() {
     },
   );
 
-  testWidgets(
+  testJournal(
     'save a transaction and template together and reuse without double posting',
     (t) async {
       await store.addAccount(const Account('现金', 'ebk:1', 10000));
@@ -134,7 +682,7 @@ void main() {
     },
   );
 
-  testWidgets(
+  testJournal(
     'turn a payslip into a template, fill in the tax and post a new payslip',
     (t) async {
       final bank = await store.addAccount(const Account('工资卡', 'ebk:8', 0));
@@ -184,7 +732,7 @@ void main() {
     },
   );
 
-  testWidgets('seed a debug ledger from the empty home page and reopen it', (
+  testJournal('seed a debug ledger from the empty home page and reopen it', (
     t,
   ) async {
     await launch(t);
@@ -255,7 +803,7 @@ void main() {
     expect(find.textContaining('收入按应发计算'), findsOneWidget);
   });
 
-  testWidgets(
+  testJournal(
     'keep one draft between quick entry and the form, then record income from an account',
     (t) async {
       final bank = await store.addAccount(
@@ -306,7 +854,7 @@ void main() {
     },
   );
 
-  testWidgets(
+  testJournal(
     'calculate offline, pin a book account and return to the last payment',
     (t) async {
       final bank = await store.addAccount(
@@ -352,7 +900,7 @@ void main() {
     },
   );
 
-  testWidgets(
+  testJournal(
     'create an account, split a purchase, reopen, edit and delete it',
     (t) async {
       await launch(t);
@@ -413,7 +961,7 @@ void main() {
     },
   );
 
-  testWidgets('record a transfer and a valuation without creating income', (
+  testJournal('record a transfer and a valuation without creating income', (
     t,
   ) async {
     final bank = await store.addAccount(const Account('银行卡', 'ebk:8', 2000000));
@@ -438,7 +986,7 @@ void main() {
     expect(find.text('¥ 20,500.00'), findsWidgets);
   });
 
-  testWidgets(
+  testJournal(
     'a cross-currency transfer requires its actual receipt before saving',
     (t) async {
       final bank = await store.addAccount(
@@ -472,7 +1020,7 @@ void main() {
     },
   );
 
-  testWidgets(
+  testJournal(
     'save without a quote, fill it manually and retain historical FX',
     (t) async {
       final usd = await store.addAccount(

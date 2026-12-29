@@ -1,0 +1,16 @@
+<ExchangeRatesResponseCollectioDTO xmlns:i="http://www.w3.org/2001/XMLSchema-instance" xmlns="http://schemas.datacontract.org/2004/07/BOI.Core.Models.HotData">
+  <ExchangeRates>
+    <ExchangeRateResponseDTO>
+      <CurrentExchangeRate>3.733</CurrentExchangeRate>
+      <Key>USD</Key>
+      <LastUpdate>2024-11-11T13:26:05.6590204Z</LastUpdate>
+      <Unit>1</Unit>
+    </ExchangeRateResponseDTO>
+    <ExchangeRateResponseDTO>
+      <CurrentExchangeRate>2.4287</CurrentExchangeRate>
+      <Key>JPY</Key>
+      <LastUpdate>2024-11-11T13:26:05.6590204Z</LastUpdate>
+      <Unit>100</Unit>
+    </ExchangeRateResponseDTO>
+  </ExchangeRates>
+</ExchangeRatesResponseCollectioDTO>

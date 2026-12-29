@@ -1,0 +1,163 @@
+[
+  {
+    "provider": "bank_of_canada",
+    "base": "CAD",
+    "expected": {
+      "USD": "0.7958615200955034",
+      "CNY": "5.2273915316257185",
+      "VND": "17857.14285714286"
+    }
+  },
+  {
+    "provider": "bank_of_israel",
+    "base": "ILS",
+    "expected": {
+      "USD": "0.2678810608090008",
+      "JPY": "41.17429077284144"
+    }
+  },
+  {
+    "provider": "bank_of_italy",
+    "base": "EUR",
+    "expected": {
+      "USD": "1.25",
+      "JPY": "160"
+    }
+  },
+  {
+    "provider": "bank_of_russia",
+    "base": "RUB",
+    "expected": {
+      "USD": "0.010000290008410243",
+      "CNY": "0.07246796915763232"
+    }
+  },
+  {
+    "provider": "central_bank_of_argentina",
+    "base": "ARS",
+    "expected": {
+      "USD": "0.0006720430107526882",
+      "EUR": "0.0005884789936538425"
+    }
+  },
+  {
+    "provider": "central_bank_of_hungary",
+    "base": "HUF",
+    "expected": {
+      "JPY": "0.4041057140547967",
+      "USD": "0.002600915522263837"
+    }
+  },
+  {
+    "provider": "central_bank_of_malaysia",
+    "base": "MYR",
+    "expected": {
+      "USD": "0.24509803921568626",
+      "JPY": "38.5713183676618"
+    }
+  },
+  {
+    "provider": "central_bank_of_myanmar",
+    "base": "MMK",
+    "expected": {
+      "JPY": "0.07420599584446423",
+      "USD": "0.0004761904761904762"
+    }
+  },
+  {
+    "provider": "central_bank_of_uzbekistan",
+    "base": "UZS",
+    "expected": {
+      "USD": "0.00007812420655102722",
+      "VND": "1.9841269841269842"
+    }
+  },
+  {
+    "provider": "czech_national_bank",
+    "base": "CZK",
+    "expected": {
+      "USD": "0.04503287399801856",
+      "CNY": "0.2959455460195324"
+    }
+  },
+  {
+    "provider": "danmarks_national_bank",
+    "base": "DKK",
+    "expected": {
+      "USD": "0.1412070377587619",
+      "CNY": "1.022390348635109"
+    }
+  },
+  {
+    "provider": "euro_central_bank",
+    "base": "EUR",
+    "expected": {
+      "USD": "1.1746",
+      "CNY": "7.7195"
+    }
+  },
+  {
+    "provider": "national_bank_of_belarus",
+    "base": "BYN",
+    "expected": {
+      "USD": "0.25",
+      "JPY": "50"
+    }
+  },
+  {
+    "provider": "national_bank_of_georgia",
+    "base": "GEL",
+    "expected": {
+      "JPY": "56.853715390300756",
+      "USD": "0.366152832192157"
+    }
+  },
+  {
+    "provider": "national_bank_of_kazakhstan",
+    "base": "KZT",
+    "expected": {
+      "USD": "0.0022197558268590455",
+      "VND": "555.5555555555555"
+    }
+  },
+  {
+    "provider": "national_bank_of_poland",
+    "base": "PLN",
+    "expected": {
+      "USD": "0.2504884524823406",
+      "CNY": "1.8034265103697025"
+    }
+  },
+  {
+    "provider": "national_bank_of_romania",
+    "base": "RON",
+    "expected": {
+      "JPY": "33.000033000033",
+      "USD": "0.21250823469409438"
+    }
+  },
+  {
+    "provider": "national_bank_of_ukraine",
+    "base": "UAH",
+    "expected": {
+      "USD": "0.02415721515623679",
+      "JPY": "3.4399724802201583"
+    }
+  },
+  {
+    "provider": "norges_bank",
+    "base": "NOK",
+    "expected": {
+      "JPY": "14.049087511766112",
+      "USD": "0.09046089827671988"
+    }
+  },
+  {
+    "provider": "swiss_national_bank",
+    "base": "CHF",
+    "expected": {
+      "EUR": "1.0663254425250588",
+      "JPY": "174.6114894360049"
+    }
+  }
+]

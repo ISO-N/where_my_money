@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ArrayOfExchangeRatesTable xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <ExchangeRatesTable>
+    <EffectiveDate>2024-02-28</EffectiveDate>
+    <Rates>
+      <Rate>
+        <Code>USD</Code>
+        <Mid>3.9922</Mid>
+      </Rate>
+      <Rate>
+        <Code>CNY</Code>
+        <Mid>0.5545</Mid>
+      </Rate>
+    </Rates>
+  </ExchangeRatesTable>
+</ArrayOfExchangeRatesTable>

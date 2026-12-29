@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<ValCurs Date="16.11.2024">
+  <Valute>
+    <CharCode>USD</CharCode>
+    <VunitRate>99,9971</VunitRate>
+  </Valute>
+  <Valute>
+    <CharCode>CNY</CharCode>
+    <VunitRate>13,7992</VunitRate>
+  </Valute>
+</ValCurs>

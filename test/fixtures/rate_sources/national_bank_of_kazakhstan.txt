@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+	<rss version="2.0">
+	<channel>
+   	<item>
+   		<title>USD</title>
+			<pubDate>28.04.2026</pubDate>
+   		<description>450.50</description>
+   		<quant>1</quant>
+		</item>
+		<item>
+   		<title>VND</title>
+			<pubDate>28.04.2026</pubDate>
+   		<description>0.018</description>
+   		<quant>10</quant>
+		</item>
+	</channel>
+</rss>

@@ -1,0 +1,4 @@
+01 Apr 2021 #64
+Country|Currency|Amount|Code|Rate
+China|renminbi|1|CNY|3.379
+USA|dollar|1|USD|22.206
