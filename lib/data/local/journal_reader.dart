@@ -50,16 +50,23 @@ Future<Journal> readJournal(Transaction db, String photoDirectory) async {
   final categories = {for (final c in Category.values) c.id: c};
   for (final row in await db.query('categories')) {
     final id = row['id'] as String;
-    categories.putIfAbsent(
-      id,
-      () => Category(
-        row['parent'] as String,
-        row['label'] as String,
-        row['icon'] as int,
-        kind: LineKind.values.byName(row['kind'] as String),
-        color: row['color'] as int,
-        presetKey: id,
-      ),
+    final preset = categories[id];
+    if (preset != null &&
+        preset.parent == row['parent'] &&
+        preset.label == row['label'] &&
+        preset.iconId == row['icon'] &&
+        preset.color == row['color'] &&
+        preset.kind.name == row['kind']) {
+      continue;
+    }
+    categories[id] = Category(
+      row['parent'] as String,
+      row['label'] as String,
+      row['icon'] as int,
+      kind: LineKind.values.byName(row['kind'] as String),
+      color: row['color'] as int,
+      parentIconId: preset?.parentIconId,
+      presetKey: id,
     );
   }
   final payments = <String, List<Movement>>{};

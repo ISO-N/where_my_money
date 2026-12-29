@@ -1,8 +1,12 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/foundation.dart' show ChangeNotifier, kDebugMode;
 import 'package:sqflite/sqflite.dart' show DatabaseFactory;
 import 'package:uuid/uuid.dart';
 
 import '../../domain/account.dart';
+import '../../domain/backup.dart';
 import '../../domain/entry_template.dart';
 import '../../domain/journal.dart';
 import '../../domain/presets.dart';
@@ -10,8 +14,14 @@ import '../../domain/rates.dart';
 import '../../domain/receipt.dart';
 import '../../domain/refund.dart';
 import '../debug/sample_data.dart';
+import '../local/backup_merge.dart';
+import '../local/backup_snapshot.dart';
+import '../local/backup_store.dart';
 import '../local/money_database.dart';
+import '../services/backup_archive.dart';
 import '../services/exchange_rate_service.dart';
+
+part 'money_repository_backup.dart';
 
 String newId() => const Uuid().v4();
 
@@ -32,21 +42,36 @@ class MoneyRepository extends ChangeNotifier {
   var _rateEpoch = 0;
   List<Quote> _sessionQuotes = [];
   Future<void> _pending = Future.value();
+  late final _backupStore = BackupStore(Directory('${_local.path}.backups'));
+  final _backupJobs = <Future<void>>{};
+  Future<void>? _automaticBackup;
+  bool _backupForeground = false;
+  DateTime Function() _backupClock = DateTime.now;
+  int _restoreGeneration = 0;
+  void _publishRestore(Journal snapshot) {
+    _data = snapshot;
+    _restoreGeneration++;
+    if (!_closed) notifyListeners();
+  }
 
   static Future<MoneyRepository> open({
     DatabaseFactory? factory,
     String? path,
     ExchangeRateService exchangeRates = const ExchangeRateService(),
     ExchangeRateTableService tableRates = const ExchangeRateTableService(),
+    DateTime Function()? backupClock,
   }) async {
     final local = await MoneyDatabase.open(factory: factory, path: path);
     try {
-      return MoneyRepository._(
+      final repository = MoneyRepository._(
         local,
         exchangeRates,
         tableRates,
         await local.load(),
       );
+      await repository._backupStore.cleanTemporaryFiles();
+      repository._backupClock = backupClock ?? DateTime.now;
+      return repository;
     } catch (_) {
       await local.close();
       rethrow;
@@ -56,7 +81,9 @@ class MoneyRepository extends ChangeNotifier {
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
+    await Future.wait(_backupJobs.toList());
     await _pending;
+    await _backupStore.close();
     await _local.close();
     dispose();
   }
@@ -70,6 +97,7 @@ class MoneyRepository extends ChangeNotifier {
           ? snapshot
           : snapshot.withSessionQuotes(_sessionQuotes);
       if (!_closed) notifyListeners();
+      _scheduleBackupCheck();
     });
     // The original future carries the error to the caller. Keep the queue usable.
     _pending = result.catchError((Object _) {});

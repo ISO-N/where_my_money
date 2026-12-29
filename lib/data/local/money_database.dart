@@ -6,13 +6,17 @@ import 'package:uuid/uuid.dart';
 import '../../domain/account.dart';
 import '../../domain/entry_template.dart';
 import '../../domain/journal.dart';
+import '../../domain/presets.dart';
 import '../../domain/rates.dart';
 import '../../domain/receipt.dart';
 import '../../domain/refund.dart';
 import '../debug/sample_data.dart';
+import 'backup_snapshot.dart';
 import 'journal_reader.dart';
 import 'schema.dart';
 import 'template_store.dart';
+
+part 'money_database_backup.dart';
 
 String _newId() => const Uuid().v4();
 
@@ -109,17 +113,24 @@ Future<void> _mark(
 const _conflict = FormatException('这条记录已更改，请重新打开后再试');
 
 class MoneyDatabase {
-  MoneyDatabase._(this._db, this._photos);
-  final Database _db;
+  MoneyDatabase._(Database database, this._photos, this._factory)
+    : _db = database,
+      path = database.path;
+  Database _db;
   final Directory _photos;
+  final DatabaseFactory _factory;
+  final String path;
 
   static Future<MoneyDatabase> open({
     DatabaseFactory? factory,
     String? path,
   }) async {
     final driver = factory ?? databaseFactory;
+    final actualPath =
+        path ?? '${await driver.getDatabasesPath()}/where_my_money.db';
+    await recoverMoneyRestore(actualPath);
     final database = await driver.openDatabase(
-      path ?? '${await driver.getDatabasesPath()}/where_my_money.db',
+      actualPath,
       options: OpenDatabaseOptions(
         version: 5,
         onConfigure: (db) => db.execute('PRAGMA foreign_keys=ON'),
@@ -128,7 +139,7 @@ class MoneyDatabase {
       ),
     );
     final photos = Directory('${database.path}.photos');
-    return MoneyDatabase._(database, photos);
+    return MoneyDatabase._(database, photos, driver);
   }
 
   Future<Journal> load() async {
