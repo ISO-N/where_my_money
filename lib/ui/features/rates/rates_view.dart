@@ -1,14 +1,393 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/repositories/money_repository.dart';
 import '../../../domain/presets.dart';
 import '../../../domain/rates.dart';
+import '../../../domain/receipt.dart';
+import '../../core/choice_sheet.dart';
 import '../../core/currency_picker.dart';
 import '../../core/motion.dart';
-import '../../core/receipt_view.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
+import 'custom_rate_editor.dart';
+import 'rate_settings_view.dart';
 import 'rates_view_model.dart';
+
+class RatesView extends StatefulWidget {
+  const RatesView(this.repository, {super.key});
+  final MoneyRepository repository;
+  @override
+  State<RatesView> createState() => _RatesViewState();
+}
+
+class _RatesViewState extends State<RatesView> {
+  late final model = RatesViewModel(widget.repository);
+  final amount = TextEditingController(text: '1');
+  final search = TextEditingController();
+  bool changingBase = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(model.load());
+  }
+
+  @override
+  void dispose() {
+    amount.dispose();
+    search.dispose();
+    model.dispose();
+    super.dispose();
+  }
+
+  Future<void> changeBase() async {
+    if (changingBase) return;
+    final selected = await pickCurrency(context, model.base);
+    if (selected == null || selected == model.base || !mounted) return;
+    setState(() => changingBase = true);
+    try {
+      await model.changeBase(selected);
+    } on Exception catch (error) {
+      if (mounted) {
+        message(
+          context,
+          error is FormatException ? error.message : '切换本位币失败，请重试',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => changingBase = false);
+    }
+  }
+
+  Future<void> rowActions(String code) async {
+    final convertible = model.converted(code) != null;
+    final action = await showChoices<String>(
+      context,
+      title: '${currencies[code]!.label} · $code',
+      options: [
+        if (convertible)
+          const SheetOption(
+            'baseline',
+            '设为换算基准',
+            icon: Icons.swap_vert_rounded,
+          ),
+        if (convertible)
+          const SheetOption('copy', '复制换算金额', icon: Icons.copy_rounded),
+        const SheetOption('edit', '自定义汇率', icon: Icons.edit_outlined),
+        if (model.settings.provider == RateProvider.custom &&
+            code != model.base &&
+            model.history.any((q) => q.from == code || q.to == code))
+          const SheetOption(
+            'delete',
+            '删除该币种的自定义汇率',
+            icon: Icons.delete_outline_rounded,
+            color: danger,
+          ),
+      ],
+    );
+    if (!mounted) return;
+    switch (action) {
+      case 'baseline':
+        model.setAsBaseline(code);
+      case 'copy':
+        final value = model.converted(code);
+        if (value != null) {
+          await Clipboard.setData(
+            ClipboardData(text: formatAmount(value, code)),
+          );
+          if (mounted) message(context, '换算金额已复制');
+        }
+      case 'edit':
+        await editCustomRate(context, widget.repository, currency: code);
+      case 'delete':
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: Text('删除 $code 自定义汇率？'),
+            content: const Text('该币种的手工报价将被删除，已保存交易仍保留原汇率。'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('取消'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('删除'),
+              ),
+            ],
+          ),
+        );
+        if (confirmed == true) {
+          try {
+            await model.deleteCurrency(code);
+          } on Exception catch (error) {
+            if (mounted) {
+              message(
+                context,
+                error is FormatException ? error.message : '删除失败，请重试',
+              );
+            }
+          }
+        }
+      case null:
+        break;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: model,
+    builder: (context, _) {
+      if (amount.text != model.amount) {
+        amount.value = TextEditingValue(
+          text: model.amount,
+          selection: TextSelection.collapsed(offset: model.amount.length),
+        );
+      }
+      final codes = model.currenciesShown;
+      return Scaffold(
+        appBar: AppBar(
+          title: const Text('汇率与本位币'),
+          actions: [
+            IconButton(
+              tooltip: '添加汇率',
+              icon: const Icon(Icons.add_rounded),
+              onPressed: () => editCustomRate(context, widget.repository),
+            ),
+            IconButton(
+              tooltip: '汇率设置',
+              icon: const Icon(Icons.settings_outlined),
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                  builder: (_) => RateSettingsView(model: model),
+                ),
+              ),
+            ),
+            IconButton(
+              tooltip: '刷新报价',
+              icon: const Icon(Icons.refresh_rounded),
+              onPressed: model.loading || !model.canRefresh
+                  ? null
+                  : model.refresh,
+            ),
+          ],
+        ),
+        body: RefreshIndicator(
+          onRefresh: model.refresh,
+          child: ListView.builder(
+            key: const PageStorageKey('exchange-rates'),
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            itemCount: codes.length + 2,
+            itemBuilder: (context, index) {
+              if (index == 0) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ChoiceField(
+                      label: '报表本位币',
+                      value: '${currencies[model.base]!.label} · ${model.base}',
+                      icon: Icons.currency_exchange_rounded,
+                      onTap: changeBase,
+                    ),
+                    if (changingBase) const LinearProgressIndicator(),
+                    const SizedBox(height: 12),
+                    const Text('本位币用于资产与报表折算。已保存交易保留当时的汇率快照。', style: small),
+                    const SizedBox(height: 20),
+                    const Text('金额换算', style: sheetTitle),
+                    const SizedBox(height: 12),
+                    ChoiceField(
+                      label: '换算基准',
+                      value:
+                          '${currencies[model.currency]!.label} · ${model.currency}',
+                      onTap: () async {
+                        final code = await pickCurrency(
+                          context,
+                          model.currency,
+                        );
+                        if (code != null) model.selectCurrency(code);
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      key: const ValueKey('rate-conversion-amount'),
+                      controller: amount,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                        signed: true,
+                      ),
+                      onChanged: model.setAmount,
+                      decoration: InputDecoration(
+                        labelText: '换算金额',
+                        suffixText: model.currency,
+                        errorText: model.amountError,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      key: const ValueKey('rate-currency-search'),
+                      controller: search,
+                      onChanged: model.setSearch,
+                      textInputAction: TextInputAction.search,
+                      decoration: InputDecoration(
+                        hintText: '搜索币种或代码',
+                        prefixIcon: const Icon(Icons.search_rounded),
+                        suffixIcon: search.text.isEmpty
+                            ? null
+                            : IconButton(
+                                tooltip: '清除搜索',
+                                icon: const Icon(Icons.clear_rounded),
+                                onPressed: () {
+                                  search.clear();
+                                  model.setSearch('');
+                                },
+                              ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    if (model.loading) ...[
+                      const LinearProgressIndicator(),
+                      const SizedBox(height: 8),
+                      const Text('正在获取报价，本地换算仍可使用', style: small),
+                      const SizedBox(height: 12),
+                    ],
+                    if (model.error != null)
+                      Paper(
+                        inset: const EdgeInsets.all(14),
+                        children: [
+                          Text(
+                            model.error!,
+                            style: const TextStyle(color: caution),
+                          ),
+                          TextButton.icon(
+                            onPressed: model.loading ? null : model.refresh,
+                            icon: const Icon(Icons.refresh_rounded),
+                            label: const Text('重试'),
+                          ),
+                        ],
+                      ),
+                    if (model.notice != null)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: Semantics(
+                          liveRegion: true,
+                          child: Text(model.notice!, style: small),
+                        ),
+                      ),
+                    Text('数据来源：${model.settings.provider.label}', style: small),
+                    if (model.publishedDay != null)
+                      Text('报价日期：${model.publishedDay!}', style: small),
+                    if (model.lastChecked case final checked?)
+                      Text(
+                        '最近检查：${dayKey(checked)} ${checked.hour.toString().padLeft(2, '0')}:${checked.minute.toString().padLeft(2, '0')}',
+                        style: small,
+                      ),
+                    if (model.available.length <= 1)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 12),
+                        child: Text('暂无可用汇率，可添加自定义汇率或联网刷新。', style: small),
+                      ),
+                    if (codes.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.all(20),
+                        child: Text('未找到匹配币种', style: small),
+                      ),
+                    const SizedBox(height: 12),
+                  ],
+                );
+              }
+              if (index == codes.length + 1) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const SizedBox(height: 12),
+                    FilledButton.icon(
+                      onPressed: () =>
+                          editCustomRate(context, widget.repository),
+                      icon: const Icon(Icons.add_rounded),
+                      label: const Text('自定义汇率'),
+                    ),
+                    const SizedBox(height: 8),
+                    OutlinedButton.icon(
+                      onPressed: () => editRate(
+                        context,
+                        widget.repository,
+                        widget.repository.data.foreignCodes.firstOrNull ??
+                            (model.base == 'USD' ? 'EUR' : 'USD'),
+                        DateTime.now(),
+                        transaction: false,
+                      ),
+                      icon: const Icon(Icons.history_rounded),
+                      label: const Text('补录报价'),
+                    ),
+                    if (model.history.isNotEmpty)
+                      ExpansionTile(
+                        key: const PageStorageKey('manual-rate-history'),
+                        tilePadding: EdgeInsets.zero,
+                        title: const Text('手工报价历史', style: strong),
+                        children: [
+                          for (final q in model.history)
+                            LedgerRow(
+                              title: '${q.from} → ${q.to}',
+                              subtitle: q.day,
+                              value: q.rate,
+                              detail: '手动',
+                              onTap: () => editRate(
+                                context,
+                                widget.repository,
+                                q.from,
+                                DateTime.parse(q.day),
+                                existing: q,
+                                transaction: false,
+                              ),
+                            ),
+                        ],
+                      ),
+                    const SizedBox(height: 12),
+                    const Text(
+                      '点按币种可设为换算基准或复制金额。手工报价在同日优先；找不到报价时显示缺失。',
+                      style: small,
+                    ),
+                  ],
+                );
+              }
+              final code = codes[index - 1], q = model.quote(code);
+              final value = model.converted(code),
+                  error = model.conversionError(code);
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Paper(
+                  children: [
+                    LedgerRow(
+                      key: ValueKey('rate-row-$code'),
+                      title: currencies[code]!.label,
+                      subtitle: code + (code == model.base ? ' · 报表本位币' : ''),
+                      value: value == null ? '—' : formatAmount(value, code),
+                      detail:
+                          error ??
+                          (code == model.currency
+                              ? '换算基准'
+                              : value == 0
+                              ? '零金额'
+                              : ('${q!.source} · ${q.day}')),
+                      valueColor: error == null ? ink : caution,
+                      onTap: () => rowActions(code),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+      );
+    },
+  );
+}
 
 Future<Quote?> editRate(
   BuildContext context,
@@ -97,6 +476,25 @@ class _RateFormState extends State<_RateForm> {
                     ),
                   ),
                   const CloseButton(),
+                  if (!widget.transaction && widget.existing?.manual == true)
+                    IconButton(
+                      tooltip: '删除手工报价',
+                      icon: const Icon(Icons.delete_outline_rounded),
+                      onPressed: loading
+                          ? null
+                          : () async {
+                              if (!await confirmDelete(context, '这条手工报价') ||
+                                  !context.mounted) {
+                                return;
+                              }
+                              final ok = await tryWrite(
+                                context,
+                                () =>
+                                    widget.store.deleteQuote(widget.existing!),
+                              );
+                              if (context.mounted && ok) Navigator.pop(context);
+                            },
+                    ),
                 ],
               ),
               Wrap(
@@ -159,9 +557,15 @@ class _RateFormState extends State<_RateForm> {
                 overflowAlignment: OverflowBarAlignment.end,
                 children: [
                   TextButton.icon(
-                    onPressed: loading ? null : fetch,
+                    onPressed: loading || !model.canFetch ? null : fetch,
                     icon: const Icon(Icons.refresh),
-                    label: Text(loading ? '获取中…' : '联网获取'),
+                    label: Text(
+                      loading
+                          ? '获取中…'
+                          : model.canFetch
+                          ? '联网获取'
+                          : '使用自定义报价',
+                    ),
                   ),
                   FilledButton(
                     onPressed: loading || !chosen.valid
@@ -176,188 +580,6 @@ class _RateFormState extends State<_RateForm> {
                   ),
                 ],
               ),
-            ],
-          ),
-        ),
-      );
-    },
-  );
-}
-
-class RatesView extends StatefulWidget {
-  const RatesView(this.store, {super.key});
-  final MoneyRepository store;
-  @override
-  State<RatesView> createState() => _RatesViewState();
-}
-
-class _RatesViewState extends State<RatesView> {
-  late final model = RatesViewModel(widget.store);
-  bool refreshing = false;
-
-  @override
-  void dispose() {
-    model.dispose();
-    super.dispose();
-  }
-
-  Future<void> refresh() async {
-    setState(() => refreshing = true);
-    try {
-      final count = await model.refresh();
-      if (mounted) {
-        message(context, count == 0 ? '暂无新报价，可使用缓存或手动填写' : '已更新 $count 个币种');
-      }
-    } on Exception {
-      if (mounted) message(context, '更新失败，请稍后重试');
-    } finally {
-      if (mounted) setState(() => refreshing = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: model,
-    builder: (context, _) {
-      final store = widget.store;
-      final base = model.base;
-      final pairs = model.current;
-      final history = model.history.toList();
-      return Scaffold(
-        appBar: AppBar(
-          title: const Text('汇率与本位币'),
-          actions: [
-            IconButton(
-              tooltip: '更新报价',
-              onPressed: refreshing || !model.canRefresh ? null : refresh,
-              icon: refreshing
-                  ? const SizedBox.square(
-                      dimension: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.refresh),
-            ),
-            IconButton(
-              tooltip: '添加报价',
-              icon: const Icon(Icons.add),
-              onPressed: () async {
-                final from = await pickCurrency(
-                  context,
-                  base == 'USD' ? 'EUR' : 'USD',
-                );
-                if (from == null || !context.mounted) return;
-                if (from == base) {
-                  message(context, '请选择其他币种');
-                  return;
-                }
-                await editRate(
-                  context,
-                  store,
-                  from,
-                  DateTime.now(),
-                  transaction: false,
-                );
-              },
-            ),
-          ],
-        ),
-        body: ReadingArea(
-          child: ListView(
-            padding: padding,
-            children: [
-              Paper(
-                children: [
-                  ListTile(
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 18,
-                      vertical: 6,
-                    ),
-                    leading: const IconTile(
-                      Icons.currency_exchange_rounded,
-                      green,
-                    ),
-                    title: const Text('报表本位币', style: small),
-                    subtitle: Text(
-                      '$base · ${currencies[base]!.label}',
-                      style: strong.copyWith(color: pine, fontSize: 18),
-                    ),
-                    trailing: const Icon(Icons.expand_more_rounded),
-                    onTap: () async {
-                      final code = await pickCurrency(context, base);
-                      if (context.mounted && code != null && code != base) {
-                        await tryWrite(context, () => model.changeBase(code));
-                      }
-                    },
-                  ),
-                ],
-              ),
-              const Heading('当前资产折算'),
-              Paper(
-                children: [
-                  if (pairs.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.all(24),
-                      child: Text(
-                        '点右上角加号添加外币报价',
-                        style: captionStyle,
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
-                  for (final MapEntry(key: code, value: quote) in pairs.entries)
-                    LedgerRow(
-                      title: '1 $code',
-                      subtitle: quote == null
-                          ? '待补汇率'
-                          : '${quote.day} · ${quote.source}',
-                      value: quote == null ? '添加' : '${quote.rate} $base',
-                      valueColor: quote == null ? caution : green,
-                      onTap: () => editRate(
-                        context,
-                        store,
-                        code,
-                        DateTime.now(),
-                        transaction: false,
-                      ),
-                    ),
-                ],
-              ),
-              const Padding(
-                padding: EdgeInsets.fromLTRB(4, 12, 4, 4),
-                child: Text(
-                  '联网时从 Frankfurter 获取报价。历史收支沿用每笔账保存的汇率。',
-                  style: small,
-                ),
-              ),
-              if (history.isNotEmpty) ...[
-                Heading(
-                  '历史报价',
-                  action: Text('${history.length} 条', style: small),
-                ),
-                for (final (index, q) in history.indexed)
-                  Material(
-                    color: Colors.white,
-                    clipBehavior: Clip.antiAlias,
-                    borderRadius: BorderRadius.vertical(
-                      top: index == 0 ? const Radius.circular(18) : Radius.zero,
-                      bottom: index == history.length - 1
-                          ? const Radius.circular(18)
-                          : Radius.zero,
-                    ),
-                    child: LedgerRow(
-                      title: '${q.from} / $base',
-                      subtitle: '${q.day} · ${q.source}',
-                      value: q.rate,
-                      onTap: () => editRate(
-                        context,
-                        store,
-                        q.from,
-                        DateTime.parse(q.day),
-                        existing: q,
-                        transaction: false,
-                      ),
-                    ),
-                  ),
-              ],
             ],
           ),
         ),

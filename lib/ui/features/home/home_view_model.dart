@@ -23,7 +23,7 @@ class HomeViewModel extends ChangeNotifier {
     if (autoRefresh) {
       _refreshNewCurrencies();
       _timer = Timer.periodic(
-        const Duration(hours: 6),
+        const Duration(hours: 1),
         (_) => refreshIfNeeded(),
       );
     }
@@ -182,7 +182,11 @@ class HomeViewModel extends ChangeNotifier {
   }
 
   void _refreshNewCurrencies() {
-    final codes = {for (final code in data.foreignCodes) '$code/${data.base}'};
+    final settings = data.rateSettings;
+    final codes = {
+      for (final code in data.foreignCodes)
+        '${settings.provider.id}/${settings.autoUpdate}/${settings.cacheSeconds}/$code/${data.base}',
+    };
     final changed = codes.difference(_currencyPairs).isNotEmpty;
     _currencyPairs = codes;
     if (changed) unawaited(refreshIfNeeded());
