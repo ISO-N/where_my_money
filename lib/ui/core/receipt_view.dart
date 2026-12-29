@@ -185,7 +185,14 @@ class LedgerSummary extends StatelessWidget {
 }
 
 class ItemRow extends StatelessWidget {
-  const ItemRow({super.key, required this.line, this.onTap, this.code = 'CNY'});
+  const ItemRow({
+    super.key,
+    required this.line,
+    this.onTap,
+    this.code = 'CNY',
+    this.status,
+  });
+  final String? status;
   final String code;
   final PricedItem line;
   final VoidCallback? onTap;
@@ -193,6 +200,7 @@ class ItemRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final item = line.item;
+    final refund = item.originalItemId != null;
     final income = item.category.kind != LineKind.product;
     final category = item.name == item.category.label
         ? item.category.parent
@@ -234,6 +242,15 @@ class ItemRow extends StatelessWidget {
                     '${item.ledger.label} · $category',
                     style: const TextStyle(color: muted, fontSize: 13),
                   ),
+                  if (status != null)
+                    Text(
+                      status!,
+                      style: const TextStyle(
+                        color: muted,
+                        fontSize: 13,
+                        height: 1.45,
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -258,10 +275,16 @@ class ItemRow extends StatelessWidget {
                                     ? '待填单价'
                                     : '待填数量',
                             }
-                          : currency(line.amount, showPlus: income, code: code),
+                          : currency(
+                              line.amount,
+                              showPlus: income || refund,
+                              code: code,
+                            ),
                       style: amountStyle.copyWith(
                         color: item.needsInput
                             ? caution
+                            : refund
+                            ? green
                             : income
                             ? color
                             : ink,
@@ -272,7 +295,11 @@ class ItemRow extends StatelessWidget {
                     FittedBox(
                       fit: BoxFit.scaleDown,
                       child: Text(
-                        '$priceLabel${item.price == 0 ? '—' : currency(item.price, code: code)} × ${item.quantity == 0 ? '—' : units(item.quantity)}',
+                        refund
+                            ? item.returnedQuantity == 0
+                                  ? '仅退差价'
+                                  : '退货数量 ${units(item.returnedQuantity!)}'
+                            : '$priceLabel${item.price == 0 ? '—' : currency(item.price, code: code)} × ${item.quantity == 0 ? '—' : units(item.quantity)}',
                         style: const TextStyle(color: muted, fontSize: 13),
                       ),
                     ),

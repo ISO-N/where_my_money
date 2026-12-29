@@ -329,7 +329,7 @@ void openStatistics(
                     content = LedgerRow(
                       title: entry.label,
                       subtitle:
-                          '${dateTimeLabel(entry.localTime)} · ${entry.type.label}',
+                          '${dateTimeLabel(entry.localTime)} · ${entry.typeLabel}',
                       value: all
                           ? currency(
                               entry.amountFor(home.book),

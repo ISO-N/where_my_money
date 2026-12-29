@@ -6,6 +6,7 @@ import '../../../domain/entry_template.dart';
 import '../../../domain/journal.dart';
 import '../../../domain/presets.dart';
 import '../../../domain/receipt.dart';
+import '../../../domain/refund.dart';
 import '../../core/motion.dart';
 import '../../core/choice_sheet.dart';
 import '../../core/currency_picker.dart';
@@ -458,6 +459,19 @@ class _EntryEditorState extends State<EntryEditor> {
                       ScrollViewKeyboardDismissBehavior.onDrag,
                   padding: padding,
                   children: [
+                    if (model.original != null &&
+                        data.hasRefunds(model.original!.id)) ...[
+                      const Paper(
+                        inset: EdgeInsets.all(16),
+                        children: [
+                          Text(
+                            '这张小票已有退款，可修改标题、备注和照片。修改金额、数量、账户或归属前，请先处理关联退款。',
+                            style: small,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                    ],
                     if (editingTemplate) ...[
                       Paper(
                         inset: const EdgeInsets.symmetric(
