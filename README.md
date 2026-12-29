@@ -1,34 +1,136 @@
-# where_my_money
+<div align="center">
+  <img src="assets/branding/app_icon.png" alt="Where My Money 应用图标" width="112" />
 
-A new Flutter project.
+  # Where My Money
 
-## Getting Started
+  **离线优先的中文多账本记账应用**
 
-This project is a starting point for a Flutter application.
+  [![Flutter CI](https://github.com/ISO-N/where_my_money/actions/workflows/ci.yml/badge.svg)](https://github.com/ISO-N/where_my_money/actions/workflows/ci.yml)
+  ![Flutter](https://img.shields.io/badge/Flutter-3.50.4-02569B?logo=flutter&logoColor=white&style=flat-square)
+  ![Dart](https://img.shields.io/badge/Dart-3.14.4-0175C2?logo=dart&logoColor=white&style=flat-square)
+  ![Platform](https://img.shields.io/badge/Platform-Android%20first-3DDC84?logo=android&logoColor=white&style=flat-square)
 
-A few resources to get you started if this is your first Flutter project:
+  [功能特性](#功能特性) · [快速开始](#快速开始) · [测试](#测试) · [架构与数据](#架构与数据) · [构建与发布](#构建与发布) · [文档](#文档)
+</div>
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+Where My Money 是一款使用 Flutter 构建的个人记账应用，以 Android 为首发平台。它把共享账户、多账本、商品明细、优惠分摊、收入扣项、汇率、资产估值和统计放进同一套本地数据模型中，打开即可记账，断网也能查看、修改和统计。
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+> [!NOTE]
+> 数据默认保存在设备本地的 SQLite 数据库和附件目录中。联网只用于刷新公开汇率或查询历史报价，不上传账户、交易或金额信息。
 
-## CI 与 APK 发布
+## 功能特性
 
-GitHub Actions 工作流位于 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)，
-使用 Flutter 3.50.4；APK 构建使用 Temurin Java 21。
+- **共享账户与多账本**：按银行、支付平台等分组管理资产和负债账户，每个账户可独立设置币种、类型、图标和期初余额；同一笔交易可拆分归属日常生活、旅行、工作等多个账本。
+- **完整小票与优惠分摊**：记录商品名称、数量、单价、分类和归属账本；输入实付金额后按原价比例分摊优惠，支持指定单项优惠、排除商品和最小货币单位余数分配。
+- **收入与多账户收付**：工资等收入支持多个加项与扣项，并可在净收入、毛收入口径间切换；支持多账户共同付款、跨币种转账及账户原币流水对账。
+- **交易模板**：把常用账户、分类、备注、待填金额或待填明细保存为模板，在任意账本复用或另存。
+- **汇率与本位币**：支持联网刷新、手工报价和历史汇率缓存；每笔外币交易保存当时的汇率快照，当前资产使用最近可用报价，缺汇率时仍可保存原币记录。
+- **资产估值**：为投资和固定资产账户记录历史估值，查看当前推算价值、累计净投入和累计增减值，并纳入资产趋势。
+- **内置统计**：按分类、账户、币种、账本和时段分析收支，支持环形图、条形图、趋势图和资产趋势；图表与排行可下钻到相关交易。
+- **移动端体验**：简体中文界面，适配窄屏、横屏、大字号和软键盘，遵循系统“移除动画”设置，并保留焦点与滚动位置。
+- **离线预设**：内置账户类型、两级分类、图标、颜色和币种，分类语义与预设数据参考 ezBookkeeping。
 
-- 推送到 `master` 时，按 `pubspec.lock` 安装依赖，并运行 `test/` 下的全部单元测试和组件测试。
-- 推送任意 tag 时，重新测试 tag 指向的提交；仅当该提交属于 `master` 历史且测试通过时，
-  才运行 `flutter build apk --release --split-per-abi`。tag 可以随提交一起推送，也可以在之后补推。
-- 构建产物会作为附件上传至对应 tag 的 GitHub Release，并自动生成发布说明。
-  重跑工作流时会更新已有 Release 的同名 APK 附件。
+## 快速开始
 
-发布前，先将版本号和构建号更新到 `pubspec.yaml`，并将需要发布的提交合入 `master`。
-然后在本地为该提交创建并推送 tag，例如：
+### 环境要求
+
+- Flutter `3.50.4` stable（Dart `3.14.4`）
+- JDK 21 和 Android SDK（构建与运行 Android 应用）
+- 可选：macOS + Xcode（iOS/macOS）、Linux 或 Windows 桌面工具链
+
+项目当前以 Android 为发布目标；其他平台保留 Flutter 工程脚手架，尚未作为正式发布平台验证。Web 不在产品范围内。
+
+### 运行应用
+
+```sh
+git clone https://github.com/ISO-N/where_my_money.git
+cd where_my_money
+flutter pub get --enforce-lockfile
+flutter run
+```
+
+`flutter run` 启动调试版 **WMM Debug**（包名 `wmm.kariscode.top.debug`）。调试版与正式版使用不同包名，可同时安装并各自保存账本与附件。
+
+调试版可在「明细」页点击「模拟数据 → 生成」，补齐最近 6 个月的示例交易，便于验证收支、优惠分摊、多账户付款、估值、汇率和统计。示例数据只存在于调试构建。
+
+## 测试
+
+静态检查与本地测试：
+
+```sh
+flutter analyze --no-pub
+flutter test --no-pub
+```
+
+运行单个测试文件或按名称筛选：
+
+```sh
+flutter test --no-pub test/receipt_test.dart
+flutter test --no-pub test/widget_test.dart --plain-name "failed account creation"
+```
+
+- `test/` 覆盖领域计算、SQLite 迁移与事务、仓库持久化、ViewModel、组件交互、键盘焦点和减少动画。
+- `integration_test/` 在真实 Android 设备上运行端到端账务流程。构建独立测试包并执行：
+
+```sh
+flutter build apk --debug --target-platform android-arm64 --target=integration_test/app_test.dart
+flutter drive -d DEVICE_ID --driver=test_driver/integration_test.dart --target=integration_test/app_test.dart --use-application-binary=build/app/outputs/flutter-apk/app-debug.apk
+```
+
+将 `DEVICE_ID` 替换为 `flutter devices` 显示的设备标识。集成测试使用临时数据库和故意失败的汇率服务，不会写入正式账本。
+
+## 架构与数据
+
+应用启动时打开本地 SQLite 数据库，将同一个 `MoneyRepository` 注入各页面。所有写入先经过领域校验，再在单个事务中提交并回读为不可变 `Journal` 快照，ViewModel 通过 `ChangeNotifier` 监听快照变化。
+
+- `lib/domain/`：账户、交易、小票、模板、估值、汇率和统计的模型与纯业务规则。
+- `lib/data/local/`：SQLite schema、迁移、事务写入、读取映射和附件目录管理。
+- `lib/data/repositories/`：统一读写入口、写入串行化与快照发布。
+- `lib/data/services/`：汇率服务和相机/相册封装。
+- `lib/ui/core/`：主题、通用组件、选择器、动画和小票视图。
+- `lib/ui/features/`：首页、记账、账户、分类、汇率和统计页面及 ViewModel。
+
+核心数据约束：
+
+- 金额始终使用币种最小单位的整数保存和计算，避免浮点误差；商品数量与汇率使用精确十进制表示。
+- 交易时间同时保存 UTC 时刻和原始时区偏移，日期分组与历史汇率按交易当地日期计算。
+- 交易、账户流水、明细、汇率快照和附件记录在同一事务中提交，失败时整笔回滚。
+- 历史交易保留保存时的汇率，联网刷新只影响后续交易和当前资产估值。
+- 附件复制到应用管理的数据库同级 `.photos` 目录，数据库仅保存相对文件名。
+
+更完整的模型与同步设计见 [架构文档](docs/architecture.md)，金额与验收口径见 [领域规则](docs/domain-rules.md)。
+
+## 构建与发布
+
+### 本地构建
+
+```sh
+flutter build apk --debug
+flutter build apk --release --split-per-abi
+```
+
+发布产物位于 `build/app/outputs/flutter-apk/`：
+
+- `app-armeabi-v7a-release.apk`
+- `app-arm64-v8a-release.apk`
+- `app-x86_64-release.apk`
+
+> [!IMPORTANT]
+> release 构建使用独立签名密钥，缺少签名配置时会明确失败。首次构建前请按 [Android release 签名配置](docs/android-release-signing.md) 生成并备份密钥，再复制 `android/key.properties.example` 为 `android/key.properties` 填写配置。不要提交 keystore 或密码。
+
+### GitHub Actions
+
+工作流位于 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)，固定使用 Flutter `3.50.4` 和 Temurin Java 21：
+
+- 推送到 `master` 时，按 `pubspec.lock` 安装依赖并运行 `test/` 下的全部单元测试和组件测试。
+- 推送任意 tag 时重新测试该提交；仅当 tag 指向 `master` 历史中的提交且测试通过时，才构建 split APK 并上传到对应 GitHub Release。
+- 发布使用工作流内置的 `GITHUB_TOKEN`，无需个人访问令牌；重跑工作流会覆盖已有 Release 的同名 APK 附件。
+- 自动发布需要四个仓库级 Secrets，详见 [Android release 签名配置](docs/android-release-signing.md)。
+
+发布步骤：
+
+1. 更新 `pubspec.yaml` 中的版本号和构建号，并将提交合入 `master`。
+2. 在目标提交上创建并推送 tag：
 
 ```sh
 git switch master
@@ -37,16 +139,26 @@ git tag -a v1.0.0 -m "Release v1.0.0"
 git push origin v1.0.0
 ```
 
-Release 附件包括：
+CI 仅自动执行 `test/` 下的本地测试；`integration_test/` 需要设备的流程需在本地真机完成。
 
-- `app-armeabi-v7a-release.apk`
-- `app-arm64-v8a-release.apk`
-- `app-x86_64-release.apk`
+## 路线图
 
-发布使用工作流内置的 `GITHUB_TOKEN`，仅发布任务申请 `contents: write` 权限，
-无需额外配置个人访问令牌。`integration_test/` 中需要设备的集成测试不在此流程内。
-APK 使用独立的 release 签名。首次发布前，请按
-[Android release 签名配置](docs/android-release-signing.md)
-生成并备份密钥，并配置工作流所需的四个 GitHub Actions Secrets。
-本地构建可复制 `android/key.properties.example` 为 `android/key.properties` 后填写配置；
-release 构建缺少签名配置时会明确失败。
+以下功能已在产品需求中规划，尚未在当前版本实现：
+
+- 周期交易与离线补记
+- 日常账单导入、匹配与查重
+- 本地备份与恢复
+- 自托管 Go 同步服务及多设备冲突处理
+
+## 文档
+
+| 文档 | 内容 |
+| --- | --- |
+| [产品需求](docs/product-requirements.md) | 产品方向、功能范围、交互提案与交付顺序 |
+| [领域规则](docs/domain-rules.md) | 账户、账本、优惠、收入、估值、汇率和共享账户验收算例 |
+| [架构设计](docs/architecture.md) | 客户端分层、本地模型、离线预设与同步设计 |
+| [UI / UX / Motion](docs/ui-ux-motion.md) | 视觉语言、页面状态、动效、无障碍与适配规范 |
+| [Android 发布签名](docs/android-release-signing.md) | 密钥生成、本地签名、GitHub Secrets 与 APK 校验 |
+| [AGENTS.md](AGENTS.md) | 面向编码代理的仓库约定、常用命令和排查指南 |
+
+界面字体使用 Instrument Sans 和 Line Awesome，第三方许可文本位于 [`assets/licenses/`](assets/licenses/)；应用图标源与生成说明位于 [`assets/branding/`](assets/branding/)。

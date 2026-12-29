@@ -27,7 +27,7 @@ Where My Money 是一款中文、离线优先的跨平台记账应用，以 Andr
 - `docs/`：产品需求、领域规则、架构、UI/UX 动效及 Android 发布签名文档。
 - `reference/`：刷新离线预设时才需要的参考仓库内容，不要当作应用运行时代码。
 
-业务规则、金额口径和验收算例以 `docs/domain-rules.md`、`docs/architecture.md` 和 `docs/ui-ux-motion.md` 为准。README 目前只覆盖基础 Flutter 信息和发布流程，技术细节优先查上述文档和源码。
+业务规则、金额口径和验收算例以 `docs/domain-rules.md`、`docs/architecture.md` 和 `docs/ui-ux-motion.md` 为准。README 提供产品特性、运行、测试、架构与发布概览，技术细节优先查上述文档和源码。
 
 ## 环境与初始化
 
