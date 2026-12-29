@@ -157,9 +157,14 @@ class Item {
     this.category, {
     this.fixedDiscount,
     this.id,
+    this.originalItemId,
+    this.returnedQuantity,
   });
 
   final String? id;
+  final String? originalItemId;
+  // Thousandths of the original item's unit; zero denotes a price adjustment.
+  final int? returnedQuantity;
   final String name;
   final int price;
   final int quantity;
@@ -202,6 +207,8 @@ class Item {
     category,
     fixedDiscount: value,
     id: id,
+    originalItemId: originalItemId,
+    returnedQuantity: returnedQuantity,
   );
 }
 
@@ -278,8 +285,9 @@ List<int>? splitDiscount(List<Item> items, int discount) {
 // Use the largest remainders for the final minor units, with input order as a tie-break.
 List<int> allocateAmount(int amount, List<int> weights) {
   if (weights.length == 1) return [amount];
-  if (amount < 0)
+  if (amount < 0) {
     return [for (final share in allocateAmount(-amount, weights)) -share];
+  }
   final shares = List<int>.filled(weights.length, 0);
   if (amount == 0) return shares;
   final denominator = weights.fold<BigInt>(

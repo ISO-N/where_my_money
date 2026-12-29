@@ -59,11 +59,13 @@ class EntryTemplate {
       final visible = book == null
           ? books.every(category.visibleIn)
           : books.contains(book) && category.visibleIn(book!);
-      if (!visible || category.kind != type.primaryKind)
+      if (!visible || category.kind != type.primaryKind) {
         throw const FormatException('请核对模板的账本和分类');
+      }
     } else {
-      if (transfer || !books.contains(book))
+      if (transfer || !books.contains(book)) {
         throw const FormatException('请核对模板明细的账本');
+      }
       for (final item in items) {
         if (!books.contains(item.ledger) ||
             !item.validFor(type, allowBlanks: true)) {
@@ -87,8 +89,9 @@ class EntryTemplate {
     var paid = 0;
     for (final payment in payments) {
       final account = accounts[payment.account];
-      if (account == null || !seen.add(payment.account))
+      if (account == null || !seen.add(payment.account)) {
         throw const FormatException('请选择不同的有效账户');
+      }
       if (payment.settled != null && (!split || payment.settled! <= 0) ||
           payment.actual != null &&
               (payment.actual! <= 0 || account.code == code)) {

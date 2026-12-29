@@ -168,6 +168,16 @@ class ChartData {
     Ledger? selected,
   ) {
     final total = amounts.values.fold(0, (sum, value) => sum + value);
+    if (total < 0 && amounts.values.every((value) => value <= 0)) {
+      return [
+        for (final value in _splitPayments(
+          {for (final row in amounts.entries) row.key: -row.value},
+          weights,
+          selected,
+        ))
+          -value,
+      ];
+    }
     final remaining = allocateAmount(total, weights);
     if (selected == null) return remaining;
     if (weights.length == 1) return [amounts[selected] ?? 0];
@@ -201,8 +211,8 @@ class ChartData {
       Measure.expense => expense ? value : (gross && withheld ? -value : 0),
       Measure.income => expense || (gross && withheld) ? 0 : value,
       Measure.surplus || Measure.cashFlow => expense ? -value : value,
-      Measure.outflow => expense ? value : 0,
-      Measure.inflow => expense ? 0 : value,
+      Measure.outflow => expense && value > 0 ? value : 0,
+      Measure.inflow => expense ? (value < 0 ? -value : 0) : value,
       _ => throw ArgumentError('余额需要使用期末账户估值'),
     };
   }
