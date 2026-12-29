@@ -23,6 +23,11 @@ static void my_application_activate(GApplication* application) {
   GtkWindow* window =
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
   gtk_window_set_default_size(window, 1280, 720);
+  g_autoptr(GdkPixbuf) app_icon =
+      gdk_pixbuf_new_from_resource("/wmm/icons/app_icon.png", nullptr);
+  if (app_icon != nullptr) {
+    gtk_window_set_icon(window, app_icon);
+  }
 
   // If you want to use a header bar, uncomment the following lines.
   // Header bars are commonly used in GNOME based desktop environments and
