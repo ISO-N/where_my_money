@@ -7,7 +7,11 @@ const _addDefaultAccount =
     'ALTER TABLE ledgers ADD COLUMN default_account TEXT '
     'REFERENCES accounts(id) ON DELETE SET NULL';
 
-Future<void> upgradeSchema(Database database, int oldVersion, int newVersion) async {
+Future<void> upgradeSchema(
+  Database database,
+  int oldVersion,
+  int newVersion,
+) async {
   final batch = database.batch();
   if (oldVersion < 2 && newVersion >= 2) batch.execute(_addDefaultAccount);
   if (oldVersion < 3 && newVersion >= 3) _createTemplates(batch);
@@ -67,7 +71,9 @@ Future<void> createSchema(Database database, int version) async {
     amount INTEGER NOT NULL CHECK(amount<>0), settled INTEGER NOT NULL CHECK(settled>0),
     UNIQUE(tx,account), UNIQUE(tx,position)
   )''');
-  batch.execute('CREATE INDEX payments_by_account ON account_movement(account,tx)');
+  batch.execute(
+    'CREATE INDEX payments_by_account ON account_movement(account,tx)',
+  );
   batch.execute('''CREATE TABLE line_item (
     id TEXT PRIMARY KEY, tx TEXT NOT NULL REFERENCES transactions(id) ON DELETE CASCADE,
     position INTEGER NOT NULL, ledger TEXT NOT NULL REFERENCES ledgers(id),

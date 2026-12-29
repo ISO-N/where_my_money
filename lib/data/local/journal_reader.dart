@@ -38,7 +38,8 @@ Future<Journal> readJournal(Transaction db, String photoDirectory) async {
   for (final row in await db.query('ledgers', orderBy: 'rowid')) {
     final book = Ledger(row['id'] as String, row['label'] as String);
     books[book.id] = book;
-    if (row['default_account'] case final String account) fixedAccounts[book] = account;
+    if (row['default_account'] case final String account)
+      fixedAccounts[book] = account;
   }
   final categories = {for (final c in Category.values) c.id: c};
   for (final row in await db.query('categories')) {
@@ -144,7 +145,9 @@ Future<Journal> readJournal(Transaction db, String photoDirectory) async {
     books: books.values.toList(),
     fixedAccounts: fixedAccounts,
     templates: await readTemplates(db, books, categories),
-    lastPayments: lastPayments.map((book, last) => MapEntry(book, last.account)),
+    lastPayments: lastPayments.map(
+      (book, last) => MapEntry(book, last.account),
+    ),
     entries: entries,
     valuations: valuations,
     quotes: (await db.query(

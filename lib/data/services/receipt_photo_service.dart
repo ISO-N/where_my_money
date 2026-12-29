@@ -7,7 +7,9 @@ class ReceiptPhotoService {
 
   Future<String?> pick(PhotoSource source) async {
     final image = await ImagePicker().pickImage(
-      source: source == PhotoSource.camera ? ImageSource.camera : ImageSource.gallery,
+      source: source == PhotoSource.camera
+          ? ImageSource.camera
+          : ImageSource.gallery,
       maxWidth: 2560,
       maxHeight: 2560,
     );

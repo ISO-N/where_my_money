@@ -26,7 +26,13 @@ enum CategoryType {
 }
 
 class CategoryPreset {
-  const CategoryPreset(this.key, this.label, this.iconId, this.color, [this.children = const []]);
+  const CategoryPreset(
+    this.key,
+    this.label,
+    this.iconId,
+    this.color, [
+    this.children = const [],
+  ]);
 
   // The full preset key includes the transaction type and the parent key.
   final String key;

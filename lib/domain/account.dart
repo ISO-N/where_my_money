@@ -29,7 +29,10 @@ class Account {
 String displayMoney(int units, {String code = 'CNY'}) {
   final preset = currencies[code]!;
   final digits = money(units.abs(), decimals: preset.fraction ?? 2);
-  final grouped = digits.replaceAllMapped(RegExp(r'\d(?=(?:\d{3})+(?:\.|$))'), (m) => '${m[0]},');
+  final grouped = digits.replaceAllMapped(
+    RegExp(r'\d(?=(?:\d{3})+(?:\.|$))'),
+    (m) => '${m[0]},',
+  );
   final sign = units < 0 ? '−' : '';
   return '$sign${preset.symbol ?? code} $grouped';
 }

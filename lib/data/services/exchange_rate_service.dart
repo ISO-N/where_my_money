@@ -14,8 +14,12 @@ class ExchangeRateService {
     });
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 6);
     try {
-      final request = await client.getUrl(endpoint).timeout(const Duration(seconds: 8));
-      final response = await request.close().timeout(const Duration(seconds: 8));
+      final request = await client
+          .getUrl(endpoint)
+          .timeout(const Duration(seconds: 8));
+      final response = await request.close().timeout(
+        const Duration(seconds: 8),
+      );
       if (response.statusCode != 200) throw const HttpException('暂无报价');
       final rows = await response
           .transform(utf8.decoder)
@@ -27,7 +31,8 @@ class ExchangeRateService {
         final cells = rows.last.split(',');
         if (cells.length == 4 && cells[1] == from && cells[2] == to) {
           final quote = Quote(from, to, cells.first, cells.last, manual: false);
-          if (quote.valid && (day == null || quote.day.compareTo(day) <= 0)) return quote;
+          if (quote.valid && (day == null || quote.day.compareTo(day) <= 0))
+            return quote;
         }
       }
       throw const FormatException('无法识别报价');

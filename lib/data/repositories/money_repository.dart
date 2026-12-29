@@ -77,7 +77,8 @@ class MoneyRepository extends ChangeNotifier {
   }
 
   Future<void> setDefaultAccount(Ledger book, String? account) => _commit(() {
-    if (!data.books.contains(book) || account != null && !data.accounts.containsKey(account)) {
+    if (!data.books.contains(book) ||
+        account != null && !data.accounts.containsKey(account)) {
       throw const FormatException('请选择有效的账本和账户');
     }
     return _local.setDefaultAccount(book, account);
@@ -105,7 +106,9 @@ class MoneyRepository extends ChangeNotifier {
   Future<void> generateSamples() => _commit(() async {
     if (!kDebugMode) throw UnsupportedError('Debug only');
     final samples = buildSampleData(data, DateTime.now());
-    if (samples.entries.isEmpty && samples.accounts.isEmpty && samples.valuations.isEmpty) {
+    if (samples.entries.isEmpty &&
+        samples.accounts.isEmpty &&
+        samples.valuations.isEmpty) {
       return data;
     }
     final accounts = {...data.accounts, ...samples.accounts};
@@ -132,7 +135,8 @@ class MoneyRepository extends ChangeNotifier {
     return _local.saveValue(point);
   });
 
-  Future<void> deleteValue(Valuation point) => _commit(() => _local.deleteValue(point));
+  Future<void> deleteValue(Valuation point) =>
+      _commit(() => _local.deleteValue(point));
 
   Future<void> saveQuotes(List<Quote> quotes) {
     final snapshot = List<Quote>.unmodifiable(quotes);
@@ -158,8 +162,12 @@ class MoneyRepository extends ChangeNotifier {
       final base = data.base;
       final codes = data.foreignCodes;
       if (!force) {
-        final since = DateTime.now().subtract(const Duration(hours: 6)).millisecondsSinceEpoch;
-        final earliestDay = dayKey(DateTime.now().subtract(const Duration(days: 4)));
+        final since = DateTime.now()
+            .subtract(const Duration(hours: 6))
+            .millisecondsSinceEpoch;
+        final earliestDay = dayKey(
+          DateTime.now().subtract(const Duration(days: 4)),
+        );
         codes.removeAll(await _local.recentQuotes(base, since, earliestDay));
       }
       final results = <Quote>[];

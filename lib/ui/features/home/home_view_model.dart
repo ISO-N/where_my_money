@@ -90,7 +90,9 @@ class HomeViewModel extends ChangeNotifier {
     return List.unmodifiable(
       data.entries.where((entry) {
         final date = entry.localTime;
-        if (date.isBefore(start) || !date.isBefore(end) || !entry.matches(book)) {
+        if (date.isBefore(start) ||
+            !date.isBefore(end) ||
+            !entry.matches(book)) {
           return false;
         }
         return !statistics ||

@@ -15,7 +15,8 @@ enum Measure {
 
   const Measure(this.label);
   final String label;
-  bool get isBalance => this == assets || this == liabilities || this == netWorth;
+  bool get isBalance =>
+      this == assets || this == liabilities || this == netWorth;
   bool get isFlow => this == outflow || this == inflow || this == cashFlow;
 }
 
@@ -68,8 +69,11 @@ class ChartData {
   ChartData(this.metric);
   final Metric metric;
   final Map<String, StatGroup> groups = {};
-  final List<({String accountId, String code, int amount, DateTime asOf})> missingBalances = [];
-  Set<String> get missingCurrencies => {for (final balance in missingBalances) balance.code};
+  final List<({String accountId, String code, int amount, DateTime asOf})>
+  missingBalances = [];
+  Set<String> get missingCurrencies => {
+    for (final balance in missingBalances) balance.code,
+  };
   final List<Entry> missingTransfers = [];
   int total = 0;
 
@@ -82,8 +86,10 @@ class ChartData {
   }) {
     final chart = ChartData(metric);
     final measure = metric.measure;
-    for (final MapEntry(key: entry, value: lines) in report.linesByEntry.entries) {
-      if (metric.group == GroupBy.account || (measure.isFlow && accountId != null)) {
+    for (final MapEntry(key: entry, value: lines)
+        in report.linesByEntry.entries) {
+      if (metric.group == GroupBy.account ||
+          (measure.isFlow && accountId != null)) {
         final parts = chart._accountShares(entry, lines, report);
         for (final (i, movement) in entry.movements.indexed) {
           if (accountId != null && movement.accountId != accountId) continue;
@@ -95,14 +101,24 @@ class ChartData {
       for (final (:item, amount: lineAmount) in lines) {
         if (report.ledger != null && item.ledger != report.ledger) continue;
         final category = item.category;
-        final delta = _contribution(measure, category.kind, lineAmount, report.gross);
+        final delta = _contribution(
+          measure,
+          category.kind,
+          lineAmount,
+          report.gross,
+        );
         if (delta == 0) continue;
         amount += delta;
-        if (metric.group == GroupBy.primary || metric.group == GroupBy.secondary) {
+        if (metric.group == GroupBy.primary ||
+            metric.group == GroupBy.secondary) {
           final primary = metric.group == GroupBy.primary;
           final key = primary ? category.parent : category.id;
           final label = primary ? category.parent : category.label;
-          (chart.groups[key] ??= StatGroup(key, label, category: category)).add(entry, delta);
+          (chart.groups[key] ??= StatGroup(
+            key,
+            label,
+            category: category,
+          )).add(entry, delta);
         }
       }
       if (amount == 0) continue;
@@ -119,7 +135,9 @@ class ChartData {
 
   List<int> _accountShares(Entry entry, List<PricedItem> lines, Report report) {
     final weights = [for (final movement in entry.movements) movement.settled];
-    final kind = entry.type == CategoryType.expense ? LineKind.product : LineKind.addition;
+    final kind = entry.type == CategoryType.expense
+        ? LineKind.product
+        : LineKind.addition;
     final byBook = <Ledger, int>{};
     final deductions = <Ledger, int>{};
     for (final (:item, :amount) in lines) {
@@ -131,18 +149,24 @@ class ChartData {
     }
     final net = _splitPayments(byBook, weights, report.ledger);
     // Gross pay adds the same withholding to income and expense. Cash flow uses net pay.
-    final withheld = report.gross && !metric.measure.isFlow && deductions.isNotEmpty
+    final withheld =
+        report.gross && !metric.measure.isFlow && deductions.isNotEmpty
         ? _splitPayments(deductions, weights, report.ledger)
         : null;
     return [
       for (final (i, amount) in net.indexed)
-        _contribution(metric.measure, kind, amount, false) + (withheld?[i] ?? 0),
+        _contribution(metric.measure, kind, amount, false) +
+            (withheld?[i] ?? 0),
     ];
   }
 
   // Allocate the whole receipt once. Each ledger draws from what is left on each
   // account, so two one-cent lines cannot both claim the same rounding cent.
-  static List<int> _splitPayments(Map<Ledger, int> amounts, List<int> weights, Ledger? selected) {
+  static List<int> _splitPayments(
+    Map<Ledger, int> amounts,
+    List<int> weights,
+    Ledger? selected,
+  ) {
     final total = amounts.values.fold(0, (sum, value) => sum + value);
     final remaining = allocateAmount(total, weights);
     if (selected == null) return remaining;
@@ -153,7 +177,10 @@ class ChartData {
       ...amounts.entries.where((row) => row.value >= 0),
     ];
     for (final row in ordered) {
-      final share = allocateAmount(row.value, row.value < 0 ? weights : remaining);
+      final share = allocateAmount(
+        row.value,
+        row.value < 0 ? weights : remaining,
+      );
       if (row.key == selected) return share;
       for (final (i, amount) in share.indexed) {
         remaining[i] -= amount;
@@ -162,7 +189,12 @@ class ChartData {
     return List.filled(weights.length, 0);
   }
 
-  static int _contribution(Measure measure, LineKind kind, int value, bool gross) {
+  static int _contribution(
+    Measure measure,
+    LineKind kind,
+    int value,
+    bool gross,
+  ) {
     final expense = kind == LineKind.product;
     final withheld = kind == LineKind.deduction;
     return switch (measure) {
@@ -175,15 +207,25 @@ class ChartData {
     };
   }
 
-  StatGroup get _totalGroup => groups['total'] ??= StatGroup('total', metric.label);
+  StatGroup get _totalGroup =>
+      groups['total'] ??= StatGroup('total', metric.label);
 
-  void _payment(Journal data, Entry entry, String id, int value, {bool internal = false}) {
+  void _payment(
+    Journal data,
+    Entry entry,
+    String id,
+    int value, {
+    bool internal = false,
+  }) {
     if (value == 0) return;
     if (!internal) total += value;
     if (metric.group == GroupBy.total) {
       _totalGroup.add(entry, value);
     } else {
-      (groups[id] ??= StatGroup(id, data.accounts[id]!.title)).add(entry, value);
+      (groups[id] ??= StatGroup(
+        id,
+        data.accounts[id]!.title,
+      )).add(entry, value);
     }
   }
 
@@ -207,11 +249,18 @@ class ChartData {
       missingTransfers.add(entry);
       return;
     }
-    final signed = metric.measure == Measure.cashFlow && !incoming ? -amount : amount;
+    final signed = metric.measure == Measure.cashFlow && !incoming
+        ? -amount
+        : amount;
     _payment(data, entry, id, signed, internal: internal);
   }
 
-  factory ChartData.balances(Journal data, Metric metric, DateTime asOf, {String? accountId}) {
+  factory ChartData.balances(
+    Journal data,
+    Metric metric,
+    DateTime asOf, {
+    String? accountId,
+  }) {
     final chart = ChartData(metric);
     final positions = data.positions(asOf: asOf);
     for (final MapEntry(key: id, value: account) in data.accounts.entries) {

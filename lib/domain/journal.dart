@@ -55,7 +55,8 @@ class Entry {
       : '${items.first.name}等 ${items.length} 项';
   late final totals = ReceiptTotals(items, total);
 
-  bool matches(Ledger? book) => book == null || items.any((i) => i.ledger == book);
+  bool matches(Ledger? book) =>
+      book == null || items.any((i) => i.ledger == book);
   int amountFor(Ledger? book) => book == null
       ? total
       : totals.lines
@@ -67,19 +68,28 @@ class Entry {
     if (code == base) return lines;
     final rate = fx[base];
     if (rate == null) return null;
-    final converted = rate.convertLines([for (final line in lines) line.amount]);
-    return [for (final (i, line) in lines.indexed) (item: line.item, amount: converted[i])];
+    final converted = rate.convertLines([
+      for (final line in lines) line.amount,
+    ]);
+    return [
+      for (final (i, line) in lines.indexed)
+        (item: line.item, amount: converted[i]),
+    ];
   }
 
   void validate(Map<String, Account> accounts) {
-    if (total <= 0 || !currencies.containsKey(code) || movements.isEmpty || items.isEmpty) {
+    if (total <= 0 ||
+        !currencies.containsKey(code) ||
+        movements.isEmpty ||
+        items.isEmpty) {
       throw const FormatException('请补全金额、账户和明细');
     }
     final used = <String>{};
     var paid = BigInt.zero;
     for (final (i, m) in movements.indexed) {
       final account = accounts[m.accountId];
-      if (account == null || !used.add(m.accountId)) throw const FormatException('请选择不同的有效账户');
+      if (account == null || !used.add(m.accountId))
+        throw const FormatException('请选择不同的有效账户');
       final incoming = transfer ? i == 1 : type == CategoryType.income;
       if (m.amount == 0 ||
           (m.amount > 0) != incoming ||
@@ -106,7 +116,8 @@ class Entry {
       }
       gross += BigInt.from(item.amount).abs();
     }
-    if (!gross.isValidInt || !totals.valid) throw const FormatException('明细合计与整单金额不符');
+    if (!gross.isValidInt || !totals.valid)
+      throw const FormatException('明细合计与整单金额不符');
     for (final pair in fx.entries) {
       final rate = pair.value;
       if (!rate.valid || rate.from != code || rate.to != pair.key) {
@@ -134,8 +145,9 @@ class Valuation {
   final int value;
   final int version;
   final String note;
-  DateTime get localTime =>
-      time.toUtc().add(Duration(minutes: offset ?? time.timeZoneOffset.inMinutes));
+  DateTime get localTime => time.toUtc().add(
+    Duration(minutes: offset ?? time.timeZoneOffset.inMinutes),
+  );
 }
 
 class Position {
@@ -155,12 +167,18 @@ class Position {
   void _apply(Entry entry, Movement movement) {
     _balance += movement.amount;
     if (entry.transfer) _invested += movement.amount;
-    if (point == null || entry.time.isAfter(point!.time)) _value += movement.amount;
+    if (point == null || entry.time.isAfter(point!.time))
+      _value += movement.amount;
   }
 }
 
 class Report {
-  Report(Iterable<Entry> entries, String base, {this.ledger, this.gross = false}) {
+  Report(
+    Iterable<Entry> entries,
+    String base, {
+    this.ledger,
+    this.gross = false,
+  }) {
     final pending = <Entry>[];
     final included = <Entry, List<PricedItem>>{};
     var grossIncome = 0, withheld = 0, spent = 0;
@@ -202,7 +220,8 @@ class Report {
   int get income => gross ? additions : additions - deductions;
   int get expenses => gross ? purchases + deductions : purchases;
   int get surplus => income - expenses;
-  String get savingsRate => income <= 0 ? '—' : '${(surplus * 100 / income).toStringAsFixed(2)}%';
+  String get savingsRate =>
+      income <= 0 ? '—' : '${(surplus * 100 / income).toStringAsFixed(2)}%';
 }
 
 class Journal {
@@ -247,17 +266,28 @@ class Journal {
     };
     final custom = <String, Category>{
       for (final template in templates)
-        for (final category in [template.category, ...template.items.map((i) => i.category)])
+        for (final category in [
+          template.category,
+          ...template.items.map((i) => i.category),
+        ])
           if (!presets.containsKey(category.id)) category.id: category,
       for (final entry in entries)
         for (final item in entry.items)
-          if (!presets.containsKey(item.category.id)) item.category.id: item.category,
+          if (!presets.containsKey(item.category.id))
+            item.category.id: item.category,
     };
     final ids = custom.keys.toList()..sort();
-    return List.unmodifiable([...presets.values, for (final id in ids) custom[id]!]);
+    return List.unmodifiable([
+      ...presets.values,
+      for (final id in ids) custom[id]!,
+    ]);
   }
 
-  List<Category> frequentCategories(Ledger book, CategoryType type, Iterable<Category> options) {
+  List<Category> frequentCategories(
+    Ledger book,
+    CategoryType type,
+    Iterable<Category> options,
+  ) {
     final now = DateTime.now();
     final since = now.subtract(const Duration(days: 30));
     final usage = <String, ({int count, int order})>{};
@@ -271,10 +301,15 @@ class Journal {
       };
       for (final id in ids) {
         final previous = usage[id];
-        usage[id] = (count: (previous?.count ?? 0) + 1, order: previous?.order ?? usage.length);
+        usage[id] = (
+          count: (previous?.count ?? 0) + 1,
+          order: previous?.order ?? usage.length,
+        );
       }
     }
-    final ranked = options.where((option) => usage.containsKey(option.id)).toList();
+    final ranked = options
+        .where((option) => usage.containsKey(option.id))
+        .toList();
     ranked.sort((a, b) {
       final left = usage[a.id]!;
       final right = usage[b.id]!;
@@ -287,7 +322,8 @@ class Journal {
   Quote? quote(String from, {DateTime? on}) =>
       findQuote(quotes, from, base, dayKey(on ?? DateTime.now()));
   Set<String> get foreignCodes =>
-      {for (final a in accounts.values) a.code, for (final e in entries) e.code}..remove(base);
+      {for (final a in accounts.values) a.code, for (final e in entries) e.code}
+        ..remove(base);
 
   Map<String, Position> positions({DateTime? asOf}) {
     final now = asOf ?? DateTime.now();
@@ -295,9 +331,12 @@ class Journal {
     for (final v in valuations) {
       if (v.time.isAfter(now)) continue;
       final previous = latest[v.accountId];
-      if (previous == null || v.time.isAfter(previous.time)) latest[v.accountId] = v;
+      if (previous == null || v.time.isAfter(previous.time))
+        latest[v.accountId] = v;
     }
-    final result = {for (final a in accounts.entries) a.key: Position(a.value, latest[a.key])};
+    final result = {
+      for (final a in accounts.entries) a.key: Position(a.value, latest[a.key]),
+    };
     for (final entry in entries) {
       if (entry.time.isAfter(now)) continue;
       for (final m in entry.movements) {

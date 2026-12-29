@@ -28,7 +28,9 @@ class Quote {
   List<int> convertLines(List<int> amounts) {
     if (!valid) throw const FormatException('汇率或币种无效');
     final places = rate.contains('.') ? rate.split('.').last.length : 0;
-    final factor = BigInt.parse(rate.replaceAll('.', '')) * BigInt.from(10).pow(precision(to));
+    final factor =
+        BigInt.parse(rate.replaceAll('.', '')) *
+        BigInt.from(10).pow(precision(to));
     final unit = BigInt.from(10).pow(places + precision(from));
     final result = <int>[];
     final remainders = <BigInt>[];
@@ -56,14 +58,16 @@ class Quote {
     return result;
   }
 
-  int convert(int amount) =>
-      amount < 0 ? -convertLines([-amount]).single : convertLines([amount]).single;
+  int convert(int amount) => amount < 0
+      ? -convertLines([-amount]).single
+      : convertLines([amount]).single;
 }
 
 Quote? findQuote(Iterable<Quote> quotes, String from, String to, String day) {
   Quote? best;
   for (final quote in quotes) {
-    if (quote.from != from || quote.to != to || quote.day.compareTo(day) > 0) continue;
+    if (quote.from != from || quote.to != to || quote.day.compareTo(day) > 0)
+      continue;
     if (best == null ||
         quote.day.compareTo(best.day) > 0 ||
         (quote.day == best.day && quote.manual)) {

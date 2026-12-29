@@ -12,7 +12,10 @@ Future<List<EntryTemplate>> readTemplates(
   final rows = await db.query('entry_template', orderBy: 'rowid DESC');
   if (rows.isEmpty) return const [];
   final items = <String, List<Item>>{};
-  for (final row in await db.query('template_item', orderBy: 'template,position')) {
+  for (final row in await db.query(
+    'template_item',
+    orderBy: 'template,position',
+  )) {
     (items[row['template'] as String] ??= []).add(
       Item(
         row['name'] as String,
@@ -25,7 +28,10 @@ Future<List<EntryTemplate>> readTemplates(
     );
   }
   final payments = <String, List<TemplatePayment>>{};
-  for (final row in await db.query('template_payment', orderBy: 'template,position')) {
+  for (final row in await db.query(
+    'template_payment',
+    orderBy: 'template,position',
+  )) {
     (payments[row['template'] as String] ??= []).add(
       TemplatePayment(
         row['account'] as String,

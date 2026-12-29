@@ -85,7 +85,12 @@ Map<String, Object?> _quoteRow(Quote q) => {
   'manual': q.manual ? 1 : 0,
 };
 
-Future<void> _mark(Transaction db, String entity, String id, {bool deleted = false}) async {
+Future<void> _mark(
+  Transaction db,
+  String entity,
+  String id, {
+  bool deleted = false,
+}) async {
   await db.insert('pending_changes', {
     'entity': entity,
     'record_id': id,
@@ -101,7 +106,10 @@ class MoneyDatabase {
   final Database _db;
   final Directory _photos;
 
-  static Future<MoneyDatabase> open({DatabaseFactory? factory, String? path}) async {
+  static Future<MoneyDatabase> open({
+    DatabaseFactory? factory,
+    String? path,
+  }) async {
     final driver = factory ?? databaseFactory;
     final database = await driver.openDatabase(
       path ?? '${await driver.getDatabasesPath()}/where_my_money.db',
@@ -153,16 +161,17 @@ class MoneyDatabase {
     await _mark(db, 'ledger', book.id);
   });
 
-  Future<Journal> setDefaultAccount(Ledger book, String? account) => _write((db) async {
-    final count = await db.update(
-      'ledgers',
-      {'default_account': account},
-      where: 'id=?',
-      whereArgs: [book.id],
-    );
-    if (count != 1) throw _conflict;
-    await _mark(db, 'ledger', book.id);
-  });
+  Future<Journal> setDefaultAccount(Ledger book, String? account) =>
+      _write((db) async {
+        final count = await db.update(
+          'ledgers',
+          {'default_account': account},
+          where: 'id=?',
+          whereArgs: [book.id],
+        );
+        if (count != 1) throw _conflict;
+        await _mark(db, 'ledger', book.id);
+      });
 
   Future<Journal> changeBase(String code) => _write((db) async {
     await db.update('profile', {'base': code});
@@ -206,8 +215,14 @@ class MoneyDatabase {
           );
           if (count != 1) throw _conflict;
         }
-        final existing = await db.query('attachments', where: 'tx=?', whereArgs: [entry.id]);
-        final oldPaths = {for (final r in existing) '${_photos.path}/${r['file']}'};
+        final existing = await db.query(
+          'attachments',
+          where: 'tx=?',
+          whereArgs: [entry.id],
+        );
+        final oldPaths = {
+          for (final r in existing) '${_photos.path}/${r['file']}',
+        };
         for (final path in oldPaths.difference(entry.photos.toSet())) {
           removed.add(File(path));
         }
@@ -225,7 +240,12 @@ class MoneyDatabase {
         }
         final batch = db.batch();
         if (entry.version > 0) {
-          for (final table in ['account_movement', 'line_item', 'transaction_fx', 'attachments']) {
+          for (final table in [
+            'account_movement',
+            'line_item',
+            'transaction_fx',
+            'attachments',
+          ]) {
             batch.delete(table, where: 'tx=?', whereArgs: [entry.id]);
           }
         }
@@ -249,15 +269,28 @@ class MoneyDatabase {
     return snapshot;
   }
 
-  Future<Journal> _delete(String table, String entity, String id, int version) =>
-      _write((db) async {
-        final count = await db.delete(table, where: 'id=? AND version=?', whereArgs: [id, version]);
-        if (count != 1) throw _conflict;
-        await _mark(db, entity, id, deleted: true);
-      });
+  Future<Journal> _delete(
+    String table,
+    String entity,
+    String id,
+    int version,
+  ) => _write((db) async {
+    final count = await db.delete(
+      table,
+      where: 'id=? AND version=?',
+      whereArgs: [id, version],
+    );
+    if (count != 1) throw _conflict;
+    await _mark(db, entity, id, deleted: true);
+  });
 
   Future<Journal> delete(Entry entry) async {
-    final snapshot = await _delete('transactions', 'transaction', entry.id, entry.version);
+    final snapshot = await _delete(
+      'transactions',
+      'transaction',
+      entry.id,
+      entry.version,
+    );
     for (final path in entry.photos) {
       await _removeFile(File(path));
     }
@@ -292,7 +325,11 @@ class MoneyDatabase {
 
   // Seed in one transaction and read the journal once. Respect local deletions on retries.
   Future<Journal> addSamples(SampleData samples) => _write((db) async {
-    final deletions = await db.query('pending_changes', columns: ['record_id'], where: 'deleted=1');
+    final deletions = await db.query(
+      'pending_changes',
+      columns: ['record_id'],
+      where: 'deleted=1',
+    );
     final deleted = deletions.map((r) => r['record_id']).toSet();
     final batch = db.batch();
     for (final account in samples.accounts.entries) {
@@ -329,7 +366,11 @@ class MoneyDatabase {
     }
   });
 
-  Future<Set<String>> recentQuotes(String base, int since, String earliestDay) async {
+  Future<Set<String>> recentQuotes(
+    String base,
+    int since,
+    String earliestDay,
+  ) async {
     final fresh = await _db.query(
       'exchange_rate',
       columns: ['source'],

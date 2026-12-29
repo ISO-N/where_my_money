@@ -17,9 +17,30 @@ const _cash = 'sample:cash';
 const _accounts = {
   _bank: Account('工资卡', 'ebk:8', 2450000, group: '招商银行', color: 0xd14d41),
   _card: Account('信用卡', 'ebk:3', -128000, group: '招商银行', color: 0x673ab7),
-  _dollars: Account('美元储蓄', 'ebk:8', 96000, group: '招商银行', code: 'USD', customIcon: 1000),
-  _wechat: Account('微信零钱', 'ebk:4', 280000, group: '移动支付', customIcon: 8302, color: 0x16a366),
-  _alipay: Account('支付宝余额', 'ebk:4', 168000, group: '移动支付', customIcon: 8300, color: 0x2196f3),
+  _dollars: Account(
+    '美元储蓄',
+    'ebk:8',
+    96000,
+    group: '招商银行',
+    code: 'USD',
+    customIcon: 1000,
+  ),
+  _wechat: Account(
+    '微信零钱',
+    'ebk:4',
+    280000,
+    group: '移动支付',
+    customIcon: 8302,
+    color: 0x16a366,
+  ),
+  _alipay: Account(
+    '支付宝余额',
+    'ebk:4',
+    168000,
+    group: '移动支付',
+    customIcon: 8300,
+    color: 0x2196f3,
+  ),
   _fund: Account('指数基金', 'ebk:7', 2000000, color: 0xe18221),
   _cash: Account('现金', 'ebk:1', 68500),
 };
@@ -28,7 +49,8 @@ const _accounts = {
 Account _availableName(Account account, Iterable<Account> existing) {
   final names = {
     for (final other in existing)
-      if (other.group == account.group && other.code == account.code) other.name,
+      if (other.group == account.group && other.code == account.code)
+        other.name,
   };
   if (!names.contains(account.name)) return account;
   var name = '${account.name}（模拟）';
@@ -71,7 +93,9 @@ SampleData buildSampleData(Journal existing, DateTime now) {
   // IDs use the scheduled date and event, so retries preserve edited amounts and dates.
   for (var monthsAgo = 5; monthsAgo >= 0; monthsAgo--) {
     final month = DateTime(now.year, now.month - monthsAgo);
-    final last = monthsAgo == 0 ? now.day : DateTime(month.year, month.month + 1, 0).day;
+    final last = monthsAgo == 0
+        ? now.day
+        : DateTime(month.year, month.month + 1, 0).day;
     final period = dayKey(month).substring(0, 7);
     final random = Random(month.year * 100 + month.month);
 
@@ -92,7 +116,9 @@ SampleData buildSampleData(Journal existing, DateTime now) {
     }) {
       final id = 'sample:$period:$event';
       if (knownEntries.contains(id)) return;
-      final quote = code == 'USD' ? Quote('USD', 'CNY', dayKey(time), '7.20') : null;
+      final quote = code == 'USD'
+          ? Quote('USD', 'CNY', dayKey(time), '7.20')
+          : null;
       entries.add(
         Entry(
           id: id,
@@ -133,7 +159,13 @@ SampleData buildSampleData(Journal existing, DateTime now) {
       );
     }
 
-    void transfer(int day, String title, String category, String target, int amount) {
+    void transfer(
+      int day,
+      String title,
+      String category,
+      String target,
+      int amount,
+    ) {
       if (day > last) return;
       add(
         '$day-transfer',
@@ -206,7 +238,10 @@ SampleData buildSampleData(Journal existing, DateTime now) {
     accounts: accounts,
     entries: entries,
     valuations: valuations,
-    quote: accounts.containsKey(_dollars) && existing.base == 'CNY' && existing.quote('USD') == null
+    quote:
+        accounts.containsKey(_dollars) &&
+            existing.base == 'CNY' &&
+            existing.quote('USD') == null
         ? Quote('USD', 'CNY', dayKey(now), '7.08')
         : null,
   );

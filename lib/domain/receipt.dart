@@ -56,7 +56,12 @@ class Category {
   static const bonus = Category('薪酬', '奖金', 2020, kind: LineKind.addition);
   static const allowance = Category('薪酬', '补贴', 1, kind: LineKind.addition);
   static const tax = Category('代扣', '个税', 920, kind: LineKind.deduction);
-  static const insurance = Category('代扣', '社保公积金', 960, kind: LineKind.deduction);
+  static const insurance = Category(
+    '代扣',
+    '社保公积金',
+    960,
+    kind: LineKind.deduction,
+  );
 
   static final values = List<Category>.unmodifiable([
     dairy,
@@ -109,7 +114,8 @@ int? parseUnits(String input, {int decimals = 2, int maxDigits = 8}) {
 }
 
 int precision(String code) => currencies[code]!.fraction ?? 2;
-String formatAmount(int amount, String code) => money(amount, decimals: precision(code));
+String formatAmount(int amount, String code) =>
+    money(amount, decimals: precision(code));
 int? parseAmount(String input, String code) =>
     parseUnits(input, decimals: precision(code), maxDigits: 12);
 
@@ -126,14 +132,18 @@ String currency(int cents, {bool showPlus = false, String code = 'CNY'}) {
 }
 
 String units(int thousandths) {
-  final fraction = (thousandths % 1000).toString().padLeft(3, '0').replaceFirst(RegExp(r'0+$'), '');
+  final fraction = (thousandths % 1000)
+      .toString()
+      .padLeft(3, '0')
+      .replaceFirst(RegExp(r'0+$'), '');
   final whole = thousandths ~/ 1000;
   return fraction.isEmpty ? '$whole' : '$whole.$fraction';
 }
 
 int lineAmount(int price, int quantity) {
   final amount =
-      (BigInt.from(price) * BigInt.from(quantity) + BigInt.from(500)) ~/ BigInt.from(1000);
+      (BigInt.from(price) * BigInt.from(quantity) + BigInt.from(500)) ~/
+      BigInt.from(1000);
   if (!amount.isValidInt) throw const FormatException('明细金额过大');
   return amount.toInt();
 }
@@ -163,11 +173,14 @@ class Item {
   bool get needsInput => price == 0 || quantity == 0;
 
   bool validFor(CategoryType type, {bool allowBlanks = false}) {
-    final deduction = type == CategoryType.income && category.kind == LineKind.deduction;
-    if (category.kind != type.primaryKind && !deduction || !category.visibleIn(ledger)) {
+    final deduction =
+        type == CategoryType.income && category.kind == LineKind.deduction;
+    if (category.kind != type.primaryKind && !deduction ||
+        !category.visibleIn(ledger)) {
       return false;
     }
-    if (category.kind != LineKind.product && (quantity != 1000 || fixedDiscount != null)) {
+    if (category.kind != LineKind.product &&
+        (quantity != 1000 || fixedDiscount != null)) {
       return false;
     }
     if (price < 0 || quantity < 0 || (fixedDiscount ?? 0) < 0) return false;
@@ -181,11 +194,19 @@ class Item {
     LineKind.deduction => -price,
   };
 
-  Item withDiscount(int? value) =>
-      Item(name, price, quantity, ledger, category, fixedDiscount: value, id: id);
+  Item withDiscount(int? value) => Item(
+    name,
+    price,
+    quantity,
+    ledger,
+    category,
+    fixedDiscount: value,
+    id: id,
+  );
 }
 
-int sumOf(Iterable<Item> items) => items.fold(0, (sum, item) => sum + item.amount);
+int sumOf(Iterable<Item> items) =>
+    items.fold(0, (sum, item) => sum + item.amount);
 
 typedef PricedItem = ({Item item, int amount});
 
@@ -202,9 +223,14 @@ class ReceiptTotals {
   late final int deductions = -sumOf(
     items.where((item) => item.category.kind == LineKind.deduction),
   );
-  late final int discount = !income && (paid ?? 0) > 0 && paid! < total ? total - paid! : 0;
-  bool get needsReview => discount > 0 && confirmedSubtotal != null && confirmedSubtotal != total;
-  late final List<int>? shares = income || needsReview ? null : splitDiscount(items, discount);
+  late final int discount = !income && (paid ?? 0) > 0 && paid! < total
+      ? total - paid!
+      : 0;
+  bool get needsReview =>
+      discount > 0 && confirmedSubtotal != null && confirmedSubtotal != total;
+  late final List<int>? shares = income || needsReview
+      ? null
+      : splitDiscount(items, discount);
 
   bool get valid {
     if (items.isEmpty || paid == null || paid! <= 0) return false;
@@ -240,7 +266,9 @@ List<int>? splitDiscount(List<Item> items, int discount) {
   if (balance < 0 || balance > weight) return null;
   if (balance == 0) return List.unmodifiable(shares);
 
-  final allocated = allocateAmount(balance, [for (final i in automatic) items[i].amount]);
+  final allocated = allocateAmount(balance, [
+    for (final i in automatic) items[i].amount,
+  ]);
   for (final (index, i) in automatic.indexed) {
     shares[i] = allocated[index];
   }
@@ -250,10 +278,14 @@ List<int>? splitDiscount(List<Item> items, int discount) {
 // Use the largest remainders for the final minor units, with input order as a tie-break.
 List<int> allocateAmount(int amount, List<int> weights) {
   if (weights.length == 1) return [amount];
-  if (amount < 0) return [for (final share in allocateAmount(-amount, weights)) -share];
+  if (amount < 0)
+    return [for (final share in allocateAmount(-amount, weights)) -share];
   final shares = List<int>.filled(weights.length, 0);
   if (amount == 0) return shares;
-  final denominator = weights.fold<BigInt>(BigInt.zero, (sum, w) => sum + BigInt.from(w));
+  final denominator = weights.fold<BigInt>(
+    BigInt.zero,
+    (sum, w) => sum + BigInt.from(w),
+  );
   final remainders = <BigInt>[];
   var leftover = amount;
   for (final (i, weight) in weights.indexed) {
