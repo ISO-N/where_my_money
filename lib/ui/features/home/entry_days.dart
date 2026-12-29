@@ -1,0 +1,337 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../../data/repositories/money_repository.dart';
+import '../../../domain/journal.dart';
+import '../../../domain/receipt.dart';
+import '../../core/motion.dart';
+import '../../core/theme.dart';
+import '../../core/widgets.dart';
+import '../entries/entry_editor.dart';
+import '../entries/entry_view.dart';
+import 'home_view_model.dart';
+
+class EntryDays extends StatefulWidget {
+  const EntryDays(this.store, this.model, {super.key});
+  final MoneyRepository store;
+  final HomeViewModel model;
+
+  @override
+  State<EntryDays> createState() => _EntryDaysState();
+}
+
+class _EntryDaysState extends State<EntryDays> {
+  HomeViewModel get model => widget.model;
+  final _anchor = GlobalKey();
+  final _scroll = ScrollController();
+  final _expanded = <int>{};
+  bool _restored = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_restored) return;
+    _restored = true;
+    final saved = PageStorage.maybeOf(context)
+        ?.readState(context, identifier: (widget.key, 'days'));
+    if (saved is Set<int>) {
+      _expanded.addAll(saved);
+      return;
+    }
+    final focus = model.focusDay ?? model.days.firstOrNull?.date.day;
+    if (focus != null) _expanded.add(focus);
+    if (model.focusDay != null && focus != model.days.firstOrNull?.date.day) {
+      _revealDate();
+    }
+  }
+
+  void _toggle(int day) {
+    setState(() {
+      if (!_expanded.remove(day)) _expanded.add(day);
+    });
+    PageStorage.maybeOf(context)
+        ?.writeState(context, {..._expanded}, identifier: (widget.key, 'days'));
+  }
+
+  void _revealDate() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final target = _anchor.currentContext;
+      if (target != null) Scrollable.ensureVisible(target, alignment: .1);
+    });
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _selectDate(DateTime date) {
+    model.setMonth(date);
+    _expanded
+      ..clear()
+      ..add(date.day);
+    if (DateUtils.isSameDay(date, model.today)) {
+      _scroll.jumpTo(0);
+    } else {
+      _revealDate();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final month = model.month;
+    final report = model.report;
+    final missing = report.missing;
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(10, 0, 8, 6),
+          child: Row(
+            children: [
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton(
+                    onPressed: () async {
+                      final date = await pickDate(context, month);
+                      if (mounted && date != null) _selectDate(date);
+                    },
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              '${month.year} 年 ${month.month} 月',
+                              style: strong.copyWith(color: ink),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        const Icon(
+                          Icons.expand_more_rounded,
+                          size: 19,
+                          color: muted,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: '上个月',
+                icon: const Icon(Icons.chevron_left_rounded),
+                onPressed: month.year == 1900 && month.month == 1
+                    ? null
+                    : () => model.moveMonth(-1),
+              ),
+              IconButton(
+                tooltip: '下个月',
+                icon: const Icon(Icons.chevron_right_rounded),
+                onPressed: model.currentMonth ? null : () => model.moveMonth(1),
+              ),
+              IconButton(
+                tooltip: '回到今天',
+                icon: const Icon(Icons.today_rounded, color: green),
+                onPressed: () => _selectDate(DateTime.now()),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: SingleChildScrollView(
+            controller: _scroll,
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TotalCard(
+                  monthly: true,
+                  label: missing.isEmpty ? '本月结余' : '已折算结余',
+                  value: report.surplus,
+                  code: model.data.base,
+                  left: ('收入', report.income),
+                  right: ('支出', report.expenses),
+                  foot: missing.isEmpty ? null : '${missing.length} 笔外币收支待折算',
+                ),
+                Heading(
+                  '本月明细',
+                  action: Text('${model.entries.length} 笔', style: small),
+                ),
+                Paper(
+                  children: [
+                    if (model.days.isEmpty) const ReceiptPlaceholder('本月暂无交易'),
+                    for (final (i, day) in model.days.indexed) ...[
+                      if (i > 0) const Divider(indent: 16, endIndent: 16),
+                      KeyedSubtree(
+                        key: model.focusDay == day.date.day
+                            ? _anchor
+                            : ValueKey(day.date),
+                        child: _section(day),
+                      ),
+                    ],
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _section(EntryDay day) {
+    final date = day.date;
+    final expanded = _expanded.contains(date.day);
+    final today = DateUtils.isSameDay(date, model.today);
+    final yesterday = DateUtils.isSameDay(
+      date,
+      DateUtils.addDaysToDate(model.today, -1),
+    );
+    final name = today
+        ? '今天'
+        : yesterday
+        ? '昨天'
+        : '周${'一二三四五六日'[date.weekday - 1]}';
+    final report = day.report;
+    final code = model.data.base;
+    final amounts = [
+      if (report.income != 0) '收 ${currency(report.income, code: code)}',
+      if (report.expenses != 0) '支 ${currency(report.expenses, code: code)}',
+      if (report.missing.isNotEmpty) '${report.missing.length} 笔待折算',
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          button: true,
+          expanded: expanded,
+          child: InkWell(
+            onTap: () => _toggle(date.day),
+            child: Ink(
+              color: expanded ? const Color(0xffe7f1eb) : null,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 54),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 15,
+                    vertical: 12,
+                  ),
+                  child: Row(
+                    spacing: 8,
+                    children: [
+                      Expanded(
+                        child: Wrap(
+                          spacing: 8,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              '${date.month}月${date.day}日',
+                              style: strong.copyWith(
+                                color: today ? green : ink,
+                              ),
+                            ),
+                            Text(
+                              name,
+                              style: small.copyWith(
+                                color: today ? green : muted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            if (amounts.isEmpty)
+                              Text('${day.entries.length} 笔', style: small),
+                            for (final text in amounts)
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  text,
+                                  style: small.copyWith(
+                                    fontFeatures: amountStyle.fontFeatures,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      AnimatedRotation(
+                        turns: expanded ? .5 : 0,
+                        duration: MoneyMotion.of(context, MoneyMotion.expand),
+                        curve: MoneyMotion.curve,
+                        child: const Icon(
+                          Icons.keyboard_arrow_down_rounded,
+                          size: 20,
+                          color: muted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        SurfaceResize(
+          child: expanded
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (day.entries.isEmpty)
+                      if (model.entries.isEmpty)
+                        const ReceiptPlaceholder('本月暂无交易')
+                      else
+                        const Padding(
+                          padding: EdgeInsets.all(18),
+                          child: Center(child: Text('当天暂无交易', style: small)),
+                        ),
+                    for (final entry in day.entries)
+                      EntryTile(widget.store, entry, book: model.book),
+                    if (report.missing.isNotEmpty)
+                      MissingRates(widget.store, report.missing, model.book),
+                  ],
+                )
+              : const SizedBox(width: double.infinity),
+        ),
+      ],
+    );
+  }
+}
+
+class MissingRates extends StatelessWidget {
+  const MissingRates(this.store, this.entries, this.book, {super.key});
+  final MoneyRepository store;
+  final List<Entry> entries;
+  final Ledger? book;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      for (final entry in entries)
+        ListTile(
+          leading: const Icon(
+            Icons.currency_exchange_rounded,
+            size: 20,
+            color: caution,
+          ),
+          title: Text('${entry.label} · 待补汇率'),
+          subtitle: Text(
+            '${entry.code} ${formatAmount(entry.amountFor(book), entry.code)}',
+          ),
+          trailing: const Text('补填', style: TextStyle(color: green)),
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute<bool>(
+              builder: (_) => EntryEditor(store, entry: entry),
+            ),
+          ),
+        ),
+    ],
+  );
+}
