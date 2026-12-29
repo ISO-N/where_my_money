@@ -29,6 +29,7 @@ Where My Money 是一款使用 Flutter 构建的个人记账应用，以 Android
 - **资产估值**：为投资和固定资产账户记录历史估值，查看当前推算价值、累计净投入和累计增减值，并纳入资产趋势。
 - **内置统计**：按分类、账户、币种、账本和时段分析收支，支持环形图、条形图、趋势图和资产趋势；图表与排行可下钻到相关交易。
 - **移动端体验**：简体中文界面，适配窄屏、横屏、大字号和软键盘，遵循系统“移除动画”设置，并保留焦点与滚动位置。
+- **软件更新**：从「设置 → 软件更新」手动检查 GitHub 正式版，Android 正式版支持系统后台下载、安装包校验和系统安装器升级；离线保留上次检查信息。详见[软件更新](docs/app-updates.md)。
 - **离线预设**：内置账户类型、两级分类、图标、颜色和币种，分类语义与预设数据参考 ezBookkeeping。
 
 ## 快速开始
@@ -126,7 +127,7 @@ flutter build apk --release --split-per-abi
 工作流位于 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)，固定使用 Flutter `3.50.4` 和 Temurin Java 21：
 
 - 推送到 `master` 时，按 `pubspec.lock` 安装依赖并运行 `test/` 下的全部单元测试和组件测试。
-- 推送任意 tag 时重新测试该提交；仅当 tag 指向 `master` 历史中的提交且测试通过时，才构建 split APK 并上传到对应 GitHub Release。
+- 推送 tag 时重新测试该提交；仅当 tag 指向 `master` 历史中的提交、完整匹配 `v主版本.次版本.修订号+构建号` 且测试通过时，才构建并校验 split APK。全部资源上传后公开对应 GitHub Release。
 - 发布使用工作流内置的 `GITHUB_TOKEN`，无需个人访问令牌；重跑工作流会覆盖已有 Release 的同名 APK 附件。
 - 自动发布需要四个仓库级 Secrets，详见 [Android release 签名配置](docs/android-release-signing.md)。
 
@@ -138,8 +139,8 @@ flutter build apk --release --split-per-abi
 ```sh
 git switch master
 git pull --ff-only origin master
-git tag -a v1.0.0 -m "Release v1.0.0"
-git push origin v1.0.0
+git tag -a v1.0.0+1 -m "Release v1.0.0+1"
+git push origin v1.0.0+1
 ```
 
 CI 仅自动执行 `test/` 下的本地测试；`integration_test/` 需要设备的流程需在本地真机完成。
@@ -162,6 +163,7 @@ CI 仅自动执行 `test/` 下的本地测试；`integration_test/` 需要设备
 | [架构设计](docs/architecture.md) | 客户端分层、本地模型、离线预设与同步设计 |
 | [UI / UX / Motion](docs/ui-ux-motion.md) | 视觉语言、页面状态、动效、无障碍与适配规范 |
 | [Android 发布签名](docs/android-release-signing.md) | 密钥生成、本地签名、GitHub Secrets 与 APK 校验 |
+| [软件更新](docs/app-updates.md) | 设置入口、版本检查、后台下载、系统安装与发布约定 |
 | [AGENTS.md](AGENTS.md) | 面向编码代理的仓库约定、常用命令和排查指南 |
 
 界面字体使用 Instrument Sans 和 Line Awesome，第三方许可文本位于 [`assets/licenses/`](assets/licenses/)；应用图标源与生成说明位于 [`assets/branding/`](assets/branding/)。
