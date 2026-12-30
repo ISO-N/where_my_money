@@ -60,6 +60,9 @@ jobs:
       - name: Run unit and widget tests
         run: flutter test --no-pub --reporter expanded
 
+      - name: Verify generated update contract
+        run: dart run tool/generate_update_contract.dart --check
+
   release:
     name: Build and publish APKs
     needs: test
@@ -134,11 +137,22 @@ jobs:
       - name: Validate release APKs
         env:
           TAG_NAME: ${{ github.ref_name }}
+          EXPECTED_CERT_SHA256: ${{ vars.ANDROID_RELEASE_CERT_SHA256 }}
         run: |
           aapt_candidates=("$ANDROID_HOME"/build-tools/*/aapt)
+          apksigner_candidates=("$ANDROID_HOME"/build-tools/*/apksigner)
+          if [[ -z "$EXPECTED_CERT_SHA256" ]]; then
+            echo "::error::Missing repository variable: ANDROID_RELEASE_CERT_SHA256"
+            exit 1
+          fi
           dart run tool/verify_release.dart "$TAG_NAME" \
             --apk-dir build/app/outputs/flutter-apk \
-            --aapt "${aapt_candidates[-1]}"
+            --aapt "${aapt_candidates[-1]}" \
+            --apksigner "${apksigner_candidates[-1]}" \
+            --expected-cert-sha256 "$EXPECTED_CERT_SHA256"
+
+      - name: Run Android update bridge tests
+        run: ./android/gradlew -p android :app:testDebugUnitTest --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process --console=plain
 
       - name: Publish GitHub Release
         env:
