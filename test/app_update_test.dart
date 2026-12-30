@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -35,6 +36,9 @@ void main() {
         '1.0.0+0',
         '01.0.0+1',
         '1.0.0-rc.1+2',
+        '1x0x0+1',
+        'v1.0.01',
+        'v1.0.0++1',
         '1.0.0+2147479648',
         '1.0.0+999999999999999999999',
       ]) {
@@ -57,6 +61,25 @@ void main() {
             .assetFor(['arm64-v8a', 'armeabi-v7a']),
         isNull,
       );
+      expect(() => updateAssetName('x86'), throwsFormatException);
+      for (final build in [0, -1, updateMaxBuild + 1]) {
+        expect(
+          () => updateVersionCode(
+            AppVersion(1, 0, 0, build),
+            updateAbiOffsets.keys.first,
+          ),
+          throwsFormatException,
+        );
+      }
+      expect(
+        updateVersionCode(const AppVersion(1, 0, 1, 2), 'arm64-v8a'),
+        2002,
+      );
+      expect(
+        updateVersionCode(const AppVersion(1, 0, 1, 2), 'armeabi-v7a'),
+        1002,
+      );
+      expect(updateVersionCode(const AppVersion(1, 0, 1, 2), 'x86_64'), 4002);
     });
     test('drafts, prereleases, untrusted URLs and invalid digests fail', () {
       for (final key in ['draft', 'prerelease']) {
@@ -72,6 +95,9 @@ void main() {
       final digest = releaseJson();
       (digest['assets'] as List).first['digest'] = 'sha256:bad';
       expect(() => AppRelease.fromJson(digest), throwsFormatException);
+      final foreignAsset = releaseJson();
+      (foreignAsset['assets'] as List).first['name'] = 'other.apk';
+      expect(AppRelease.fromJson(foreignAsset).assets.length, 2);
     });
     test('cache serialization retains release and asset identities', () {
       final release = AppRelease.fromJson(releaseJson());
@@ -235,11 +261,45 @@ void main() {
         expect(repository.download!.status, UpdateDownloadStatus.failed);
         expect(await repository.install(), isNull);
         expect(platform.installs, 0);
-        expect(repository.taskError, contains('校验失败'));
+        expect(repository.download!.reason, contains('校验失败'));
         await repository.check();
         await repository.startDownload();
         expect(platform.cancels, 1);
         expect(platform.starts, 1);
+      },
+    );
+    test('verification stays in the platform adapter and is deduplicated by task id', () async {
+      platform.currentTask = fixtureDownload(UpdateDownloadStatus.complete);
+      final seen = <UpdateDownloadStatus>[];
+      platform.deferVerification = true;
+      repository.addListener(() {
+        final status = repository.download?.status;
+        if (status != null && (seen.isEmpty || seen.last != status)) {
+          seen.add(status);
+        }
+      });
+      await repository.initialize();
+      expect(platform.verifies, 0);
+      expect(repository.download!.status, UpdateDownloadStatus.verifying);
+      platform.deferVerification = false;
+      await repository.refreshDownload();
+      expect(platform.verifies, 1);
+      expect(repository.download!.status, UpdateDownloadStatus.ready);
+      expect(seen, [
+        UpdateDownloadStatus.verifying,
+        UpdateDownloadStatus.ready,
+      ]);
+    });
+    test(
+      'a verifying task exposes progress and clears prior task errors',
+      () async {
+        platform.currentTask = fixtureDownload(UpdateDownloadStatus.verifying);
+        platform.deferVerification = true;
+        await repository.initialize();
+        expect(repository.download!.status, UpdateDownloadStatus.verifying);
+        expect(repository.taskError, isNull);
+        expect(await repository.install(), isNull);
+        expect(platform.installs, 0);
       },
     );
     test(
@@ -355,6 +415,47 @@ void main() {
           throwsFormatException,
         );
       }
+    });
+    test(
+      'shared contract values match generated Dart and Kotlin sources',
+      () async {
+        expect(release_tool.releaseAbis, updateAbiOffsets);
+        expect(updatePackageName, 'wmm.kariscode.top');
+        final contract = jsonDecode(
+          await File('tool/update_contract.json').readAsString(),
+        ) as Map<String, dynamic>;
+        expect(contract['repository'], updateRepository);
+        expect(contract['packageName'], updatePackageName);
+        expect(contract['abiOffsets'], updateAbiOffsets);
+      },
+    );
+    test('signing verification requires one pinned certificate', () {
+      const fingerprint =
+          'A0:C3:ED:BD:BF:B4:AC:98:84:2C:D9:6C:13:37:DA:00:39:69:8A:17:97:C0:02:51:97:B5:66:8D:F4:29:E9:FF';
+      const normalized =
+          'a0c3edbdbfb4ac98842cd96c1337da0039698a1797c0025197b5668df429e9ff';
+      const output =
+          '''Verifies
+Verified using v2 scheme (APK Signature Scheme v2): true
+Number of signers: 1
+Signer #1 certificate SHA-256 digest: $fingerprint
+''';
+      expect(release_tool.validateApkSigning(output, fingerprint), normalized);
+      expect(
+        () => release_tool.validateApkSigning(
+          output.replaceAll('Number of signers: 1', 'Number of signers: 2'),
+          fingerprint,
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => release_tool.validateApkSigning(output, '0' * 64),
+        throwsFormatException,
+      );
+      expect(
+        () => release_tool.validateApkSigning('Verifies', fingerprint),
+        throwsFormatException,
+      );
     });
   });
 }

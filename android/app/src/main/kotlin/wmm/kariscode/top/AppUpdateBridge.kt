@@ -21,6 +21,7 @@ import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 import java.util.zip.ZipFile
 
 /** Owns only update metadata and files. No accounting database access. */
@@ -32,6 +33,7 @@ class AppUpdateBridge(private val activity: Activity, messenger: BinaryMessenger
     private val manager = activity.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
     private val pm = activity.packageManager
     private val packageName = activity.packageName
+    private val lifecycle = UpdateTaskLifecycle()
     private val metadata get() = pm.getApplicationInfo(packageName, PackageManager.GET_META_DATA).metaData
     private val installable get() = metadata.getBoolean("wmm.update.enabled", false) &&
         activity.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0
@@ -46,23 +48,29 @@ class AppUpdateBridge(private val activity: Activity, messenger: BinaryMessenger
     init { channel.setMethodCallHandler(this) }
 
     fun close() {
+        if (!lifecycle.close()) return
         channel.setMethodCallHandler(null)
+        // Queued verification jobs drain through finally to release their shared
+        // reservation. Running hashes stop when they observe the closed state.
         executor.shutdown()
     }
 
+    private fun postIfActive(action: () -> Unit) {
+        main.post { if (lifecycle.isActive) action() }
+    }
+
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
+        if (!lifecycle.isActive) {
+            result.error("update_closed", "更新页面已关闭", null)
+            return
+        }
         executor.execute {
+            if (!lifecycle.isActive) return@execute
             try {
                 val value: Any? = when (call.method) {
-                    "info" -> mapOf(
-                        "version" to metadata.getString("wmm.update.version"),
-                        "build" to metadata.get("wmm.update.build").toString().toLong(),
-                        "abis" to Build.SUPPORTED_ABIS.toList(),
-                        "canInstall" to installable,
-                        "debug" to !installable,
-                    )
+                    "info" -> appInfo()
                     "readCache" -> prefs.getString("releaseCache", null)
-                    "writeCache" -> {
+                    "writeCache" -> lifecycle.mutate {
                         if (!prefs.edit().putString("releaseCache", call.arguments as String).commit()) {
                             throw UpdateFailure("更新信息已获取，但本机缓存保存失败")
                         }
@@ -71,7 +79,6 @@ class AppUpdateBridge(private val activity: Activity, messenger: BinaryMessenger
                     "task" -> queryTask()
                     "download" -> { startDownload(JSONObject(call.arguments as Map<*, *>)); null }
                     "cancel" -> { cancel(); null }
-                    "verify" -> { verify(); null }
                     "install" -> {
                         requireInstallable()
                         if (Build.VERSION.SDK_INT >= 26 && !pm.canRequestPackageInstalls()) {
@@ -93,18 +100,18 @@ class AppUpdateBridge(private val activity: Activity, messenger: BinaryMessenger
                         launch(intent, result, null)
                         return@execute
                     }
-                    else -> { main.post { result.notImplemented() }; return@execute }
+                    else -> { postIfActive { result.notImplemented() }; return@execute }
                 }
-                main.post { result.success(value) }
+                postIfActive { result.success(value) }
             } catch (error: Exception) {
                 val message = (error as? UpdateFailure)?.message ?: "更新操作失败，请检查网络与存储空间后重试"
-                main.post { result.error("update_failed", message, null) }
+                postIfActive { result.error("update_failed", message, null) }
             }
         }
     }
 
     private fun launch(intent: Intent, result: MethodChannel.Result, value: Any?) {
-        main.post {
+        postIfActive {
             try {
                 activity.startActivity(intent)
                 result.success(value)
@@ -118,55 +125,74 @@ class AppUpdateBridge(private val activity: Activity, messenger: BinaryMessenger
         if (!installable) throw UpdateFailure("调试版仅支持查看更新，请前往 Release 下载正式版")
     }
 
+    private fun appInfo(): Map<String, Any> {
+        val version = metadata.getString("wmm.update.version")
+            ?: throw UpdateFailure("无法读取应用版本信息")
+        val build = metadata.get("wmm.update.build")?.toString()?.toLongOrNull()
+            ?: throw UpdateFailure("无法读取应用版本信息")
+        return mapOf(
+            "version" to version,
+            "build" to build,
+            "abis" to Build.SUPPORTED_ABIS.toList(),
+            "canInstall" to installable,
+            "debug" to !installable,
+        )
+    }
+
     private fun savedTask(): JSONObject? = prefs.getString("task", null)?.let { JSONObject(it) }
     private fun saveTask(task: JSONObject) {
         if (!prefs.edit().putString("task", task.toString()).commit()) throw UpdateFailure("下载任务保存失败，请重试")
     }
 
     private fun taskFile(task: JSONObject): File {
-        val name = task.getString("fileName")
-        if (!Regex("[0-9]+-[0-9]+\\.apk").matches(name)) throw UpdateFailure("下载文件信息无效，请重新下载")
+        val name = try {
+            fileIdentity(task.getLong("assetId"), task.getLong("build"))
+        } catch (error: IllegalArgumentException) {
+            throw UpdateFailure(error.message ?: "下载文件信息无效，请重新下载")
+        }
         return File(directory, name)
     }
 
     private fun expectedCode(task: JSONObject): Long {
-        val offset = when (task.getString("abi")) {
-            "armeabi-v7a" -> 1000L
-            "arm64-v8a" -> 2000L
-            // Flutter reserves 3000 for the removed 32-bit x86 architecture.
-            "x86_64" -> 4000L
-            else -> throw UpdateFailure("此设备架构暂不支持应用内更新")
+        return try {
+            releaseVersionCode(task.getLong("build"), task.getString("abi"))
+        } catch (error: IllegalArgumentException) {
+            throw UpdateFailure(error.message ?: "安装包构建号无效")
         }
-        val build = task.getLong("build")
-        if (build <= 0 || build + offset > Int.MAX_VALUE) throw UpdateFailure("安装包构建号无效")
-        return build + offset
     }
 
-    private fun startDownload(task: JSONObject) {
+    private fun startDownload(task: JSONObject) = lifecycle.mutate {
         requireInstallable()
         if (savedTask() != null) throw UpdateFailure("请先取消已有下载或删除已有安装包")
-        val version = task.getString("version")
-        val tag = task.getString("tag")
-        val abi = task.getString("abi")
-        val url = Uri.parse(task.getString("url"))
-        if (!Regex("(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)").matches(version) ||
-            tag != "v$version+${task.getLong("build")}" ||
-            abi != Build.SUPPORTED_ABIS.firstOrNull() ||
-            task.getString("name") != "app-$abi-release.apk" ||
-            task.getLong("size") <= 0 || task.getLong("assetId") <= 0 ||
-            url.scheme != "https" || url.host != "github.com" || url.userInfo != null ||
-            url.pathSegments != listOf("ISO-N", "where_my_money", "releases", "download", tag, "app-$abi-release.apk")) {
-            throw UpdateFailure("安装包来源或版本信息无效，请重新检查更新")
+        val request = try {
+            validateReleaseRequest(
+                ReleaseRequest(
+                    tag = task.getString("tag"),
+                    version = task.getString("version"),
+                    build = task.getLong("build"),
+                    abi = task.getString("abi"),
+                    assetId = task.getLong("assetId"),
+                    url = task.getString("url"),
+                    assetName = task.getString("name"),
+                    size = task.getLong("size"),
+                    digest = task.optString("digest").takeUnless { it.isEmpty() || it == "null" },
+                ),
+                supportedAbis = Build.SUPPORTED_ABIS.toList(),
+                packageName = packageName,
+            )
+        } catch (error: IllegalArgumentException) {
+            throw UpdateFailure(error.message ?: "安装包来源或版本信息无效，请重新检查更新")
         }
-        if (expectedCode(task) <= versionCode(pm.getPackageInfo(packageName, 0))) {
+        val version = request.version
+        val url = Uri.parse(request.url)
+        val expected = releaseVersionCode(request.build, request.abi)
+        if (expected <= versionCode(pm.getPackageInfo(packageName, 0))) {
             throw UpdateFailure("该安装包的构建号不能用于升级当前应用，请查看 Release 页面")
         }
-        val digest = task.optString("digest").takeUnless { it.isEmpty() || it == "null" }
-        if (digest != null && !Regex("sha256:[a-fA-F0-9]{64}").matches(digest)) throw UpdateFailure("安装包校验信息无效")
-        task.put("fileName", "${task.getLong("assetId")}-${task.getLong("build")}.apk")
+        task.put("fileName", fileIdentity(request.assetId, request.build))
         val file = taskFile(task)
         if (file.exists() && !file.delete()) throw UpdateFailure("无法清理旧安装包，请检查存储空间")
-        val request = DownloadManager.Request(url)
+        val download = DownloadManager.Request(url)
             .setTitle("Where My Money $version")
             .setDescription("正在下载安装包，可继续记账")
             .setMimeType("application/vnd.android.package-archive")
@@ -174,14 +200,26 @@ class AppUpdateBridge(private val activity: Activity, messenger: BinaryMessenger
             .setAllowedOverMetered(true)
             .setAllowedOverRoaming(false)
             .setDestinationUri(Uri.fromFile(file))
-        val id = manager.enqueue(request)
+        val id = manager.enqueue(download)
         task.put("id", id)
         try { saveTask(task) } catch (error: Exception) { manager.remove(id); file.delete(); throw error }
     }
 
     private fun queryTask(): Map<String, Any?>? {
-        val task = savedTask() ?: return null
-        var status = "failed"
+        val task = lifecycle.mutate { savedTask() } ?: return null
+        val id = task.getLong("id")
+        if (lifecycle.isVerifying(id)) {
+            return mapOf(
+                "id" to id,
+                "tag" to task.getString("tag"),
+                "status" to TaskStatus.VERIFYING.wireValue,
+                "received" to task.getLong("size"),
+                "total" to task.getLong("size"),
+                "reason" to null,
+            )
+        }
+        if (!installable) return taskResult(task, TaskStatus.FAILED, 0, task.getLong("size"), "调试版仅支持查看更新，请前往 Release 下载正式版")
+        var status = TaskStatus.FAILED
         var received = 0L
         var total = task.getLong("size")
         var reason: String? = "系统下载任务已移除，请重新下载"
@@ -190,64 +228,115 @@ class AppUpdateBridge(private val activity: Activity, messenger: BinaryMessenger
                 fun number(column: String) = cursor.getLong(cursor.getColumnIndexOrThrow(column))
                 received = number(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR).coerceAtLeast(0)
                 total = number(DownloadManager.COLUMN_TOTAL_SIZE_BYTES).takeIf { it > 0 } ?: total
-                reason = null
-                status = when (number(DownloadManager.COLUMN_STATUS).toInt()) {
-                    DownloadManager.STATUS_PENDING -> "queued"
-                    DownloadManager.STATUS_RUNNING -> "running"
-                    DownloadManager.STATUS_PAUSED -> {
-                        reason = when (number(DownloadManager.COLUMN_REASON).toInt()) {
-                            DownloadManager.PAUSED_WAITING_FOR_NETWORK -> "等待网络恢复后继续下载"
-                            DownloadManager.PAUSED_QUEUED_FOR_WIFI -> "等待 Wi-Fi 后继续下载"
-                            else -> "系统正在等待重试下载"
-                        }
-                        "waiting"
-                    }
-                    DownloadManager.STATUS_SUCCESSFUL -> when {
-                        !taskFile(task).isFile -> { reason = "安装包已丢失，请重新下载"; "failed" }
-                        task.has("failure") -> { reason = task.getString("failure"); "failed" }
-                        task.optBoolean("verified") && taskFile(task).length() == task.getLong("size") -> "ready"
-                        else -> "complete"
-                    }
-                    else -> {
-                        reason = when (number(DownloadManager.COLUMN_REASON).toInt()) {
-                            DownloadManager.ERROR_INSUFFICIENT_SPACE -> "存储空间不足，请清理后重新下载"
-                            DownloadManager.ERROR_CANNOT_RESUME -> "系统无法续传，请重新下载"
-                            else -> "下载失败，请检查网络后重新下载"
-                        }
-                        "failed"
-                    }
+                val outcome = when (number(DownloadManager.COLUMN_STATUS).toInt()) {
+                    DownloadManager.STATUS_PENDING -> DownloadOutcome.PENDING
+                    DownloadManager.STATUS_RUNNING -> DownloadOutcome.RUNNING
+                    DownloadManager.STATUS_PAUSED -> DownloadOutcome.PAUSED
+                    DownloadManager.STATUS_SUCCESSFUL -> DownloadOutcome.SUCCESSFUL
+                    else -> DownloadOutcome.FAILED
                 }
+                val pauseCause = queryPauseCause(number(DownloadManager.COLUMN_REASON).toInt())
+                val downloadFailure = queryDownloadFailure(number(DownloadManager.COLUMN_REASON).toInt())
+                val file = taskFile(task)
+                val resolved = resolveSystemDownload(
+                    outcome = outcome,
+                    fileExists = file.isFile,
+                    fileLength = file.length(),
+                    expectedSize = task.getLong("size"),
+                    verified = task.optBoolean("verified", false),
+                    failureReason = task.optString("failure").takeUnless { it.isEmpty() || !task.has("failure") },
+                    pauseCause = pauseCause,
+                    downloadFailure = downloadFailure,
+                )
+                status = resolved.status
+                reason = resolved.reason
             }
         }
-        return mapOf("id" to task.getLong("id"), "tag" to task.getString("tag"),
-            "status" to status, "received" to received, "total" to total, "reason" to reason)
+        val resolution = resolveTaskUpdate(
+            id = task.getLong("id"),
+            tag = task.getString("tag"),
+            received = received,
+            total = total,
+            system = ResolvedTaskStatus(status, reason),
+            verifying = lifecycle.isVerifying(task.getLong("id")),
+        )
+        status = resolution.task.status
+        reason = resolution.task.reason
+        if (resolution.shouldVerify) {
+            val id = resolution.task.id
+            verifyAsync(id)
+        }
+        return mapOf("id" to resolution.task.id, "tag" to resolution.task.tag,
+            "status" to status.wireValue, "received" to received, "total" to total, "reason" to reason)
     }
+
+    private fun taskResult(
+        task: JSONObject,
+        status: TaskStatus,
+        received: Long,
+        total: Long,
+        reason: String?,
+    ) = mapOf(
+        "id" to task.getLong("id"),
+        "tag" to task.getString("tag"),
+        "status" to status.wireValue,
+        "received" to received,
+        "total" to total,
+        "reason" to reason,
+    )
 
     @Suppress("DEPRECATION")
     private fun versionCode(info: PackageInfo): Long = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
 
     @Suppress("DEPRECATION")
     private fun signerSet(info: PackageInfo): Set<String> = if (Build.VERSION.SDK_INT >= 28) {
-        info.signingInfo?.apkContentsSigners?.map { it.toCharsString() }?.toSet() ?: emptySet()
-    } else info.signatures?.map { it.toCharsString() }?.toSet() ?: emptySet()
+        // Android 10 can populate only the legacy signatures even when both
+        // package manager flags are requested. Never fall back to history,
+        // which could accept an older certificate instead of the current one.
+        val certificates = info.signingInfo?.apkContentsSigners?.takeIf { it.isNotEmpty() }
+            ?: info.signatures
+            ?: emptyArray()
+        certificates.map { formatCertificateSha256(MessageDigest.getInstance("SHA-256").digest(it.toByteArray())) }.toSet()
+    } else {
+        info.signatures?.map {
+            formatCertificateSha256(MessageDigest.getInstance("SHA-256").digest(it.toByteArray()))
+        }?.toSet() ?: emptySet()
+    }
 
-    private fun verify(): File {
+    private fun verify(requireReady: Boolean = true, expectedId: Long? = null): File {
+        lifecycle.requireActive()
         requireInstallable()
-        val task = savedTask() ?: throw UpdateFailure("没有可安装的更新，请先下载")
-        try {
+        val original = lifecycle.mutate { prefs.getString("task", null) }
+            ?: throw UpdateFailure("没有可安装的更新，请先下载")
+        val task = JSONObject(original)
+        if (expectedId != null && task.getLong("id") != expectedId) {
+            throw UpdateFailure("下载任务已变化，请重新检查")
+        }
+        val file = try {
             val file = taskFile(task)
-            if (queryTask()?.get("status") !in listOf("complete", "ready")) throw UpdateFailure("安装包尚未下载完成或已失效，请重新下载")
+            val fileExists = file.isFile
+            val fileLength = file.length()
+            val resolved = resolveSystemDownload(
+                outcome = DownloadOutcome.SUCCESSFUL,
+                fileExists = fileExists,
+                fileLength = fileLength,
+                expectedSize = task.getLong("size"),
+                verified = task.optBoolean("verified", false),
+                failureReason = task.optString("failure").takeUnless { it.isEmpty() || !task.has("failure") },
+            )
+            if (requireReady && resolved.status != TaskStatus.READY &&
+                resolved.status != TaskStatus.COMPLETE
+            ) {
+                throw UpdateFailure("安装包尚未下载完成或已失效，请重新下载")
+            }
             if (!file.isFile || file.length() != task.getLong("size")) throw UpdateFailure("安装包不完整，请重新下载")
             val digest = task.optString("digest").takeUnless { it.isEmpty() || it == "null" }
-            if (digest != null) {
-                val sha = MessageDigest.getInstance("SHA-256")
-                file.inputStream().buffered().use { input ->
-                    val buffer = ByteArray(64 * 1024)
-                    while (true) { val count = input.read(buffer); if (count < 0) break; sha.update(buffer, 0, count) }
-                }
-                val actual = sha.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
-                if (!actual.equals(digest.removePrefix("sha256:"), ignoreCase = true)) throw UpdateFailure("安装包校验失败，请重新下载")
+            val digestMatches = digest == null ||
+                sha256(file).equals(digest.removePrefix("sha256:"), ignoreCase = true)
+            if (!digestMatches) {
+                throw UpdateFailure("安装包校验失败，请重新下载")
             }
+            lifecycle.requireActive()
             // Some Android 10 package managers need both flags to populate
             // archive signingInfo. API 28+ still compares the current signers.
             @Suppress("DEPRECATION")
@@ -258,27 +347,85 @@ class AppUpdateBridge(private val activity: Activity, messenger: BinaryMessenger
             }
             val archive = pm.getPackageArchiveInfo(file.path, flags) ?: throw UpdateFailure("无法识别安装包，请重新下载")
             val current = pm.getPackageInfo(packageName, flags)
-            if (archive.packageName != packageName) throw UpdateFailure("安装包不属于当前应用，请重新下载")
-            if (archive.versionName != task.getString("version") || versionCode(archive) != expectedCode(task)) throw UpdateFailure("安装包与发布版本不一致，请查看 Release 页面")
-            if (versionCode(archive) <= versionCode(current)) throw UpdateFailure("安装包版本不能用于升级当前应用")
-            if (signerSet(archive).isEmpty() || signerSet(archive) != signerSet(current)) throw UpdateFailure("安装包签名与当前应用不一致，请查看 Release 页面")
-            ZipFile(file).use { zip ->
-                if (zip.getEntry("lib/${task.getString("abi")}/libflutter.so") == null) throw UpdateFailure("安装包架构与当前设备不一致")
+            val expectedCode = expectedCode(task)
+            val abiEntryExists = ZipFile(file).use { zip ->
+                zip.getEntry("lib/${task.getString("abi")}/libflutter.so") != null
             }
-            task.remove("failure")
-            task.put("verified", true)
-            saveTask(task)
-            return file
+            val outcome = resolveVerification(
+                archivePackageName = archive.packageName,
+                expectedPackageName = packageName,
+                archiveVersionName = archive.versionName.orEmpty(),
+                expectedVersionName = task.getString("version"),
+                archiveVersionCode = versionCode(archive),
+                expectedVersionCode = expectedCode,
+                installedVersionCode = versionCode(current),
+                archiveSigners = signerSet(archive),
+                installedSigners = signerSet(current),
+                abiEntryExists = abiEntryExists,
+                fileLength = file.length(),
+                expectedSize = task.getLong("size"),
+                digestMatches = digestMatches,
+            )
+            if (!outcome.verified) {
+                throw UpdateFailure(outcome.failure ?: "安装包校验失败，请重新下载")
+            }
+            file
         } catch (error: Exception) {
             task.put("verified", false)
             task.put("failure", (error as? UpdateFailure)?.message ?: "安装包校验失败，请重新下载")
-            saveTask(task)
+            publishVerification(original, task)
             throw UpdateFailure(task.getString("failure"))
+        }
+        task.remove("failure")
+        task.put("verified", true)
+        publishVerification(original, task)
+        return file
+    }
+
+    private fun publishVerification(original: String, task: JSONObject) {
+        if (!lifecycle.publishIfCurrent(
+                original,
+                { prefs.getString("task", null) },
+                { saveTask(task) },
+            )
+        ) {
+            throw UpdateFailure("下载任务已取消或更换，请重新检查")
         }
     }
 
-    private fun cancel() {
-        val task = savedTask() ?: return
+    private fun sha256(file: File): String {
+        val sha = MessageDigest.getInstance("SHA-256")
+        file.inputStream().buffered().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                lifecycle.requireActive()
+                val count = input.read(buffer)
+                if (count < 0) break
+                sha.update(buffer, 0, count)
+            }
+        }
+        return formatCertificateSha256(sha.digest())
+    }
+
+    private fun verifyAsync(expectedId: Long) {
+        if (!lifecycle.beginVerification(expectedId)) return
+        try {
+            executor.execute {
+                try {
+                    verify(requireReady = false, expectedId = expectedId)
+                } catch (_: Exception) {
+                    // Current-task failures are persisted; stale work cannot publish.
+                } finally {
+                    lifecycle.finishVerification(expectedId)
+                }
+            }
+        } catch (_: RejectedExecutionException) {
+            lifecycle.finishVerification(expectedId)
+        }
+    }
+
+    private fun cancel() = lifecycle.mutate {
+        val task = savedTask() ?: return@mutate
         manager.remove(task.getLong("id"))
         val file = taskFile(task)
         if (file.exists() && !file.delete()) throw UpdateFailure("无法删除安装包，请重试")

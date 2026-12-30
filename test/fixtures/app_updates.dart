@@ -48,6 +48,8 @@ class FakeUpdatePlatform extends AppUpdatePlatform {
   UpdateDownload? currentTask;
   int starts = 0, cancels = 0, verifies = 0, installs = 0, settings = 0;
   bool permission = false, badFile = false, failInfo = false;
+  bool shouldResolveVerification = true;
+  bool deferVerification = false;
 
   @override
   Future<InstalledApp> installed() async {
@@ -63,7 +65,26 @@ class FakeUpdatePlatform extends AppUpdatePlatform {
   }
 
   @override
-  Future<UpdateDownload?> task() async => currentTask;
+  Future<UpdateDownload?> task() async {
+    if (currentTask?.status == UpdateDownloadStatus.complete) {
+      currentTask = fixtureDownload(UpdateDownloadStatus.verifying);
+    }
+    final current = currentTask;
+    if (current?.status == UpdateDownloadStatus.verifying &&
+        !deferVerification &&
+        shouldResolveVerification) {
+      verifies++;
+      currentTask = badFile
+          ? fixtureDownload(
+              UpdateDownloadStatus.failed,
+              reason: '安装包校验失败，请重新下载',
+            )
+          : fixtureDownload(UpdateDownloadStatus.ready);
+      return currentTask;
+    }
+    return current;
+  }
+
   @override
   Future<void> download(
     AppRelease release,
@@ -81,19 +102,6 @@ class FakeUpdatePlatform extends AppUpdatePlatform {
   Future<void> cancel() async {
     cancels++;
     currentTask = null;
-  }
-
-  @override
-  Future<void> verify() async {
-    verifies++;
-    if (badFile) {
-      currentTask = fixtureDownload(
-        UpdateDownloadStatus.failed,
-        reason: '安装包校验失败，请重新下载',
-      );
-      throw const AppUpdateException('安装包校验失败，请重新下载');
-    }
-    currentTask = fixtureDownload(UpdateDownloadStatus.ready);
   }
 
   @override

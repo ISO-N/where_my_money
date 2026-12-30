@@ -147,13 +147,15 @@ void main() {
     },
   );
 
-  testWidgets('public GitHub release can be parsed on the device', (
-    tester,
-  ) async {
-    final release = await GitHubReleaseService().latest();
-    expect(release, isNotNull);
-    expect(release!.assetFor(['arm64-v8a']), isNotNull);
-    binding.reportData ??= {};
-    binding.reportData!['githubRelease'] = release.version.tag;
-  });
+  if (const bool.fromEnvironment('WMM_LIVE_UPDATES')) {
+    testWidgets('public GitHub release can be parsed on the device', (
+      tester,
+    ) async {
+      final release = await GitHubReleaseService().latest();
+      expect(release, isNotNull);
+      expect(release!.assetFor(['arm64-v8a']), isNotNull);
+      binding.reportData ??= {};
+      binding.reportData!['githubRelease'] = release.version.tag;
+    });
+  }
 }

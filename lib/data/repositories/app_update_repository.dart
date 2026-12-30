@@ -122,30 +122,22 @@ class AppUpdateRepository extends ChangeNotifier {
   }
 
   Future<void> _readTask() async {
-    download = await _platform.task();
-    final current = download;
+    final current = await _platform.task();
+    await _applyTask(current);
+  }
+
+  Future<void> _applyTask(UpdateDownload? current) async {
+    if (current?.status == UpdateDownloadStatus.verifying ||
+        current?.status == UpdateDownloadStatus.ready) {
+      taskError = null;
+    }
+    download = current;
     if (current == null) return;
     if (installed != null &&
         current.version.compareTo(installed!.version) <= 0) {
       await _platform.cancel();
       download = null;
       return;
-    }
-    if (current.status == UpdateDownloadStatus.complete) {
-      download = UpdateDownload(
-        id: current.id,
-        version: current.version,
-        status: UpdateDownloadStatus.verifying,
-        received: current.received,
-        total: current.total,
-      );
-      _changed();
-      try {
-        await _platform.verify();
-      } on Object catch (error) {
-        taskError = _message(error, '安装包校验失败，请重新下载');
-      }
-      download = await _platform.task();
     }
   }
 

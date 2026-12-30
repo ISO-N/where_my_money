@@ -37,6 +37,9 @@ class AppUpdatePlatform {
     if (android) await channel.invokeMethod<void>('writeCache', value);
   }
 
+  /// Returns the persisted task state. Completed downloads are moved through
+  /// `verifying` to `ready` or `failed` by the Android adapter, so callers
+  /// never need to invoke verification or re-read the task.
   Future<UpdateDownload?> task() async {
     if (!android) return null;
     final value = await channel.invokeMapMethod<String, dynamic>('task');
@@ -57,7 +60,6 @@ class AppUpdatePlatform {
       });
 
   Future<void> cancel() => channel.invokeMethod<void>('cancel');
-  Future<void> verify() => channel.invokeMethod<void>('verify');
   Future<bool> install() async =>
       await channel.invokeMethod<bool>('install') ?? false;
   Future<void> openInstallSettings() =>

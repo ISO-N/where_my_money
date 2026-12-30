@@ -1,4 +1,7 @@
-const updateRepository = 'ISO-N/where_my_money';
+import 'update_contract.g.dart';
+
+export 'update_contract.g.dart';
+
 final updateProjectUri = Uri.https('github.com', '/$updateRepository');
 final updateReleasesUri = Uri.https(
   'github.com',
@@ -11,12 +14,19 @@ class AppVersion implements Comparable<AppVersion> {
   const AppVersion(this.major, this.minor, this.patch, this.build);
 
   factory AppVersion.parse(String value) {
+    final source = RegExp.escape(updateTagPattern)
+        .replaceAll(RegExp.escape('{major}'), r'(0|[1-9][0-9]*)')
+        .replaceAll(RegExp.escape('{minor}'), r'(0|[1-9][0-9]*)')
+        .replaceAll(RegExp.escape('{patch}'), r'(0|[1-9][0-9]*)')
+        .replaceAll(RegExp.escape('{build}'), r'([1-9][0-9]*)');
     final match = RegExp(
-      r'^v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\+([1-9][0-9]*)$',
+      source.startsWith('v') ? '^v?${source.substring(1)}\$' : '^$source\$',
     ).firstMatch(value);
     if (match == null) throw const FormatException('版本格式无效');
     final parts = [for (var i = 1; i <= 4; i++) int.tryParse(match.group(i)!)];
-    if (parts.any((part) => part == null) || parts[3]! > 2147479647) {
+    if (parts.any((part) => part == null) ||
+        parts[3]! < updateMinBuild ||
+        parts[3]! > updateMaxBuild) {
       throw const FormatException('版本数字超出范围');
     }
     return AppVersion(parts[0]!, parts[1]!, parts[2]!, parts[3]!);
@@ -25,7 +35,11 @@ class AppVersion implements Comparable<AppVersion> {
   final int major, minor, patch, build;
   String get name => '$major.$minor.$patch';
   String get label => '$name（构建 $build）';
-  String get tag => 'v$this';
+  String get tag => updateTagPattern
+      .replaceAll('{major}', '$major')
+      .replaceAll('{minor}', '$minor')
+      .replaceAll('{patch}', '$patch')
+      .replaceAll('{build}', '$build');
 
   @override
   int compareTo(AppVersion other) {
@@ -42,6 +56,29 @@ class AppVersion implements Comparable<AppVersion> {
   String toString() => '$name+$build';
 }
 
+String updateAssetName(String abi) {
+  if (!updateAbiOffsets.containsKey(abi)) {
+    throw FormatException('不支持的设备架构 $abi');
+  }
+  return updateAssetPattern.replaceAll('{abi}', abi);
+}
+
+int updateVersionCode(AppVersion version, String abi) {
+  if (version.build < updateMinBuild || version.build > updateMaxBuild) {
+    throw const FormatException('安装包构建号超出范围');
+  }
+  final offset = updateAbiOffsets[abi];
+  if (offset == null) throw FormatException('不支持的设备架构 $abi');
+  final code = version.build + offset;
+  if (code > 0x7fffffff) throw const FormatException('安装包构建号超出范围');
+  return code;
+}
+
+final Set<String> updateAssetNames = {
+  for (final abi in updateAbiOffsets.keys)
+    updateAssetPattern.replaceAll('{abi}', abi),
+};
+
 class UpdateAsset {
   const UpdateAsset({
     required this.id,
@@ -52,13 +89,21 @@ class UpdateAsset {
   });
 
   factory UpdateAsset.fromJson(Map<String, dynamic> json) {
-    final url = Uri.parse(json['browser_download_url'] as String);
+    final urlValue = json['browser_download_url'];
+    final name = json['name'];
+    final id = json['id'];
+    final size = json['size'];
+    if (urlValue is! String || name is! String || id is! int || size is! int) {
+      throw const FormatException('安装包信息无效');
+    }
+    final url = Uri.parse(urlValue);
     if (url.scheme != 'https' ||
         url.host != 'github.com' ||
         !url.path.startsWith('/$updateRepository/releases/download/') ||
         url.userInfo.isNotEmpty ||
-        json['id'] is! int ||
-        (json['size'] as int) <= 0) {
+        !updateAssetNames.contains(name) ||
+        id <= 0 ||
+        size <= 0) {
       throw const FormatException('安装包信息无效');
     }
     final digest = json['digest'] as String?;
@@ -67,9 +112,9 @@ class UpdateAsset {
       throw const FormatException('安装包校验信息无效');
     }
     return UpdateAsset(
-      id: json['id'] as int,
-      name: json['name'] as String,
-      size: json['size'] as int,
+      id: id,
+      name: name,
+      size: size,
       url: url,
       digest: digest?.toLowerCase(),
     );
@@ -102,24 +147,47 @@ class AppRelease {
     if (json['draft'] != false || json['prerelease'] != false) {
       throw const FormatException('该版本不是正式发布版本');
     }
-    final page = Uri.parse(json['html_url'] as String);
+    final pageValue = json['html_url'];
+    final tagValue = json['tag_name'];
+    final publishedValue = json['published_at'];
+    final assetsValue = json['assets'];
+    if (pageValue is! String ||
+        tagValue is! String ||
+        publishedValue is! String ||
+        assetsValue is! List) {
+      throw const FormatException('版本信息无效');
+    }
+    final page = Uri.parse(pageValue);
     if (page.scheme != 'https' ||
         page.host != 'github.com' ||
         !page.path.startsWith('/$updateRepository/releases/') ||
         page.userInfo.isNotEmpty) {
       throw const FormatException('版本页面地址无效');
     }
+    final version = AppVersion.parse(tagValue);
+    final assets = <UpdateAsset>[];
+    for (final value in assetsValue) {
+      if (value is! Map) {
+        throw const FormatException('安装包信息无效');
+      }
+      final asset = Map<String, dynamic>.from(value);
+      if (asset['id'] is! int ||
+          asset['name'] is! String ||
+          asset['size'] is! int ||
+          asset['browser_download_url'] is! String) {
+        throw const FormatException('安装包信息无效');
+      }
+      final name = asset['name'] as String;
+      if (updateAssetNames.contains(name)) {
+        assets.add(UpdateAsset.fromJson(asset));
+      }
+    }
     return AppRelease(
-      version: AppVersion.parse(json['tag_name'] as String),
+      version: version,
       notes: (json['body'] as String?)?.trim() ?? '',
-      publishedAt: DateTime.parse(json['published_at'] as String),
+      publishedAt: DateTime.parse(publishedValue),
       page: page,
-      assets: [
-        for (final value in json['assets'] as List)
-          if ((value as Map<String, dynamic>)['name'] case final String name
-              when name.endsWith('.apk'))
-            UpdateAsset.fromJson(value),
-      ],
+      assets: assets,
     );
   }
 
@@ -131,7 +199,9 @@ class AppRelease {
 
   UpdateAsset? assetFor(List<String> supportedAbis) {
     if (supportedAbis.isEmpty) return null;
-    final name = 'app-${supportedAbis.first}-release.apk';
+    final abi = supportedAbis.first;
+    if (!updateAbiOffsets.containsKey(abi)) return null;
+    final name = updateAssetName(abi);
     final matches = assets.where((asset) => asset.name == name).toList();
     return matches.length == 1 ? matches.single : null;
   }
@@ -181,14 +251,24 @@ class UpdateDownload {
     this.reason,
   });
 
-  factory UpdateDownload.fromJson(Map<String, dynamic> json) => UpdateDownload(
-    id: json['id'] as int,
-    version: AppVersion.parse(json['tag'] as String),
-    status: UpdateDownloadStatus.values.byName(json['status'] as String),
-    received: json['received'] as int? ?? 0,
-    total: json['total'] as int? ?? 0,
-    reason: json['reason'] as String?,
-  );
+  factory UpdateDownload.fromJson(Map<String, dynamic> json) {
+    final id = json['id'];
+    final tag = json['tag'];
+    final status = json['status'];
+    if (id is! int || tag is! String || status is! String) {
+      throw const FormatException('下载任务信息无效');
+    }
+    return UpdateDownload(
+      id: id,
+      version: AppVersion.parse(tag),
+      status: status == UpdateDownloadStatus.complete.name
+          ? UpdateDownloadStatus.verifying
+          : UpdateDownloadStatus.values.byName(status),
+      received: json['received'] as int? ?? 0,
+      total: json['total'] as int? ?? 0,
+      reason: json['reason'] as String?,
+    );
+  }
 
   final int id, received, total;
   final AppVersion version;
