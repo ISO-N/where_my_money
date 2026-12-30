@@ -30,6 +30,7 @@ Where My Money 是一款使用 Flutter 构建的个人记账应用，以 Android
 - **内置统计**：按分类、账户、币种、账本和时段分析收支，支持环形图、条形图、趋势图和资产趋势；图表与排行可下钻到相关交易。
 - **移动端体验**：简体中文界面，适配窄屏、横屏、大字号和软键盘，遵循系统“移除动画”设置，并保留焦点与滚动位置。
 - **软件更新**：从「设置 → 软件更新」手动检查 GitHub 正式版，Android 正式版支持系统后台下载、安装包校验和系统安装器升级；离线保留上次检查信息。详见[软件更新](docs/app-updates.md)。
+- **备份与恢复**：导出包含账目、退款、模板、设置和照片的完整备份，可选密码保护；支持完整替换、同一份个人数据的合并恢复、自动本机副本与恢复前副本。
 - **离线预设**：内置账户类型、两级分类、图标、颜色和币种，分类语义与预设数据参考 ezBookkeeping。
 
 ## 快速开始
@@ -72,6 +73,7 @@ flutter test --no-pub test/widget_test.dart --plain-name "failed account creatio
 ```
 
 - `test/` 覆盖领域计算、SQLite 迁移与事务、仓库持久化、ViewModel、组件交互、键盘焦点和减少动画。
+- 更新桥的 Kotlin 回归可用 `./android/gradlew -p android :app:testDebugUnitTest` 运行，需要 Android SDK。
 - `integration_test/` 在真实 Android 设备上运行端到端账务流程。构建独立测试包并执行：
 
 ```sh
@@ -80,6 +82,8 @@ flutter drive -d DEVICE_ID --driver=test_driver/integration_test.dart --target=i
 ```
 
 将 `DEVICE_ID` 替换为 `flutter devices` 显示的设备标识。集成测试使用临时数据库与模拟汇率服务，不会写入正式账本；构建时加 `--dart-define=WMM_LIVE_RATES=true` 可另行记录真实来源连接结果，见[汇率真机验收](docs/exchange-rate-device-acceptance.md)。
+
+一次运行账务、备份恢复和软件更新的离线回归时，将构建和驱动命令里的测试目标都换成 `integration_test/architecture_regression_test.dart`。
 
 退款流程的真机验收与复现方法见[商品退款真机验收](docs/refund-device-acceptance.md)。驱动会将退款截图保存到 `build/integration_screenshots/`。测试目标会占用通用的 `app-debug.apk` 路径，结束后运行 `flutter build apk --debug --no-pub` 可恢复普通 WMM Debug 安装包。
 
@@ -127,9 +131,9 @@ flutter build apk --release --split-per-abi
 工作流位于 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)，固定使用 Flutter `3.50.4` 和 Temurin Java 21：
 
 - 推送到 `master` 时，按 `pubspec.lock` 安装依赖并运行 `test/` 下的全部单元测试和组件测试。
-- 推送 tag 时重新测试该提交；仅当 tag 指向 `master` 历史中的提交、完整匹配 `v主版本.次版本.修订号+构建号` 且测试通过时，才构建并校验 split APK。全部资源上传后公开对应 GitHub Release。
+- 推送 tag 时重新测试该提交；仅当 tag 指向 `master` 历史中的提交、完整匹配 `v主版本.次版本.修订号+构建号` 且测试通过时，才构建并校验 split APK，再运行更新桥的 Kotlin 回归。全部资源上传后公开对应 GitHub Release。
 - 发布使用工作流内置的 `GITHUB_TOKEN`，无需个人访问令牌；重跑工作流会覆盖已有 Release 的同名 APK 附件。
-- 自动发布需要四个仓库级 Secrets，详见 [Android release 签名配置](docs/android-release-signing.md)。
+- 自动发布需要四个仓库级 Secrets，以及用于独立校验证书的仓库变量 `ANDROID_RELEASE_CERT_SHA256`，详见 [Android release 签名配置](docs/android-release-signing.md)。
 
 发布步骤：
 
@@ -143,7 +147,7 @@ git tag -a v1.0.0+1 -m "Release v1.0.0+1"
 git push origin v1.0.0+1
 ```
 
-CI 仅自动执行 `test/` 下的本地测试；`integration_test/` 需要设备的流程需在本地真机完成。
+CI 的测试阶段执行 `test/` 下的本地测试和更新契约检查，发布阶段另行执行更新桥的 Kotlin 回归；`integration_test/` 需要设备的流程需在本地真机完成。
 
 ## 路线图
 
@@ -151,7 +155,6 @@ CI 仅自动执行 `test/` 下的本地测试；`integration_test/` 需要设备
 
 - 周期交易与离线补记
 - 日常账单导入、匹配与查重
-- 本地备份与恢复
 - 自托管 Go 同步服务及多设备冲突处理
 
 ## 文档

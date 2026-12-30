@@ -15,22 +15,27 @@
 
 ## 版本与发布约定
 
+发布兼容性的唯一来源是 `tool/update_contract.json`，记录正式包名、版本构建号范围、ABI 偏移和资源命名。运行 `dart run tool/generate_update_contract.dart` 同时生成 Dart 与 Kotlin 规则；CI 用 `--check` 拒绝过期的生成文件。客户端与发布工具共同使用这些规则，变更时需同时检查版本、设备选择及安装包验证的回归测试。
+
 pubspec.yaml 使用「主版本.次版本.修订号+构建号」，标签必须完整对应，例如 1.0.1+2 对应 v1.0.1+2。显示版本按三个整数比较；同一显示版本下比较数字构建号。每次发布的构建号必须高于此前全部正式版，即使显示版本已增加也不能重置构建号。
 
 Flutter 3.50.4 split APK 实际 versionCode 为逻辑构建号加 ABI 偏移：armeabi-v7a 加 1000，arm64-v8a 加 2000，x86_64 加 4000。客户端通过构建时注入的元数据读取原始版本和逻辑构建号，安装前验证 APK 的实际 versionCode。不要使用忽略 ABI 偏移的构建参数发布应用内更新包。
 
 资源名固定为 app-armeabi-v7a-release.apk、app-arm64-v8a-release.apk 和 app-x86_64-release.apk。客户端只选择设备首选 ABI 对应的资源，缺少资源时引导查看 Release。
 
-CI 发布前检查标签、版本及递增构建号；构建后通过 Android aapt 检查三个包的包名、versionName、实际 versionCode 和 ABI。新 Release 先作为草稿上传所有安装包，再公开并设置为最新正式版。重跑同一标签可更新附件，但已有缓存可能需要重新检查版本后重新下载。
+CI 发布前检查标签、版本及递增构建号；构建后通过 Android aapt 检查三个包的包名、versionName、实际 versionCode 和 ABI，并用 apksigner 验证签名及固定证书指纹。预期指纹来自独立仓库变量 `ANDROID_RELEASE_CERT_SHA256`，缺失或不匹配时阻止发布。新 Release 先作为草稿上传所有安装包，再公开并设置为最新正式版。重跑同一标签可更新附件，但已有缓存可能需要重新检查版本后重新下载。
 
 本地可运行：
 
 ~~~sh
 dart run tool/verify_release.dart v1.0.0+1
 flutter test --no-pub test/app_update_test.dart test/app_update_ui_test.dart
+./android/gradlew -p android :app:testDebugUnitTest
 ~~~
 
-verify_release.dart 还接受 --previous-file（GitHub Release 数组或分页数组）、--apk-dir 和 --aapt 参数。发布步骤继续使用独立 release 签名，详见 [Android 发布签名](android-release-signing.md)。
+最后一条命令需要本机 Android SDK，运行更新桥的 Kotlin 回归，包括任务身份、状态转换、取消和失效回调。
+
+verify_release.dart 还接受 --previous-file（GitHub Release 数组或分页数组）。检查实际安装包时，同时提供 --apk-dir、--aapt、--apksigner 和 --expected-cert-sha256；预期指纹应来自已确认的正式证书。发布步骤继续使用独立 release 签名，详见 [Android 发布签名](android-release-signing.md)。
 
 ## 实现与验收
 
@@ -40,7 +45,7 @@ Android 28 及以上读取 APK 签名时同时请求 GET_SIGNING_CERTIFICATES �
 
 本地回归覆盖版本与构建号、ABI 选择、缓存回显、失败重试、限流、任务恢复、取消、安装授权、调试渠道和页面适配。真机验收使用独立测试包，避免覆盖个人正式账本。系统安装验收应使用相同测试签名的旧包与新包，检查账户、交易及附件在覆盖升级后保留。
 
-更新页真机用例（包括公开 GitHub API 请求）使用独立的 integration 包：
+更新页真机用例使用独立的 integration 包，默认使用离线夹具；构建时加 `--dart-define=WMM_LIVE_UPDATES=true` 才额外请求公开 GitHub 正式版：
 
 ~~~sh
 flutter build apk --debug --target-platform android-arm64 --target=integration_test/update_test.dart
