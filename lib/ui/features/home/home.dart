@@ -12,9 +12,11 @@ import '../../core/widgets.dart';
 import '../accounts/account_navigation.dart';
 import '../accounts/accounts_view.dart';
 import '../accounts/accounts_view_model.dart';
-import '../categories/category_presets.dart';
+import '../categories/category_management_view.dart';
 import '../entries/entry_editor.dart';
 import '../rates/rates_view.dart';
+import '../recurring/recurring_view.dart';
+import '../search/entry_search_view.dart';
 import '../settings/settings_view.dart';
 import '../settings/backup_view.dart';
 import '../statistics/statistics_view.dart';
@@ -43,12 +45,16 @@ class _MoneyHomeState extends State<MoneyHome> with WidgetsBindingObserver {
   late final accounts = AccountsViewModel(store, model);
   Journal get data => model.data;
   bool _generating = false;
+  bool _processingRecurring = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     store.setBackupForeground(widget.autoBackup);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_processRecurring());
+    });
   }
 
   @override
@@ -59,6 +65,19 @@ class _MoneyHomeState extends State<MoneyHome> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       model.updateToday();
       unawaited(model.refreshIfNeeded());
+      unawaited(_processRecurring());
+    }
+  }
+
+  Future<void> _processRecurring() async {
+    if (_processingRecurring) return;
+    _processingRecurring = true;
+    try {
+      await store.processRecurring();
+    } catch (_) {
+      if (mounted) message(context, '周期交易补齐失败，请在“更多 → 周期交易”中重试');
+    } finally {
+      _processingRecurring = false;
     }
   }
 
@@ -259,6 +278,18 @@ class _MoneyHomeState extends State<MoneyHome> with WidgetsBindingObserver {
               ? const Text('全部账本')
               : bookMenu(),
           actions: [
+            if (!empty && model.tab == HomeTab.entries)
+              IconButton(
+                tooltip: '搜索交易',
+                icon: const Icon(Icons.search),
+                onPressed: () => Navigator.push<void>(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) =>
+                        EntrySearchView(store, initialBook: model.book),
+                  ),
+                ),
+              ),
             if (kDebugMode && model.tab == HomeTab.entries)
               if (compact)
                 IconButton(
@@ -290,10 +321,10 @@ class _MoneyHomeState extends State<MoneyHome> with WidgetsBindingObserver {
                 onPressed: () => Navigator.push(
                   context,
                   MaterialPageRoute<void>(
-                    builder: (_) => const CategoryPresets(),
+                    builder: (_) => CategoryManagementPage(store),
                   ),
                 ),
-                child: const Text('预设分类'),
+                child: const Text('分类管理'),
               ),
               IconButton(
                 tooltip: '添加账户',
@@ -309,6 +340,17 @@ class _MoneyHomeState extends State<MoneyHome> with WidgetsBindingObserver {
                   showRates();
                   return;
                 }
+                if (value == 'recurring' || value == 'categories') {
+                  Navigator.push<void>(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => value == 'recurring'
+                          ? RecurringView(store)
+                          : CategoryManagementPage(store),
+                    ),
+                  );
+                  return;
+                }
                 Navigator.push(
                   context,
                   MaterialPageRoute<void>(
@@ -319,6 +361,8 @@ class _MoneyHomeState extends State<MoneyHome> with WidgetsBindingObserver {
                 );
               },
               itemBuilder: (_) => const [
+                PopupMenuItem(value: 'recurring', child: Text('周期交易')),
+                PopupMenuItem(value: 'categories', child: Text('分类管理')),
                 PopupMenuItem(value: 'backup', child: Text('备份与恢复')),
                 PopupMenuItem(value: 'rates', child: Text('汇率与本位币')),
                 PopupMenuItem(value: 'settings', child: Text('设置')),

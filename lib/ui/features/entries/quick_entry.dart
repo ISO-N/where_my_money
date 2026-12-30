@@ -10,6 +10,7 @@ import '../../core/preset_icons.g.dart';
 import '../../core/receipt_view.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
+import '../categories/category_management_view.dart';
 import 'amount_keypad.dart';
 import 'entry_view_model.dart';
 import 'payment_editor.dart';
@@ -116,9 +117,13 @@ class QuickEntry extends StatelessWidget {
     final categories = Column(
       spacing: 10,
       children: [
+        if (model.hasSelectableCategory)
+          if (model.categoryNotice case final notice?)
+            Text(notice, style: small),
         Expanded(
           child: _Categories(
             model,
+            store: store,
             templates: model.template != null
                 ? null
                 : TemplateList(
@@ -188,8 +193,9 @@ class EntryTypeSwitch extends StatelessWidget {
 }
 
 class _Categories extends StatelessWidget {
-  const _Categories(this.model, {required this.templates});
+  const _Categories(this.model, {required this.store, required this.templates});
   final EntryViewModel model;
+  final MoneyRepository store;
   final Widget? templates;
 
   @override
@@ -199,6 +205,32 @@ class _Categories extends StatelessWidget {
     final groups = <String, List<Category>>{};
     for (final category in options) {
       (groups[category.parent] ??= []).add(category);
+    }
+    if (options.isEmpty) {
+      return Paper(
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(18, 20, 18, 8),
+            child: Text(
+              '当前账本暂无可选分类，请先新增、恢复分类或调整分类显示范围。',
+              textAlign: TextAlign.center,
+              style: small,
+            ),
+          ),
+          Center(
+            child: TextButton(
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                  builder: (_) => CategoryManagementPage(store),
+                ),
+              ),
+              child: const Text('管理分类'),
+            ),
+          ),
+          ?templates,
+        ],
+      );
     }
     return DefaultTabController(
       key: ValueKey((model.type, model.book)),

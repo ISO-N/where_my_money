@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart' show ChangeNotifier;
 
 import '../../../domain/journal.dart';
-import '../../../domain/receipt.dart';
+import '../../../domain/presets.dart';
 import '../../../domain/statistics.dart';
 import '../home/home_view_model.dart';
 
@@ -360,9 +360,24 @@ class StatisticsViewModel extends ChangeNotifier {
     final groups = source.toList();
     final presets = <String, int>{};
     if (order == StatOrder.preset) {
+      final categories = home.data.categories;
       final ids = switch (metric.group) {
-        GroupBy.primary => Category.values.map((c) => c.parent),
-        GroupBy.secondary => Category.values.map((c) => c.id),
+        GroupBy.primary =>
+          categories
+              .groupsFor(
+                metric.measure == Measure.income
+                    ? CategoryType.income
+                    : CategoryType.expense,
+              )
+              .map((group) => group.id),
+        GroupBy.secondary => [
+          for (final category in categories.categoriesFor(
+            metric.measure == Measure.income
+                ? CategoryType.income
+                : CategoryType.expense,
+          ))
+            category.id,
+        ],
         GroupBy.currency => home.data.accounts.values.map((a) => a.code),
         _ => home.data.accounts.keys,
       };

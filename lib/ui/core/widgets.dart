@@ -368,36 +368,55 @@ class CategoryPicker extends StatelessWidget {
     this.selected,
     this.onChanged, {
     super.key,
+    this.allowUnavailableSelection = false,
   });
   final Iterable<Category> options;
   final Category? selected;
   final ValueChanged<Category> onChanged;
+  final bool allowUnavailableSelection;
   @override
   Widget build(BuildContext context) {
     final current = selected;
+    final choices = options.toList(growable: false);
     return ChoiceField(
       label: '分类',
       value: current == null
-          ? '选择该账本下的分类'
+          ? choices.isEmpty
+                ? '当前账本暂无可选分类'
+                : '选择该账本下的分类'
           : '${current.parent} / ${current.label}',
       icon: current == null
           ? Icons.category_outlined
           : categoryIcons[current.iconId],
       color: presetColor(current?.color ?? 0),
       onTap: () async {
+        if (choices.isEmpty) {
+          message(context, '当前账本暂无可选分类，请先到分类管理中新增、恢复或调整显示范围');
+          return;
+        }
         final next = await showChoices(
           context,
           title: '选择分类',
           selected: current,
-          searchHint: options.length > 8 ? '搜索一级或二级分类' : null,
+          searchHint: choices.length > 8 ? '搜索一级或二级分类' : null,
           options: [
-            for (final c in options)
+            for (final c in choices)
               SheetOption(
                 c,
                 c.label,
                 group: c.parent,
                 icon: categoryIcons[c.iconId],
                 color: presetColor(c.color),
+              ),
+            if (allowUnavailableSelection &&
+                current != null &&
+                !choices.any((c) => c.id == current.id))
+              SheetOption(
+                current,
+                '${current.label}（沿用当前，待重新选择）',
+                group: current.parent,
+                icon: categoryIcons[current.iconId],
+                color: presetColor(current.color),
               ),
           ],
         );

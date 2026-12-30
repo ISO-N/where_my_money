@@ -7,6 +7,7 @@ import '../../../domain/journal.dart';
 import '../../../domain/presets.dart';
 import '../../../domain/receipt.dart';
 import '../../../domain/refund.dart';
+import '../../../domain/recurring.dart';
 import '../../core/motion.dart';
 import '../../core/choice_sheet.dart';
 import '../../core/currency_picker.dart';
@@ -14,6 +15,7 @@ import '../../core/draft_lifecycle.dart';
 import '../../core/receipt_view.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
+import '../categories/category_management_view.dart';
 import '../rates/rates_view.dart';
 import 'discount_editor.dart';
 import 'entry_view_model.dart';
@@ -78,7 +80,9 @@ class EntryEditor extends StatefulWidget {
     this.initialAccount,
     this.onSaved,
     this.template,
+    this.recurringTask,
   }) : editingTemplate = false,
+       returnTemplate = false,
        initialType = CategoryType.expense;
 
   const EntryEditor.editTemplate(
@@ -88,7 +92,9 @@ class EntryEditor extends StatefulWidget {
     Entry? source,
     this.initialBook,
     this.initialType = CategoryType.expense,
+    this.returnTemplate = false,
   }) : editingTemplate = true,
+       recurringTask = null,
        entry = source,
        initialAccount = null,
        onSaved = null;
@@ -97,6 +103,8 @@ class EntryEditor extends StatefulWidget {
   final Entry? entry;
   final EntryTemplate? template;
   final bool editingTemplate;
+  final bool returnTemplate;
+  final RecurringTask? recurringTask;
   final CategoryType initialType;
   final Ledger? initialBook;
   final String? initialAccount;
@@ -115,6 +123,7 @@ class _EntryEditorState extends State<EntryEditor> {
     initialType: widget.initialType,
     initialBook: widget.initialBook,
     initialAccount: widget.initialAccount,
+    recurringTask: widget.recurringTask,
   );
   late final amount = TextEditingController(text: model.amount);
   late final bool startsQuick =
@@ -145,7 +154,7 @@ class _EntryEditorState extends State<EntryEditor> {
     setState(() => expanded = false);
   }
 
-  void closeRoute([bool? result]) {
+  void closeRoute([Object? result]) {
     if (_allowPop) return;
     FocusScope.of(context).unfocus();
     setState(() => _allowPop = true);
@@ -189,6 +198,15 @@ class _EntryEditorState extends State<EntryEditor> {
 
   Future<void> saveTemplate() async {
     if (model.busy || model.templateName.trim().isEmpty) return;
+    if (widget.returnTemplate) {
+      EntryTemplate? draft;
+      final ok = await tryWrite(
+        context,
+        () async => draft = model.prepareTemplate(),
+      );
+      if (mounted && ok) closeRoute(draft);
+      return;
+    }
     final ok = await tryWrite(
       context,
       () => model.saveTemplate(model.templateName),
@@ -238,6 +256,8 @@ class _EntryEditorState extends State<EntryEditor> {
         child: ItemEditor(
           income: model.income,
           categories: model.itemCategories,
+          categoryForLedger: (ledger) =>
+              model.newEntryCategories(ledger, model.type),
           allowBlanks: widget.editingTemplate,
           original: index == null ? null : items[index],
           code: model.code,
@@ -678,6 +698,51 @@ class _EntryEditorState extends State<EntryEditor> {
                 ],
               ),
               const SizedBox(height: 12),
+              if (!editingTemplate &&
+                  !model.hasSelectableCategory &&
+                  totals == null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Paper(
+                    inset: const EdgeInsets.all(16),
+                    children: [
+                      const Text(
+                        '当前账本暂无可选分类，请先到分类管理中新增、恢复或调整显示范围。',
+                        style: small,
+                      ),
+                      TextButton(
+                        onPressed: () => Navigator.push(
+                          context,
+                          MaterialPageRoute<void>(
+                            builder: (_) =>
+                                CategoryManagementPage(widget.store),
+                          ),
+                        ),
+                        child: const Text('管理分类'),
+                      ),
+                    ],
+                  ),
+                ),
+              if (model.categoryNotice case final notice?)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Paper(
+                    inset: const EdgeInsets.all(16),
+                    children: [
+                      Text(notice, style: small),
+                      if (model.items.isNotEmpty && !model.transfer)
+                        for (final (index, item) in model.items.indexed)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: CategoryPicker(
+                              model.newEntryCategories(item.ledger, model.type),
+                              item.category,
+                              (next) => model.setItemCategory(index, next),
+                            ),
+                          ),
+                    ],
+                  ),
+                ),
               if (totals == null)
                 Paper(
                   inset: EdgeInsets.fromLTRB(14, 14, 14, transfer ? 14 : 2),

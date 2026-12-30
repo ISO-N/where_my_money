@@ -5,6 +5,7 @@ import '../../../domain/journal.dart';
 import '../../../domain/presets.dart';
 import '../../../domain/rates.dart';
 import '../../../domain/receipt.dart';
+import '../../../domain/recurring.dart';
 import '../../core/draft_lifecycle.dart';
 
 class PaymentDraft {
@@ -29,6 +30,7 @@ class EntryViewModel extends DraftLifecycle {
     String? initialAccount,
     this.template,
     this.editingTemplate = false,
+    this.recurringTask,
     Entry? templateSource,
     CategoryType initialType = CategoryType.expense,
   }) : assert(templateSource == null || editingTemplate),
@@ -48,12 +50,20 @@ class EntryViewModel extends DraftLifecycle {
     final first = initialAccount ?? data.defaultPaymentAccount(book);
     _type = old?.type ?? preset?.type ?? CategoryType.expense;
     _code = old?.code ?? preset?.code ?? data.accounts[first]!.code;
-    _time = original?.time ?? DateTime.now();
-    _offset = original?.offset ?? _time.timeZoneOffset.inMinutes;
+    _time =
+        original?.time ??
+        recurringTask?.occurrence.plannedTime ??
+        DateTime.now();
+    _offset =
+        original?.offset ??
+        recurringTask?.rule.utcOffsetMinutes ??
+        _time.timeZoneOffset.inMinutes;
     final value = old?.total ?? preset?.total;
     _amount = value == null ? '' : formatAmount(value, code);
-    _category =
-        old?.items.first.category ?? preset?.category ?? _suggestedCategory;
+    final initial = old?.items.first.category ?? preset?.category;
+    _category = initial == null
+        ? _suggestedCategory
+        : (data.categories.category(initial.id) ?? initial);
     _pickedCategory = preset != null || templateSource != null;
     _snapshots = original?.fx ?? const {};
     _rate =
@@ -82,6 +92,7 @@ class EntryViewModel extends DraftLifecycle {
           ),
         );
       }
+      _checkTemplateAvailability();
       beginDraft();
       return;
     }
@@ -104,6 +115,11 @@ class EntryViewModel extends DraftLifecycle {
       _items.addAll(old.items);
     }
     _confirmed = sumOf(old.items);
+    if (old.items.isNotEmpty) {
+      _category =
+          data.categories.category(old.items.first.category.id) ??
+          old.items.first.category;
+    }
     for (final m in old.movements) {
       _payments.add(
         PaymentDraft(
@@ -124,6 +140,7 @@ class EntryViewModel extends DraftLifecycle {
   final Entry? original;
   final EntryTemplate? template;
   final bool editingTemplate;
+  final RecurringTask? recurringTask;
   bool _useCurrentBook = false, _useDefaultPayment = false;
   bool get useCurrentBook => _useCurrentBook && _items.isEmpty;
   bool get useDefaultPayment =>
@@ -141,6 +158,7 @@ class EntryViewModel extends DraftLifecycle {
   late bool _followBook;
   bool _pickedCategory = false;
   List<Category>? _frequent;
+  String? _templateUnavailable;
   late Map<String, Quote> _snapshots;
   Quote? _rate;
   late String _templateName;
@@ -160,7 +178,29 @@ class EntryViewModel extends DraftLifecycle {
   Category get category => _category;
   List<Category> get frequent =>
       _frequent ??= data.frequentCategories(book, type, options);
-  Category get _suggestedCategory => frequent.firstOrNull ?? options.first;
+  Category? get _firstOption => frequent.firstOrNull ?? options.firstOrNull;
+  Category get _suggestedCategory => _firstOption ?? Category.dairy;
+  bool get hasSelectableCategory => _firstOption != null;
+  bool _canUseCategory(Category category, Ledger ledger) =>
+      data.categories.visible(category.id, ledger.id) ||
+      original?.items.any(
+            (item) => item.category.id == category.id && item.ledger == ledger,
+          ) ==
+          true;
+  bool get categoryUnavailable => !_canUseCategory(category, book);
+  bool get _categoriesAvailable => _items.isEmpty
+      ? !categoryUnavailable
+      : _items.every((item) => _canUseCategory(item.category, item.ledger));
+  String? get templateCategoryNotice => _templateUnavailable;
+  String? get categoryNotice =>
+      templateCategoryNotice ??
+      (_categoriesAvailable ? null : '有分类已隐藏或不在当前账本可选范围，请重新选择分类后再保存');
+  void clearTemplateCategoryNotice() {
+    if (_templateUnavailable == null) return;
+    _templateUnavailable = null;
+    draftChanged();
+  }
+
   CategoryType get type => _type;
   Quote? get rate => _rate;
   bool get transfer => type == CategoryType.transfer;
@@ -243,6 +283,7 @@ class EntryViewModel extends DraftLifecycle {
       _title,
       _note,
       _templateName,
+      _templateUnavailable,
       _photos,
       _code,
       _amount,
@@ -269,6 +310,7 @@ class EntryViewModel extends DraftLifecycle {
       !editingTemplate &&
       !busy &&
       !missingItems &&
+      _categoriesAvailable &&
       (totals?.valid ?? true) &&
       _movements() != null;
 
@@ -291,21 +333,21 @@ class EntryViewModel extends DraftLifecycle {
     return transfer || target == code ? null : target;
   }
 
-  Iterable<Category> get itemCategories => {
-    ...Category.values,
-    ...data.entryCategories,
-  };
+  Iterable<Category> get itemCategories => data.entryCategories;
+
+  Iterable<Category> newEntryCategories(Ledger ledger, CategoryType type) =>
+      data.categories.newEntryOptions(type, ledger);
 
   String paymentLabel(int index) {
     if (transfer) return index == 0 ? '转出' : '转入';
     return income ? '到账' : '付款';
   }
 
-  Iterable<Category> get options => data.entryCategories.where(
-    (c) =>
-        c.kind == type.primaryKind &&
-        (useCurrentBook ? data.books.every(c.visibleIn) : c.visibleIn(book)),
-  );
+  Iterable<Category> get options =>
+      (useCurrentBook
+              ? data.categories.selectableEverywhere(type, data.books)
+              : data.categories.newEntryOptions(type, book))
+          .where((category) => category.kind == type.primaryKind);
 
   void setAmount(String text) {
     _afterEquals = false;
@@ -360,17 +402,27 @@ class EntryViewModel extends DraftLifecycle {
     _useCurrentBook = false;
     _book = book;
     _frequent = null;
-    if (!category.visibleIn(book) || original == null && !_pickedCategory) {
-      _category = _suggestedCategory;
+    if (hasSelectableCategory &&
+        original == null &&
+        template == null &&
+        !_pickedCategory) {
+      _category = _firstOption!;
     }
     _applyBookAccount();
+    _checkTemplateAvailability();
     draftChanged();
   }
 
   void followCurrentBook() {
     _useCurrentBook = true;
     _frequent = null;
-    if (!data.books.every(category.visibleIn)) _category = _suggestedCategory;
+    if (hasSelectableCategory &&
+        template == null &&
+        !_pickedCategory &&
+        !options.contains(category)) {
+      _category = _firstOption!;
+    }
+    _checkTemplateAvailability();
     draftChanged();
   }
 
@@ -383,6 +435,7 @@ class EntryViewModel extends DraftLifecycle {
   void setCategory(Category value) {
     _category = value;
     _pickedCategory = true;
+    _checkTemplateAvailability();
     draftChanged();
   }
 
@@ -452,7 +505,7 @@ class EntryViewModel extends DraftLifecycle {
     _type = next;
     _frequent = null;
     _pickedCategory = false;
-    _category = _suggestedCategory;
+    if (hasSelectableCategory) _category = _firstOption!;
     if (transfer) {
       _useDefaultPayment = false;
       _resetCurrency(data.accounts[_payments.first.account]!.code);
@@ -467,6 +520,24 @@ class EntryViewModel extends DraftLifecycle {
       _payments.removeLast();
     }
     _applyBookAccount();
+    _checkTemplateAvailability();
+    draftChanged();
+  }
+
+  void setItemCategory(int index, Category value) {
+    final item = _items[index];
+    _items[index] = Item(
+      item.name,
+      item.price,
+      item.quantity,
+      item.ledger,
+      value,
+      fixedDiscount: item.fixedDiscount,
+      id: item.id,
+      originalItemId: item.originalItemId,
+      returnedQuantity: item.returnedQuantity,
+    );
+    _checkTemplateAvailability();
     draftChanged();
   }
 
@@ -478,15 +549,32 @@ class EntryViewModel extends DraftLifecycle {
       _items[index] = item;
     }
     if (total == sumOf(_items)) _confirmed = total;
+    _checkTemplateAvailability();
     draftChanged();
   }
 
   void removeItem(int index) {
     _items.removeAt(index);
-    if (_items.isEmpty && (original != null || !options.contains(_category))) {
-      _category = options.first;
+    if (_items.isEmpty &&
+        (original != null || !options.contains(_category)) &&
+        hasSelectableCategory) {
+      _category = _firstOption!;
     }
+    _checkTemplateAvailability();
     draftChanged();
+  }
+
+  void _checkTemplateAvailability() {
+    if (template == null) return;
+    final restricted = _items.isEmpty
+        ? !data.categories.visible(category.id, book.id)
+        : _items.any(
+            (item) =>
+                !data.categories.visible(item.category.id, item.ledger.id),
+          );
+    _templateUnavailable = restricted
+        ? '模板中的分类已隐藏或不在当前账本可选范围，请重新选择分类后再保存'
+        : null;
   }
 
   void confirmDiscount([List<Item>? adjusted]) {
@@ -632,9 +720,25 @@ class EntryViewModel extends DraftLifecycle {
     );
   }
 
-  Future<void> saveTemplate(String name) {
+  EntryTemplate prepareTemplate() {
+    final draft = _templateDraft(templateName);
+    data.categories.resolvedTemplate(draft).validate(data.accounts, data.books);
+    return draft;
+  }
+
+  Future<void> saveTemplate(String name) async {
     setTemplateName(name);
-    return _write(() => _repository.saveTemplate(_templateDraft(name)));
+    final template = _templateDraft(name);
+    final unavailable = template.items.isEmpty
+        ? !data.categories.visible(template.category.id, book.id)
+        : template.items.any(
+            (item) =>
+                !data.categories.visible(item.category.id, item.ledger.id),
+          );
+    if (unavailable) {
+      throw const FormatException('请重新选择已隐藏或当前账本不可用的分类');
+    }
+    await _write(() => _repository.saveTemplate(template));
   }
 
   Future<void> deleteTemplate() =>
@@ -642,8 +746,11 @@ class EntryViewModel extends DraftLifecycle {
 
   Future<void> save({String? templateName, bool blankAmount = false}) async {
     if (!canSave) throw const FormatException('请先核对明细和收付合计');
+    if ((_items.isEmpty || transfer) && categoryUnavailable) {
+      throw const FormatException('请选择当前账本可用的分类');
+    }
     final entry = Entry(
-      id: original?.id ?? newId(),
+      id: original?.id ?? recurringTask?.key ?? newId(),
       version: original?.version ?? 0,
       type: type,
       time: _time,
@@ -671,7 +778,13 @@ class EntryViewModel extends DraftLifecycle {
     final draft = templateName == null
         ? null
         : _templateDraft(templateName, blankAmount: blankAmount);
-    await _write(() => _repository.save(entry, template: draft));
+    await _write(
+      () => _repository.save(
+        entry,
+        template: draft,
+        recurringKey: recurringTask?.key,
+      ),
+    );
   }
 
   Future<void> delete() => _write(() => _repository.delete(original!));

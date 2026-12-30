@@ -18,6 +18,7 @@ class ItemEditor extends StatefulWidget {
     this.initialCategory,
     this.allowBlanks = false,
     this.categories,
+    this.categoryForLedger,
   });
   final String code;
   final List<Ledger> books;
@@ -25,6 +26,7 @@ class ItemEditor extends StatefulWidget {
   final Category? initialCategory;
   final bool allowBlanks;
   final Iterable<Category>? categories;
+  final Iterable<Category> Function(Ledger ledger)? categoryForLedger;
 
   final bool income;
   final Item? original;
@@ -54,10 +56,34 @@ class _ItemEditorState extends State<ItemEditor> {
         : formatAmount(widget.original!.price, widget.code),
   );
 
+  Iterable<Category> _availableFor(Ledger ledger) =>
+      (widget.categoryForLedger?.call(ledger) ??
+              widget.categories ??
+              Category.values)
+          .where((c) => c.kind == kind);
+
+  bool _validForCurrent(Category? value) =>
+      value != null &&
+      _availableFor(ledger).any((category) => category.id == value.id);
+
   @override
   void dispose() {
     priceController.dispose();
     super.dispose();
+  }
+
+  void _setLedger(Ledger next) {
+    setState(() {
+      ledger = next;
+      if (!_validForCurrent(category)) {
+        if (widget.original != null &&
+            widget.original!.ledger == next &&
+            widget.original!.category.id == category?.id) {
+          return;
+        }
+        category = _availableFor(next).firstOrNull;
+      }
+    });
   }
 
   @override
@@ -79,10 +105,19 @@ class _ItemEditorState extends State<ItemEditor> {
         : parseUnits(quantity, decimals: 3, maxDigits: 4);
     final invalidPrice = !blankPrice && (unitPrice ?? 0) == 0;
     final invalidCount = !blankQuantity && (count ?? 0) == 0;
+    final available = _availableFor(ledger).toList(growable: false);
+    // Keep an existing hidden category visible for the line's book so old
+    // receipts can still be edited, but require a new choice before saving.
+    final categoryValid =
+        category != null &&
+        (available.any((item) => item.id == category!.id) ||
+            widget.original?.category.id == category!.id &&
+                widget.original!.ledger == ledger);
     final candidate =
         unitPrice == null ||
             count == null ||
             category == null ||
+            !categoryValid ||
             invalidPrice ||
             invalidCount
         ? null
@@ -218,26 +253,15 @@ class _ItemEditorState extends State<ItemEditor> {
             MoneySegments<Ledger>(
               options: {for (final book in widget.books) book: book.label},
               selected: ledger,
-              onSelect: (book) => setState(() {
-                ledger = book;
-                if (category?.visibleIn(ledger) == false) category = null;
-              }),
+              onSelect: _setLedger,
             )
           else
-            BookPicker(
-              widget.books,
-              ledger,
-              (next) => setState(() {
-                ledger = next;
-                if (category?.visibleIn(ledger) == false) category = null;
-              }),
-            ),
+            BookPicker(widget.books, ledger, _setLedger),
           CategoryPicker(
-            (widget.categories ?? Category.values).where(
-              (c) => c.kind == kind && c.visibleIn(ledger),
-            ),
+            _availableFor(ledger),
             category,
             (next) => setState(() => category = next),
+            allowUnavailableSelection: widget.original != null,
           ),
           Row(
             spacing: 10,

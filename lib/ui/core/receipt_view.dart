@@ -202,9 +202,9 @@ class ItemRow extends StatelessWidget {
     final item = line.item;
     final refund = item.originalItemId != null;
     final income = item.category.kind != LineKind.product;
-    final category = item.name == item.category.label
-        ? item.category.parent
-        : item.category.label;
+    final category = item.category.parent == item.category.label
+        ? item.category.label
+        : '${item.category.parent} / ${item.category.label}';
     final priceLabel = line.amount < item.amount ? '原价 ' : '';
     final icon = categoryIcons[item.category.iconId];
     final color = switch (item.category.kind) {
