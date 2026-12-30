@@ -5,49 +5,16 @@ import '../../../domain/account.dart';
 import '../../../domain/entry_template.dart';
 import '../../../domain/journal.dart';
 import '../../../domain/presets.dart';
-import '../../../domain/receipt.dart';
 import '../../core/motion.dart';
 import '../../core/preset_icons.g.dart';
 import '../../core/receipt_view.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
-import 'entry_editor.dart';
-
-Future<void> editTemplate(
-  BuildContext context,
-  MoneyRepository store, {
-  EntryTemplate? template,
-  Entry? source,
-  Ledger? book,
-  CategoryType type = CategoryType.expense,
-}) async {
-  final changed = await Navigator.push<bool>(
-    context,
-    MaterialPageRoute(
-      builder: (_) => EntryEditor.editTemplate(
-        store,
-        template: template,
-        source: source,
-        initialBook: book,
-        initialType: type,
-      ),
-    ),
-  );
-  if (context.mounted && changed == true && source != null) {
-    message(context, '已保存交易模板');
-  }
-}
 
 class TemplatesPage extends StatelessWidget {
-  const TemplatesPage(
-    this.store, {
-    super.key,
-    this.book,
-    this.type = CategoryType.expense,
-  });
+  const TemplatesPage(this.store, {super.key, required this.onEdit});
   final MoneyRepository store;
-  final Ledger? book;
-  final CategoryType type;
+  final ValueChanged<EntryTemplate?> onEdit;
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -55,7 +22,7 @@ class TemplatesPage extends StatelessWidget {
       title: const Text('交易模板'),
       actions: [
         TextButton.icon(
-          onPressed: () => editTemplate(context, store, book: book, type: type),
+          onPressed: () => onEdit(null),
           icon: const Icon(Icons.add),
           label: const Text('新建模板'),
         ),
@@ -69,12 +36,7 @@ class TemplatesPage extends StatelessWidget {
           color: Colors.white,
           borderRadius: BorderRadius.circular(18),
           clipBehavior: Clip.antiAlias,
-          child: TemplateList(
-            store,
-            manage: true,
-            onSelect: (template) =>
-                editTemplate(context, store, template: template, book: book),
-          ),
+          child: TemplateList(store, manage: true, onSelect: onEdit),
         ),
       ),
     ),
@@ -88,15 +50,14 @@ class TemplateList extends StatelessWidget {
     required this.onSelect,
     this.manage = false,
     this.onSaveBoth,
-    this.book,
-    this.type = CategoryType.expense,
+    this.onCreate,
+    this.onManage,
   });
   final MoneyRepository store;
   final bool manage;
   final ValueChanged<EntryTemplate> onSelect;
   final VoidCallback? onSaveBoth;
-  final Ledger? book;
-  final CategoryType type;
+  final VoidCallback? onCreate, onManage;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -124,19 +85,12 @@ class TemplateList extends StatelessWidget {
                   )
                 else
                   TextButton.icon(
-                    onPressed: () =>
-                        editTemplate(context, store, book: book, type: type),
+                    onPressed: onCreate,
                     icon: const Icon(Icons.add, size: 18),
                     label: const Text('新建模板'),
                   ),
                 TextButton.icon(
-                  onPressed: () => Navigator.push(
-                    context,
-                    MaterialPageRoute<void>(
-                      builder: (_) =>
-                          TemplatesPage(store, book: book, type: type),
-                    ),
-                  ),
+                  onPressed: onManage,
                   icon: const Icon(Icons.tune_rounded, size: 18),
                   label: const Text('管理模板'),
                 ),

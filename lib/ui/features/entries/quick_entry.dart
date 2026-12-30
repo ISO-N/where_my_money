@@ -25,12 +25,15 @@ class QuickEntry extends StatelessWidget {
     required this.onUseTemplate,
     required this.onSaveBoth,
     required this.onChangeTime,
+    required this.onCreateTemplate,
+    required this.onManageTemplates,
   });
 
   final MoneyRepository store;
   final EntryViewModel model;
   final VoidCallback onExpand, onSave, onChangeTime, onSaveBoth;
   final ValueChanged<EntryTemplate> onUseTemplate;
+  final VoidCallback onCreateTemplate, onManageTemplates;
 
   KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
     final keyboard = HardwareKeyboard.instance;
@@ -71,40 +74,37 @@ class QuickEntry extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => PopScope(
-    canPop: !model.busy,
-    child: AbsorbPointer(
-      absorbing: model.busy,
-      child: Focus(
-        autofocus: true,
-        onKeyEvent: _handleKey,
-        child: Scaffold(
-          appBar: AppBar(
-            leadingWidth: 48,
-            titleSpacing: 0,
-            title: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 400),
-                child: EntryTypeSwitch(model),
-              ),
+  Widget build(BuildContext context) => AbsorbPointer(
+    absorbing: model.busy,
+    child: Focus(
+      autofocus: true,
+      onKeyEvent: _handleKey,
+      child: Scaffold(
+        appBar: AppBar(
+          leadingWidth: 48,
+          titleSpacing: 0,
+          title: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 400),
+              child: EntryTypeSwitch(model),
             ),
-            actions: [
-              TextButton(
-                onPressed: model.expression != null && model.total == null
-                    ? null
-                    : onExpand,
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                ),
-                child: const Text('完整编辑'),
-              ),
-            ],
           ),
-          body: SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 6, 14, 12),
-              child: LayoutBuilder(builder: _layout),
+          actions: [
+            TextButton(
+              onPressed: model.expression != null && model.total == null
+                  ? null
+                  : onExpand,
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+              ),
+              child: const Text('完整编辑'),
             ),
+          ],
+        ),
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 6, 14, 12),
+            child: LayoutBuilder(builder: _layout),
           ),
         ),
       ),
@@ -125,8 +125,8 @@ class QuickEntry extends StatelessWidget {
                     store,
                     onSelect: onUseTemplate,
                     onSaveBoth: model.canSave ? onSaveBoth : null,
-                    type: model.type,
-                    book: model.book,
+                    onCreate: onCreateTemplate,
+                    onManage: onManageTemplates,
                   ),
           ),
         ),

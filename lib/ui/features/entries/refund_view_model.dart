@@ -1,11 +1,10 @@
-import 'package:flutter/foundation.dart' show ChangeNotifier;
-
 import '../../../data/repositories/money_repository.dart';
 import '../../../domain/journal.dart';
 import '../../../domain/presets.dart';
 import '../../../domain/rates.dart';
 import '../../../domain/receipt.dart';
 import '../../../domain/refund.dart';
+import '../../core/draft_lifecycle.dart';
 
 class RefundLineDraft {
   const RefundLineDraft({
@@ -18,7 +17,7 @@ class RefundLineDraft {
   final bool adjustment, manualAmount;
 }
 
-class RefundViewModel extends ChangeNotifier {
+class RefundViewModel extends DraftLifecycle {
   RefundViewModel(this._repository, this.originalId, {this.editing}) {
     _sourceVersion = original?.version;
     _time = editing?.time ?? DateTime.now();
@@ -34,7 +33,7 @@ class RefundViewModel extends ChangeNotifier {
             editing!.movements.single.amount,
             data.accounts[_account]!.code,
           );
-    note = editing?.note ?? '';
+    _note = editing?.note ?? '';
     _rate = editing == null
         ? data.quote(code, on: localTime)
         : editing!.fx[data.base];
@@ -47,6 +46,7 @@ class RefundViewModel extends ChangeNotifier {
       );
     }
     _repository.addListener(_changed);
+    beginDraft();
   }
 
   final MoneyRepository _repository;
@@ -59,9 +59,8 @@ class RefundViewModel extends ChangeNotifier {
   late int _offset;
   String? _account;
   String _actual = '';
-  String note = '';
+  String _note = '';
   Quote? _rate;
-  bool _busy = false, _disposed = false, _dirty = false;
 
   Journal get data => _repository.data;
   Entry? get original => data.entryById(originalId);
@@ -71,13 +70,50 @@ class RefundViewModel extends ChangeNotifier {
   Quote? get rate => _rate;
   bool get foreignAccount =>
       _account != null && data.accounts[_account]?.code != code;
-  bool get busy => _busy;
-  bool get dirty => _dirty;
+  String get note => _note;
+  set note(String value) => setNote(value);
   DateTime get localTime => _time.toUtc().add(Duration(minutes: _offset));
   RefundSummary? get summary => original == null
       ? null
       : data.refundsFor(original!, excluding: editing?.id);
   RefundLineDraft? line(String id) => _lines[id];
+
+  static List<Object?>? _quoteState(Quote? quote) => quote == null
+      ? null
+      : [
+          quote.from,
+          quote.to,
+          quote.day,
+          quote.rate,
+          quote.manual,
+          quote.providerId,
+          quote.numerator,
+          quote.denominator,
+          quote.fetched,
+        ];
+
+  @override
+  Object? draftState() {
+    final ids = _lines.keys.toList()..sort();
+    return [
+      _time.microsecondsSinceEpoch,
+      _offset,
+      _account,
+      _actual,
+      _note,
+      _quoteState(_rate),
+      [
+        for (final id in ids)
+          [
+            id,
+            _lines[id]!.quantity,
+            _lines[id]!.amount,
+            _lines[id]!.adjustment,
+            _lines[id]!.manualAmount,
+          ],
+      ],
+    ];
+  }
 
   int? get total {
     if (_lines.isEmpty) return null;
@@ -159,10 +195,10 @@ class RefundViewModel extends ChangeNotifier {
     return null;
   }
 
-  bool get canSave => !_busy && validation == null;
+  bool get canSave => !busy && validation == null;
 
   void select(String id, bool selected) {
-    if (_busy) return;
+    if (busy) return;
     final source = summary?.item(id);
     if (source == null) return;
     if (selected) {
@@ -233,7 +269,7 @@ class RefundViewModel extends ChangeNotifier {
   }
 
   void setNote(String value) {
-    note = value;
+    _note = value;
     _edit();
   }
 
@@ -287,40 +323,25 @@ class RefundViewModel extends ChangeNotifier {
   );
 
   Future<void> save() async {
-    if (_busy) throw const FormatException('正在保存退款');
+    if (busy) throw const FormatException('正在保存退款');
     if (validation case final error?) throw FormatException(error);
     final entry = _draft();
-    await _write(() => _repository.save(entry));
-    _dirty = false;
+    await submit(() => _repository.save(entry));
   }
 
   Future<void> delete() async {
-    if (_busy || editing == null) return;
-    await _write(() => _repository.delete(editing!));
-    _dirty = false;
-  }
-
-  Future<void> _write(Future<void> Function() write) async {
-    _busy = true;
-    notifyListeners();
-    try {
-      await write();
-    } finally {
-      _busy = false;
-      if (!_disposed) notifyListeners();
-    }
+    if (busy || editing == null) return;
+    await submit(() => _repository.delete(editing!));
   }
 
   void _edit() {
-    _dirty = true;
-    notifyListeners();
+    draftChanged();
   }
 
   void _changed() => notifyListeners();
 
   @override
   void dispose() {
-    _disposed = true;
     _repository.removeListener(_changed);
     super.dispose();
   }

@@ -6,7 +6,7 @@ import '../../../domain/journal.dart';
 import '../../../domain/receipt.dart';
 import '../../../domain/refund.dart';
 import '../../core/choice_sheet.dart';
-import '../../core/motion.dart';
+import '../../core/draft_lifecycle.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../accounts/account_navigation.dart';
@@ -37,6 +37,7 @@ class _RefundEditorState extends State<RefundEditor> {
   }
 
   Future<void> _pop([bool? changed]) async {
+    if (_allowPop) return;
     setState(() => _allowPop = true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) Navigator.pop(context, changed);
@@ -45,25 +46,7 @@ class _RefundEditorState extends State<RefundEditor> {
 
   Future<void> _leave() async {
     if (model.busy) return;
-    if (!model.dirty) return _pop();
-    final discard = await showDialog<bool>(
-      context: context,
-      animationStyle: MoneyMotion.dialog(context),
-      builder: (ctx) => AlertDialog(
-        title: const Text('放弃本次退款编辑？'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('继续编辑'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('放弃'),
-          ),
-        ],
-      ),
-    );
-    if (mounted && discard == true) await _pop();
+    await Navigator.maybePop<void>(context);
   }
 
   Future<void> _save() async {
@@ -96,11 +79,11 @@ class _RefundEditorState extends State<RefundEditor> {
     builder: (context, _) {
       final account = model.data.accounts[model.accountId];
       final summary = model.summary;
-      return PopScope(
-        canPop: _allowPop || !model.busy && !model.dirty,
-        onPopInvokedWithResult: (popped, _) {
-          if (!popped) _leave();
-        },
+      return DraftPopScope(
+        draft: model,
+        allowPop: _allowPop,
+        discardTitle: '放弃本次退款编辑？',
+        onLeave: _pop,
         child: AbsorbPointer(
           absorbing: model.busy,
           child: Scaffold(

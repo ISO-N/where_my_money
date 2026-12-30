@@ -14,7 +14,6 @@ import '../accounts/accounts_view.dart';
 import '../accounts/accounts_view_model.dart';
 import '../categories/category_presets.dart';
 import '../entries/entry_editor.dart';
-import '../entries/template_views.dart';
 import '../rates/rates_view.dart';
 import '../settings/settings_view.dart';
 import '../settings/backup_view.dart';
@@ -283,12 +282,8 @@ class _MoneyHomeState extends State<MoneyHome> with WidgetsBindingObserver {
               IconButton(
                 tooltip: '交易模板',
                 icon: const Icon(Icons.bookmarks_outlined),
-                onPressed: () => Navigator.push(
-                  context,
-                  MaterialPageRoute<void>(
-                    builder: (_) => TemplatesPage(store, book: model.book),
-                  ),
-                ),
+                onPressed: () =>
+                    manageTemplates(context, store, book: model.book),
               ),
             if (model.tab == HomeTab.accounts) ...[
               TextButton(

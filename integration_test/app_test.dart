@@ -804,6 +804,35 @@ void main() {
   });
 
   testJournal(
+    'system back protects an edited multi-item receipt until discard is confirmed',
+    (t) async {
+      final bank = await store.addAccount(
+        const Account('银行卡', 'ebk:8', 100000),
+      );
+      await store.save(purchase(bank, paid: 10800));
+      await launch(t);
+      await t.tapOn(find.byType(EntryTile));
+      await t.tapOn(find.text('编辑'));
+      await t.fill(find.byKey(const Key('entry_title')), '尚未保存的采购标题');
+      FocusManager.instance.primaryFocus?.unfocus();
+      await t.pumpAndSettle();
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      expect(find.text('放弃这笔记账？'), findsOneWidget);
+      await t.tapOn(find.text('继续编辑'));
+      expect(find.text('尚未保存的采购标题'), findsWidgets);
+      expect(store.data.entries.single.title, '超市采购');
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      await t.tapOn(find.text('放弃'));
+      await t.waitForView(find.text('编辑'));
+      expect(store.data.entries.single.title, '超市采购');
+      expect(store.data.entries.single.total, 10800);
+      expect(store.data.positions()[bank]!.balance, 89200);
+    },
+  );
+
+  testJournal(
     'keep one draft between quick entry and the form, then record income from an account',
     (t) async {
       final bank = await store.addAccount(

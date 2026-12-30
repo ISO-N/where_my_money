@@ -10,6 +10,7 @@ import '../../../domain/refund.dart';
 import '../../core/motion.dart';
 import '../../core/choice_sheet.dart';
 import '../../core/currency_picker.dart';
+import '../../core/draft_lifecycle.dart';
 import '../../core/receipt_view.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
@@ -21,6 +22,52 @@ import 'payment_editor.dart';
 import 'quick_entry.dart';
 import 'receipt_notes.dart';
 import 'template_views.dart';
+
+Future<void> editTemplate(
+  BuildContext context,
+  MoneyRepository store, {
+  EntryTemplate? template,
+  Entry? source,
+  Ledger? book,
+  CategoryType type = CategoryType.expense,
+}) async {
+  final changed = await Navigator.push<bool>(
+    context,
+    MaterialPageRoute(
+      builder: (_) => EntryEditor.editTemplate(
+        store,
+        template: template,
+        source: source,
+        initialBook: book,
+        initialType: type,
+      ),
+    ),
+  );
+  if (context.mounted && changed == true && source != null) {
+    message(context, '已保存交易模板');
+  }
+}
+
+Future<void> manageTemplates(
+  BuildContext context,
+  MoneyRepository store, {
+  Ledger? book,
+  CategoryType type = CategoryType.expense,
+}) => Navigator.push<void>(
+  context,
+  MaterialPageRoute<void>(
+    builder: (pageContext) => TemplatesPage(
+      store,
+      onEdit: (template) => editTemplate(
+        pageContext,
+        store,
+        template: template,
+        book: book,
+        type: type,
+      ),
+    ),
+  ),
+);
 
 class EntryEditor extends StatefulWidget {
   const EntryEditor(
@@ -70,12 +117,13 @@ class _EntryEditorState extends State<EntryEditor> {
     initialAccount: widget.initialAccount,
   );
   late final amount = TextEditingController(text: model.amount);
-  late String templateName = widget.template?.name ?? widget.entry?.label ?? '';
   late final bool startsQuick =
       !widget.editingTemplate &&
       model.canUseKeypad &&
       (widget.template == null || model.foreignTransferCode == null);
   bool expanded = false;
+  bool _allowPop = false;
+  bool _tryingTemplate = false;
 
   @override
   void dispose() {
@@ -91,20 +139,41 @@ class _EntryEditorState extends State<EntryEditor> {
     setState(() => expanded = true);
   }
 
+  void collapse() {
+    if (!model.canUseKeypad) return;
+    FocusScope.of(context).unfocus();
+    setState(() => expanded = false);
+  }
+
+  void closeRoute([bool? result]) {
+    if (_allowPop) return;
+    FocusScope.of(context).unfocus();
+    setState(() => _allowPop = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) Navigator.pop(context, result);
+    });
+  }
+
   Future<void> useTemplate(EntryTemplate template) async {
-    final saved = await Navigator.push<bool>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => EntryEditor(
-          widget.store,
-          template: template,
-          initialBook: model.book,
-          initialAccount: widget.initialAccount,
-          onSaved: widget.onSaved,
+    if (model.busy || _tryingTemplate || !mounted) return;
+    _tryingTemplate = true;
+    try {
+      final saved = await Navigator.push<bool>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => EntryEditor(
+            widget.store,
+            template: template,
+            initialBook: model.book,
+            initialAccount: widget.initialAccount,
+            onSaved: widget.onSaved,
+          ),
         ),
-      ),
-    );
-    if (mounted && saved == true) Navigator.pop(context, true);
+      );
+      if (mounted && saved == true) closeRoute(true);
+    } finally {
+      _tryingTemplate = false;
+    }
   }
 
   Future<void> saveBoth() async {
@@ -119,9 +188,12 @@ class _EntryEditorState extends State<EntryEditor> {
   }
 
   Future<void> saveTemplate() async {
-    if (model.busy || templateName.trim().isEmpty) return;
-    final ok = await tryWrite(context, () => model.saveTemplate(templateName));
-    if (mounted && ok) Navigator.pop(context, true);
+    if (model.busy || model.templateName.trim().isEmpty) return;
+    final ok = await tryWrite(
+      context,
+      () => model.saveTemplate(model.templateName),
+    );
+    if (mounted && ok) closeRoute(true);
   }
 
   Widget templateBook() => ChoiceField(
@@ -149,34 +221,6 @@ class _EntryEditorState extends State<EntryEditor> {
       model.setBook(books.firstWhere((book) => book.id == id));
     },
   );
-
-  Future<void> leaveForm() async {
-    if (model.busy) return;
-    FocusScope.of(context).unfocus();
-    if (model.canUseKeypad) {
-      setState(() => expanded = false);
-      return;
-    }
-    final discard = await showDialog<bool>(
-      context: context,
-      animationStyle: MoneyMotion.dialog(context),
-      builder: (ctx) => AlertDialog(
-        title: const Text('放弃这笔记账？'),
-        content: const Text('这笔交易有需要在完整编辑中处理的明细或收付金额。'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('继续编辑'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('放弃', style: TextStyle(color: danger)),
-          ),
-        ],
-      ),
-    );
-    if (mounted && discard == true) Navigator.pop(context);
-  }
 
   Future<void> changeTime() async {
     final date = await pickDate(context, model.local, withTime: true);
@@ -247,7 +291,7 @@ class _EntryEditorState extends State<EntryEditor> {
           : '${books.length} 个账本';
       message(context, '${model.type.label}已记入$target');
     }
-    Navigator.pop(context, true);
+    closeRoute(true);
   }
 
   Future<void> remove() async {
@@ -262,7 +306,7 @@ class _EntryEditorState extends State<EntryEditor> {
       context,
       widget.editingTemplate ? model.deleteTemplate : model.delete,
     );
-    if (mounted && ok) Navigator.pop(context, true);
+    if (mounted && ok) closeRoute(true);
   }
 
   Widget itemDetails(ReceiptTotals totals) {
@@ -368,355 +412,346 @@ class _EntryEditorState extends State<EntryEditor> {
   }
 
   @override
-  Widget build(BuildContext context) => SurfaceEntrance(
-    key: ValueKey(expanded),
-    child: ListenableBuilder(
-      listenable: model,
-      builder: (context, _) {
-        if (startsQuick && !expanded) {
-          return QuickEntry(
-            store: widget.store,
-            model: model,
-            onExpand: expand,
-            onSave: save,
-            onUseTemplate: useTemplate,
-            onSaveBoth: saveBoth,
-            onChangeTime: changeTime,
-          );
-        }
-        final data = model.data;
-        final type = model.type;
-        final transfer = model.transfer;
-        final code = model.code;
-        final local = model.local;
-        final category = model.category;
-        final busy = model.busy;
-        final editingTemplate = widget.editingTemplate;
-        final totals = model.totals;
-        final selectedRate = model.rate;
-        final amountLabel = transfer
-            ? '转出金额'
-            : model.income
-            ? '实际到账'
-            : '整单实付';
-        return PopScope(
-          canPop: !busy && !expanded,
-          onPopInvokedWithResult: (popped, _) {
-            if (!popped && expanded) leaveForm();
-          },
-          child: Scaffold(
-            appBar: AppBar(
-              title: Text(
-                editingTemplate
-                    ? widget.template == null
-                          ? '新建模板'
-                          : '编辑模板'
-                    : model.original == null
-                    ? widget.template?.name ?? '完整编辑'
-                    : '编辑${type.label}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              actions: [
-                if (model.original != null ||
-                    editingTemplate && widget.template != null)
-                  IconButton(
-                    onPressed: busy ? null : remove,
-                    tooltip: editingTemplate ? '删除模板' : '删除交易',
-                    icon: const Icon(
-                      Icons.delete_outline_rounded,
-                      color: danger,
-                    ),
-                  ),
-                TextButton(
-                  key: Key(editingTemplate ? 'save_template' : 'save_entry'),
-                  style: TextButton.styleFrom(
-                    backgroundColor: mint,
-                    disabledBackgroundColor: hairline,
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    minimumSize: const Size(64, 40),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  onPressed: editingTemplate
-                      ? busy || templateName.trim().isEmpty
-                            ? null
-                            : saveTemplate
-                      : model.canSave
-                      ? save
-                      : null,
-                  child: Text(busy ? '保存中…' : '保存', style: strong),
-                ),
-                const SizedBox(width: 6),
-              ],
-            ),
-            body: ReadingArea(
-              child: AbsorbPointer(
-                absorbing: busy,
-                child: ListView(
-                  keyboardDismissBehavior:
-                      ScrollViewKeyboardDismissBehavior.onDrag,
-                  padding: padding,
-                  children: [
-                    if (model.original != null &&
-                        data.hasRefunds(model.original!.id)) ...[
-                      const Paper(
-                        inset: EdgeInsets.all(16),
-                        children: [
-                          Text(
-                            '这张小票已有退款，可修改标题、备注和照片。修改金额、数量、账户或归属前，请先处理关联退款。',
-                            style: small,
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                    ],
-                    if (editingTemplate) ...[
-                      Paper(
-                        inset: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 8,
-                        ),
-                        children: [
-                          TextFormField(
-                            key: const Key('template_name'),
-                            initialValue: templateName,
-                            selectAllOnFocus: true,
-                            decoration: const InputDecoration(
-                              prefixIcon: Icon(
-                                Icons.bookmark_outline_rounded,
-                                color: green,
-                              ),
-                              labelText: '模板名称',
-                              border: InputBorder.none,
-                            ),
-                            onChanged: (value) =>
-                                setState(() => templateName = value),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                    ],
-                    if (model.original == null && totals == null) ...[
-                      EntryTypeSwitch(model),
-                      const SizedBox(height: 14),
-                    ],
-                    Paper(
-                      inset: const EdgeInsets.fromLTRB(16, 8, 16, 6),
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(amountLabel, style: captionStyle),
-                            ),
-                            if (transfer || totals != null)
-                              Text(code, style: strong)
-                            else
-                              TextButton.icon(
-                                onPressed: () async {
-                                  final next = await pickCurrency(
-                                    context,
-                                    code,
-                                  );
-                                  if (next != null && mounted) {
-                                    model.changeCurrency(next);
-                                  }
-                                },
-                                label: Text(code),
-                                icon: const Icon(Icons.expand_more, size: 18),
-                              ),
-                          ],
-                        ),
-                        TextField(
-                          key: const Key('total'),
-                          controller: amount,
-                          selectAllOnFocus: true,
-                          keyboardType: numberKeyboard,
-                          style: amountStyle.copyWith(
-                            color: pine,
-                            fontSize: 34,
-                          ),
-                          decoration: InputDecoration(
-                            hintText: editingTemplate
-                                ? '使用时填'
-                                : formatAmount(0, code),
-                            hintStyle: editingTemplate
-                                ? const TextStyle(
-                                    fontSize: 20,
-                                    color: muted,
-                                    fontWeight: FontWeight.w500,
-                                  )
-                                : null,
-                            border: InputBorder.none,
-                            contentPadding: const EdgeInsets.only(
-                              bottom: 10,
-                              top: 4,
-                            ),
-                            prefixStyle: amountStyle.copyWith(
-                              color: green,
-                              fontSize: 24,
-                            ),
-                            prefixText: '${currencies[code]!.symbol ?? code} ',
-                            errorText:
-                                amount.text.isNotEmpty &&
-                                    (model.total ?? 0) <= 0
-                                ? '请输入正数，最多 ${precision(code)} 位小数'
-                                : null,
-                          ),
-                          onChanged: model.setAmount,
-                        ),
-                        if (!editingTemplate &&
-                            code != data.base &&
-                            (!transfer ||
-                                (model.payments.length == 2 &&
-                                    data
-                                            .accounts[model
-                                                .payments
-                                                .last
-                                                .account]!
-                                            .code !=
-                                        data.base)))
-                          ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            title: Text(
-                              selectedRate == null
-                                  ? '缺少汇率，将按原币保存'
-                                  : '1 $code = ${selectedRate.rate} ${data.base}',
-                            ),
-                            subtitle: Text(
-                              selectedRate == null
-                                  ? '可在统计页补填'
-                                  : '${selectedRate.day} · ${selectedRate.source}',
-                              style: small,
-                            ),
-                            trailing: const Icon(Icons.edit_outlined, size: 20),
-                            onTap: () async {
-                              final value = await editRate(
-                                context,
-                                widget.store,
-                                code,
-                                local,
-                                existing: selectedRate,
-                              );
-                              if (mounted && value != null) {
-                                model.setRate(value);
-                              }
-                            },
-                          ),
-                        if (!editingTemplate) ...[
-                          const Divider(),
-                          ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            minTileHeight: 48,
-                            minVerticalPadding: 6,
-                            leading: const Icon(
-                              Icons.calendar_today_outlined,
-                              size: 20,
-                              color: green,
-                            ),
-                            title: Text(
-                              dateTimeLabel(local),
-                              style: captionStyle.copyWith(color: ink),
-                            ),
-                            trailing: const Icon(
-                              Icons.edit_calendar_outlined,
-                              size: 19,
-                            ),
-                            onTap: changeTime,
-                          ),
-                        ],
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    if (totals == null)
-                      Paper(
-                        inset: EdgeInsets.fromLTRB(
-                          14,
-                          14,
-                          14,
-                          transfer ? 14 : 2,
-                        ),
-                        children: [
-                          if (editingTemplate)
-                            templateBook()
-                          else
-                            BookPicker(data.books, model.book, model.setBook),
-                          const SizedBox(height: 12),
-                          CategoryPicker(
-                            model.options,
-                            category,
-                            model.setCategory,
-                          ),
-                          if (!transfer)
-                            TextButton.icon(
-                              onPressed: editLine,
-                              icon: const Icon(Icons.add),
-                              label: const Text('添加明细'),
-                            ),
-                        ],
-                      )
-                    else
-                      itemDetails(totals),
-                    const SizedBox(height: 12),
-                    PaymentEditor(
-                      key: ValueKey((type, code)),
-                      store: widget.store,
-                      model: model,
-                    ),
-                    const SizedBox(height: 12),
-                    Paper(
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 4,
-                          ),
-                          child: TextFormField(
-                            key: const Key('entry_title'),
-                            initialValue: model.title,
-                            decoration: InputDecoration(
-                              hintText: transfer ? '转账说明' : '交易对方或标题',
-                              contentPadding: const EdgeInsets.symmetric(
-                                vertical: 12,
-                              ),
-                              prefixIcon: Icon(
-                                transfer
-                                    ? Icons.swap_horiz_rounded
-                                    : Icons.storefront_outlined,
-                                size: 21,
-                              ),
-                              prefixIconConstraints: const BoxConstraints(
-                                minWidth: 36,
-                              ),
-                              border: InputBorder.none,
-                            ),
-                            onChanged: (value) => model.title = value,
-                          ),
-                        ),
-                        ReceiptNotes(
-                          note: model.note,
-                          photos: model.photos,
-                          onNoteChanged: (value) => model.note = value,
-                          onPhotosChanged: editingTemplate
-                              ? null
-                              : model.setPhotos,
-                        ),
-                      ],
-                    ),
-                    if (!editingTemplate && model.original == null)
-                      TextButton.icon(
-                        onPressed: model.canSave ? saveBoth : null,
-                        icon: const Icon(Icons.bookmark_add_outlined, size: 20),
-                        label: const Text('同时存为模板'),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        );
-      },
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: model,
+    builder: (context, _) => SurfaceEntrance(
+      key: ValueKey(expanded),
+      child: DraftPopScope(
+        draft: model,
+        allowPop: _allowPop,
+        discardTitle: widget.editingTemplate ? '放弃本次模板编辑？' : '放弃这笔记账？',
+        discardMessage: widget.editingTemplate
+            ? '模板的修改尚未保存。'
+            : model.canUseKeypad && expanded
+            ? null
+            : '这笔交易有尚未保存的修改。',
+        onCollapse: startsQuick && expanded && model.canUseKeypad
+            ? () => setState(() => expanded = false)
+            : null,
+        onLeave: () => closeRoute(),
+        child: _buildForm(context),
+      ),
     ),
   );
+
+  Widget _buildForm(BuildContext context) {
+    if (startsQuick && !expanded) {
+      return QuickEntry(
+        store: widget.store,
+        model: model,
+        onExpand: expand,
+        onSave: save,
+        onUseTemplate: useTemplate,
+        onCreateTemplate: () => editTemplate(
+          context,
+          widget.store,
+          book: model.book,
+          type: model.type,
+        ),
+        onManageTemplates: () => manageTemplates(
+          context,
+          widget.store,
+          book: model.book,
+          type: model.type,
+        ),
+        onSaveBoth: saveBoth,
+        onChangeTime: changeTime,
+      );
+    }
+    final data = model.data;
+    final type = model.type;
+    final transfer = model.transfer;
+    final code = model.code;
+    final local = model.local;
+    final category = model.category;
+    final busy = model.busy;
+    final editingTemplate = widget.editingTemplate;
+    final totals = model.totals;
+    final selectedRate = model.rate;
+    final amountLabel = transfer
+        ? '转出金额'
+        : model.income
+        ? '实际到账'
+        : '整单实付';
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(
+          editingTemplate
+              ? widget.template == null
+                    ? '新建模板'
+                    : '编辑模板'
+              : model.original == null
+              ? widget.template?.name ?? '完整编辑'
+              : '编辑${type.label}',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        actions: [
+          if (model.original != null ||
+              editingTemplate && widget.template != null)
+            IconButton(
+              onPressed: busy ? null : remove,
+              tooltip: editingTemplate ? '删除模板' : '删除交易',
+              icon: const Icon(Icons.delete_outline_rounded, color: danger),
+            ),
+          TextButton(
+            key: Key(editingTemplate ? 'save_template' : 'save_entry'),
+            style: TextButton.styleFrom(
+              backgroundColor: mint,
+              disabledBackgroundColor: hairline,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              minimumSize: const Size(64, 40),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            onPressed: editingTemplate
+                ? busy || model.templateName.trim().isEmpty
+                      ? null
+                      : saveTemplate
+                : model.canSave
+                ? save
+                : null,
+            child: Text(busy ? '保存中…' : '保存', style: strong),
+          ),
+          const SizedBox(width: 6),
+        ],
+      ),
+      body: ReadingArea(
+        child: AbsorbPointer(
+          absorbing: busy,
+          child: ListView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            padding: padding,
+            children: [
+              if (model.original != null &&
+                  data.hasRefunds(model.original!.id)) ...[
+                const Paper(
+                  inset: EdgeInsets.all(16),
+                  children: [
+                    Text(
+                      '这张小票已有退款，可修改标题、备注和照片。修改金额、数量、账户或归属前，请先处理关联退款。',
+                      style: small,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+              ],
+              if (editingTemplate) ...[
+                Paper(
+                  inset: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 8,
+                  ),
+                  children: [
+                    TextFormField(
+                      key: const Key('template_name'),
+                      initialValue: model.templateName,
+                      selectAllOnFocus: true,
+                      decoration: const InputDecoration(
+                        prefixIcon: Icon(
+                          Icons.bookmark_outline_rounded,
+                          color: green,
+                        ),
+                        labelText: '模板名称',
+                        border: InputBorder.none,
+                      ),
+                      onChanged: model.setTemplateName,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+              ],
+              if (model.original == null && totals == null) ...[
+                EntryTypeSwitch(model),
+                const SizedBox(height: 14),
+              ],
+              Paper(
+                inset: const EdgeInsets.fromLTRB(16, 8, 16, 6),
+                children: [
+                  Row(
+                    children: [
+                      Expanded(child: Text(amountLabel, style: captionStyle)),
+                      if (transfer || totals != null)
+                        Text(code, style: strong)
+                      else
+                        TextButton.icon(
+                          onPressed: () async {
+                            final next = await pickCurrency(context, code);
+                            if (next != null && mounted) {
+                              model.changeCurrency(next);
+                            }
+                          },
+                          label: Text(code),
+                          icon: const Icon(Icons.expand_more, size: 18),
+                        ),
+                    ],
+                  ),
+                  TextField(
+                    key: const Key('total'),
+                    controller: amount,
+                    selectAllOnFocus: true,
+                    keyboardType: numberKeyboard,
+                    style: amountStyle.copyWith(color: pine, fontSize: 34),
+                    decoration: InputDecoration(
+                      hintText: editingTemplate
+                          ? '使用时填'
+                          : formatAmount(0, code),
+                      hintStyle: editingTemplate
+                          ? const TextStyle(
+                              fontSize: 20,
+                              color: muted,
+                              fontWeight: FontWeight.w500,
+                            )
+                          : null,
+                      border: InputBorder.none,
+                      contentPadding: const EdgeInsets.only(bottom: 10, top: 4),
+                      prefixStyle: amountStyle.copyWith(
+                        color: green,
+                        fontSize: 24,
+                      ),
+                      prefixText: '${currencies[code]!.symbol ?? code} ',
+                      errorText:
+                          amount.text.isNotEmpty && (model.total ?? 0) <= 0
+                          ? '请输入正数，最多 ${precision(code)} 位小数'
+                          : null,
+                    ),
+                    onChanged: model.setAmount,
+                  ),
+                  if (!editingTemplate &&
+                      code != data.base &&
+                      (!transfer ||
+                          (model.payments.length == 2 &&
+                              data
+                                      .accounts[model.payments.last.account]!
+                                      .code !=
+                                  data.base)))
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(
+                        selectedRate == null
+                            ? '缺少汇率，将按原币保存'
+                            : '1 $code = ${selectedRate.rate} ${data.base}',
+                      ),
+                      subtitle: Text(
+                        selectedRate == null
+                            ? '可在统计页补填'
+                            : '${selectedRate.day} · ${selectedRate.source}',
+                        style: small,
+                      ),
+                      trailing: const Icon(Icons.edit_outlined, size: 20),
+                      onTap: () async {
+                        final value = await editRate(
+                          context,
+                          widget.store,
+                          code,
+                          local,
+                          existing: selectedRate,
+                        );
+                        if (mounted && value != null) {
+                          model.setRate(value);
+                        }
+                      },
+                    ),
+                  if (!editingTemplate) ...[
+                    const Divider(),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      minTileHeight: 48,
+                      minVerticalPadding: 6,
+                      leading: const Icon(
+                        Icons.calendar_today_outlined,
+                        size: 20,
+                        color: green,
+                      ),
+                      title: Text(
+                        dateTimeLabel(local),
+                        style: captionStyle.copyWith(color: ink),
+                      ),
+                      trailing: const Icon(
+                        Icons.edit_calendar_outlined,
+                        size: 19,
+                      ),
+                      onTap: changeTime,
+                    ),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 12),
+              if (totals == null)
+                Paper(
+                  inset: EdgeInsets.fromLTRB(14, 14, 14, transfer ? 14 : 2),
+                  children: [
+                    if (editingTemplate)
+                      templateBook()
+                    else
+                      BookPicker(data.books, model.book, model.setBook),
+                    const SizedBox(height: 12),
+                    CategoryPicker(model.options, category, model.setCategory),
+                    if (!transfer)
+                      TextButton.icon(
+                        onPressed: editLine,
+                        icon: const Icon(Icons.add),
+                        label: const Text('添加明细'),
+                      ),
+                  ],
+                )
+              else
+                itemDetails(totals),
+              const SizedBox(height: 12),
+              PaymentEditor(
+                key: ValueKey((type, code)),
+                store: widget.store,
+                model: model,
+              ),
+              const SizedBox(height: 12),
+              Paper(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 4,
+                    ),
+                    child: TextFormField(
+                      key: const Key('entry_title'),
+                      initialValue: model.title,
+                      decoration: InputDecoration(
+                        hintText: transfer ? '转账说明' : '交易对方或标题',
+                        contentPadding: const EdgeInsets.symmetric(
+                          vertical: 12,
+                        ),
+                        prefixIcon: Icon(
+                          transfer
+                              ? Icons.swap_horiz_rounded
+                              : Icons.storefront_outlined,
+                          size: 21,
+                        ),
+                        prefixIconConstraints: const BoxConstraints(
+                          minWidth: 36,
+                        ),
+                        border: InputBorder.none,
+                      ),
+                      onChanged: model.setTitle,
+                    ),
+                  ),
+                  ReceiptNotes(
+                    note: model.note,
+                    photos: model.photos,
+                    onNoteChanged: model.setNote,
+                    onPhotosChanged: editingTemplate ? null : model.setPhotos,
+                  ),
+                ],
+              ),
+              if (!editingTemplate && model.original == null)
+                TextButton.icon(
+                  onPressed: model.canSave ? saveBoth : null,
+                  icon: const Icon(Icons.bookmark_add_outlined, size: 20),
+                  label: const Text('同时存为模板'),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

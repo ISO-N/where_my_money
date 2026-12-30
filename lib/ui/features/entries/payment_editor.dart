@@ -59,7 +59,10 @@ Future<void> choosePayment(
       !model.useDefaultPayment && id == current?.account) {
     return;
   }
-  if (id == 'follow') return model.followDefaultPayment();
+  if (id == 'follow') {
+    model.followDefaultPayment();
+    return;
+  }
   if (id == 'default') return _chooseDefault(context, model);
   model.selectPayment(index, id, useAccountCurrency: useAccountCurrency);
 }

@@ -15,7 +15,6 @@ import 'entry_details_view_model.dart';
 import 'entry_editor.dart';
 import 'receipt_notes.dart';
 import 'refund_editor.dart';
-import 'template_views.dart';
 
 class EntryTile extends StatelessWidget {
   const EntryTile(this.store, this.entry, {super.key, this.book});
