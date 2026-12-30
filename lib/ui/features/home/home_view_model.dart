@@ -55,6 +55,7 @@ class HomeViewModel extends ChangeNotifier {
   Ledger? get book => _book;
   bool get gross => _gross;
   String? get accountFilter => _accountFilter;
+  int get restoreGeneration => _repository.restoreGeneration;
   bool get statistics => _tab == HomeTab.statistics;
   bool get currentMonth =>
       month.year == today.year && month.month == today.month;
@@ -181,13 +182,13 @@ class HomeViewModel extends ChangeNotifier {
   void _onJournalChanged() {
     if (_restoreGeneration != _repository.restoreGeneration) {
       _restoreGeneration = _repository.restoreGeneration;
-      _tab = HomeTab.entries;
-      _book = null;
-      _accountFilter = null;
-      _gross = false;
-      _today = DateTime.now();
-      _month = _today;
-      _focusDay = _today.day;
+      if (_book case final selected?) {
+        _book = data.books.where((book) => book.id == selected.id).firstOrNull;
+      }
+      if (_accountFilter != null &&
+          !data.accounts.containsKey(_accountFilter)) {
+        _accountFilter = null;
+      }
       _currencyPairs.clear();
     }
     if (autoRefresh) _refreshNewCurrencies();

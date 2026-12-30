@@ -1,10 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:where_my_money/domain/account.dart';
+import 'package:where_my_money/domain/balance.dart';
 import 'package:where_my_money/domain/journal.dart';
 import 'package:where_my_money/domain/presets.dart';
 import 'package:where_my_money/domain/receipt.dart';
 import 'package:where_my_money/ui/core/preset_icons.g.dart';
-import 'package:where_my_money/ui/features/accounts/accounts_view_model.dart';
 
 import 'fixtures/receipts.dart';
 

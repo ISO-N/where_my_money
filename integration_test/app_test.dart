@@ -529,12 +529,7 @@ void main() {
       );
       final report = Report(store.data.entries, 'CNY');
       expect(
-        ChartData.transactions(
-          store.data,
-          Metric.inflow,
-          report,
-          entries: store.data.entries,
-        ).total,
+        ChartData.transactions(store.data, Metric.inflow, report).total,
         5445,
       );
       await t.tapOn(find.text('多账户超市采购'));

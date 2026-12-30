@@ -138,12 +138,7 @@ void main() {
         (Metric.accountExpense, 9675),
         (Metric.accountInflow, 1125),
       ]) {
-        final chart = ChartData.transactions(
-          store.data,
-          metric,
-          report,
-          entries: store.data.entries,
-        );
+        final chart = ChartData.transactions(store.data, metric, report);
         expect(chart.total, value, reason: metric.name);
       }
     });
@@ -413,7 +408,6 @@ void main() {
         store.data,
         Metric.accountExpense,
         report,
-        entries: store.data.entries,
       );
       expect(chart.total, 0);
       expect(chart.groups[wallet]!.amount, lessThan(0));

@@ -41,7 +41,7 @@ class _MoneyHomeState extends State<MoneyHome> with WidgetsBindingObserver {
   MoneyRepository get store => widget.store;
   late final model = HomeViewModel(store, autoRefresh: widget.autoRefresh);
   late final statistics = StatisticsViewModel(model);
-  late final accounts = AccountsViewModel(store);
+  late final accounts = AccountsViewModel(store, model);
   Journal get data => model.data;
   bool _generating = false;
 

@@ -205,15 +205,25 @@ class Position {
 class Report {
   Report(
     Iterable<Entry> entries,
-    String base, {
+    this.base, {
     this.ledger,
     this.gross = false,
+    this.accountId,
   }) {
     final pending = <Entry>[];
+    final scoped = <Entry>[];
     final included = <Entry, List<PricedItem>>{};
     var grossIncome = 0, withheld = 0, spent = 0;
     for (final entry in entries) {
-      if (entry.transfer || !entry.matches(ledger)) continue;
+      if (!entry.matches(ledger) ||
+          accountId != null &&
+              !entry.movements.any(
+                (movement) => movement.accountId == accountId,
+              )) {
+        continue;
+      }
+      scoped.add(entry);
+      if (entry.transfer) continue;
       final lines = entry.inCurrency(base);
       if (lines == null) {
         pending.add(entry);
@@ -234,6 +244,7 @@ class Report {
         }
       }
     }
+    this.entries = List.unmodifiable(scoped);
     missing = List.unmodifiable(pending);
     linesByEntry = Map.unmodifiable(included);
     additions = grossIncome;
@@ -241,8 +252,11 @@ class Report {
     purchases = spent;
   }
 
+  final String base;
   final bool gross;
   final Ledger? ledger;
+  final String? accountId;
+  late final List<Entry> entries;
   // Keep all lines of each matching receipt so split payments reconcile across ledgers.
   late final Map<Entry, List<PricedItem>> linesByEntry;
   late final List<Entry> missing;
