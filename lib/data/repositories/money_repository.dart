@@ -7,16 +7,19 @@ import 'package:uuid/uuid.dart';
 
 import '../../domain/account.dart';
 import '../../domain/backup.dart';
+import '../../domain/category_catalog.dart';
 import '../../domain/entry_template.dart';
 import '../../domain/journal.dart';
 import '../../domain/presets.dart';
 import '../../domain/rates.dart';
 import '../../domain/receipt.dart';
 import '../../domain/refund.dart';
+import '../../domain/recurring.dart';
 import '../debug/sample_data.dart';
 import '../local/backup_merge.dart';
 import '../local/backup_snapshot.dart';
 import '../local/backup_store.dart';
+import '../local/category_store.dart';
 import '../local/money_database.dart';
 import '../services/backup_archive.dart';
 import '../services/exchange_rate_service.dart';
@@ -139,6 +142,183 @@ class MoneyRepository extends ChangeNotifier {
     return book;
   }
 
+  /// Adds or edits a top-level category group. A stable ID is generated for
+  /// new groups and never derived from the display name.
+  Future<CategoryGroup> saveCategoryGroup({
+    CategoryGroup? group,
+    required CategoryType type,
+    required String label,
+    required int iconId,
+    required int color,
+    int? position,
+    bool? hidden,
+  }) async {
+    final name = label.trim();
+    if (name.isEmpty) throw const FormatException('请填写一级分类名称');
+    final kind = group?.kind ?? type.primaryKind;
+    final groupId = group?.id ?? newCategoryGroupId();
+    if (group != null && group.type != type) {
+      throw const FormatException('一级分类的业务类型不能更改');
+    }
+    final current =
+        group ??
+        CategoryGroup(
+          id: groupId,
+          kind: kind,
+          label: name,
+          iconId: iconId,
+          color: color,
+          position: data.categories.groupsFor(type).length,
+          hidden: hidden ?? false,
+        );
+    final next = current.copyWith(
+      label: name,
+      iconId: iconId,
+      color: color,
+      position: position,
+      hidden: hidden,
+    );
+    await _commit(
+      () => _local.saveCategory(_asCategoryGroup(next), group: true),
+    );
+    return next;
+  }
+
+  /// Adds or edits a second-level category. Moving is represented by a new
+  /// [groupId] of the same [CategoryType]; its stable ID is preserved.
+  Future<Category> saveCategory({
+    Category? category,
+    required CategoryType type,
+    required String groupId,
+    required String label,
+    required int iconId,
+    required int color,
+    int? position,
+    bool? hidden,
+  }) async {
+    final name = label.trim();
+    if (name.isEmpty) throw const FormatException('请填写分类名称');
+    final parent = data.categories.group(groupId);
+    if (parent == null || parent.type != type) {
+      throw const FormatException('二级分类必须放在同业务类型的一级分类下');
+    }
+    final current =
+        category ??
+        Category.seeded(
+          parent.label,
+          name,
+          iconId,
+          id: newCategoryId(),
+          groupId: groupId,
+          position: data.categories.categoriesFor(type).length,
+          hidden: hidden ?? false,
+          kind: parent.kind,
+          color: color,
+          parentIconId: parent.iconId,
+        );
+    if (current.type != type) {
+      throw const FormatException('分类的业务类型不能更改');
+    }
+    final next = Category(
+      parent.label,
+      name,
+      iconId,
+      id: current.id,
+      groupId: groupId,
+      position: position ?? current.position,
+      hidden: hidden ?? current.hidden,
+      ledgerVisibility: current.ledgerVisibility,
+      kind: current.kind,
+      color: color,
+      parentIconId: parent.iconId,
+      presetKey: current.presetKey,
+    );
+    await _commit(() => _local.saveCategory(next));
+    return next;
+  }
+
+  Future<void> reorderCategoryGroups(
+    CategoryType type,
+    List<String> orderedIds,
+  ) => _commit(() async {
+    final groups = data.categories.groupsFor(type).toList();
+    _validateOrder(orderedIds, groups.map((g) => g.id));
+    return _local.reorderCategoryGroups(type, orderedIds);
+  });
+
+  Future<void> reorderCategories(String groupId, List<String> orderedIds) =>
+      _commit(() async {
+        final children = data.categories.categoriesInGroup(groupId).toList();
+        _validateOrder(orderedIds, children.map((c) => c.id));
+        return _local.reorderCategories(groupId, orderedIds);
+      });
+
+  void _validateOrder(List<String> ordered, Iterable<String> current) {
+    final expected = current.toSet();
+    if (ordered.length != expected.length ||
+        ordered.toSet().length != ordered.length ||
+        !expected.containsAll(ordered)) {
+      throw const FormatException('排序列表与本机分类不一致，请重新打开后再试');
+    }
+  }
+
+  Future<void> setCategoryHidden(Category category, bool hidden) =>
+      _commit(() => _local.setCategoryHidden(category.id, hidden));
+
+  Future<void> setCategoryGroupHidden(CategoryGroup group, bool hidden) =>
+      _commit(() => _local.setCategoryGroupHidden(group.id, hidden));
+
+  Future<void> setCategoryVisibleIn(
+    Category category,
+    Ledger ledger,
+    bool visible,
+  ) => _commit(
+    () => _local.setCategoryVisibility(category.id, ledger.id, visible),
+  );
+
+  Future<void> setCategoryGroupVisibleIn(
+    CategoryGroup group,
+    Ledger ledger,
+    bool visible,
+  ) => _commit(
+    () =>
+        _local.setCategoryVisibility(group.id, ledger.id, visible, group: true),
+  );
+
+  Future<CategoryReferenceCounts> categoryReferences(String categoryId) async {
+    if (data.categories.category(categoryId) == null) {
+      throw const FormatException('分类不存在或已删除');
+    }
+    return _local.categoryReferences(categoryId);
+  }
+
+  Future<void> deleteCategory(Category category) => _commit(() {
+    if (data.categories.category(category.id) == null) {
+      throw const FormatException('分类不存在或已删除');
+    }
+    return _local.deleteCategoryItem(category);
+  });
+
+  Future<void> deleteCategoryGroup(CategoryGroup group) => _commit(() {
+    if (data.categories.group(group.id) == null) {
+      throw const FormatException('分类组不存在或已删除');
+    }
+    return _local.deleteCategoryItem(_asCategoryGroup(group), group: true);
+  });
+
+  Category _asCategoryGroup(CategoryGroup group) => Category.seeded(
+    group.label,
+    group.label,
+    group.iconId,
+    id: group.id,
+    groupId: group.id,
+    position: group.position,
+    hidden: group.hidden,
+    kind: group.kind,
+    color: group.color,
+    parentIconId: group.iconId,
+  );
+
   Future<void> setDefaultAccount(Ledger book, String? account) => _commit(() {
     if (!data.books.contains(book) ||
         account != null && !data.accounts.containsKey(account)) {
@@ -154,16 +334,69 @@ class MoneyRepository extends ChangeNotifier {
     _publish(snapshot);
   });
 
-  Future<void> save(Entry entry, {EntryTemplate? template}) => _commit(() {
+  Future<void> save(
+    Entry entry, {
+    EntryTemplate? template,
+    String? recurringKey,
+  }) => _commit(() {
     data.validateEntrySave(entry);
+    _validateEntryCategories(entry);
     template?.validate(data.accounts, data.books);
-    return _local.save(entry, template: template);
+    return _local.save(entry, template: template, recurringKey: recurringKey);
   });
 
   Future<void> saveTemplate(EntryTemplate template) => _commit(() {
-    template.validate(data.accounts, data.books);
+    data.categories
+        .resolvedTemplate(template)
+        .validate(data.accounts, data.books);
     return _local.saveTemplate(template);
   });
+
+  void _validateEntryCategories(Entry entry) {
+    final old = data.entries.where((row) => row.id == entry.id).firstOrNull;
+    for (final item in entry.items) {
+      final retained =
+          old?.items.any(
+            (previous) =>
+                previous.category.id == item.category.id &&
+                previous.ledger == item.ledger,
+          ) ==
+          true;
+      if (!entry.isRefund &&
+          !retained &&
+          !data.categories.visible(item.category.id, item.ledger.id)) {
+        throw const FormatException('请选择当前账本可用的分类，原分类可能已隐藏');
+      }
+    }
+  }
+
+  Future<void> saveRecurringRule(RecurringRule rule) => _commit(() {
+    final resolved = rule.copyWith(
+      template: data.categories.resolvedTemplate(rule.template),
+    );
+    resolved.validate(data.accounts, data.books);
+    return _local.saveRecurringRule(resolved);
+  });
+
+  Future<void> setRecurringEnabled(RecurringRule rule, bool enabled) =>
+      _commit(() {
+        final current = data.recurringRules
+            .where((row) => row.id == rule.id)
+            .firstOrNull;
+        if (current == null || current.version != rule.version) {
+          throw const FormatException('周期规则已更改，请重新打开后再试');
+        }
+        return _local.saveRecurringRule(current.copyWith(enabled: enabled));
+      });
+
+  Future<void> processRecurring({DateTime? now}) {
+    if (data.recurringRules.isEmpty) return Future.value();
+    return _commit(() => _local.processRecurring(now ?? DateTime.now()));
+  }
+  Future<void> skipRecurring(String key) =>
+      _commit(() => _local.skipRecurring(key));
+  Future<void> retryRecurring(String key) =>
+      _commit(() => _local.retryRecurring(key));
 
   Future<void> deleteTemplate(EntryTemplate template) =>
       _commit(() => _local.deleteTemplate(template));

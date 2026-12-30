@@ -4,18 +4,24 @@ import 'package:sqflite/sqflite.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../domain/account.dart';
+import '../../domain/category_catalog.dart';
 import '../../domain/entry_template.dart';
 import '../../domain/journal.dart';
+import '../../domain/presets.dart';
 import '../../domain/rates.dart';
 import '../../domain/receipt.dart';
 import '../../domain/refund.dart';
+import '../../domain/recurring.dart';
 import '../debug/sample_data.dart';
 import 'backup_snapshot.dart';
+import 'category_store.dart';
 import 'journal_reader.dart';
 import 'schema.dart';
+import 'recurring_codec.dart';
 import 'template_store.dart';
 
 part 'money_database_backup.dart';
+part 'money_database_recurring.dart';
 
 String _newId() => const Uuid().v4();
 
@@ -131,7 +137,7 @@ class MoneyDatabase {
     final database = await driver.openDatabase(
       actualPath,
       options: OpenDatabaseOptions(
-        version: 5,
+        version: moneyDatabaseVersion,
         onConfigure: (db) => db.execute('PRAGMA foreign_keys=ON'),
         onCreate: createSchema,
         onUpgrade: upgradeSchema,
@@ -178,6 +184,134 @@ class MoneyDatabase {
     await _mark(db, 'ledger', book.id);
   });
 
+  Future<Journal> saveCategory(Category category, {bool group = false}) =>
+      _write((db) async {
+        if (group) {
+          final current = (await readCategoryCatalog(db)).group(category.id);
+          if (current == null) {
+            await addCategoryGroup(
+              db,
+              CategoryGroup(
+                id: category.id,
+                kind: category.kind,
+                label: category.label,
+                iconId: category.parentIconId ?? category.iconId,
+                color: category.color,
+                position: category.position,
+                hidden: category.hidden,
+              ),
+            );
+          } else {
+            await updateCategoryGroup(
+              db,
+              current.copyWith(
+                label: category.label,
+                iconId: category.parentIconId ?? category.iconId,
+                color: category.color,
+                position: category.position,
+                hidden: category.hidden,
+              ),
+            );
+          }
+          await _mark(db, 'category_group', category.id);
+        } else {
+          final exists =
+              (await readCategoryCatalog(db)).category(category.id) != null;
+          if (exists) {
+            await updateCategory(db, category);
+          } else {
+            await addCategory(db, category);
+          }
+          await _mark(db, 'category', category.id);
+        }
+      });
+
+  Future<Journal> deleteCategoryItem(Category category, {bool group = false}) =>
+      _write((db) async {
+        if (group) {
+          await deleteCategoryGroup(db, category.id);
+        } else {
+          await deleteCategory(db, category.id);
+        }
+        await _mark(
+          db,
+          group ? 'category_group' : 'category',
+          category.id,
+          deleted: true,
+        );
+      });
+
+  Future<Journal> setCategoryVisibility(
+    String id,
+    String ledger,
+    bool visible, {
+    bool group = false,
+  }) => _write((db) async {
+    if (group) {
+      await setGroupLedgerVisibility(db, id, ledger, visible);
+    } else {
+      await setCategoryLedgerVisibility(db, id, ledger, visible);
+    }
+    await _mark(db, group ? 'category_group' : 'category', id);
+  });
+
+  Future<Journal> reorderCategoryGroups(
+    CategoryType type,
+    List<String> orderedIds,
+  ) => _write((db) async {
+    for (final (position, id) in orderedIds.indexed) {
+      final count = await db.update(
+        'category_groups',
+        {'position': position},
+        where: 'id=?',
+        whereArgs: [id],
+      );
+      if (count != 1) throw const FormatException('一级分类已更改，请重新打开后再试');
+      await _mark(db, 'category_group', id);
+    }
+  });
+
+  Future<Journal> reorderCategories(String groupId, List<String> orderedIds) =>
+      _write((db) async {
+        for (final (position, id) in orderedIds.indexed) {
+          final count = await db.update(
+            'categories',
+            {'position': position},
+            where: 'id=? AND group_id=?',
+            whereArgs: [id, groupId],
+          );
+          if (count != 1) throw const FormatException('分类已更改，请重新打开后再试');
+          await _mark(db, 'category', id);
+        }
+      });
+
+  Future<Journal> setCategoryHidden(String id, bool hidden) =>
+      _write((db) async {
+        final count = await db.update(
+          'categories',
+          {'hidden': hidden ? 1 : 0},
+          where: 'id=?',
+          whereArgs: [id],
+        );
+        if (count != 1) throw const FormatException('分类不存在或已删除');
+        await _mark(db, 'category', id);
+      });
+
+  Future<Journal> setCategoryGroupHidden(String id, bool hidden) =>
+      _write((db) async {
+        final count = await db.update(
+          'category_groups',
+          {'hidden': hidden ? 1 : 0},
+          where: 'id=?',
+          whereArgs: [id],
+        );
+        if (count != 1) throw const FormatException('分类组不存在或已删除');
+        await _mark(db, 'category_group', id);
+      });
+
+  Future<CategoryReferenceCounts> categoryReferences(String id) =>
+      _db.transaction((db) => readCategoryReferences(db, id));
+
   Future<Journal> setDefaultAccount(Ledger book, String? account) =>
       _write((db) async {
         final count = await db.update(
@@ -214,12 +348,19 @@ class MoneyDatabase {
   Future<Journal> deleteTemplate(EntryTemplate template) =>
       _delete('entry_template', 'template', template.id, template.version);
 
-  Future<Journal> save(Entry entry, {EntryTemplate? template}) async {
+  Future<Journal> save(
+    Entry entry, {
+    EntryTemplate? template,
+    String? recurringKey,
+  }) async {
     final Journal snapshot;
     final copied = <File>[];
     final removed = <File>[];
     try {
       snapshot = await _write((db) async {
+        if (recurringKey != null) {
+          await _completeRecurring(db, recurringKey, entry.id);
+        }
         final linked = await db.query(
           'transactions',
           columns: ['id'],

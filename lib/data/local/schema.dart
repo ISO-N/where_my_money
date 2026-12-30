@@ -2,6 +2,9 @@ import 'package:sqflite/sqflite.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../domain/receipt.dart';
+import 'category_store.dart';
+
+const moneyDatabaseVersion = 7;
 
 const _addDefaultAccount =
     'ALTER TABLE ledgers ADD COLUMN default_account TEXT '
@@ -18,6 +21,21 @@ Future<void> upgradeSchema(
   if (oldVersion < 4 && newVersion >= 4) _addRefunds(batch);
   if (oldVersion < 5 && newVersion >= 5) _extendRates(batch);
   await batch.commit(noResult: true);
+  if (oldVersion < 6 && newVersion >= 6) {
+    await _migrateCategoryCatalog(database);
+  }
+  if (oldVersion < 7 && newVersion >= 7) {
+    final additions = database.batch();
+    _createRecurring(additions);
+    await additions.commit(noResult: true);
+  }
+}
+
+Future<void> _migrateCategoryCatalog(Database db) async {
+  await _createLegacyV6Tables(db);
+  await db.transaction(
+    (txn) => seedCategoryCatalog(txn, migrateExisting: true),
+  );
 }
 
 void _extendRates(Batch batch) {
@@ -57,6 +75,51 @@ void _extendRates(Batch batch) {
   batch.execute('''CREATE TABLE rate_refresh (
     provider TEXT PRIMARY KEY, checked INTEGER NOT NULL, day TEXT NOT NULL,
     complete INTEGER NOT NULL DEFAULT 0
+  )''');
+}
+
+void _createRecurring(Batch batch) {
+  batch.execute('''CREATE TABLE category_group_ledger_visibility (
+    ledger TEXT NOT NULL REFERENCES ledgers(id) ON DELETE CASCADE,
+    category_group TEXT NOT NULL REFERENCES category_groups(id) ON DELETE CASCADE,
+    PRIMARY KEY(ledger,category_group)
+  )''');
+  batch.execute('''CREATE TABLE recurring_rule (
+    id TEXT PRIMARY KEY, version INTEGER NOT NULL CHECK(version>0),
+    snapshot TEXT NOT NULL, checked_through INTEGER
+  )''');
+  batch.execute('''CREATE TABLE recurring_occurrence (
+    id TEXT PRIMARY KEY, rule_id TEXT NOT NULL, planned INTEGER NOT NULL,
+    snapshot TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('pending','posted','failed','skipped')),
+    entry_id TEXT UNIQUE, error TEXT, UNIQUE(rule_id,planned)
+  )''');
+}
+
+Future<void> _createLegacyV6Tables(DatabaseExecutor db) async {
+  final existing = await db.rawQuery('PRAGMA table_info(categories)');
+  final names = {for (final row in existing) row['name'] as String};
+  await db.execute('''CREATE TABLE category_groups (
+    id TEXT PRIMARY KEY, kind TEXT NOT NULL, label TEXT NOT NULL,
+    icon INTEGER NOT NULL, color INTEGER NOT NULL,
+    position INTEGER NOT NULL CHECK(position>=0), hidden INTEGER NOT NULL DEFAULT 0
+  )''');
+  for (final column in [
+    if (!names.contains('group_id'))
+      'group_id TEXT REFERENCES category_groups(id)',
+    if (!names.contains('position'))
+      'position INTEGER NOT NULL DEFAULT 0 CHECK(position>=0)',
+    if (!names.contains('hidden')) 'hidden INTEGER NOT NULL DEFAULT 0',
+    if (!names.contains('preset_key')) 'preset_key TEXT',
+  ]) {
+    await db.execute('ALTER TABLE categories ADD COLUMN $column');
+  }
+  await db.execute(
+    'CREATE INDEX IF NOT EXISTS categories_by_group ON categories(group_id,position)',
+  );
+  await db.execute('''CREATE TABLE category_ledger_visibility (
+    ledger TEXT NOT NULL REFERENCES ledgers(id) ON DELETE CASCADE,
+    category TEXT NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
+    PRIMARY KEY(ledger,category)
   )''');
 }
 
@@ -167,19 +230,37 @@ Future<void> createSchema(Database database, int version) async {
   )''');
   if (version >= 4) _addRefunds(batch);
   if (version >= 5) _extendRates(batch);
+  if (version >= 6) {
+    // Legacy columns are added in place; createSchema inserts categories after
+    // the base tables have been created, so no table rebuild is needed here.
+    for (final column in [
+      'group_id TEXT REFERENCES category_groups(id)',
+      'position INTEGER NOT NULL DEFAULT 0 CHECK(position>=0)',
+      'hidden INTEGER NOT NULL DEFAULT 0',
+      'preset_key TEXT',
+    ]) {
+      batch.execute('ALTER TABLE categories ADD COLUMN $column');
+    }
+    batch.execute('''CREATE TABLE category_groups (
+      id TEXT PRIMARY KEY, kind TEXT NOT NULL, label TEXT NOT NULL,
+      icon INTEGER NOT NULL, color INTEGER NOT NULL,
+      position INTEGER NOT NULL CHECK(position>=0), hidden INTEGER NOT NULL DEFAULT 0
+    )''');
+    batch.execute('''CREATE TABLE category_ledger_visibility (
+      ledger TEXT NOT NULL REFERENCES ledgers(id) ON DELETE CASCADE,
+      category TEXT NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
+      PRIMARY KEY(ledger,category)
+    )''');
+  }
+  if (version >= 7) _createRecurring(batch);
   batch.insert('profile', {'id': const Uuid().v4(), 'base': 'CNY'});
   for (final book in Ledger.values) {
     batch.insert('ledgers', {'id': book.id, 'label': book.label});
   }
-  for (final c in Category.values) {
-    batch.insert('categories', {
-      'id': c.id,
-      'parent': c.parent,
-      'label': c.label,
-      'kind': c.kind.name,
-      'color': c.color,
-      'icon': c.iconId,
+  await batch.commit(noResult: true);
+  if (version >= 6) {
+    await database.transaction((txn) async {
+      await seedCategoryCatalog(txn);
     });
   }
-  await batch.commit(noResult: true);
 }

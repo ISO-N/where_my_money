@@ -24,7 +24,10 @@ class _Group {
   final tables = <String, List<BackupRow>>{};
   final tombstones = <BackupRow>[];
   void add(String table, BackupRow row) => (tables[table] ??= []).add(row);
-  List<BackupRow> get records => tables[_tableFor(entity)] ?? [];
+  List<BackupRow> get records => entity == 'category_catalog'
+      ? [...?tables['categories'], ...?tables['category_groups']]
+      : tables[_tableFor(entity)] ?? [];
+
   Object get contents => {
     'tables': {
       for (final t in tables.entries)
@@ -42,6 +45,8 @@ String _tableFor(String entity) => switch (entity) {
   'account' => 'accounts',
   'ledger' => 'ledgers',
   'category' => 'categories',
+  'category_group' => 'category_groups',
+  'recurring' => 'recurring_rule',
   'transaction' => 'transactions',
   'valuation' => 'asset_valuation',
   'template' => 'entry_template',
@@ -63,7 +68,27 @@ Map<String, _Group> _groups(
   Map<String, String> valuationKeys,
 ) {
   final groups = <String, _Group>{};
+  final recurringEntries = {
+    for (final row in snapshot.rows('recurring_occurrence'))
+      if (row['entry_id'] is String)
+        row['entry_id'] as String: row['rule_id'] as String,
+  };
   _Group group(String entity, String id) {
+    if (entity == 'category' || entity == 'category_group') {
+      return groups.putIfAbsent(
+        'category_catalog:all',
+        () => _Group('category_catalog', 'all'),
+      );
+    }
+    if (entity == 'transaction') {
+      final rule = recurringEntries[roots[id] ?? id];
+      if (rule != null) {
+        return groups.putIfAbsent(
+          'recurring:$rule',
+          () => _Group('recurring', rule),
+        );
+      }
+    }
     final key = switch (entity) {
       'transaction' => roots[id] ?? id,
       'valuation' => valuationKeys[id] ?? id,
@@ -75,11 +100,13 @@ Map<String, _Group> _groups(
   for (final entity in [
     'account',
     'ledger',
+    'category_group',
     'category',
     'transaction',
     'valuation',
     'template',
     'rate',
+    'recurring',
   ]) {
     final table = _tableFor(entity);
     for (final row in snapshot.rows(table)) {
@@ -105,6 +132,12 @@ Map<String, _Group> _groups(
       group('template', row['template'] as String).add(table, row);
     }
   }
+  for (final row in snapshot.rows('recurring_occurrence')) {
+    group(
+      'recurring',
+      row['rule_id'] as String,
+    ).add('recurring_occurrence', row);
+  }
   for (final row in snapshot.rows('pending_changes')) {
     final entity = row['entity'];
     if (row['deleted'] == 1 &&
@@ -112,13 +145,24 @@ Map<String, _Group> _groups(
           'account',
           'ledger',
           'category',
+          'category_group',
           'transaction',
           'valuation',
           'template',
           'rate',
+          'recurring',
         }.contains(entity)) {
       group(entity as String, row['record_id'] as String).tombstones.add(row);
     }
+  }
+  for (final row in snapshot.rows('category_ledger_visibility')) {
+    groups['category_catalog:all']?.add('category_ledger_visibility', row);
+  }
+  for (final row in snapshot.rows('category_group_ledger_visibility')) {
+    groups['category_catalog:all']?.add(
+      'category_group_ledger_visibility',
+      row,
+    );
   }
   return groups;
 }
@@ -190,7 +234,7 @@ BackupMerge mergeBackup(
     }
     if (same || after == null || !changed) {
       skipped++;
-    } else if (before == null || before.records.isEmpty) {
+    } else if (before == null) {
       if (selected.records.isNotEmpty) added++;
     } else if (selected.records.isEmpty) {
       deleted++;
@@ -217,6 +261,35 @@ BackupMerge mergeBackup(
     }
     if (changed) {
       final entity = selected.entity;
+      if (entity == 'category_catalog' || entity == 'recurring') {
+        final entityTables = entity == 'category_catalog'
+            ? {'categories': 'category', 'category_groups': 'category_group'}
+            : {'recurring_rule': 'recurring', 'transactions': 'transaction'};
+        for (final entry in entityTables.entries) {
+          final oldIds = {
+            for (final row in before?.tables[entry.key] ?? <BackupRow>[])
+              row['id'] as String,
+          };
+          final newIds = {
+            for (final row in selected.tables[entry.key] ?? <BackupRow>[])
+              row['id'] as String,
+          };
+          for (final record in {
+            ...oldIds,
+            ...newIds,
+            for (final row in selected.tombstones)
+              if (row['entity'] == entry.value) row['record_id'] as String,
+          }) {
+            pending['${entry.value}:$record'] = {
+              'entity': entry.value,
+              'record_id': record,
+              'operation_id': const Uuid().v4(),
+              'deleted': newIds.contains(record) ? 0 : 1,
+            };
+          }
+        }
+        continue;
+      }
       final oldIds = {
         if (before != null)
           for (final r in before.records)
@@ -315,6 +388,9 @@ String _title(_Group group) {
     'account' => '账户',
     'ledger' => '账本',
     'category' => '分类',
+    'category_group' => '一级分类',
+    'category_catalog' => '分类目录',
+    'recurring' => '周期交易',
     'transaction' => '小票组',
     'valuation' => '资产估值',
     'template' => '模板',
@@ -382,9 +458,23 @@ String _describe(_Group group, BackupSnapshot snapshot) {
           '${row['label']}\n默认账户：${ref('accounts', row['default_account'], 'name')}',
         );
       case 'category':
+        final parent = snapshot
+            .rows('category_groups')
+            .where((g) => g['id'] == row['group_id'])
+            .firstOrNull?['label'];
         descriptions.add(
-          '${row['parent']} → ${row['label']}\n图标：${row['icon']}，颜色：${row['color']}',
+          '${parent ?? row['parent']} → ${row['label']}\n图标：${row['icon']}，颜色：${row['color']}${row['hidden'] == 1 ? ' · 已隐藏' : ''}',
         );
+      case 'category_group':
+        descriptions.add(
+          '${row['label']}\n图标：${row['icon']}，颜色：${row['color']}${row['hidden'] == 1 ? ' · 已隐藏' : ''}',
+        );
+      case 'category_catalog':
+        descriptions.add(
+          '${row['label']} · ${row['kind']}${row['hidden'] == 1 ? ' · 已隐藏' : ''}',
+        );
+      case 'recurring':
+        descriptions.add('规则及其到期事项、已生成交易将一起恢复');
       case 'valuation':
         final account = snapshot
             .rows('accounts')

@@ -5,7 +5,10 @@ import '../../domain/journal.dart';
 import '../../domain/presets.dart';
 import '../../domain/rates.dart';
 import '../../domain/receipt.dart';
+import '../../domain/recurring.dart';
+import 'category_store.dart';
 import 'journal_validation.dart';
+import 'recurring_codec.dart';
 import 'template_store.dart';
 
 typedef RowData = Map<String, Object?>;
@@ -59,28 +62,53 @@ Future<Journal> _readJournal(Transaction db, String photoDirectory) async {
       fixedAccounts[book] = account;
     }
   }
-  final categories = {for (final c in Category.values) c.id: c};
-  for (final row in await db.query('categories')) {
-    final id = row['id'] as String;
-    final preset = categories[id];
-    if (preset != null &&
-        preset.parent == row['parent'] &&
-        preset.label == row['label'] &&
-        preset.iconId == row['icon'] &&
-        preset.color == row['color'] &&
-        preset.kind.name == row['kind']) {
-      continue;
-    }
-    categories[id] = Category(
-      row['parent'] as String,
-      row['label'] as String,
-      row['icon'] as int,
-      kind: LineKind.values.byName(row['kind'] as String),
-      color: row['color'] as int,
-      parentIconId: preset?.parentIconId,
-      presetKey: id,
+  final catalog = await readCategoryCatalog(db);
+  final recurringRules = [
+    for (final row in await db.query('recurring_rule', orderBy: 'rowid'))
+      decodeRecurringRule(
+        row['snapshot'] as String,
+        row['version'] as int,
+        books.values.toList(),
+        catalog,
+      ),
+  ];
+  final recurringTasks = <RecurringTask>[];
+  for (final row in await db.query(
+    'recurring_occurrence',
+    orderBy: 'planned DESC,id',
+  )) {
+    final rule = decodeRecurringRule(
+      row['snapshot'] as String,
+      0,
+      books.values.toList(),
+      catalog,
     );
+    final planned = DateTime.fromMillisecondsSinceEpoch(
+      row['planned'] as int,
+      isUtc: true,
+    );
+    final occurrence = RecurringOccurrence.fromRule(
+      rule,
+      planned.add(Duration(minutes: rule.utcOffsetMinutes)),
+    );
+    final state = RecurringOccurrenceState(
+      key: row['id'] as String,
+      ruleId: row['rule_id'] as String,
+      plannedTime: planned,
+      status: RecurringOccurrenceStatus.values.byName(row['status'] as String),
+      entryId: row['entry_id'] as String?,
+      error: row['error'] as String?,
+    );
+    state.validate();
+    if (occurrence.key != state.key) {
+      throw const FormatException('周期交易的期次和计划时间不一致');
+    }
+    recurringTasks.add(RecurringTask(occurrence, state));
   }
+  final categories = {
+    for (final category in catalog.categories)
+      category.id: catalog.resolve(category),
+  };
   final payments = <String, List<Movement>>{};
   for (final r in await db.query('account_movement', orderBy: 'tx,position')) {
     (payments[r['tx'] as String] ??= []).add(
@@ -102,7 +130,8 @@ Future<Journal> _readJournal(Transaction db, String photoDirectory) async {
         r['price'] as int,
         r['quantity'] as int,
         books[r['ledger']]!,
-        categories[r['category']]!,
+        categories[r['category']] ??
+            (throw FormatException('本地分类 ${r['category']} 不存在，请从备份恢复后重试')),
         fixedDiscount: r['fixed_discount'] as int?,
         id: r['id'] as String,
         originalItemId: r['original_item'] as String?,
@@ -190,7 +219,7 @@ Future<Journal> _readJournal(Transaction db, String photoDirectory) async {
     accounts: accounts,
     books: books.values.toList(),
     fixedAccounts: fixedAccounts,
-    templates: await readTemplates(db, books, categories),
+    templates: await readTemplates(db, books, categories, catalog),
     lastPayments: lastPayments.map(
       (book, last) => MapEntry(book, last.account),
     ),
@@ -200,6 +229,9 @@ Future<Journal> _readJournal(Transaction db, String photoDirectory) async {
       'exchange_rate',
       orderBy: 'day DESC, manual DESC',
     )).map(_quote).toList(),
+    categories: catalog,
+    recurringRules: recurringRules,
+    recurringTasks: recurringTasks,
   );
   validateStoredJournal(journal, actuals);
   return journal;

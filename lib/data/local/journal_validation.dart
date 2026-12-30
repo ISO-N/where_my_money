@@ -26,6 +26,9 @@ void validateStoredJournal(Journal journal, Map<String, int> actuals) {
       journal.quotes.any((quote) => !quote.valid)) {
     throw const FormatException('本地汇率或缓存设置无效');
   }
+  if (!journal.categories.valid) {
+    throw const FormatException('本地分类资料不正确，请核对数据或从备份恢复');
+  }
   for (final entry in journal.entries) {
     if (entry.isRefund) {
       journal.validateEntrySave(entry);
@@ -43,7 +46,25 @@ void validateStoredJournal(Journal journal, Map<String, int> actuals) {
     }
   }
   for (final template in journal.templates) {
-    template.validate(journal.accounts, journal.books);
+    // Hidden or ledger-restricted categories remain valid in saved templates.
+    template.validate(
+      journal.accounts,
+      journal.books,
+      allowUnavailableCategories: true,
+    );
+  }
+  for (final rule in journal.recurringRules) {
+    if (rule.version <= 0 ||
+        rule.template.book == null ||
+        rule.template.payments.isEmpty) {
+      throw const FormatException('本地周期规则的版本、账本或账户无效');
+    }
+    rule.validateSyntax();
+    rule.template.validate(
+      journal.accounts,
+      journal.books,
+      allowUnavailableCategories: true,
+    );
   }
   for (final point in journal.valuations) {
     if (journal.accounts[point.accountId]?.supportsValuation != true ||

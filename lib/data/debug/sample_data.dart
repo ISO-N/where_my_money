@@ -85,10 +85,15 @@ SampleData buildSampleData(Journal existing, DateTime now) {
   final valuations = <Valuation>[];
   final knownEntries = existing.entries.map((e) => e.id).toSet();
   final knownValues = existing.valuations.map((v) => v.id).toSet();
+  Category resolve(Category fallback) =>
+      existing.categories.category(fallback.id) ?? fallback;
   final categories = {
-    for (final c in Category.values)
+    for (final c in existing.categories.categories)
       if (c.presetKey != null) c.label: c,
   };
+  Category sampleCategory(String label) =>
+      categories[label] ??
+      resolve(Category.values.firstWhere((c) => c.label == label));
 
   // IDs use the scheduled date and event, so retries preserve edited amounts and dates.
   for (var monthsAgo = 5; monthsAgo >= 0; monthsAgo--) {
@@ -148,7 +153,8 @@ SampleData buildSampleData(Journal existing, DateTime now) {
     }) {
       final minute = random.nextInt(60);
       if (day > last) return;
-      final item = Item(category, amount, 1000, book, categories[category]!);
+      final current = sampleCategory(category);
+      final item = Item(category, amount, 1000, book, current);
       add(
         '$day-${item.category.id}',
         at(day, hour, minute),
@@ -167,11 +173,12 @@ SampleData buildSampleData(Journal existing, DateTime now) {
       int amount,
     ) {
       if (day > last) return;
+      final current = sampleCategory(category);
       add(
         '$day-transfer',
         at(day, 9, 30),
         title,
-        [Item(category, amount, 1000, Ledger.daily, categories[category]!)],
+        [Item(category, amount, 1000, Ledger.daily, current)],
         [Movement(_bank, -amount, amount), Movement(target, amount, amount)],
         type: CategoryType.transfer,
       );
@@ -179,10 +186,10 @@ SampleData buildSampleData(Journal existing, DateTime now) {
 
     final bonus = (5 + random.nextInt(16)) * 10000;
     final payroll = [
-      const Item('基本工资', 1200000, 1000, Ledger.work, Category.salary),
-      Item('绩效奖金', bonus, 1000, Ledger.work, Category.bonus),
-      const Item('个人所得税', 40000, 1000, Ledger.work, Category.tax),
-      const Item('社保公积金', 60000, 1000, Ledger.work, Category.insurance),
+      Item('基本工资', 1200000, 1000, Ledger.work, resolve(Category.salary)),
+      Item('绩效奖金', bonus, 1000, Ledger.work, resolve(Category.bonus)),
+      Item('个人所得税', 40000, 1000, Ledger.work, resolve(Category.tax)),
+      Item('社保公积金', 60000, 1000, Ledger.work, resolve(Category.insurance)),
     ];
     final net = sumOf(payroll);
     add('payroll', at(1, 9, 10), '${month.month} 月工资', payroll, [
@@ -224,10 +231,10 @@ SampleData buildSampleData(Journal existing, DateTime now) {
       'shopping',
       at(last, 20, 18),
       '超市采购',
-      const [
-        Item('牛奶', 2000, 2000, Ledger.daily, Category.dairy),
-        Item('洗漱包', 4800, 1000, Ledger.trip, Category.travel),
-        Item('笔记本', 1600, 2000, Ledger.work, Category.stationery),
+      [
+        Item('牛奶', 2000, 2000, Ledger.daily, resolve(Category.dairy)),
+        Item('洗漱包', 4800, 1000, Ledger.trip, resolve(Category.travel)),
+        Item('笔记本', 1600, 2000, Ledger.work, resolve(Category.stationery)),
       ],
       const [Movement(_wechat, -2000, 2000), Movement(_bank, -8800, 8800)],
       note: '满 120 减 12，微信零钱和工资卡共同付款',

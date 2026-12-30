@@ -1,5 +1,6 @@
 import 'package:sqflite/sqflite.dart';
 
+import '../../domain/category_catalog.dart';
 import '../../domain/entry_template.dart';
 import '../../domain/presets.dart';
 import '../../domain/receipt.dart';
@@ -7,8 +8,9 @@ import '../../domain/receipt.dart';
 Future<List<EntryTemplate>> readTemplates(
   Transaction db,
   Map<String, Ledger> books,
-  Map<String, Category> categories,
-) async {
+  Map<String, Category> categories, [
+  CategoryCatalog? catalog,
+]) async {
   final rows = await db.query('entry_template', orderBy: 'rowid DESC');
   if (rows.isEmpty) return const [];
   final items = <String, List<Item>>{};

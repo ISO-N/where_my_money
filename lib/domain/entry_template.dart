@@ -49,7 +49,11 @@ class EntryTemplate {
   final List<Item> items;
   final List<TemplatePayment> payments;
 
-  void validate(Map<String, Account> accounts, List<Ledger> books) {
+  void validate(
+    Map<String, Account> accounts,
+    List<Ledger> books, {
+    bool allowUnavailableCategories = false,
+  }) {
     if (name.isEmpty) throw const FormatException('请填写模板名称');
     if (!currencies.containsKey(code) || (total != null && total! <= 0)) {
       throw const FormatException('请核对模板币种和金额');
@@ -59,7 +63,8 @@ class EntryTemplate {
       final visible = book == null
           ? books.every(category.visibleIn)
           : books.contains(book) && category.visibleIn(book!);
-      if (!visible || category.kind != type.primaryKind) {
+      if ((!allowUnavailableCategories && !visible) ||
+          category.kind != type.primaryKind) {
         throw const FormatException('请核对模板的账本和分类');
       }
     } else {
@@ -68,6 +73,8 @@ class EntryTemplate {
       }
       for (final item in items) {
         if (!books.contains(item.ledger) ||
+            (!allowUnavailableCategories &&
+                !item.category.visibleIn(item.ledger)) ||
             !item.validFor(type, allowBlanks: true)) {
           throw const FormatException('请核对模板明细的分类、单价和数量');
         }
