@@ -7,10 +7,21 @@ class RateRequest {
   final Map<String, String> headers;
 }
 
+RateRequest frankfurterRequest({
+  String base = 'EUR',
+  String? quote,
+  String? day,
+}) {
+  final endpoint = Uri.https('api.frankfurter.dev', '/v2/rates.csv', {
+    'base': base,
+    'quotes': ?quote,
+    'date': ?day,
+  });
+  return RateRequest(endpoint.toString());
+}
+
 List<RateRequest> rateRequests(RateProvider provider) => switch (provider) {
-  RateProvider.frankfurter => const [
-    RateRequest('https://api.frankfurter.dev/v2/rates.csv?base=EUR'),
-  ],
+  RateProvider.frankfurter => [frankfurterRequest()],
   RateProvider.custom => const [],
   RateProvider.argentina => const [
     RateRequest(

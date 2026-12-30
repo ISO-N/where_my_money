@@ -92,9 +92,9 @@ class _RateSettingsViewState extends State<RateSettingsView> {
                       SheetOption(
                         provider,
                         provider.label,
-                        detail: provider == RateProvider.custom
+                        detail: !provider.online
                             ? '完全离线，使用手工维护的汇率'
-                            : provider == RateProvider.frankfurter
+                            : provider.supportsHistorical
                             ? '多币种报价与历史日期查询'
                             : '中央银行最新参考汇率',
                       ),

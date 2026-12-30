@@ -7,6 +7,7 @@ import 'package:where_my_money/data/local/schema.dart';
 import 'package:where_my_money/data/repositories/money_repository.dart';
 import 'package:where_my_money/data/services/exchange_rate_service.dart';
 import 'package:where_my_money/domain/account.dart';
+import 'package:where_my_money/domain/backup.dart';
 import 'package:where_my_money/domain/journal.dart';
 import 'package:where_my_money/domain/presets.dart';
 import 'package:where_my_money/domain/rates.dart';
@@ -20,6 +21,20 @@ class _Tables extends ExchangeRateTableService {
   Future<RateTable> fetch(RateProvider provider) {
     attempts++;
     return respond?.call(provider) ?? Future.value(table(provider));
+  }
+}
+
+class _Quotes extends ExchangeRateService {
+  int attempts = 0;
+  Future<Quote> Function(String from, String to, String? day)? respond;
+
+  @override
+  Future<Quote> fetch(String from, String to, {String? day}) {
+    attempts++;
+    return respond?.call(from, to, day) ??
+        Future.value(
+          Quote(from, to, day ?? dayKey(DateTime.now()), '7.2', manual: false),
+        );
   }
 }
 
@@ -55,9 +70,11 @@ void main() {
   late Directory directory;
   late MoneyRepository repository;
   late _Tables rates;
+  late _Quotes pairRates;
   Future<MoneyRepository> open() => MoneyRepository.open(
     factory: databaseFactoryFfi,
     path: '${directory.path}/journal.db',
+    exchangeRates: pairRates,
     tableRates: rates,
   );
   Future<void> reopen() async {
@@ -68,6 +85,7 @@ void main() {
   setUp(() async {
     directory = await Directory.systemTemp.createTemp('wmm-rates-test-');
     rates = _Tables();
+    pairRates = _Quotes();
     repository = await open();
   });
   tearDown(() async {
@@ -377,6 +395,252 @@ void main() {
       expect(repository.data.quote('USD')!.convert(100), 700);
     },
   );
+
+  test('a full forced refresh waits for an automatic partial refresh and runs after it', () async {
+    await repository.addAccount(
+      const Account('外币测试卡', 'ebk:8', 0, code: 'USD'),
+    );
+    final partial = Completer<Quote>();
+    pairRates.respond = (from, to, day) => partial.future;
+    final automatic = repository.refresh(force: false);
+    await Future<void>.delayed(Duration.zero);
+    expect(pairRates.attempts, 1);
+    expect(rates.attempts, 0);
+    final forced = repository.refreshRates(force: true, full: true);
+    expect(identical(automatic, forced), isFalse);
+    partial.complete(
+      Quote('USD', 'CNY', dayKey(DateTime.now()), '7.2', manual: false),
+    );
+    await automatic;
+    await forced;
+    expect(rates.attempts, greaterThanOrEqualTo(1));
+    expect(
+      repository.data.rateChecks.firstWhere((c) => c.complete).complete,
+      isTrue,
+    );
+  });
+
+  test(
+    'a full automatic refresh satisfies a later partial automatic request',
+    () async {
+      final full = Completer<RateTable>();
+      rates.respond = (_) => full.future;
+      final first = repository.refreshRates(
+        force: false,
+        full: true,
+        automatic: true,
+      );
+      await Future<void>.delayed(Duration.zero);
+      final second = repository.refreshRates(
+        force: false,
+        full: false,
+        automatic: true,
+      );
+      expect(identical(first, second), isTrue);
+      full.complete(table(RateProvider.frankfurter));
+      await Future.wait([first, second]);
+      expect(rates.attempts, 1);
+    },
+  );
+
+  test(
+    'coalesced stronger intents merge while a weaker refresh is running',
+    () async {
+      await repository.addAccount(
+        const Account('外币测试卡', 'ebk:8', 0, code: 'USD'),
+      );
+      final partial = Completer<Quote>();
+      pairRates.respond = (from, to, day) => partial.future;
+      final automatic = repository.refresh(force: false);
+      await Future<void>.delayed(Duration.zero);
+      final forced = repository.refreshRates(force: true, full: false);
+      final fullAutomatic = repository.refreshRates(
+        force: false,
+        full: true,
+        automatic: true,
+      );
+      expect(identical(forced, fullAutomatic), isTrue);
+      partial.complete(
+        Quote('USD', 'CNY', dayKey(DateTime.now()), '7.2', manual: false),
+      );
+      await automatic;
+      await Future.wait([forced, fullAutomatic]);
+      expect(rates.attempts, 1);
+    },
+  );
+
+  test(
+    'a superseded queued refresh does not issue a stale full request',
+    () async {
+      await repository.addAccount(
+        const Account('外币测试卡', 'ebk:8', 0, code: 'USD'),
+      );
+      final partial = Completer<Quote>();
+      pairRates.respond = (from, to, day) => partial.future;
+      final automatic = repository.refresh(force: false);
+      await Future<void>.delayed(Duration.zero);
+      final forced = repository.refreshRates(force: true, full: true);
+      await repository.clearRateCache();
+      partial.complete(
+        Quote('USD', 'CNY', dayKey(DateTime.now()), '7.2', manual: false),
+      );
+      await automatic;
+      expect((await forced).status, RateRefreshStatus.superseded);
+      expect(rates.attempts, 0);
+      expect(repository.data.quotes, isEmpty);
+    },
+  );
+
+  test(
+    'a failed local historical commit leaves session cache untouched',
+    () async {
+      final path = '${directory.path}/journal.db';
+      await repository.setRateSettings(const RateSettings(cacheSeconds: -1));
+      pairRates.respond = (from, to, day) async =>
+          Quote(from, to, day!, '7.2', manual: false);
+      final db = await databaseFactoryFfi.openDatabase(path);
+      await db.update('profile', {'rate_cache_seconds': 123});
+      await expectLater(
+        repository.fetchHistoricalQuote('USD', 'CNY', '2025-01-01'),
+        throwsFormatException,
+      );
+      expect(repository.data.quote('USD', on: DateTime(2025, 1, 1)), isNull);
+      expect(await db.query('exchange_rate'), isEmpty);
+      await db.update('profile', {'rate_cache_seconds': -1});
+      await repository.addBook('发布验证');
+      expect(repository.data.quote('USD', on: DateTime(2025, 1, 1)), isNull);
+    },
+  );
+
+  test(
+    'changing the base invalidates running and queued refresh intents',
+    () async {
+      await repository.addAccount(
+        const Account('外币测试卡', 'ebk:8', 0, code: 'USD'),
+      );
+      final pending = Completer<Quote>();
+      pairRates.respond = (_, _, _) => pending.future;
+      final running = repository.refreshRates(force: false, full: false);
+      final queued = repository.refreshRates(force: true, full: true);
+      await repository.changeBase('JPY');
+      expect((await queued).status, RateRefreshStatus.superseded);
+      pending.complete(
+        Quote('USD', 'CNY', dayKey(DateTime.now()), '7.2', manual: false),
+      );
+      expect((await running).status, RateRefreshStatus.superseded);
+      expect(repository.data.base, 'JPY');
+      expect(repository.data.quotes, isEmpty);
+      expect(repository.data.rateChecks, isEmpty);
+      expect(rates.attempts, 0);
+    },
+  );
+
+  test('a late failure from the previous source cannot replace current source state', () async {
+    final previous = Completer<RateTable>();
+    rates.respond = (_) => previous.future;
+    final running = repository.refreshRates();
+    await repository.setRateSettings(
+      const RateSettings(provider: RateProvider.ecb),
+    );
+    rates.respond = (provider) async => table(provider);
+    await repository.refreshRates();
+    previous.completeError(const SocketException('obsolete request'));
+    expect((await running).status, RateRefreshStatus.superseded);
+    expect(repository.data.rateChecks.map((check) => check.provider), [
+      RateProvider.ecb.id,
+    ]);
+    expect(
+      repository.data.quotes.every(
+        (quote) => quote.provider == RateProvider.ecb.id,
+      ),
+      isTrue,
+    );
+    expect(repository.data.quote('USD')!.convert(100), 700);
+  });
+
+  test(
+    'a queued forced full refresh still runs after its weaker request fails',
+    () async {
+      await repository.addAccount(
+        const Account('外币测试卡', 'ebk:8', 0, code: 'USD'),
+      );
+      final pending = Completer<Quote>();
+      pairRates.respond = (_, _, _) => pending.future;
+      final running = repository.refreshRates(force: false, full: false);
+      final failure = expectLater(running, throwsFormatException);
+      final queued = repository.refreshRates(force: true, full: true);
+      pending.completeError(const SocketException('offline pair'));
+      await failure;
+      expect((await queued).status, RateRefreshStatus.updated);
+      expect(rates.attempts, 1);
+      expect(repository.data.rateChecks.single.complete, isTrue);
+      expect(repository.data.quote('USD')!.convert(100), 700);
+    },
+  );
+
+  test(
+    'restore immediately supersedes queued work and rejects a late pair result',
+    () async {
+      await repository.addAccount(
+        const Account('外币测试卡', 'ebk:8', 0, code: 'USD'),
+      );
+      final copy = await repository.createBackup();
+      final opened = await repository.openBackup(copy.path);
+      addTearDown(opened.dispose);
+      await repository.addBook('恢复时移除');
+      final pending = Completer<Quote>();
+      pairRates.respond = (_, _, _) => pending.future;
+      final running = repository.refreshRates(force: false, full: false);
+      final queued = repository.refreshRates(force: true, full: true);
+      final plan = await repository.previewRestore(
+        opened,
+        mode: RestoreMode.replace,
+      );
+      addTearDown(plan.dispose);
+      await repository.restoreBackup(plan);
+      expect((await queued).status, RateRefreshStatus.superseded);
+      pending.complete(
+        Quote('USD', 'CNY', dayKey(DateTime.now()), '7.2', manual: false),
+      );
+      expect((await running).status, RateRefreshStatus.superseded);
+      expect(repository.restoreGeneration, 1);
+      expect(
+        repository.data.books.any((book) => book.label == '恢复时移除'),
+        isFalse,
+      );
+      expect(repository.data.quotes, isEmpty);
+      expect(repository.data.rateChecks, isEmpty);
+      expect(rates.attempts, 0);
+    },
+  );
+
+  test('original transaction FX survives successful history fetch and source change', () async {
+    final account = await repository.addAccount(
+      const Account('外币测试卡', 'ebk:8', 10000, code: 'USD'),
+    );
+    final original = Quote.ratio(
+      'USD',
+      'CNY',
+      '2025-01-01',
+      RateRatio(BigInt.from(22), BigInt.from(3)),
+      manual: false,
+      provider: RateProvider.ecb.id,
+    );
+    await repository.save(foreignReceipt(account, original));
+    pairRates.respond = (from, to, day) async =>
+        Quote(from, to, day!, '7.5', manual: false);
+    await repository.fetchHistoricalQuote('USD', 'CNY', '2025-01-01');
+    expect(repository.data.quote('USD', on: DateTime(2025, 1, 1))!.rate, '7.5');
+    await repository.setRateSettings(
+      const RateSettings(provider: RateProvider.custom),
+    );
+    await reopen();
+    final saved = repository.data.entries.single.fx['CNY']!;
+    expect(saved.provider, RateProvider.ecb.id);
+    expect(saved.numerator, '22');
+    expect(saved.denominator, '3');
+    expect(saved.rate, original.rate);
+  });
 
   test('v4 migration preserves original dates, providers, cached rates and saved FX', () async {
     await repository.close();

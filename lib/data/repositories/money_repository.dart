@@ -20,6 +20,7 @@ import '../local/backup_store.dart';
 import '../local/money_database.dart';
 import '../services/backup_archive.dart';
 import '../services/exchange_rate_service.dart';
+import 'rate_orchestration.dart';
 
 part 'money_repository_backup.dart';
 
@@ -39,6 +40,12 @@ class MoneyRepository extends ChangeNotifier {
   Journal get data => _data;
   bool _closed = false;
   Future<RateRefreshResult>? _rateRefresh;
+  var _rateRefreshEpoch = -1;
+  var _rateRefreshIntent = const RateRefreshIntent(force: false, full: false);
+  Future<RateRefreshResult>? _queuedRefresh;
+  Completer<RateRefreshResult>? _queuedRefreshWaiter;
+  var _queuedRefreshEpoch = -1;
+  var _queuedRefreshIntent = const RateRefreshIntent(force: false, full: false);
   var _rateEpoch = 0;
   List<Quote> _sessionQuotes = [];
   Future<void> _pending = Future.value();
@@ -81,6 +88,7 @@ class MoneyRepository extends ChangeNotifier {
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
+    _invalidateRateWork();
     await Future.wait(_backupJobs.toList());
     await _pending;
     await _backupStore.close();
@@ -91,17 +99,26 @@ class MoneyRepository extends ChangeNotifier {
   // Serialize publication too: an older save may still be cleaning up attachments.
   Future<void> _commit(Future<Journal> Function() write) {
     if (_closed) throw StateError('账本已关闭');
-    final result = _pending.then((_) async {
+    return _serialize(() async {
       final snapshot = await write();
-      _data = _sessionQuotes.isEmpty
-          ? snapshot
-          : snapshot.withSessionQuotes(_sessionQuotes);
-      if (!_closed) notifyListeners();
-      _scheduleBackupCheck();
+      _publish(snapshot);
     });
+  }
+
+  Future<T> _serialize<T>(Future<T> Function() work) {
+    if (_closed) throw StateError('账本已关闭');
+    final result = _pending.then((_) => work());
     // The original future carries the error to the caller. Keep the queue usable.
-    _pending = result.catchError((Object _) {});
+    _pending = result.then<void>((_) {}, onError: (Object _) {});
     return result;
+  }
+
+  void _publish(Journal snapshot) {
+    _data = _sessionQuotes.isEmpty
+        ? snapshot
+        : snapshot.withSessionQuotes(_sessionQuotes);
+    if (!_closed) notifyListeners();
+    _scheduleBackupCheck();
   }
 
   Future<String> addAccount(Account account) async {
@@ -130,9 +147,11 @@ class MoneyRepository extends ChangeNotifier {
     return _local.setDefaultAccount(book, account);
   });
 
-  Future<void> changeBase(String code) => _commit(() {
+  Future<void> changeBase(String code) => _serialize(() async {
     if (!currencies.containsKey(code)) throw const FormatException('币种无效');
-    return _local.changeBase(code);
+    final snapshot = await _local.changeBase(code);
+    _invalidateRateWork();
+    _publish(snapshot);
   });
 
   Future<void> save(Entry entry, {EntryTemplate? template}) => _commit(() {
@@ -187,16 +206,14 @@ class MoneyRepository extends ChangeNotifier {
 
   Future<void> saveQuotes(List<Quote> quotes) {
     final snapshot = List<Quote>.unmodifiable(quotes);
-    return _commit(() async {
+    return _serialize(() async {
       _validateQuotes(snapshot);
-      final persistent = snapshot
-          .where((q) => q.manual || data.rateSettings.cacheSeconds >= 0)
-          .toList();
+      final policy = RateCachePolicy(data.rateSettings);
+      final persistent = policy.persistent(snapshot);
       final result = await _local.saveQuotes(persistent);
-      if (data.rateSettings.cacheSeconds < 0) {
-        _addSession(snapshot.where((q) => !q.manual));
-      }
-      return result;
+      final session = policy.sessionQuotes(snapshot);
+      if (session.isNotEmpty) _addSession(session);
+      _publish(result);
     });
   }
 
@@ -223,26 +240,43 @@ class MoneyRepository extends ChangeNotifier {
     _sessionQuotes = values.values.toList();
   }
 
-  Future<void> setRateSettings(RateSettings settings) => _commit(() async {
+  Future<void> setRateSettings(RateSettings settings) => _serialize(() async {
     if (!settings.valid) throw const FormatException('缓存设置无效');
+    final session = _sessionQuotes;
     final online = data.quotes.where((q) => !q.manual).toList();
     final result = await _local.setRateSettings(
       settings,
-      session: _sessionQuotes,
+      session: RateCachePolicy(settings).sessionOnly ? const [] : session,
     );
-    _rateEpoch++;
-    _rateRefresh = null;
-    _sessionQuotes = settings.cacheSeconds < 0 ? online : [];
-    return result;
+    _invalidateRateWork();
+    final willBeSessionOnly = settings.sessionOnly;
+    _sessionQuotes = willBeSessionOnly
+        ? {...online, ...session}.toList()
+        : const [];
+    _publish(result);
   });
 
-  Future<void> clearRateCache() => _commit(() async {
+  Future<void> clearRateCache() => _serialize(() async {
     final result = await _local.clearRateCache();
+    _invalidateRateWork();
+    _sessionQuotes = [];
+    _publish(result);
+  });
+
+  void _invalidateRateWork() {
     _rateEpoch++;
     _rateRefresh = null;
-    _sessionQuotes = [];
-    return result;
-  });
+    _rateRefreshEpoch = -1;
+    _rateRefreshIntent = const RateRefreshIntent(force: false, full: false);
+    final waiter = _queuedRefreshWaiter;
+    _queuedRefresh = null;
+    _queuedRefreshWaiter = null;
+    _queuedRefreshEpoch = -1;
+    _queuedRefreshIntent = const RateRefreshIntent(force: false, full: false);
+    if (waiter != null && !waiter.isCompleted) {
+      waiter.complete(const RateRefreshResult(RateRefreshStatus.superseded, 0));
+    }
+  }
 
   Future<void> deleteQuote(Quote quote) =>
       _commit(() => _local.deleteQuote(quote));
@@ -294,7 +328,7 @@ class MoneyRepository extends ChangeNotifier {
     final Quote? result;
     if (provider == RateProvider.custom) {
       result = findQuote(data.activeQuotes(), from, to, day);
-    } else if (provider == RateProvider.frankfurter) {
+    } else if (provider.supportsHistorical) {
       result = await _exchangeRates.fetch(from, to, day: day);
     } else {
       final table = await _tableRates.fetch(provider);
@@ -309,14 +343,14 @@ class MoneyRepository extends ChangeNotifier {
     if (_closed || epoch != _rateEpoch) {
       throw const FormatException('汇率设置已更改，请重新获取');
     }
-    await _commit(() async {
+    await _serialize(() async {
       if (epoch != _rateEpoch) throw const FormatException('汇率设置已更改，请重新获取');
       _validateQuotes([result!]);
-      if (data.rateSettings.cacheSeconds < 0 && !result.manual) {
-        _addSession([result]);
-        return _local.saveQuotes([]);
-      }
-      return _local.saveQuotes([result]);
+      final policy = RateCachePolicy(data.rateSettings);
+      final session = policy.sessionQuotes([result]);
+      final snapshot = await _local.saveQuotes(policy.persistent([result]));
+      if (session.isNotEmpty) _addSession(session);
+      _publish(snapshot);
     });
     return result;
   }
@@ -345,27 +379,125 @@ class MoneyRepository extends ChangeNotifier {
         automatic && !data.rateSettings.autoUpdate) {
       return Future.value(const RateRefreshResult(RateRefreshStatus.cached, 0));
     }
-    if (_rateRefresh case final running?) return running;
-    final task = _refreshRates(force: force, full: full);
+    final intent = RateRefreshIntent(force: force, full: full);
+    final epoch = _rateEpoch;
+    _pruneStaleRateWork(epoch);
+    if (_rateRefresh case final running?) {
+      if (_rateRefreshIntent.dominates(intent)) return running;
+      return _queueRefresh(running, intent, epoch);
+    }
+    return _startRefresh(intent, epoch);
+  }
+
+  void _pruneStaleRateWork(int epoch) {
+    if (_rateRefresh != null && _rateRefreshEpoch != epoch) {
+      _rateRefresh = null;
+      _rateRefreshEpoch = -1;
+      _rateRefreshIntent = const RateRefreshIntent(force: false, full: false);
+    }
+    if (_queuedRefresh != null && _queuedRefreshEpoch != epoch) {
+      final waiter = _queuedRefreshWaiter;
+      _queuedRefresh = null;
+      _queuedRefreshWaiter = null;
+      _queuedRefreshEpoch = -1;
+      _queuedRefreshIntent = const RateRefreshIntent(force: false, full: false);
+      if (waiter != null && !waiter.isCompleted) {
+        waiter.complete(
+          const RateRefreshResult(RateRefreshStatus.superseded, 0),
+        );
+      }
+    }
+  }
+
+  Future<RateRefreshResult> _startRefresh(RateRefreshIntent intent, int epoch) {
+    final task = _refreshRates(
+      force: intent.force,
+      full: intent.full,
+      epoch: epoch,
+    );
     _rateRefresh = task;
+    _rateRefreshEpoch = epoch;
+    _rateRefreshIntent = intent;
     task.then(
       (_) {
-        if (identical(_rateRefresh, task)) _rateRefresh = null;
+        if (identical(_rateRefresh, task)) {
+          _rateRefresh = null;
+          _rateRefreshEpoch = -1;
+          _rateRefreshIntent = const RateRefreshIntent(
+            force: false,
+            full: false,
+          );
+        }
       },
       onError: (Object _, StackTrace _) {
-        if (identical(_rateRefresh, task)) _rateRefresh = null;
+        if (identical(_rateRefresh, task)) {
+          _rateRefresh = null;
+          _rateRefreshEpoch = -1;
+          _rateRefreshIntent = const RateRefreshIntent(
+            force: false,
+            full: false,
+          );
+        }
       },
     );
     return task;
   }
 
+  Future<RateRefreshResult> _queueRefresh(
+    Future<RateRefreshResult> running,
+    RateRefreshIntent intent,
+    int epoch,
+  ) {
+    if (_queuedRefresh case final waiting?) {
+      _queuedRefreshIntent = _queuedRefreshIntent.merge(intent);
+      return waiting;
+    }
+    final waiter = Completer<RateRefreshResult>();
+    _queuedRefreshWaiter = waiter;
+    final waiting = waiter.future;
+    _queuedRefresh = waiting;
+    _queuedRefreshEpoch = epoch;
+    _queuedRefreshIntent = intent;
+    running.then(
+      (_) => _runQueuedRefresh(waiting, epoch),
+      onError: (Object _, StackTrace _) => _runQueuedRefresh(waiting, epoch),
+    );
+    return waiting;
+  }
+
+  void _runQueuedRefresh(Future<RateRefreshResult> waiting, int epoch) {
+    if (!identical(_queuedRefresh, waiting)) return;
+    _queuedRefresh = null;
+    final waiter = _queuedRefreshWaiter;
+    if (identical(waiter?.future, waiting)) _queuedRefreshWaiter = null;
+    _queuedRefreshEpoch = -1;
+    final intent = _queuedRefreshIntent;
+    _queuedRefreshIntent = const RateRefreshIntent(force: false, full: false);
+    if (_closed || epoch != _rateEpoch || !data.rateSettings.provider.online) {
+      if (waiter != null && !waiter.isCompleted) {
+        waiter.complete(
+          const RateRefreshResult(RateRefreshStatus.superseded, 0),
+        );
+      }
+      return;
+    }
+    refreshRates(force: intent.force, full: intent.full).then(
+      (result) {
+        if (!waiter!.isCompleted) waiter.complete(result);
+      },
+      onError: (Object error, StackTrace stack) {
+        if (!waiter!.isCompleted) waiter.completeError(error, stack);
+      },
+    );
+  }
+
   Future<RateRefreshResult> _refreshRates({
     required bool force,
     required bool full,
+    required int epoch,
   }) async {
     final settings = data.rateSettings;
     final provider = settings.provider;
-    final epoch = _rateEpoch;
     final now = DateTime.now();
     final base = data.base;
     final codes = {
@@ -395,7 +527,7 @@ class MoneyRepository extends ChangeNotifier {
     final results = <Quote>[];
     var complete = false;
     try {
-      if (provider != RateProvider.frankfurter || full) {
+      if (!provider.supportsHistorical || full) {
         final table = await _tableRates.fetch(provider);
         results.addAll(table.quotes);
         complete = true;
@@ -419,20 +551,26 @@ class MoneyRepository extends ChangeNotifier {
         throw const FormatException('数据源返回的报价来源不一致');
       }
     } catch (_) {
+      if (_closed || epoch != _rateEpoch) {
+        return const RateRefreshResult(RateRefreshStatus.superseded, 0);
+      }
       if (!_closed && epoch == _rateEpoch) {
-        await _commit(
-          () => epoch != _rateEpoch
-              ? Future.value(data)
-              : _local.saveQuotes(
-                  [],
-                  check: RateCheck(
-                    provider.id,
-                    now,
-                    check?.day ?? '',
-                    complete: check?.complete ?? false,
-                  ),
-                ),
-        );
+        await _serialize(() async {
+          if (epoch != _rateEpoch) return;
+          final snapshot = await _local.saveQuotes(
+            [],
+            check: RateCheck(
+              provider.id,
+              now,
+              check?.day ?? '',
+              complete: check?.complete ?? false,
+            ),
+          );
+          if (epoch == _rateEpoch) _publish(snapshot);
+        });
+      }
+      if (_closed || epoch != _rateEpoch) {
+        return const RateRefreshResult(RateRefreshStatus.superseded, 0);
       }
       rethrow;
     }
@@ -468,17 +606,20 @@ class MoneyRepository extends ChangeNotifier {
         .map((q) => q.day)
         .reduce((a, b) => a.compareTo(b) > 0 ? a : b);
     var superseded = false;
-    await _commit(() async {
+    await _serialize(() async {
       if (epoch != _rateEpoch) {
         superseded = true;
-        return data;
+        return;
       }
-      final result = await _local.saveQuotes(
-        settings.cacheSeconds < 0 ? [] : dated,
+      final policy = RateCachePolicy(settings);
+      final snapshot = await _local.saveQuotes(
+        policy.persistent(dated),
         check: RateCheck(provider.id, now, latest, complete: complete),
       );
-      if (settings.cacheSeconds < 0) _addSession(dated);
-      return result;
+      final session = policy.sessionQuotes(dated);
+      if (session.isNotEmpty) _addSession(session);
+      _publish(snapshot);
+      if (epoch != _rateEpoch) superseded = true;
     });
     return RateRefreshResult(
       superseded

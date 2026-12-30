@@ -243,13 +243,12 @@ extension MoneyRepositoryBackups on MoneyRepository {
       });
       await _createBackup(safety: true, locked: true);
       checkpoint?.call('safety-created');
-      _rateEpoch++;
+      _invalidateRateWork();
       final snapshot = await _local.installBackup(
         checked,
         checkpoint: checkpoint,
       );
       _sessionQuotes.clear();
-      _rateRefresh = null;
       _publishRestore(snapshot);
     });
   });

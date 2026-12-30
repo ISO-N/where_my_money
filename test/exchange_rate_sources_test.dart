@@ -92,7 +92,9 @@ void main() {
   );
 
   test('requests use HTTPS except the published MNB SOAP address', () {
-    for (final provider in RateProvider.values.where((p) => p.online)) {
+    for (final provider in RateProvider.values.where(
+      (p) => p.suppliesLatestTable,
+    )) {
       expect(rateRequests(provider), isNotEmpty);
       for (final request in rateRequests(provider)) {
         if (provider == RateProvider.hungary) {
@@ -111,7 +113,100 @@ void main() {
       rateRequests(RateProvider.malaysia).single.headers['Accept'],
       contains('BNM'),
     );
+    expect(RateProvider.custom.suppliesLatestTable, isFalse);
+    expect(RateProvider.custom.supportsHistorical, isFalse);
+    expect(RateProvider.frankfurter.supportsHistorical, isTrue);
+    expect(RateProvider.frankfurter.suppliesLatestTable, isTrue);
+    expect(RateProvider.ecb.supportsHistorical, isFalse);
+    expect(RateProvider.ecb.suppliesLatestTable, isTrue);
   });
+
+  test(
+    'Frankfurter pair requests enforce date, direction and exact decimals',
+    () async {
+      const csv =
+          'date,base,quote,rate\n'
+          '2025-01-03,USD,CNY,7.3\n'
+          '2025-01-02,USD,CNY,7.123456789012345678\n';
+      late http.Request captured;
+      final service = ExchangeRateService(
+        client: MockClient((request) async {
+          captured = request;
+          return http.Response(csv, 200);
+        }),
+      );
+      final quote = await service.fetch('USD', 'CNY', day: '2025-01-02');
+      expect(captured.method, 'GET');
+      expect(captured.url.scheme, 'https');
+      expect(captured.url.host, 'api.frankfurter.dev');
+      expect(captured.url.path, '/v2/rates.csv');
+      expect(captured.url.queryParameters, {
+        'base': 'USD',
+        'quotes': 'CNY',
+        'date': '2025-01-02',
+      });
+      expect(quote.from, 'USD');
+      expect(quote.to, 'CNY');
+      expect(quote.day, '2025-01-02');
+      expect(quote.provider, RateProvider.frankfurter.id);
+      expect(quote.manual, isFalse);
+      final expected = RateRatio.decimal('7.123456789012345678');
+      expect(quote.ratio.numerator, expected.numerator);
+      expect(quote.ratio.denominator, expected.denominator);
+    },
+  );
+
+  test(
+    'Frankfurter full-table requests normalize the same CSV format',
+    () async {
+      const csv =
+          'date,base,quote,rate\n'
+          '2025-01-02,EUR,USD,1.23456789012345678\n'
+          '2025-01-02,EUR,JPY,180\n'
+          '2025-01-02,USD,CNY,7.2\n';
+      late http.Request captured;
+      final service = ExchangeRateTableService(
+        client: MockClient((request) async {
+          captured = request;
+          return http.Response(csv, 200);
+        }),
+      );
+      final table = await service.fetch(RateProvider.frankfurter);
+      expect(captured.url.queryParameters, {'base': 'EUR'});
+      expect(table.provider, RateProvider.frankfurter);
+      expect(table.base, 'EUR');
+      expect(table.quotes.map((q) => q.to), unorderedEquals(['USD', 'JPY']));
+      final usd = table.quotes.singleWhere((q) => q.to == 'USD');
+      expect(
+        usd.ratio.numerator,
+        RateRatio.decimal('1.23456789012345678').numerator,
+      );
+      expect(
+        usd.ratio.denominator,
+        RateRatio.decimal('1.23456789012345678').denominator,
+      );
+      expect(usd.from, 'EUR');
+      expect(usd.day, '2025-01-02');
+    },
+  );
+
+  test(
+    'Frankfurter pair requests reject a quote newer than the requested day',
+    () async {
+      final service = ExchangeRateService(
+        client: MockClient(
+          (_) async => http.Response(
+            'date,base,quote,rate\n2025-01-03,USD,CNY,7.2\n',
+            200,
+          ),
+        ),
+      );
+      await expectLater(
+        service.fetch('USD', 'CNY', day: '2025-01-02'),
+        throwsFormatException,
+      );
+    },
+  );
 
   test('one failed document rejects the whole multi-request refresh', () async {
     var calls = 0;

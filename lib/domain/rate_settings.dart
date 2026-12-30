@@ -105,7 +105,9 @@ enum RateProvider {
 
   const RateProvider(this.id, this.label, this.referenceUrl);
   final String id, label, referenceUrl;
-  bool get online => this != custom;
+  bool get supportsHistorical => this == RateProvider.frankfurter;
+  bool get suppliesLatestTable => this != custom;
+  bool get online => supportsHistorical || suppliesLatestTable;
 
   static RateProvider? byId(String id) =>
       values.where((provider) => provider.id == id).firstOrNull;
@@ -121,6 +123,7 @@ class RateSettings {
   final bool autoUpdate;
   // -1: session only; 0: no expiration. Manual rates and saved FX never expire.
   final int cacheSeconds;
+  bool get sessionOnly => cacheSeconds < 0;
   static const cacheOptions = {
     -1: '不缓存',
     86400: '1 天',

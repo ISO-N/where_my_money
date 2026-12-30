@@ -149,16 +149,58 @@ class _Collector {
       RateTable(provider: provider, base: base, quotes: rows.values.toList());
 }
 
+Iterable<({String from, String to, String day, String rate})> _frankfurterRows(
+  String document,
+) sync* {
+  for (final line in const LineSplitter().convert(document).skip(1)) {
+    final cells = line.trim().split(',');
+    if (cells.length == 4) {
+      yield (
+        day: cells[0].trim(),
+        from: cells[1].trim(),
+        to: cells[2].trim(),
+        rate: cells[3].trim(),
+      );
+    }
+  }
+}
+
+Quote parseFrankfurterQuote(
+  String from,
+  String to,
+  String document, {
+  String? day,
+}) {
+  if (!currencies.containsKey(from) ||
+      !currencies.containsKey(to) ||
+      from == to) {
+    throw const FormatException('暂无该币对或日期的报价');
+  }
+  final collector = _Collector(RateProvider.frankfurter, from);
+  for (final row in _frankfurterRows(document)) {
+    if (row.from != from || row.to != to) continue;
+    try {
+      final parsed = _day(row.day);
+      if (day != null && parsed.compareTo(day) > 0) continue;
+      collector.add(row.to, row.rate, parsed, inverse: false);
+    } on FormatException {
+      /* Ignore malformed rows; a missing match is reported below. */
+    }
+  }
+  final quote = collector.rows[to];
+  if (quote == null) throw const FormatException('暂无该币对或日期的报价');
+  return quote;
+}
+
 RateTable parseRateTable(RateProvider provider, List<String> documents) {
   if (documents.isEmpty || !provider.online) {
     throw const FormatException('暂无汇率数据');
   }
   if (provider == RateProvider.frankfurter) {
     final collector = _Collector(provider, 'EUR');
-    for (final line in const LineSplitter().convert(documents.single).skip(1)) {
-      final cells = line.trim().split(',');
-      if (cells.length == 4 && cells[1] == 'EUR') {
-        collector.add(cells[2], cells[3], cells[0], inverse: false);
+    for (final row in _frankfurterRows(documents.single)) {
+      if (row.from == 'EUR') {
+        collector.add(row.to, row.rate, row.day, inverse: false);
       }
     }
     return collector.finish();
