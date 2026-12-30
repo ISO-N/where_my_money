@@ -39,8 +39,8 @@ class RestorePlan {
 
 extension MoneyRepositoryBackups on MoneyRepository {
   // Repository-scoped state keeps backup coordination on the same write queue.
+  // _backupJob admits work once; accepted jobs may enqueue while close drains.
   Future<T> _exclusiveBackup<T>(Future<T> Function() work) {
-    if (_closed) throw StateError('账本已关闭');
     final task = _pending.then((_) => work());
     _pending = task.then<void>((_) {}, onError: (Object _) {});
     return task;
@@ -69,6 +69,37 @@ extension MoneyRepositoryBackups on MoneyRepository {
 
   Future<BackupSummary> createBackup({String? password}) =>
       _backupJob(() => _createBackup(password: password));
+
+  // The destination only borrows a complete archive for the duration of save.
+  // Both current and historical exports own the same cleanup lifecycle here.
+  Future<T> exportBackup<T>({
+    BackupSummary? copy,
+    String? password,
+    required Future<T> Function(BackupSummary archive) save,
+  }) => _backupJob(() async {
+    OpenBackup? opened;
+    BackupSummary? output;
+    try {
+      if (copy == null) {
+        output = await _createBackup(password: password);
+      } else {
+        opened = await openBackup(copy.path);
+        output = await BackupArchive.write(
+          opened.directory.path,
+          await _backupStore.destination(),
+          opened.summary.created,
+          password: password,
+        );
+      }
+      return await save(output);
+    } finally {
+      try {
+        if (output != null) await _backupStore.discardExport(output.path);
+      } finally {
+        await opened?.dispose();
+      }
+    }
+  });
 
   Future<BackupSummary> _createBackup({
     String? password,
@@ -139,16 +170,23 @@ extension MoneyRepositoryBackups on MoneyRepository {
           await entry.delete(recursive: true);
         }
       }
-      return opened;
+      return OpenBackup(
+        opened.directory,
+        opened.snapshot,
+        opened.summary,
+        work,
+      );
     } catch (_) {
       if (await work.exists()) await work.delete(recursive: true);
       rethrow;
     }
   });
 
-  Future<bool> canMergeBackup(OpenBackup backup) => _exclusiveBackup(
-    () async =>
-        (await _local.backupSnapshot()).ownerId == backup.snapshot.ownerId,
+  Future<bool> canMergeBackup(OpenBackup backup) => _backupJob(
+    () => _exclusiveBackup(
+      () async =>
+          (await _local.backupSnapshot()).ownerId == backup.snapshot.ownerId,
+    ),
   );
 
   Future<RestorePlan> previewRestore(

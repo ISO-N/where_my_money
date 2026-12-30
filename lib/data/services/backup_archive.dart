@@ -16,13 +16,20 @@ class BackupPasswordRequired implements Exception {
 }
 
 class OpenBackup {
-  const OpenBackup(this.directory, this.snapshot, this.summary);
+  const OpenBackup(
+    this.directory,
+    this.snapshot,
+    this.summary, [
+    this._cleanupDirectory,
+  ]);
   final Directory directory;
+  final Directory? _cleanupDirectory;
   final BackupSnapshot snapshot;
   final BackupSummary summary;
   String photo(String name) => '${directory.path}/photos/$name';
   Future<void> dispose() async {
-    if (await directory.exists()) await directory.delete(recursive: true);
+    final work = _cleanupDirectory ?? directory;
+    if (await work.exists()) await work.delete(recursive: true);
   }
 }
 

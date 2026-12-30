@@ -71,38 +71,19 @@ class BackupViewModel extends ChangeNotifier {
 
   Future<bool> export({String? password, BackupSummary? copy}) =>
       _run(() async {
-        OpenBackup? opened;
-        BackupSummary? output;
-        try {
-          if (copy != null) {
-            opened = await repository.openBackup(copy.path);
-            // Repack the selected historical copy, not the current journal.
-            final destination = '${opened.directory.path}/export.wmmbackup';
-            output = await BackupArchive.write(
-              opened.directory.path,
-              destination,
-              copy.created,
-              password: password,
-            );
-          } else {
-            output = await repository.createBackup(password: password);
-          }
-          final date = output.created
-              .toLocal()
-              .toIso8601String()
-              .substring(0, 19)
-              .replaceAll(':', '-');
-          final saved = await files.save(
-            output.path,
-            'WhereMyMoney-$date.wmmbackup',
-          );
-          notice = saved ? '备份已导出' : '已取消导出';
-        } finally {
-          if (opened != null) await opened.dispose();
-          if (output != null && copy == null) {
-            await repository.discardBackupExport(output.path);
-          }
-        }
+        final saved = await repository.exportBackup(
+          copy: copy,
+          password: password,
+          save: (archive) {
+            final date = archive.created
+                .toLocal()
+                .toIso8601String()
+                .substring(0, 19)
+                .replaceAll(':', '-');
+            return files.save(archive.path, 'WhereMyMoney-$date.wmmbackup');
+          },
+        );
+        notice = saved ? '备份已导出' : '已取消导出';
       });
 
   Future<String?> chooseFile() async {

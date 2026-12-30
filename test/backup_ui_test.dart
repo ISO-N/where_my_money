@@ -18,12 +18,14 @@ class TestBackupFiles extends BackupFiles {
   String? selected;
   bool saveResult = true;
   int saves = 0;
+  Future<void> Function(String source)? inspect;
   @override
   Future<String?> pick() async => selected;
   @override
   Future<bool> save(String source, String name) async {
     expect(await File(source).exists(), isTrue);
     saves++;
+    await inspect?.call(source);
     return saveResult;
   }
 }
@@ -127,13 +129,134 @@ void main() {
       );
       await repository.checkAutomaticBackup();
       final copy = (await repository.backupStatus()).copies.single;
+      final bank = repository.data.entries.single.movements.first.accountId;
+      await repository.save(payslip(bank));
+      expect(repository.data.entries, hasLength(2));
+      files.inspect = (path) async {
+        final opened = await repository.openBackup(path);
+        try {
+          expect(opened.summary.created, copy.created);
+          expect(opened.summary.transactions, 1);
+          expect(opened.snapshot.rows('transactions').single['id'], 'purchase');
+        } finally {
+          await opened.dispose();
+        }
+      };
+      expect(await model.export(copy: copy), isTrue);
+      expect(model.notice, '已取消导出');
+      expect(
+        Directory('${dir.path}/ui.db.backups/exports').listSync(),
+        isEmpty,
+      );
+      expect(Directory('${dir.path}/ui.db.backups/work').listSync(), isEmpty);
       files.saveResult = true;
       expect(await model.export(copy: copy), isTrue);
-      expect(files.saves, 2);
+      expect(files.saves, 3);
       expect(model.notice, '备份已导出');
+      expect(
+        Directory('${dir.path}/ui.db.backups/exports').listSync(),
+        isEmpty,
+      );
+      expect(Directory('${dir.path}/ui.db.backups/work').listSync(), isEmpty);
       model.dispose();
     },
   );
+
+  test(
+    'historical export releases its archive when the file adapter fails',
+    () async {
+      await repository.checkAutomaticBackup();
+      final copy = (await repository.backupStatus()).copies.single;
+      final model = BackupViewModel(repository, files: files);
+      addTearDown(model.dispose);
+      files.inspect = (_) async =>
+          throw const FileSystemException('test storage failure');
+      expect(await model.export(copy: copy), isFalse);
+      expect(model.busy, isFalse);
+      expect(model.error, isNotEmpty);
+      expect(
+        Directory('${dir.path}/ui.db.backups/exports').listSync(),
+        isEmpty,
+      );
+      expect(Directory('${dir.path}/ui.db.backups/work').listSync(), isEmpty);
+      expect(await File(copy.path).exists(), isTrue);
+      files.inspect = null;
+      expect(await model.export(copy: copy), isTrue);
+    },
+  );
+
+  test(
+    'an unreadable historical copy releases work without changing the journal',
+    () async {
+      await repository.checkAutomaticBackup();
+      final copy = (await repository.backupStatus()).copies.single;
+      await File(copy.path).writeAsBytes([1, 2, 3]);
+      final model = BackupViewModel(repository, files: files);
+      addTearDown(model.dispose);
+      expect(await model.export(copy: copy), isFalse);
+      expect(model.error, isNotEmpty);
+      expect(files.saves, 0);
+      expect(repository.data.entries.single.id, 'purchase');
+      expect(Directory('${dir.path}/ui.db.backups/work').listSync(), isEmpty);
+      expect(await File(copy.path).readAsBytes(), [1, 2, 3]);
+    },
+  );
+
+  test(
+    'closing waits for the borrowed export before releasing its file',
+    () async {
+      final started = Completer<void>(), release = Completer<void>();
+      late String borrowed;
+      final exported = repository.exportBackup(
+        save: (archive) async {
+          borrowed = archive.path;
+          started.complete();
+          await release.future;
+          expect(await File(borrowed).exists(), isTrue);
+          return true;
+        },
+      );
+      await started.future;
+      var closed = false;
+      final closing = repository.close().then((_) => closed = true);
+      await Future<void>.delayed(Duration.zero);
+      expect(closed, isFalse);
+      release.complete();
+      expect(await exported, isTrue);
+      await closing;
+      expect(closed, isTrue);
+      expect(await File(borrowed).exists(), isFalse);
+    },
+  );
+
+  for (final historical in [false, true]) {
+    test(
+      '${historical ? 'historical' : 'current'} export survives closing before workspace creation',
+      () async {
+        if (historical) await repository.checkAutomaticBackup();
+        final copy = historical
+            ? (await repository.backupStatus()).copies.single
+            : null;
+        var saved = false;
+        late String borrowed;
+        final exported = repository.exportBackup(
+          copy: copy,
+          save: (archive) async {
+            borrowed = archive.path;
+            saved = true;
+            expect(await File(borrowed).exists(), isTrue);
+            return true;
+          },
+        );
+        final closing = repository.close();
+        expect(await exported, isTrue);
+        await closing;
+        expect(saved, isTrue);
+        expect(await File(borrowed).exists(), isFalse);
+        expect(Directory('${dir.path}/ui.db.backups/work').listSync(), isEmpty);
+      },
+    );
+  }
 
   testWidgets(
     'small screen and large text expose backup settings without overflow',
