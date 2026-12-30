@@ -59,22 +59,12 @@ enum StatOrder {
 }
 
 class StatPeriod {
-  StatPeriod(
-    this.start,
-    this.label,
-    this.chart, {
-    this.report,
-    this.entries = const [],
-  });
+  StatPeriod(this.start, this.label, this.chart, {this.report});
   final DateTime start;
   final String label;
   final ChartData chart;
   final Report? report;
-  final List<Entry> entries;
-  bool get incomplete =>
-      chart.missingBalances.isNotEmpty ||
-      chart.missingTransfers.isNotEmpty ||
-      (report?.missing.isNotEmpty ?? false);
+  List<Entry> get entries => report?.entries ?? const [];
 }
 
 class StatisticsViewModel extends ChangeNotifier {
@@ -124,6 +114,26 @@ class StatisticsViewModel extends ChangeNotifier {
     return sorted(combined.values);
   }
 
+  Set<String> get visibleMissingCurrencies => {
+    for (final period in periods) ...visibleChart(period).missingCurrencies,
+  };
+
+  List<Entry> visibleMissingEntries(StatPeriod period) => [
+    ...visibleChart(period).missingEntries,
+    ...visibleChart(period).missingTransfers,
+  ];
+
+  List<Entry> visibleEntries(StatPeriod period) {
+    if (_hidden.isEmpty) return period.entries;
+    final visible = {
+      ...visibleChart(period).groups.values
+          .expand((group) => group.receipts.keys),
+      ...visibleChart(period).missingEntries,
+      ...visibleChart(period).missingTransfers,
+    };
+    return period.entries.where(visible.contains).toList(growable: false);
+  }
+
   bool isVisible(String id) => !_hidden.contains(id);
 
   void toggleSeries(String id) {
@@ -132,19 +142,7 @@ class StatisticsViewModel extends ChangeNotifier {
   }
 
   // The bars and the detail page use the same subset of the original groups.
-  ChartData visibleChart(StatPeriod period) {
-    if (_hidden.isEmpty) return period.chart;
-    final chart = ChartData(metric);
-    for (final group in period.chart.groups.values) {
-      if (!isVisible(group.id)) continue;
-      chart.groups[group.id] = group;
-      chart.total += group.amount;
-    }
-    chart.missingBalances.addAll(
-      period.chart.missingBalances.where((b) => isVisible(b.accountId)),
-    );
-    return chart;
-  }
+  ChartData visibleChart(StatPeriod period) => period.chart.visible(_hidden);
 
   StatRange get range =>
       _ranges[mode] ??
@@ -348,17 +346,10 @@ class StatisticsViewModel extends ChangeNotifier {
           home.data.base,
           ledger: home.book,
           gross: home.gross,
-        );
-        final chart = ChartData.transactions(
-          home.data,
-          metric,
-          report,
-          entries: entries,
           accountId: home.accountFilter,
         );
-        result.add(
-          StatPeriod(from, label, chart, report: report, entries: entries),
-        );
+        final chart = ChartData.transactions(home.data, metric, report);
+        result.add(StatPeriod(from, label, chart, report: report));
       }
       from = until;
     }

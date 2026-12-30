@@ -82,6 +82,8 @@ flutter build apk --release --split-per-abi
 | `ANDROID_KEY_ALIAS` | `release`，或生成时使用的其他别名 |
 | `ANDROID_KEY_PASSWORD` | 对应私钥的密码；生成时若直接回车，则与密钥库密码相同 |
 
+同时在同页的 **Variables** 中配置仓库变量 `ANDROID_RELEASE_CERT_SHA256`，填写已经确认的正式发布证书 SHA-256 指纹。首次发布时先核对计划长期使用的正式证书；后续发布保持该值稳定，独立于四个签名 Secret。CI 会通过 `apksigner verify --verbose --print-certs` 校验每个 split APK，并与该指纹比对；变量缺失、签名无效、多签名者或证书不一致都会阻止发布。指纹可按下文命令从可信正式 APK 或密钥库的公开证书读取。
+
 推荐使用 GitHub CLI 直接上传 Base64，不在终端打印密钥内容。
 先完成 `gh auth login`，把 `OWNER/REPO` 替换为自己的仓库，再执行：
 
@@ -98,7 +100,7 @@ Base64 只是编码，仍应作为私密信息保存。
 复制到 Secret 后删除临时文件。
 
 CI 会在测试通过后，验证上述 Secret、将密钥还原至 runner 临时目录，
-通过环境变量向 Gradle 传递密码和别名，构建 APK 并发布 Release。
+通过环境变量向 Gradle 传递密码和别名，构建 APK，校验包信息与固定证书后发布 Release。
 任务结束时，无论成功与否，都会执行临时密钥清理步骤。
 推送 `master` 运行的单元测试和组件测试不需要签名 Secret。
 
@@ -122,8 +124,8 @@ keytool -list -v -keystore "$HOME/.keystores/where-my-money-release.jks" -alias 
 在需要发布的 `master` 提交上创建并推送 tag，例如：
 
 ```sh
-git tag -a v1.0.0 -m "Release v1.0.0"
-git push origin v1.0.0
+git tag -a v1.0.0+1 -m "Release v1.0.0+1"
+git push origin v1.0.0+1
 ```
 
 如果设备上已安装同包名、由 debug 密钥签名的旧 release APK，换签名后不能直接覆盖安装。

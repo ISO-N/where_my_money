@@ -8,10 +8,14 @@ import '../../domain/entry_template.dart';
 import '../../domain/journal.dart';
 import '../../domain/rates.dart';
 import '../../domain/receipt.dart';
+import '../../domain/refund.dart';
 import '../debug/sample_data.dart';
+import 'backup_snapshot.dart';
 import 'journal_reader.dart';
 import 'schema.dart';
 import 'template_store.dart';
+
+part 'money_database_backup.dart';
 
 String _newId() => const Uuid().v4();
 
@@ -35,6 +39,7 @@ Map<String, Object?> _entryRow(Entry entry) => {
   'total': entry.total,
   'title': entry.title,
   'note': entry.note,
+  'refund_of': entry.refundOf,
 };
 
 Map<String, Object?> _valuationRow(Valuation point) => {
@@ -70,6 +75,8 @@ void _insertDetails(Batch batch, Entry entry) {
       'quantity': item.quantity,
       'fixed_discount': item.fixedDiscount,
       'actual': line.amount,
+      'original_item': item.originalItemId,
+      'returned_quantity': item.returnedQuantity,
     });
   }
   for (final rate in entry.fx.values) {
@@ -83,6 +90,9 @@ Map<String, Object?> _quoteRow(Quote q) => {
   'rate': q.rate,
   'day': q.day,
   'manual': q.manual ? 1 : 0,
+  'provider': q.provider,
+  'numerator': q.numerator,
+  'denominator': q.denominator,
 };
 
 Future<void> _mark(
@@ -102,26 +112,33 @@ Future<void> _mark(
 const _conflict = FormatException('这条记录已更改，请重新打开后再试');
 
 class MoneyDatabase {
-  MoneyDatabase._(this._db, this._photos);
-  final Database _db;
+  MoneyDatabase._(Database database, this._photos, this._factory)
+    : _db = database,
+      path = database.path;
+  Database _db;
   final Directory _photos;
+  final DatabaseFactory _factory;
+  final String path;
 
   static Future<MoneyDatabase> open({
     DatabaseFactory? factory,
     String? path,
   }) async {
     final driver = factory ?? databaseFactory;
+    final actualPath =
+        path ?? '${await driver.getDatabasesPath()}/where_my_money.db';
+    await recoverMoneyRestore(actualPath);
     final database = await driver.openDatabase(
-      path ?? '${await driver.getDatabasesPath()}/where_my_money.db',
+      actualPath,
       options: OpenDatabaseOptions(
-        version: 3,
+        version: 5,
         onConfigure: (db) => db.execute('PRAGMA foreign_keys=ON'),
         onCreate: createSchema,
         onUpgrade: upgradeSchema,
       ),
     );
     final photos = Directory('${database.path}.photos');
-    return MoneyDatabase._(database, photos);
+    return MoneyDatabase._(database, photos, driver);
   }
 
   Future<Journal> load() async {
@@ -203,6 +220,29 @@ class MoneyDatabase {
     final removed = <File>[];
     try {
       snapshot = await _write((db) async {
+        final linked = await db.query(
+          'transactions',
+          columns: ['id'],
+          where: 'refund_of=?',
+          whereArgs: [entry.id],
+          limit: 1,
+        );
+        final previous = entry.version == 0
+            ? <Map<String, Object?>>[]
+            : await db.query(
+                'transactions',
+                columns: ['refund_of'],
+                where: 'id=?',
+                whereArgs: [entry.id],
+                limit: 1,
+              );
+        final keepDetails = linked.isNotEmpty;
+        // Recheck quantities under the write lock without rereading ordinary receipts twice.
+        if (entry.isRefund ||
+            keepDetails ||
+            previous.firstOrNull?['refund_of'] != null) {
+          (await _read(db)).validateEntrySave(entry);
+        }
         final row = _entryRow(entry);
         if (entry.version == 0) {
           await db.insert('transactions', {'id': entry.id, ...row});
@@ -241,15 +281,17 @@ class MoneyDatabase {
         final batch = db.batch();
         if (entry.version > 0) {
           for (final table in [
-            'account_movement',
-            'line_item',
-            'transaction_fx',
+            if (!keepDetails) ...[
+              'account_movement',
+              'line_item',
+              'transaction_fx',
+            ],
             'attachments',
           ]) {
             batch.delete(table, where: 'tx=?', whereArgs: [entry.id]);
           }
         }
-        _insertDetails(batch, entry);
+        if (!keepDetails) _insertDetails(batch, entry);
         for (final name in files) {
           batch.insert('attachments', {'tx': entry.id, 'file': name});
         }
@@ -275,6 +317,12 @@ class MoneyDatabase {
     String id,
     int version,
   ) => _write((db) async {
+    if (table == 'transactions') {
+      final current = await _read(db);
+      final entry = current.entryById(id);
+      if (entry == null) throw _conflict;
+      current.validateEntryDelete(entry);
+    }
     final count = await db.delete(
       table,
       where: 'id=? AND version=?',
@@ -356,13 +404,110 @@ class MoneyDatabase {
     await batch.commit(noResult: true);
   });
 
-  Future<Journal> saveQuotes(List<Quote> quotes) => _write((db) async {
-    for (final q in quotes) {
-      await db.insert('exchange_rate', {
-        ..._quoteRow(q),
-        'fetched': DateTime.now().millisecondsSinceEpoch,
-      }, conflictAlgorithm: ConflictAlgorithm.replace);
-      if (q.manual) await _mark(db, 'rate', '${q.from}/${q.to}/${q.day}');
+  Future<Journal> saveQuotes(List<Quote> quotes, {RateCheck? check}) =>
+      _write((db) async {
+        for (final q in quotes) {
+          await db.insert('exchange_rate', {
+            ..._quoteRow(q),
+            'fetched': q.fetched ?? DateTime.now().millisecondsSinceEpoch,
+          }, conflictAlgorithm: ConflictAlgorithm.replace);
+          if (q.manual) await _mark(db, 'rate', '${q.from}/${q.to}/${q.day}');
+        }
+        if (check != null) {
+          await db.insert('rate_refresh', {
+            'provider': check.provider,
+            'checked': check.checked.millisecondsSinceEpoch,
+            'day': check.day,
+            'complete': check.complete ? 1 : 0,
+          }, conflictAlgorithm: ConflictAlgorithm.replace);
+        }
+      });
+
+  Future<Journal> setRateSettings(
+    RateSettings settings, {
+    List<Quote> session = const [],
+  }) => _write((db) async {
+    await db.update('profile', {
+      'rate_provider': settings.provider.id,
+      'rate_auto_update': settings.autoUpdate ? 1 : 0,
+      'rate_cache_seconds': settings.cacheSeconds,
+    });
+    if (settings.cacheSeconds >= 0) {
+      for (final quote in session) {
+        await db.insert('exchange_rate', {
+          ..._quoteRow(quote),
+          'fetched': quote.fetched ?? DateTime.now().millisecondsSinceEpoch,
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+    }
+    if (settings.cacheSeconds < 0) {
+      await db.delete('exchange_rate', where: 'manual=0');
+      await db.delete('rate_refresh');
+    } else if (settings.cacheSeconds > 0) {
+      await db.delete(
+        'exchange_rate',
+        where: 'manual=0 AND fetched<=?',
+        whereArgs: [
+          DateTime.now().millisecondsSinceEpoch - settings.cacheSeconds * 1000,
+        ],
+      );
+    }
+    await _mark(db, 'profile', 'rates');
+  });
+
+  Future<Journal> clearRateCache() => _write((db) async {
+    await db.delete('exchange_rate', where: 'manual=0');
+    await db.delete('rate_refresh');
+  });
+
+  Future<Journal> deleteQuote(Quote quote) => _write((db) async {
+    if (!quote.manual) throw const FormatException('联网报价请使用清除缓存');
+    final count = await db.delete(
+      'exchange_rate',
+      where:
+          'source=? AND target=? AND day=? AND provider=? AND rate=? AND '
+          '${quote.numerator == null ? 'numerator IS NULL' : 'numerator=?'} AND '
+          '${quote.denominator == null ? 'denominator IS NULL' : 'denominator=?'}',
+      whereArgs: [
+        quote.from,
+        quote.to,
+        quote.day,
+        quote.provider,
+        quote.rate,
+        if (quote.numerator != null) quote.numerator,
+        if (quote.denominator != null) quote.denominator,
+      ],
+    );
+    if (count != 1) throw _conflict;
+    await _mark(
+      db,
+      'rate',
+      '${quote.from}/${quote.to}/${quote.day}',
+      deleted: true,
+    );
+  });
+
+  Future<Journal> deleteCustomCurrency(String code) => _write((db) async {
+    final profile = (await db.query('profile')).single;
+    if (profile['base'] == code) throw const FormatException('不能删除本位币汇率');
+    final rows = await db.query(
+      'exchange_rate',
+      where: 'manual=1 AND (source=? OR target=?)',
+      whereArgs: [code, code],
+    );
+    if (rows.isEmpty) throw _conflict;
+    await db.delete(
+      'exchange_rate',
+      where: 'manual=1 AND (source=? OR target=?)',
+      whereArgs: [code, code],
+    );
+    for (final row in rows) {
+      await _mark(
+        db,
+        'rate',
+        '${row['source']}/${row['target']}/${row['day']}',
+        deleted: true,
+      );
     }
   });
 

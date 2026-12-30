@@ -22,12 +22,15 @@ Where My Money 是一款使用 Flutter 构建的个人记账应用，以 Android
 
 - **共享账户与多账本**：按银行、支付平台等分组管理资产和负债账户，每个账户可独立设置币种、类型、图标和期初余额；同一笔交易可拆分归属日常生活、旅行、工作等多个账本。
 - **完整小票与优惠分摊**：记录商品名称、数量、单价、分类和归属账本；输入实付金额后按原价比例分摊优惠，支持指定单项优惠、排除商品和最小货币单位余数分配。
+- **按商品退款**：从原小票选择商品，记录部分或分次退货数量及实际退款，支持仅退差价。原付款与优惠保留，退款到账后冲减对应账本和分类的支出，并可查看、编辑或删除关联退款。
 - **收入与多账户收付**：工资等收入支持多个加项与扣项，并可在净收入、毛收入口径间切换；支持多账户共同付款、跨币种转账及账户原币流水对账。
 - **交易模板**：把常用账户、分类、备注、待填金额或待填明细保存为模板，在任意账本复用或另存。
-- **汇率与本位币**：支持联网刷新、手工报价和历史汇率缓存；每笔外币交易保存当时的汇率快照，当前资产使用最近可用报价，缺汇率时仍可保存原币记录。
+- **汇率与本位币**：支持金额换算、搜索币种、切换换算基准和复制结果；提供 Frankfurter、20 个央行来源与离线自定义汇率，支持自动更新和缓存设置。每笔外币交易保留汇率快照，缺汇率时仍可保存原币记录。详见[汇率业务语义](docs/exchange-rates.md)。
 - **资产估值**：为投资和固定资产账户记录历史估值，查看当前推算价值、累计净投入和累计增减值，并纳入资产趋势。
 - **内置统计**：按分类、账户、币种、账本和时段分析收支，支持环形图、条形图、趋势图和资产趋势；图表与排行可下钻到相关交易。
 - **移动端体验**：简体中文界面，适配窄屏、横屏、大字号和软键盘，遵循系统“移除动画”设置，并保留焦点与滚动位置。
+- **软件更新**：从「设置 → 软件更新」手动检查 GitHub 正式版，Android 正式版支持系统后台下载、安装包校验和系统安装器升级；离线保留上次检查信息。详见[软件更新](docs/app-updates.md)。
+- **备份与恢复**：导出包含账目、退款、模板、设置和照片的完整备份，可选密码保护；支持完整替换、同一份个人数据的合并恢复、自动本机副本与恢复前副本。
 - **离线预设**：内置账户类型、两级分类、图标、颜色和币种，分类语义与预设数据参考 ezBookkeeping。
 
 ## 快速开始
@@ -70,6 +73,7 @@ flutter test --no-pub test/widget_test.dart --plain-name "failed account creatio
 ```
 
 - `test/` 覆盖领域计算、SQLite 迁移与事务、仓库持久化、ViewModel、组件交互、键盘焦点和减少动画。
+- 更新桥的 Kotlin 回归可用 `./android/gradlew -p android :app:testDebugUnitTest` 运行，需要 Android SDK。
 - `integration_test/` 在真实 Android 设备上运行端到端账务流程。构建独立测试包并执行：
 
 ```sh
@@ -77,7 +81,11 @@ flutter build apk --debug --target-platform android-arm64 --target=integration_t
 flutter drive -d DEVICE_ID --driver=test_driver/integration_test.dart --target=integration_test/app_test.dart --use-application-binary=build/app/outputs/flutter-apk/app-debug.apk
 ```
 
-将 `DEVICE_ID` 替换为 `flutter devices` 显示的设备标识。集成测试使用临时数据库和故意失败的汇率服务，不会写入正式账本。
+将 `DEVICE_ID` 替换为 `flutter devices` 显示的设备标识。集成测试使用临时数据库与模拟汇率服务，不会写入正式账本；构建时加 `--dart-define=WMM_LIVE_RATES=true` 可另行记录真实来源连接结果，见[汇率真机验收](docs/exchange-rate-device-acceptance.md)。
+
+一次运行账务、备份恢复和软件更新的离线回归时，将构建和驱动命令里的测试目标都换成 `integration_test/architecture_regression_test.dart`。
+
+退款流程的真机验收与复现方法见[商品退款真机验收](docs/refund-device-acceptance.md)。驱动会将退款截图保存到 `build/integration_screenshots/`。测试目标会占用通用的 `app-debug.apk` 路径，结束后运行 `flutter build apk --debug --no-pub` 可恢复普通 WMM Debug 安装包。
 
 ## 架构与数据
 
@@ -123,9 +131,9 @@ flutter build apk --release --split-per-abi
 工作流位于 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)，固定使用 Flutter `3.50.4` 和 Temurin Java 21：
 
 - 推送到 `master` 时，按 `pubspec.lock` 安装依赖并运行 `test/` 下的全部单元测试和组件测试。
-- 推送任意 tag 时重新测试该提交；仅当 tag 指向 `master` 历史中的提交且测试通过时，才构建 split APK 并上传到对应 GitHub Release。
+- 推送 tag 时重新测试该提交；仅当 tag 指向 `master` 历史中的提交、完整匹配 `v主版本.次版本.修订号+构建号` 且测试通过时，才构建并校验 split APK，再运行更新桥的 Kotlin 回归。全部资源上传后公开对应 GitHub Release。
 - 发布使用工作流内置的 `GITHUB_TOKEN`，无需个人访问令牌；重跑工作流会覆盖已有 Release 的同名 APK 附件。
-- 自动发布需要四个仓库级 Secrets，详见 [Android release 签名配置](docs/android-release-signing.md)。
+- 自动发布需要四个仓库级 Secrets，以及用于独立校验证书的仓库变量 `ANDROID_RELEASE_CERT_SHA256`，详见 [Android release 签名配置](docs/android-release-signing.md)。
 
 发布步骤：
 
@@ -135,11 +143,11 @@ flutter build apk --release --split-per-abi
 ```sh
 git switch master
 git pull --ff-only origin master
-git tag -a v1.0.0 -m "Release v1.0.0"
-git push origin v1.0.0
+git tag -a v1.0.0+1 -m "Release v1.0.0+1"
+git push origin v1.0.0+1
 ```
 
-CI 仅自动执行 `test/` 下的本地测试；`integration_test/` 需要设备的流程需在本地真机完成。
+CI 的测试阶段执行 `test/` 下的本地测试和更新契约检查，发布阶段另行执行更新桥的 Kotlin 回归；`integration_test/` 需要设备的流程需在本地真机完成。
 
 ## 路线图
 
@@ -147,7 +155,6 @@ CI 仅自动执行 `test/` 下的本地测试；`integration_test/` 需要设备
 
 - 周期交易与离线补记
 - 日常账单导入、匹配与查重
-- 本地备份与恢复
 - 自托管 Go 同步服务及多设备冲突处理
 
 ## 文档
@@ -159,6 +166,7 @@ CI 仅自动执行 `test/` 下的本地测试；`integration_test/` 需要设备
 | [架构设计](docs/architecture.md) | 客户端分层、本地模型、离线预设与同步设计 |
 | [UI / UX / Motion](docs/ui-ux-motion.md) | 视觉语言、页面状态、动效、无障碍与适配规范 |
 | [Android 发布签名](docs/android-release-signing.md) | 密钥生成、本地签名、GitHub Secrets 与 APK 校验 |
+| [软件更新](docs/app-updates.md) | 设置入口、版本检查、后台下载、系统安装与发布约定 |
 | [AGENTS.md](AGENTS.md) | 面向编码代理的仓库约定、常用命令和排查指南 |
 
 界面字体使用 Instrument Sans 和 Line Awesome，第三方许可文本位于 [`assets/licenses/`](assets/licenses/)；应用图标源与生成说明位于 [`assets/branding/`](assets/branding/)。

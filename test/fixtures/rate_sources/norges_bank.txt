@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<message:StructureSpecificData xmlns:ss="http://www.sdmx.org/resources/sdmxml/schemas/v2_1/data/structurespecific" xmlns:footer="http://www.sdmx.org/resources/sdmxml/schemas/v2_1/message/footer" xmlns:ns1="urn:sdmx:org.sdmx.infomodel.datastructure.Dataflow=NB:EXR(1.0):ObsLevelDim:TIME_PERIOD" xmlns:message="http://www.sdmx.org/resources/sdmxml/schemas/v2_1/message" xmlns:common="http://www.sdmx.org/resources/sdmxml/schemas/v2_1/common" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xml="http://www.w3.org/XML/1998/namespace" xsi:schemaLocation="http://www.sdmx.org/resources/sdmxml/schemas/v2_1/message https://registry.sdmx.org/schemas/v2_1/SDMXMessage.xsd urn:sdmx:org.sdmx.infomodel.datastructure.Dataflow=NB:EXR(1.0):ObsLevelDim:TIME_PERIOD https://data.norges-bank.no/api/schema/dataflow/NB/EXR/1.0?format=sdmx-2.1">
+  <message:DataSet>
+    <Series BASE_CUR="JPY" QUOTE_CUR="NOK" UNIT_MULT="2">
+      <Obs TIME_PERIOD="2024-11-15" OBS_VALUE="7.1179" />
+    </Series>
+    <Series BASE_CUR="USD" QUOTE_CUR="NOK" UNIT_MULT="0">
+      <Obs TIME_PERIOD="2024-11-15" OBS_VALUE="11.0545" />
+    </Series>
+  </message:DataSet>
+</message:StructureSpecificData>

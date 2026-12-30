@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gesmes:Envelope xmlns:gesmes="http://www.gesmes.org/xml/2002-08-01" xmlns="http://www.ecb.int/vocabulary/2002-08-01/eurofxref">
+  <Cube>
+    <Cube time="2021-04-01">
+      <Cube currency="USD" rate="1.1746" />
+      <Cube currency="CNY" rate="7.7195" />
+    </Cube>
+  </Cube>
+</gesmes:Envelope>

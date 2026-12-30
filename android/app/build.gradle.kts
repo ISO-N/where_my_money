@@ -60,6 +60,9 @@ android {
     defaultConfig {
         applicationId = "wmm.kariscode.top"
         manifestPlaceholders["appLabel"] = "Where My Money"
+        manifestPlaceholders["updateVersion"] = flutter.versionName
+        manifestPlaceholders["updateBuild"] = flutter.versionCode.toString()
+        manifestPlaceholders["updateInstallEnabled"] = "false"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -93,6 +96,7 @@ android {
         }
         release {
             signingConfig = signingConfigs.getByName("release")
+            manifestPlaceholders["updateInstallEnabled"] = "true"
         }
     }
 }
@@ -109,4 +113,10 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    implementation("androidx.core:core:1.18.0")
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20250517")
 }

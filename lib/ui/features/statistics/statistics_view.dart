@@ -289,7 +289,7 @@ class StatisticsView extends StatelessWidget {
         chart.total > 0 &&
         !model.metric.measure.isFlow &&
         chart.groups.values.every((g) => g.amount >= 0);
-    final missing = {for (final p in periods) ...p.chart.missingCurrencies};
+    final missing = model.visibleMissingCurrencies;
     final header = <Widget>[
       _metricControls(context, canShowRing),
       if (model.balances)
@@ -377,14 +377,15 @@ class StatisticsView extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (model.categories && chart != null && !model.balances) ...[
-                  if (periods.first.incomplete) ...[
+                  if (model.visibleChart(periods.first).incomplete) ...[
                     const Heading('待补汇率'),
                     Paper(
                       children: [
-                        MissingRates(store, [
-                          ...periods.first.report!.missing,
-                          ...chart.missingTransfers,
-                        ], home.book),
+                        MissingRates(
+                          store,
+                          model.visibleMissingEntries(periods.first),
+                          home.book,
+                        ),
                       ],
                     ),
                   ],

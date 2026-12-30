@@ -18,12 +18,13 @@ class EntryDay {
 
 class HomeViewModel extends ChangeNotifier {
   HomeViewModel(this._repository, {this.autoRefresh = true}) {
+    _restoreGeneration = _repository.restoreGeneration;
     _repository.addListener(_onJournalChanged);
     _scheduleMidnight();
     if (autoRefresh) {
       _refreshNewCurrencies();
       _timer = Timer.periodic(
-        const Duration(hours: 6),
+        const Duration(hours: 1),
         (_) => refreshIfNeeded(),
       );
     }
@@ -41,6 +42,7 @@ class HomeViewModel extends ChangeNotifier {
   late int? _focusDay = _today.day;
   List<EntryDay>? _days;
   bool _gross = false;
+  int _restoreGeneration = 0;
   String? _accountFilter;
   List<Entry>? _entries;
   Report? _report;
@@ -53,6 +55,7 @@ class HomeViewModel extends ChangeNotifier {
   Ledger? get book => _book;
   bool get gross => _gross;
   String? get accountFilter => _accountFilter;
+  int get restoreGeneration => _repository.restoreGeneration;
   bool get statistics => _tab == HomeTab.statistics;
   bool get currentMonth =>
       month.year == today.year && month.month == today.month;
@@ -177,12 +180,27 @@ class HomeViewModel extends ChangeNotifier {
   Future<void> generateSamples() => _repository.generateSamples();
 
   void _onJournalChanged() {
+    if (_restoreGeneration != _repository.restoreGeneration) {
+      _restoreGeneration = _repository.restoreGeneration;
+      if (_book case final selected?) {
+        _book = data.books.where((book) => book.id == selected.id).firstOrNull;
+      }
+      if (_accountFilter != null &&
+          !data.accounts.containsKey(_accountFilter)) {
+        _accountFilter = null;
+      }
+      _currencyPairs.clear();
+    }
     if (autoRefresh) _refreshNewCurrencies();
     _invalidate();
   }
 
   void _refreshNewCurrencies() {
-    final codes = {for (final code in data.foreignCodes) '$code/${data.base}'};
+    final settings = data.rateSettings;
+    final codes = {
+      for (final code in data.foreignCodes)
+        '${settings.provider.id}/${settings.autoUpdate}/${settings.cacheSeconds}/$code/${data.base}',
+    };
     final changed = codes.difference(_currencyPairs).isNotEmpty;
     _currencyPairs = codes;
     if (changed) unawaited(refreshIfNeeded());

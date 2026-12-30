@@ -1,0 +1,14 @@
+{
+  "latestRates": [
+    {
+      "isoCode": "USD",
+      "eurRate": "1.25",
+      "referenceDate": "2026-10-02"
+    },
+    {
+      "isoCode": "JPY",
+      "eurRate": "160",
+      "referenceDate": "2026-10-02"
+    }
+  ]
+}

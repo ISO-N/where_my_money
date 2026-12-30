@@ -1,0 +1,23 @@
+{
+  "data": [
+    {
+      "currency_code": "USD",
+      "unit": 1,
+      "rate": {
+        "date": "2026-09-29",
+        "middle_rate": 4.08
+      }
+    },
+    {
+      "currency_code": "JPY",
+      "unit": 100,
+      "rate": {
+        "date": "2026-09-29",
+        "middle_rate": 2.5926
+      }
+    }
+  ],
+  "meta": {
+    "last_updated": "2026-09-29 23:01:20"
+  }
+}

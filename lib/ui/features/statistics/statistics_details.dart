@@ -86,7 +86,7 @@ class Breakdown extends StatelessWidget {
         ? chart.total
         : groups.fold<int>(0, (v, g) => math.max(v, g.amount));
     final caption =
-        '${period.incomplete ? '已折算' : metric.measure.label} · $code';
+        '${chart.incomplete ? '已折算' : metric.measure.label} · $code';
     final amount = displayMoney(chart.total, code: code);
     void open(StatGroup group) =>
         openStatistics(context, store, model, period, group: group);
@@ -214,7 +214,8 @@ void openStatistics(
           final period = model.periods
               .where((p) => p.start == selected.start)
               .firstOrNull;
-          final chart = period == null ? null : model.visibleChart(period);
+          final visible = period == null ? null : model.visibleChart(period);
+          final chart = all ? period?.chart : visible;
           final current = group == null
               ? chart?.groups['total']
               : chart?.groups[group.id];
@@ -223,7 +224,7 @@ void openStatistics(
               ? selected.label
               : '${selected.start.year}年 · ${selected.label}';
           final missing = [
-            ...?period?.report?.missing,
+            ...?chart?.missingEntries,
             ...?chart?.missingTransfers,
           ];
           final base = home.data.base;
@@ -310,7 +311,7 @@ void openStatistics(
                       value: displayMoney(balance.value, code: base),
                       valueColor: balance.value < 0 ? caution : ink,
                       onTap: () async {
-                        final accounts = AccountsViewModel(store);
+                        final accounts = AccountsViewModel(store, model.home);
                         try {
                           await Navigator.push(
                             context,
@@ -329,7 +330,7 @@ void openStatistics(
                     content = LedgerRow(
                       title: entry.label,
                       subtitle:
-                          '${dateTimeLabel(entry.localTime)} · ${entry.type.label}',
+                          '${dateTimeLabel(entry.localTime)} · ${entry.typeLabel}',
                       value: all
                           ? currency(
                               entry.amountFor(home.book),

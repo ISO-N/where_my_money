@@ -28,6 +28,7 @@ class Entry {
     List<String> photos = const [],
     Map<String, Quote> fx = const {},
     this.version = 0,
+    this.refundOf,
   }) : offset = offset ?? time.timeZoneOffset.inMinutes,
        movements = List.unmodifiable(movements),
        items = List.unmodifiable(items),
@@ -35,6 +36,7 @@ class Entry {
        fx = Map.unmodifiable(fx);
   final String id;
   final int version;
+  final String? refundOf;
   final CategoryType type;
   final DateTime time;
   final int offset;
@@ -48,6 +50,8 @@ class Entry {
   final Map<String, Quote> fx;
   late final DateTime localTime = time.toUtc().add(Duration(minutes: offset));
   bool get transfer => type == CategoryType.transfer;
+  bool get isRefund => refundOf != null;
+  String get typeLabel => isRefund ? '退款' : type.label;
   String get label => title.isNotEmpty
       ? title
       : items.length == 1
@@ -65,7 +69,11 @@ class Entry {
 
   List<PricedItem>? inCurrency(String base) {
     final lines = totals.lines;
-    if (code == base) return lines;
+    if (code == base) {
+      return isRefund
+          ? [for (final line in lines) (item: line.item, amount: -line.amount)]
+          : lines;
+    }
     final rate = fx[base];
     if (rate == null) return null;
     final converted = rate.convertLines([
@@ -73,7 +81,7 @@ class Entry {
     ]);
     return [
       for (final (i, line) in lines.indexed)
-        (item: line.item, amount: converted[i]),
+        (item: line.item, amount: isRefund ? -converted[i] : converted[i]),
     ];
   }
 
@@ -85,12 +93,22 @@ class Entry {
       throw const FormatException('请补全金额、账户和明细');
     }
     final used = <String>{};
+    if (isRefund &&
+        (type != CategoryType.expense || refundOf == id || refundOf!.isEmpty)) {
+      throw const FormatException('请选择有效的原支出小票');
+    }
+    if (isRefund && total != sumOf(items)) {
+      throw const FormatException('各项退款金额之和应等于退款总额');
+    }
     var paid = BigInt.zero;
     for (final (i, m) in movements.indexed) {
       final account = accounts[m.accountId];
-      if (account == null || !used.add(m.accountId))
+      if (account == null || !used.add(m.accountId)) {
         throw const FormatException('请选择不同的有效账户');
-      final incoming = transfer ? i == 1 : type == CategoryType.income;
+      }
+      final incoming = transfer
+          ? i == 1
+          : isRefund || type == CategoryType.income;
       if (m.amount == 0 ||
           (m.amount > 0) != incoming ||
           m.settled <= 0 ||
@@ -111,13 +129,24 @@ class Entry {
     }
     var gross = BigInt.zero;
     for (final item in items) {
+      if (isRefund
+          ? item.originalItemId == null ||
+                item.originalItemId!.isEmpty ||
+                item.returnedQuantity == null ||
+                item.returnedQuantity! < 0 ||
+                item.quantity != 1000 ||
+                item.fixedDiscount != null
+          : item.originalItemId != null || item.returnedQuantity != null) {
+        throw const FormatException('请核对退款商品、数量和金额');
+      }
       if (!item.validFor(type)) {
         throw const FormatException('请核对明细的类型、金额和分类');
       }
       gross += BigInt.from(item.amount).abs();
     }
-    if (!gross.isValidInt || !totals.valid)
+    if (!gross.isValidInt || !totals.valid) {
       throw const FormatException('明细合计与整单金额不符');
+    }
     for (final pair in fx.entries) {
       final rate = pair.value;
       if (!rate.valid || rate.from != code || rate.to != pair.key) {
@@ -167,23 +196,34 @@ class Position {
   void _apply(Entry entry, Movement movement) {
     _balance += movement.amount;
     if (entry.transfer) _invested += movement.amount;
-    if (point == null || entry.time.isAfter(point!.time))
+    if (point == null || entry.time.isAfter(point!.time)) {
       _value += movement.amount;
+    }
   }
 }
 
 class Report {
   Report(
     Iterable<Entry> entries,
-    String base, {
+    this.base, {
     this.ledger,
     this.gross = false,
+    this.accountId,
   }) {
     final pending = <Entry>[];
+    final scoped = <Entry>[];
     final included = <Entry, List<PricedItem>>{};
     var grossIncome = 0, withheld = 0, spent = 0;
     for (final entry in entries) {
-      if (entry.transfer || !entry.matches(ledger)) continue;
+      if (!entry.matches(ledger) ||
+          accountId != null &&
+              !entry.movements.any(
+                (movement) => movement.accountId == accountId,
+              )) {
+        continue;
+      }
+      scoped.add(entry);
+      if (entry.transfer) continue;
       final lines = entry.inCurrency(base);
       if (lines == null) {
         pending.add(entry);
@@ -204,6 +244,7 @@ class Report {
         }
       }
     }
+    this.entries = List.unmodifiable(scoped);
     missing = List.unmodifiable(pending);
     linesByEntry = Map.unmodifiable(included);
     additions = grossIncome;
@@ -211,8 +252,11 @@ class Report {
     purchases = spent;
   }
 
+  final String base;
   final bool gross;
   final Ledger? ledger;
+  final String? accountId;
+  late final List<Entry> entries;
   // Keep all lines of each matching receipt so split payments reconcile across ledgers.
   late final Map<Entry, List<PricedItem>> linesByEntry;
   late final List<Entry> missing;
@@ -235,6 +279,8 @@ class Journal {
     required List<Entry> entries,
     required List<Valuation> valuations,
     required List<Quote> quotes,
+    this.rateSettings = const RateSettings(),
+    List<RateCheck> rateChecks = const [],
   }) : accounts = Map.unmodifiable(accounts),
        books = List.unmodifiable(books),
        fixedAccounts = Map.unmodifiable(fixedAccounts),
@@ -242,7 +288,8 @@ class Journal {
        templates = List.unmodifiable(templates),
        entries = List.unmodifiable(entries),
        valuations = List.unmodifiable(valuations),
-       quotes = List.unmodifiable(quotes);
+       quotes = List.unmodifiable(quotes),
+       rateChecks = List.unmodifiable(rateChecks);
   final String base;
   final Map<String, Account> accounts;
   final List<Ledger> books;
@@ -252,6 +299,29 @@ class Journal {
   final List<Entry> entries;
   final List<Valuation> valuations;
   final List<Quote> quotes;
+  final RateSettings rateSettings;
+  final List<RateCheck> rateChecks;
+
+  Journal withSessionQuotes(List<Quote> session) => Journal(
+    base: base,
+    accounts: accounts,
+    books: books,
+    fixedAccounts: fixedAccounts,
+    lastPayments: lastPayments,
+    templates: templates,
+    entries: entries,
+    valuations: valuations,
+    quotes: [...quotes, ...session],
+    rateSettings: rateSettings,
+    rateChecks: rateChecks,
+  );
+
+  Iterable<Quote> activeQuotes({DateTime? now}) => quotes.where(
+    (q) =>
+        q.manual ||
+        q.provider == rateSettings.provider.id &&
+            rateSettings.acceptsFetched(q.fetched, now ?? DateTime.now()),
+  );
 
   String defaultPaymentAccount(Ledger book) =>
       fixedAccounts[book] ?? lastPayments[book] ?? accounts.keys.first;
@@ -294,7 +364,9 @@ class Journal {
     // Entries are newest first. Count a category at most once per receipt in this book.
     for (final entry in entries) {
       if (entry.time.isBefore(since)) break;
-      if (entry.time.isAfter(now) || entry.type != type) continue;
+      if (entry.time.isAfter(now) || entry.type != type || entry.isRefund) {
+        continue;
+      }
       final ids = {
         for (final item in entry.items)
           if (item.ledger == book) item.category.id,
@@ -319,8 +391,32 @@ class Journal {
     return List.unmodifiable(ranked.take(12));
   }
 
-  Quote? quote(String from, {DateTime? on}) =>
-      findQuote(quotes, from, base, dayKey(on ?? DateTime.now()));
+  final _rateBooks = <String, RateBook>{};
+  List<Quote>? _rateBookQuotes;
+  int? _rateBooksUntil;
+  Quote? quote(String from, {DateTime? on, String? to}) {
+    final now = DateTime.now();
+    if (_rateBookQuotes == null ||
+        _rateBooksUntil != null &&
+            now.millisecondsSinceEpoch >= _rateBooksUntil!) {
+      _rateBooks.clear();
+      _rateBookQuotes = activeQuotes(now: now).toList();
+      final expires = [
+        if (rateSettings.cacheSeconds > 0)
+          for (final q in _rateBookQuotes!.where(
+            (q) => !q.manual && q.fetched != null,
+          ))
+            q.fetched! + rateSettings.cacheSeconds * 1000,
+      ]..sort();
+      _rateBooksUntil = expires.firstOrNull;
+    }
+    if (_rateBooks.length > 32) _rateBooks.clear();
+    final day = dayKey(on ?? now);
+    return _rateBooks
+        .putIfAbsent(day, () => RateBook(_rateBookQuotes!, day))
+        .find(from, to ?? base);
+  }
+
   Set<String> get foreignCodes =>
       {for (final a in accounts.values) a.code, for (final e in entries) e.code}
         ..remove(base);
@@ -331,8 +427,9 @@ class Journal {
     for (final v in valuations) {
       if (v.time.isAfter(now)) continue;
       final previous = latest[v.accountId];
-      if (previous == null || v.time.isAfter(previous.time))
+      if (previous == null || v.time.isAfter(previous.time)) {
         latest[v.accountId] = v;
+      }
     }
     final result = {
       for (final a in accounts.entries) a.key: Position(a.value, latest[a.key]),

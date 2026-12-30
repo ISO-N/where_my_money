@@ -57,7 +57,7 @@ flutter run --release
 
 release 构建必须先按 `docs/android-release-signing.md` 配置签名；缺少签名参数或密钥文件时构建会主动失败。调试版与正式版使用不同包名，可同时安装，各自拥有独立本地账本和附件。
 
-调试版首页提供「模拟数据 → 生成」，会补齐最近 6 个月的示例交易，并保留手动录入、编辑和删除的结果。`integration_test` 的示例数据测试也依赖此调试入口。
+调试版「明细」页提供「模拟数据 → 生成」，会补齐最近 6 个月的示例交易，并保留手动录入、编辑和删除的结果。`integration_test` 的示例数据测试也依赖此调试入口。
 
 ## 测试与检查
 
@@ -82,7 +82,7 @@ flutter analyze --no-pub
 
 - 提交前至少保证 `flutter analyze --no-pub` 和 `flutter test --no-pub --concurrency=2` 通过。CI 实际执行 `flutter test --no-pub --reporter expanded`；`--concurrency=2` 用于本机更稳定地复现测试。
 - 修改金额、分摊、余额、统计、迁移或持久化逻辑时，在 `test/` 增加或更新回归测试。数据库测试使用 `sqfliteFfiInit()`、`databaseFactoryFfi` 和临时目录；组件中的异步数据库操作参考现有 `tester.runAsync(...)` 和等待 `MoneyRepository` 通知的写法。
-- 当前测试夹具覆盖：金额精度与分摊、多账户收付、收入与优惠口径、模板、SQLite v1/v2 → v3 迁移、事务回滚、重启持久化、估值、汇率快照、统计下钻、键盘与焦点、减少动画。
+- 当前测试夹具覆盖：金额精度与分摊、多账户收付、收入与优惠口径、模板、SQLite v1–v4 → v5 迁移、事务回读校验与回滚、重启持久化、估值、汇率快照、备份恢复、软件更新、统计下钻、键盘与焦点、减少动画。
 - 真机集成测试需要 ARM64 Android 设备。先构建独立测试包（包名后缀 `.integration`），再用驱动运行：
 
 ```sh
@@ -91,6 +91,8 @@ flutter drive -d DEVICE_ID --driver=test_driver/integration_test.dart --target=i
 ```
 
 把 `DEVICE_ID` 替换为 `flutter devices` 显示的设备标识。集成测试使用临时数据库和故意失败的汇率服务，不会写入正式账本。
+
+完整的离线回归入口为 `integration_test/architecture_regression_test.dart`，同时运行账务、备份恢复和软件更新；使用时同步替换上面构建和驱动命令中的 `--target`。
 
 ## 代码风格与约定
 
@@ -112,6 +114,7 @@ dart format path/to/changed_file.dart
 - 所有自定义动画必须读取 `MediaQuery.disableAnimationsOf(context)`（或 `MoneyMotion.of(context)`），在系统启用“移除动画”时直接到终态。保持列表、键盘、焦点和滚动位置恢复行为，参考现有组件测试。
 - 新增用户可见状态时覆盖加载、空、失败、重试、禁用和重复提交保护。错误文案使用面向用户的中文，对校验失败不得静默吞掉或只打印日志。
 - `lib/domain/presets.g.dart` 和 `lib/ui/core/preset_icons.g.dart` 是生成文件，不要手工编辑；修改预设来源后运行 `tool/import_presets.mjs` 并连同字体和许可文件一起检查。生成脚本需要 `reference/ezbookkeeping`、Node（支持直接读取 TypeScript/JSON）、`npm`、`tar` 和 `dart`。
+- 更新发布兼容性的唯一来源是 `tool/update_contract.json`；修改后运行 `dart run tool/generate_update_contract.dart`，提交生成的 Dart/Kotlin 文件，并用 `dart run tool/generate_update_contract.dart --check` 验证。不要分别手改两端的版本、ABI 或安装包命名规则。
 - 平台目录（`android/`、`ios/`、`macos/`、`linux/`、`windows/`、`web/`）多为 Flutter 模板生成内容，除非任务明确涉及平台能力，否则不要顺手改动。
 - 品牌图标源在 `assets/branding/`，重新生成全部平台图标使用：
 
@@ -139,10 +142,10 @@ flutter build apk --release --split-per-abi
 
 1. 按 `docs/android-release-signing.md` 配置本地或 GitHub Secrets 中的 release 签名信息。
 2. 更新 `pubspec.yaml` 的版本号和构建号，将改动合入 `master`。
-3. 在目标提交上创建并推送 tag，例如 `v1.0.0`。
-4. `.github/workflows/ci.yml` 会先执行全部本地测试；只有 tag 指向 `master` 历史中的提交且测试通过时，才构建 split APK 并上传到对应 GitHub Release。发布依赖 Java 21 和四个仓库级 Secrets；不要提交 keystore、`android/key.properties` 或密码。
+3. 在目标提交上创建并推送与版本和构建号完整匹配的 tag，例如 `v1.0.0+1`。
+4. `.github/workflows/ci.yml` 会先执行全部本地测试；只有 tag 指向 `master` 历史中的提交且测试通过时，才构建 split APK 并上传到对应 GitHub Release。发布依赖 Java 21、四个仓库级 Secrets 和独立的 `ANDROID_RELEASE_CERT_SHA256` 仓库变量；构建后校验包信息、签名和固定证书。不要提交 keystore、`android/key.properties` 或密码。
 
-当前 CI 只自动执行 `test/` 下的本地测试，不执行 `integration_test/`；真机流程需按上面的命令在本地设备完成。
+当前 CI 的测试阶段执行 `test/` 下的本地测试和更新契约检查，发布阶段另行执行更新桥的 Kotlin 回归；不执行 `integration_test/`，真机流程需按上面的命令在本地设备完成。
 
 ## 安全与数据约束
 

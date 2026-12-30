@@ -15,7 +15,66 @@ Future<void> upgradeSchema(
   final batch = database.batch();
   if (oldVersion < 2 && newVersion >= 2) batch.execute(_addDefaultAccount);
   if (oldVersion < 3 && newVersion >= 3) _createTemplates(batch);
+  if (oldVersion < 4 && newVersion >= 4) _addRefunds(batch);
+  if (oldVersion < 5 && newVersion >= 5) _extendRates(batch);
   await batch.commit(noResult: true);
+}
+
+void _extendRates(Batch batch) {
+  batch.execute(
+    "ALTER TABLE profile ADD COLUMN rate_provider TEXT NOT NULL DEFAULT 'frankfurter'",
+  );
+  batch.execute(
+    'ALTER TABLE profile ADD COLUMN rate_auto_update INTEGER NOT NULL DEFAULT 1',
+  );
+  batch.execute(
+    'ALTER TABLE profile ADD COLUMN rate_cache_seconds INTEGER NOT NULL DEFAULT 0',
+  );
+  for (final column in [
+    'provider TEXT',
+    'numerator TEXT',
+    'denominator TEXT',
+  ]) {
+    batch.execute('ALTER TABLE transaction_fx ADD COLUMN $column');
+  }
+  batch.execute(
+    "UPDATE transaction_fx SET provider=CASE WHEN manual=1 THEN 'user_custom' ELSE 'frankfurter' END",
+  );
+  batch.execute('''CREATE TABLE exchange_rate_v5 (
+    source TEXT NOT NULL, target TEXT NOT NULL, day TEXT NOT NULL, rate TEXT NOT NULL,
+    manual INTEGER NOT NULL, fetched INTEGER NOT NULL, provider TEXT NOT NULL,
+    numerator TEXT, denominator TEXT,
+    PRIMARY KEY(source,target,day,provider)
+  )''');
+  batch.execute(
+    '''INSERT INTO exchange_rate_v5
+    (source,target,day,rate,manual,fetched,provider)
+    SELECT source,target,day,rate,manual,fetched,
+      CASE WHEN manual=1 THEN 'user_custom' ELSE 'frankfurter' END FROM exchange_rate''',
+  );
+  batch.execute('DROP TABLE exchange_rate');
+  batch.execute('ALTER TABLE exchange_rate_v5 RENAME TO exchange_rate');
+  batch.execute('''CREATE TABLE rate_refresh (
+    provider TEXT PRIMARY KEY, checked INTEGER NOT NULL, day TEXT NOT NULL,
+    complete INTEGER NOT NULL DEFAULT 0
+  )''');
+}
+
+void _addRefunds(Batch batch) {
+  batch.execute(
+    'ALTER TABLE transactions ADD COLUMN refund_of TEXT REFERENCES transactions(id)',
+  );
+  batch.execute(
+    'ALTER TABLE line_item ADD COLUMN original_item TEXT REFERENCES line_item(id)',
+  );
+  batch.execute(
+    'ALTER TABLE line_item ADD COLUMN returned_quantity INTEGER CHECK(returned_quantity>=0)',
+  );
+  batch.execute('CREATE INDEX refunds_by_original ON transactions(refund_of)');
+  batch.execute(
+    'CREATE UNIQUE INDEX refund_product_once ON line_item(tx,original_item) '
+    'WHERE original_item IS NOT NULL',
+  );
 }
 
 void _createTemplates(Batch batch) {
@@ -106,6 +165,8 @@ Future<void> createSchema(Database database, int version) async {
     entity TEXT NOT NULL, record_id TEXT NOT NULL, operation_id TEXT NOT NULL UNIQUE,
     deleted INTEGER NOT NULL, PRIMARY KEY(entity,record_id)
   )''');
+  if (version >= 4) _addRefunds(batch);
+  if (version >= 5) _extendRates(batch);
   batch.insert('profile', {'id': const Uuid().v4(), 'base': 'CNY'});
   for (final book in Ledger.values) {
     batch.insert('ledgers', {'id': book.id, 'label': book.label});

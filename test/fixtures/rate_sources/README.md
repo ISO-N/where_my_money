@@ -1,0 +1,1 @@
+这些公开报价格式夹具来自本仓库 reference/ezbookkeeping/pkg/exchangerates/*_datasource_test.go 的 MinimumRequiredContent，预期值取其 StandardDataExtractExchangeRates。用于核对币对方向、100 单位报价与日期；不在测试中联网。来源项目遵循 MIT 许可，见 reference/ezbookkeeping/LICENSE。

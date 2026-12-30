@@ -1,0 +1,20 @@
+{
+  "status": 200,
+  "results": {
+    "fecha": "2026-07-08",
+    "detalle": [
+      {
+        "codigoMoneda": "EUR",
+        "descripcion": "EURO",
+        "tipoPase": 1.142,
+        "tipoCotizacion": 1699.296
+      },
+      {
+        "codigoMoneda": "USD",
+        "descripcion": "DOLAR E.E.U.U.",
+        "tipoPase": 0,
+        "tipoCotizacion": 1488
+      }
+    ]
+  }
+}

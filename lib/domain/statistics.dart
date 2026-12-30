@@ -1,3 +1,4 @@
+import 'balance.dart';
 import 'journal.dart';
 import 'presets.dart';
 import 'receipt.dart';
@@ -71,21 +72,66 @@ class ChartData {
   final Map<String, StatGroup> groups = {};
   final List<({String accountId, String code, int amount, DateTime asOf})>
   missingBalances = [];
-  Set<String> get missingCurrencies => {
-    for (final balance in missingBalances) balance.code,
-  };
+  final List<Entry> missingEntries = [];
   final List<Entry> missingTransfers = [];
+  final Map<Entry, String> _missingTransferGroups = {};
+  final Map<Entry, Set<String>> _missingEntryGroups = {};
   int total = 0;
 
-  factory ChartData.transactions(
-    Journal data,
-    Metric metric,
-    Report report, {
-    required Iterable<Entry> entries,
-    String? accountId,
-  }) {
+  bool get incomplete =>
+      missingBalances.isNotEmpty ||
+      missingEntries.isNotEmpty ||
+      missingTransfers.isNotEmpty;
+
+  Set<String> get missingCurrencies => {
+    for (final balance in missingBalances) balance.code,
+    for (final entry in missingEntries) entry.code,
+    for (final entry in missingTransfers) entry.code,
+  };
+
+  ChartData visible(Set<String> hidden) {
+    if (hidden.isEmpty) return this;
+    final chart = ChartData(metric);
+    for (final group in groups.values) {
+      if (hidden.contains(group.id)) continue;
+      chart.groups[group.id] = group;
+      chart.total += group.amount;
+    }
+    for (final balance in missingBalances) {
+      final group = switch (metric.group) {
+        GroupBy.account => balance.accountId,
+        GroupBy.currency => balance.code,
+        _ => null,
+      };
+      if (group == null || !hidden.contains(group)) {
+        chart.missingBalances.add(balance);
+      }
+    }
+    for (final entry in missingTransfers) {
+      final group = _missingTransferGroups[entry];
+      if (group == null || !hidden.contains(group)) {
+        chart.missingTransfers.add(entry);
+        if (group != null) chart._missingTransferGroups[entry] = group;
+      }
+    }
+    for (final entry in missingEntries) {
+      final entryGroups = _missingEntryGroups[entry];
+      if (entryGroups == null ||
+          entryGroups.isEmpty ||
+          entryGroups.any((group) => !hidden.contains(group))) {
+        chart.missingEntries.add(entry);
+        if (entryGroups != null) {
+          chart._missingEntryGroups[entry] = entryGroups;
+        }
+      }
+    }
+    return chart;
+  }
+
+  factory ChartData.transactions(Journal data, Metric metric, Report report) {
     final chart = ChartData(metric);
     final measure = metric.measure;
+    final accountId = report.accountId;
     for (final MapEntry(key: entry, value: lines)
         in report.linesByEntry.entries) {
       if (metric.group == GroupBy.account ||
@@ -125,12 +171,44 @@ class ChartData {
       chart.total += amount;
       if (metric.group == GroupBy.total) chart._totalGroup.add(entry, amount);
     }
+    for (final entry in report.missing) {
+      chart.missingEntries.add(entry);
+      chart._missingEntryGroups[entry] = chart._groupsForMissingEntry(
+        entry,
+        report,
+      );
+    }
     if (measure.isFlow) {
-      for (final entry in entries.where((e) => e.transfer)) {
+      for (final entry in report.entries.where((entry) => entry.transfer)) {
         chart._transfer(data, entry, accountId);
       }
     }
     return chart;
+  }
+
+  Set<String> _groupsForMissingEntry(Entry entry, Report report) {
+    if (metric.group == GroupBy.account ||
+        (metric.measure.isFlow && report.accountId != null)) {
+      if (report.accountId case final id?) return {id};
+      return {for (final movement in entry.movements) movement.accountId};
+    }
+    if (metric.group != GroupBy.primary && metric.group != GroupBy.secondary) {
+      return const {};
+    }
+    return {
+      for (final line in entry.totals.lines)
+        if ((report.ledger == null || line.item.ledger == report.ledger) &&
+            _contribution(
+                  metric.measure,
+                  line.item.category.kind,
+                  entry.isRefund ? -line.amount : line.amount,
+                  report.gross,
+                ) !=
+                0)
+          metric.group == GroupBy.primary
+              ? line.item.category.parent
+              : line.item.category.id,
+    };
   }
 
   List<int> _accountShares(Entry entry, List<PricedItem> lines, Report report) {
@@ -168,6 +246,16 @@ class ChartData {
     Ledger? selected,
   ) {
     final total = amounts.values.fold(0, (sum, value) => sum + value);
+    if (total < 0 && amounts.values.every((value) => value <= 0)) {
+      return [
+        for (final value in _splitPayments(
+          {for (final row in amounts.entries) row.key: -row.value},
+          weights,
+          selected,
+        ))
+          -value,
+      ];
+    }
     final remaining = allocateAmount(total, weights);
     if (selected == null) return remaining;
     if (weights.length == 1) return [amounts[selected] ?? 0];
@@ -201,8 +289,8 @@ class ChartData {
       Measure.expense => expense ? value : (gross && withheld ? -value : 0),
       Measure.income => expense || (gross && withheld) ? 0 : value,
       Measure.surplus || Measure.cashFlow => expense ? -value : value,
-      Measure.outflow => expense ? value : 0,
-      Measure.inflow => expense ? 0 : value,
+      Measure.outflow => expense && value > 0 ? value : 0,
+      Measure.inflow => expense ? (value < 0 ? -value : 0) : value,
       _ => throw ArgumentError('余额需要使用期末账户估值'),
     };
   }
@@ -247,6 +335,7 @@ class ChartData {
         : entry.fx[data.base]?.convert(entry.total);
     if (amount == null) {
       missingTransfers.add(entry);
+      _missingTransferGroups[entry] = id;
       return;
     }
     final signed = metric.measure == Measure.cashFlow && !incoming
@@ -262,30 +351,40 @@ class ChartData {
     String? accountId,
   }) {
     final chart = ChartData(metric);
+    final side = switch (metric.measure) {
+      Measure.assets => BalanceSide.assets,
+      Measure.liabilities => BalanceSide.liabilities,
+      Measure.netWorth => BalanceSide.netWorth,
+      _ => throw ArgumentError('交易指标需要使用期间收支数据'),
+    };
     final positions = data.positions(asOf: asOf);
     for (final MapEntry(key: id, value: account) in data.accounts.entries) {
       if (accountId != null && accountId != id) continue;
       final liability = account.type.isLiability;
-      if (metric.measure == Measure.assets && liability ||
-          metric.measure == Measure.liabilities && !liability) {
+      if (!balanceBelongsTo(side, liability: liability)) {
         continue;
       }
-      var amount = positions[id]!.value;
-      if (amount == 0) continue;
-      if (account.code != data.base) {
-        final quote = data.quote(account.code, on: asOf);
-        if (quote == null) {
-          chart.missingBalances.add((
-            accountId: id,
-            code: account.code,
-            amount: amount,
-            asOf: asOf,
-          ));
-          continue;
-        }
-        amount = quote.convert(amount);
+      final valued = valueBalance(
+        accountCode: account.code,
+        balance: positions[id]!.value,
+        targetCode: data.base,
+        findQuote: () => data.quote(account.code, on: asOf),
+      );
+      if (valued.missing) {
+        chart.missingBalances.add((
+          accountId: id,
+          code: account.code,
+          amount: valued.balance,
+          asOf: asOf,
+        ));
+        continue;
       }
-      if (metric.measure == Measure.liabilities) amount = -amount;
+      final amount = signedBalance(
+        valued.converted!,
+        liability: liability,
+        side: side,
+      );
+      if (amount == 0) continue;
       final groupByCurrency = metric.group == GroupBy.currency;
       final key = groupByCurrency ? account.code : id;
       final label = groupByCurrency ? account.code : account.title;

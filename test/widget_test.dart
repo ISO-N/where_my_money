@@ -44,7 +44,7 @@ void main() {
       await t.pumpWidget(
         MaterialApp(
           theme: moneyTheme(),
-          home: MoneyHome(store!, autoRefresh: false),
+          home: MoneyHome(store!, autoRefresh: false, autoBackup: false),
         ),
       );
       await t.pumpAndSettle();
@@ -186,7 +186,7 @@ void main() {
       t.view.devicePixelRatio = 1;
       t.view.physicalSize = const Size(320, 568);
       addTearDown(t.view.reset);
-      await t.pumpWidget(MyApp(store: store!));
+      await t.pumpWidget(MyApp(store: store!, autoBackup: false));
       await t.pumpAndSettle();
       Future<void> tap(String label) async {
         final finder = find.text(label);
@@ -324,7 +324,7 @@ void main() {
       t.view.devicePixelRatio = 1;
       t.view.physicalSize = const Size(360, 760);
       addTearDown(t.view.reset);
-      await t.pumpWidget(MyApp(store: store!));
+      await t.pumpWidget(MyApp(store: store!, autoBackup: false));
       await t.pumpAndSettle();
       expect(find.text('¥ 108.00'), findsOneWidget);
       await t.tap(find.byTooltip('切换账本'));

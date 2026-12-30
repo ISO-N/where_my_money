@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../data/repositories/money_repository.dart';
 import '../../../domain/account.dart';
+import '../../../domain/balance.dart';
 import '../../../domain/journal.dart';
 import '../../../domain/rates.dart';
 import '../../../domain/receipt.dart';

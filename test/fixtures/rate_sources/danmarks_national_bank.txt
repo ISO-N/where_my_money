@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<exchangerates refcur="DKK">
+  <dailyrates id="2024-11-14">
+    <currency code="CNY" rate="97.81" />
+    <currency code="USD" rate="708.18" />
+  </dailyrates>
+</exchangerates>

@@ -1,19 +1,30 @@
 import 'package:flutter/foundation.dart' show ChangeNotifier;
 
 import '../../../data/repositories/money_repository.dart';
+import '../../../domain/balance.dart';
 import '../../../domain/journal.dart';
 import '../../../domain/receipt.dart';
+import '../home/home_view_model.dart';
 
 class AccountsViewModel extends ChangeNotifier {
-  AccountsViewModel(this._repository) {
-    _repository.addListener(_update);
+  AccountsViewModel(this._repository, [HomeViewModel? session])
+    : session = session {
+    _restoreGeneration =
+        session?.restoreGeneration ?? _repository.restoreGeneration;
+    if (session == null) {
+      _repository.addListener(_onRepositoryChanged);
+    } else {
+      session.addListener(_onSessionChanged);
+    }
   }
   final MoneyRepository _repository;
+  final HomeViewModel? session;
   String? _currency;
   String? get currency => _currency;
   Journal get data => _repository.data;
   AccountSummary? _summary;
   AccountSummary get summary => _summary ??= AccountSummary(data, _currency);
+  late int _restoreGeneration;
 
   List<Valuation> valuationsFor(String accountId) => List.unmodifiable(
     data.valuations.where((point) => point.accountId == accountId),
@@ -28,86 +39,55 @@ class AccountsViewModel extends ChangeNotifier {
   }
 
   void selectCurrency(String? value) {
+    if (value != null &&
+        !data.accounts.values.any((account) => account.code == value)) {
+      value = null;
+    }
     _currency = value;
     _update();
   }
 
+  void _normalizeCurrency() {
+    if (_currency != null &&
+        !data.accounts.values.any((account) => account.code == _currency)) {
+      _currency = null;
+    }
+  }
+
+  void _onSessionChanged() {
+    final generation = session!.restoreGeneration;
+    if (_restoreGeneration != generation) {
+      _restoreGeneration = generation;
+      _resetDataFilters();
+    }
+    _update();
+  }
+
+  void _onRepositoryChanged() {
+    final generation = _repository.restoreGeneration;
+    if (_restoreGeneration != generation) {
+      _restoreGeneration = generation;
+      _resetDataFilters();
+    }
+    _update();
+  }
+
+  void _resetDataFilters() => _normalizeCurrency();
+
   void _update() {
+    _normalizeCurrency();
     _summary = null;
     notifyListeners();
   }
 
   @override
   void dispose() {
-    _repository.removeListener(_update);
-    super.dispose();
-  }
-}
-
-class AccountSummary {
-  AccountSummary._(
-    this.code,
-    this.assets,
-    this.liabilities,
-    this.positions,
-    this.groups,
-    this.missing,
-    this.dates,
-    this.groupNet,
-    this.incomplete,
-  );
-  final String code;
-  final int assets, liabilities;
-  final Map<String, Position> positions;
-  final Map<String, List<String>> groups;
-  final Set<String> missing, dates, incomplete;
-  final Map<String, int> groupNet;
-
-  factory AccountSummary(Journal data, String? currency) {
-    final code = currency ?? data.base;
-    final positions = data.positions();
-    final groups = <String, List<String>>{};
-    final missing = <String>{};
-    final dates = <String>{};
-    var assets = 0, liabilities = 0;
-    final groupNet = <String, int>{};
-    final incomplete = <String>{};
-    for (final MapEntry(key: id, value: account) in data.accounts.entries) {
-      if (currency != null && account.code != currency) continue;
-      (groups[account.group] ??= []).add(id);
-      var balance = positions[id]!.value;
-      if (account.code != code && balance != 0) {
-        final quote = data.quote(account.code);
-        if (quote == null) {
-          missing.add(account.code);
-          incomplete.add(account.group);
-          continue;
-        }
-        dates.add('${account.code} ${quote.day}');
-        balance = quote.convert(balance);
-      }
-      groupNet[account.group] = (groupNet[account.group] ?? 0) + balance;
-      if (account.type.isLiability) {
-        liabilities -= balance;
-      } else {
-        assets += balance;
-      }
+    if (session == null) {
+      _repository.removeListener(_onRepositoryChanged);
+    } else {
+      session!.removeListener(_onSessionChanged);
     }
-    return AccountSummary._(
-      code,
-      assets,
-      liabilities,
-      Map.unmodifiable(positions),
-      Map.unmodifiable(
-        groups.map(
-          (group, ids) => MapEntry(group, List<String>.unmodifiable(ids)),
-        ),
-      ),
-      Set.unmodifiable(missing),
-      Set.unmodifiable(dates),
-      Map.unmodifiable(groupNet),
-      Set.unmodifiable(incomplete),
-    );
+    super.dispose();
   }
 }
 

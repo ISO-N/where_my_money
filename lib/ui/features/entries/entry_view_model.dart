@@ -1,5 +1,3 @@
-import 'package:flutter/foundation.dart' show ChangeNotifier;
-
 import '../../../data/repositories/money_repository.dart';
 import '../../../domain/amount_calculation.dart';
 import '../../../domain/entry_template.dart';
@@ -7,6 +5,7 @@ import '../../../domain/journal.dart';
 import '../../../domain/presets.dart';
 import '../../../domain/rates.dart';
 import '../../../domain/receipt.dart';
+import '../../core/draft_lifecycle.dart';
 
 class PaymentDraft {
   const PaymentDraft(
@@ -22,7 +21,7 @@ class PaymentDraft {
   int? amount(String code) => parseAmount(settled, code);
 }
 
-class EntryViewModel extends ChangeNotifier {
+class EntryViewModel extends DraftLifecycle {
   EntryViewModel(
     this._repository, {
     this.original,
@@ -36,6 +35,7 @@ class EntryViewModel extends ChangeNotifier {
        assert(original == null || template == null && !editingTemplate) {
     final old = original ?? templateSource;
     final preset = template;
+    _templateName = preset?.name ?? templateSource?.label ?? '';
     _book =
         old?.items.first.ledger ??
         preset?.book ??
@@ -60,8 +60,8 @@ class EntryViewModel extends ChangeNotifier {
         _snapshots[data.base] ??
         (original == null ? data.quote(code, on: local) : null);
     if (preset != null) {
-      title = preset.title;
-      note = preset.note;
+      _title = preset.title;
+      _note = preset.note;
       _useCurrentBook = editingTemplate && preset.book == null;
       _useDefaultPayment = editingTemplate && preset.payments.isEmpty;
       _afterEquals = preset.total != null;
@@ -82,15 +82,17 @@ class EntryViewModel extends ChangeNotifier {
           ),
         );
       }
+      beginDraft();
       return;
     }
     if (old == null) {
       _payments.add(PaymentDraft(first));
       if (initialType != type) changeType(initialType);
+      beginDraft();
       return;
     }
-    title = old.title;
-    note = old.note;
+    _title = old.title;
+    _note = old.note;
     _photos = original?.photos ?? const [];
     final item = old.items.first;
     if (!transfer &&
@@ -115,6 +117,7 @@ class EntryViewModel extends ChangeNotifier {
         ),
       );
     }
+    beginDraft();
   }
 
   final MoneyRepository _repository;
@@ -140,13 +143,12 @@ class EntryViewModel extends ChangeNotifier {
   List<Category>? _frequent;
   late Map<String, Quote> _snapshots;
   Quote? _rate;
-  String title = '', note = '';
+  late String _templateName;
+  String _title = '', _note = '';
   List<String> _photos = const [];
   final _items = <Item>[];
   final _payments = <PaymentDraft>[];
   int? _confirmed;
-  bool _busy = false;
-  bool _disposed = false;
 
   String get code => _code;
   String get amount => _amount;
@@ -161,21 +163,111 @@ class EntryViewModel extends ChangeNotifier {
   Category get _suggestedCategory => frequent.firstOrNull ?? options.first;
   CategoryType get type => _type;
   Quote? get rate => _rate;
-  bool get busy => _busy;
   bool get transfer => type == CategoryType.transfer;
   bool get income => type == CategoryType.income;
   List<String> get photos => _photos;
   List<Item> get items => List.unmodifiable(_items);
   List<PaymentDraft> get payments => List.unmodifiable(_payments);
+
+  String get templateName => _templateName;
+  set templateName(String value) => setTemplateName(value);
+
+  String get title => _title;
+  set title(String value) => setTitle(value);
+
+  String get note => _note;
+  set note(String value) => setNote(value);
+
+  void setTemplateName(String value) {
+    if (_templateName == value) return;
+    _templateName = value;
+    draftChanged();
+  }
+
+  void setTitle(String value) {
+    if (_title == value) return;
+    _title = value;
+    draftChanged();
+  }
+
+  void setNote(String value) {
+    if (_note == value) return;
+    _note = value;
+    draftChanged();
+  }
+
   int get remaining =>
       (total ?? 0) -
       _payments.fold<int>(0, (sum, r) => sum + (r.amount(code) ?? 0));
   ReceiptTotals? get totals => _items.isEmpty
       ? null
       : ReceiptTotals(_items, total, confirmedSubtotal: _confirmed ?? -1);
+
+  static List<Object?>? _quoteState(Quote? quote) => quote == null
+      ? null
+      : [
+          quote.from,
+          quote.to,
+          quote.day,
+          quote.rate,
+          quote.manual,
+          quote.providerId,
+          quote.numerator,
+          quote.denominator,
+          quote.fetched,
+        ];
+
+  static List<Object?> _itemState(Item item) => [
+    item.id,
+    item.originalItemId,
+    item.returnedQuantity,
+    item.name,
+    item.price,
+    item.quantity,
+    item.ledger.id,
+    item.category.id,
+    item.fixedDiscount,
+  ];
+
+  static List<Object?> _paymentState(PaymentDraft payment) => [
+    payment.id,
+    payment.account,
+    payment.settled,
+    payment.actual,
+  ];
+
+  @override
+  Object? draftState() {
+    final fxKeys = _snapshots.keys.toList()..sort();
+    return [
+      _title,
+      _note,
+      _templateName,
+      _photos,
+      _code,
+      _amount,
+      _expression,
+      _time.microsecondsSinceEpoch,
+      _offset,
+      _book.id,
+      _category.id,
+      _type.name,
+      useCurrentBook,
+      useDefaultPayment,
+      _followBook,
+      _items.isEmpty ? null : _confirmed,
+      _quoteState(_rate),
+      [
+        for (final key in fxKeys) [key, _quoteState(_snapshots[key])],
+      ],
+      [for (final item in _items) _itemState(item)],
+      [for (final payment in _payments) _paymentState(payment)],
+    ];
+  }
+
   bool get canSave =>
       !editingTemplate &&
-      !_busy &&
+      !busy &&
       !missingItems &&
       (totals?.valid ?? true) &&
       _movements() != null;
@@ -221,7 +313,7 @@ class EntryViewModel extends ChangeNotifier {
     _calculationError = null;
     _amount = text;
     _confirmed = sumOf(_items);
-    notifyListeners();
+    draftChanged();
   }
 
   void appendAmount(String key) {
@@ -241,7 +333,7 @@ class EntryViewModel extends ChangeNotifier {
     _afterEquals = false;
     _expression = input;
     _calculate();
-    notifyListeners();
+    draftChanged();
   }
 
   void _calculate() {
@@ -260,7 +352,7 @@ class EntryViewModel extends ChangeNotifier {
     if (expression == null || total == null) return;
     _expression = null;
     _afterEquals = true;
-    notifyListeners();
+    draftChanged();
   }
 
   void setBook(Ledger book) {
@@ -272,26 +364,26 @@ class EntryViewModel extends ChangeNotifier {
       _category = _suggestedCategory;
     }
     _applyBookAccount();
-    notifyListeners();
+    draftChanged();
   }
 
   void followCurrentBook() {
     _useCurrentBook = true;
     _frequent = null;
     if (!data.books.every(category.visibleIn)) _category = _suggestedCategory;
-    notifyListeners();
+    draftChanged();
   }
 
   void followDefaultPayment() {
-    _useDefaultPayment = true;
+    _useDefaultPayment = editingTemplate && !transfer;
     _payments[0] = PaymentDraft(data.defaultPaymentAccount(book));
-    notifyListeners();
+    draftChanged();
   }
 
   void setCategory(Category value) {
     _category = value;
     _pickedCategory = true;
-    notifyListeners();
+    draftChanged();
   }
 
   bool get canSetDefaultAccount =>
@@ -311,7 +403,7 @@ class EntryViewModel extends ChangeNotifier {
 
   Future<void> setDefaultAccount(String? account) async {
     if (!canSetDefaultAccount) return;
-    await _write(() async {
+    await _write(completesDraft: false, () async {
       await _repository.setDefaultAccount(book, account);
       _followBook = true;
       _applyBookAccount();
@@ -320,20 +412,20 @@ class EntryViewModel extends ChangeNotifier {
 
   void setPhotos(List<String> photos) {
     _photos = List.unmodifiable(photos);
-    notifyListeners();
+    draftChanged();
   }
 
-  void changeTime(DateTime value) {
+  void changeTime(DateTime value, {int? offset}) {
     final changed = dayKey(local) != dayKey(value);
     _time = value;
-    _offset = value.timeZoneOffset.inMinutes;
+    _offset = offset ?? value.timeZoneOffset.inMinutes;
     if (changed && original == null) _rate = data.quote(code, on: local);
-    notifyListeners();
+    draftChanged();
   }
 
   void setRate(Quote quote) {
     _rate = quote;
-    notifyListeners();
+    draftChanged();
   }
 
   void _resetCurrency(String next) {
@@ -351,7 +443,7 @@ class EntryViewModel extends ChangeNotifier {
     if (transfer || _items.isNotEmpty || next == code) return;
     _followBook = false;
     _resetCurrency(next);
-    notifyListeners();
+    draftChanged();
   }
 
   void changeType(CategoryType next) {
@@ -375,7 +467,7 @@ class EntryViewModel extends ChangeNotifier {
       _payments.removeLast();
     }
     _applyBookAccount();
-    notifyListeners();
+    draftChanged();
   }
 
   void setItem(Item item, {int? index}) {
@@ -386,7 +478,7 @@ class EntryViewModel extends ChangeNotifier {
       _items[index] = item;
     }
     if (total == sumOf(_items)) _confirmed = total;
-    notifyListeners();
+    draftChanged();
   }
 
   void removeItem(int index) {
@@ -394,7 +486,7 @@ class EntryViewModel extends ChangeNotifier {
     if (_items.isEmpty && (original != null || !options.contains(_category))) {
       _category = options.first;
     }
-    notifyListeners();
+    draftChanged();
   }
 
   void confirmDiscount([List<Item>? adjusted]) {
@@ -404,7 +496,7 @@ class EntryViewModel extends ChangeNotifier {
         ..addAll(adjusted);
     }
     _confirmed = sumOf(_items);
-    notifyListeners();
+    draftChanged();
   }
 
   void selectPayment(int index, String id, {bool useAccountCurrency = false}) {
@@ -433,7 +525,7 @@ class EntryViewModel extends ChangeNotifier {
     if (transfer || useAccountCurrency) {
       _resetCurrency(data.accounts[_payments.first.account]!.code);
     }
-    notifyListeners();
+    draftChanged();
   }
 
   void swapTransferAccounts() {
@@ -441,7 +533,7 @@ class EntryViewModel extends ChangeNotifier {
     _followBook = false;
     _payments.insert(0, _payments.removeLast());
     _resetCurrency(data.accounts[_payments.first.account]!.code);
-    notifyListeners();
+    draftChanged();
   }
 
   void updatePayment(int index, {String? settled, String? actual}) {
@@ -452,14 +544,14 @@ class EntryViewModel extends ChangeNotifier {
       settled: settled ?? row.settled,
       actual: actual ?? row.actual,
     );
-    notifyListeners();
+    draftChanged();
   }
 
   void removePayment(int index) {
     if (transfer || _payments.length == 1) return;
     if (index == 0) _followBook = false;
     _payments.removeAt(index);
-    notifyListeners();
+    draftChanged();
   }
 
   List<Movement>? _movements() {
@@ -540,8 +632,10 @@ class EntryViewModel extends ChangeNotifier {
     );
   }
 
-  Future<void> saveTemplate(String name) =>
-      _write(() => _repository.saveTemplate(_templateDraft(name)));
+  Future<void> saveTemplate(String name) {
+    setTemplateName(name);
+    return _write(() => _repository.saveTemplate(_templateDraft(name)));
+  }
 
   Future<void> deleteTemplate() =>
       _write(() => _repository.deleteTemplate(template!));
@@ -582,21 +676,8 @@ class EntryViewModel extends ChangeNotifier {
 
   Future<void> delete() => _write(() => _repository.delete(original!));
 
-  Future<void> _write(Future<void> Function() action) async {
-    if (_busy) throw const FormatException('正在保存');
-    _busy = true;
-    notifyListeners();
-    try {
-      await action();
-    } finally {
-      _busy = false;
-      if (!_disposed) notifyListeners();
-    }
-  }
-
-  @override
-  void dispose() {
-    _disposed = true;
-    super.dispose();
-  }
+  Future<void> _write(
+    Future<void> Function() action, {
+    bool completesDraft = true,
+  }) => submit(action, completesDraft: completesDraft);
 }

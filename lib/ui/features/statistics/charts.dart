@@ -324,7 +324,7 @@ class TrendBars extends StatelessWidget {
     bool perGroup,
     Map<String, Color> colors,
   ) {
-    final active = chart.groups.isNotEmpty || period.incomplete;
+    final active = chart.groups.isNotEmpty || chart.incomplete;
     return InkWell(
       borderRadius: BorderRadius.circular(10),
       onTap: active ? () => open(period) : null,
@@ -339,7 +339,7 @@ class TrendBars extends StatelessWidget {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Text(period.label, style: strong),
-                  if (period.incomplete) const Text(' · 待折算', style: small),
+                  if (chart.incomplete) const Text(' · 待折算', style: small),
                 ],
               ),
               for (final group in model.sorted(chart.groups.values))
@@ -356,7 +356,7 @@ class TrendBars extends StatelessWidget {
                 chart.total,
                 minimum,
                 maximum,
-                detail: period.incomplete ? '待折算' : null,
+                detail: chart.incomplete ? '待折算' : null,
                 segments: [
                   for (final id in colors.keys)
                     if ((chart.groups[id]?.amount ?? 0) > 0)

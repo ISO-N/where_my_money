@@ -7,10 +7,14 @@ Flutter 客户端面向 Android 首发。每台设备保存完整的个人数据
 启动入口 [main.dart](../lib/main.dart) 打开本地数据库，成功后把同一个 [MoneyRepository](../lib/data/repositories/money_repository.dart) 传给各功能。汇率刷新在后台进行，首屏和保存都只等待本地操作。
 
 - [domain](../lib/domain/) 保存账户、交易、小票、估值与汇率的 Dart 模型和计算规则。交易明细决定各账本的收支，账户流水决定余额。
-- [data/local](../lib/data/local/) 负责 SQLite 建表、事务、附件和数据还原。[data/services](../lib/data/services/) 封装外部服务。[data/repositories](../lib/data/repositories/) 协调读写，按提交顺序发布账本快照。
+- [data/local](../lib/data/local/) 负责 SQLite 建表、事务、附件和数据还原。[data/services](../lib/data/services/) 封装外部服务。[data/repositories](../lib/data/repositories/) 协调读写，按提交顺序发布账本快照。普通写入、启动与恢复共用 `readJournal` 的存储校验，核对全部交易的账户收付、明细分摊、退款、模板及估值；回读发现不一致时拒绝发布，事务内失败则整笔回滚。
 - [ui/features](../lib/ui/features/) 按首页、账户、分类、记账和汇率组织。ViewModel 处理草稿、筛选和保存，页面负责展示与导航。[ui/core](../lib/ui/core/) 复用主题、图标和选择器。
 
 Android 上运行 `flutter run` 启动 WMM Debug（`wmm.kariscode.top.debug`），运行 `flutter run --release` 启动 Where My Money（`wmm.kariscode.top`）。两者可以同时安装，各自保存账本和附件。调试版的「明细 → 模拟数据 → 生成」会补齐最近 6 个月的示例交易，保留手动录入、编辑和删除的结果。
+
+交易、模板和退款草稿共用 `DraftLifecycle` 的原始状态比较、提交互斥和成功基线；无效或尚未解析的输入也属于草稿状态。`DraftPopScope` 统一处理系统返回、继续编辑和确认放弃。完整编辑收起到兼容的快捷记账时保留同一草稿，保存失败保留输入供重试。
+
+恢复后的视图失效由共享的视图会话记录 `restoreGeneration`，首页和账户在恢复后重新核对账户、分组、分类及币种筛选；普通仓库通知保留仍有效的浏览选择。
 
 本机运行 `flutter analyze` 和 `flutter test`。在 ARM64 Android 真机上运行[集成测试](../integration_test/app_test.dart)时，先构建独立测试包（`wmm.kariscode.top.integration`），再让驱动从 APK 读取实际包名。将 `DEVICE_ID` 换成 `flutter devices` 中的设备标识。测试使用临时数据库和模拟失败的汇率服务。
 
@@ -18,6 +22,8 @@ Android 上运行 `flutter run` 启动 WMM Debug（`wmm.kariscode.top.debug`）�
 flutter build apk --debug --target-platform android-arm64 --target=integration_test/app_test.dart
 flutter drive -d DEVICE_ID --driver=test_driver/integration_test.dart --target=integration_test/app_test.dart --use-application-binary=build/app/outputs/flutter-apk/app-debug.apk
 ```
+
+将两个命令的目标同时替换为 `integration_test/architecture_regression_test.dart`，可运行账务、备份恢复和软件更新的整套离线回归。真实汇率和 GitHub 请求由各自显式的构建开关启用。
 
 ## 本地模型提案
 
@@ -60,7 +66,16 @@ erDiagram
 - 支出的账户收付全为流出，收入的账户收付全为流入。账户收付款折合合计、明细实际金额合计分别等于整单金额。收入明细以加项为正、扣项为负。普通收支默认生成一条账户收付和一条明细。多账户场景见[验收用例](domain-rules.md#多账户收付验收场景)。
 - 转账恰有两条方向相反的账户流水、两个不同账户和一条明细。整单与两端对应的交易币种金额均使用转出金额，转入端另存目标账户原币实际到账。两端是同币种时实际金额相等。转账进入资金流水统计，日常收支由收入及支出汇总。
 - 余额从期初及账户流水推导。按账本与分类统计时，先核算整单的优惠与折算，再筛选明细，最后按交易标识去重计笔数。账户筛选用交易是否涉及该账户匹配，避免多条账户流水与多条明细相乘。关联附件和标签时也按交易标识判断是否匹配。
+- `Report` 一次确定交易集合、报表本位币、账本与账户筛选，并保存折算后的逐交易贡献；`ChartData.transactions` 直接读取该报表，包括同一范围内的转账，不再接收另一份交易集合或账户筛选。
 - 账单导入优先使用实际账户与渠道流水号匹配，金额和发生时间可用于提示疑似重复。同一张小票关联多个账户时，每条账户流水可分别匹配。
+
+### 商品退款
+
+SQLite v4 为 `transactions` 增加 `refund_of`，为 `line_item` 增加 `original_item` 与 `returned_quantity`，保留 v1 / v2 / v3 的升级路径。外键约束原小票及原商品关联，同一退款内同一原商品只能出现一次。金额仍以正整数保存，退款通过关联信息区分；账户流水为实际流入，报表读取退款行时转换为负支出。
+
+`RefundSummary` 从关联记录推导已退数量、金额和净支出，`RefundViewModel` 管理数量、实际退款、到账账户及时间的草稿。`MoneyRepository` 校验后串行提交，数据库在事务中复查累计数量并回读验证。退款修改或删除会通过不可变 `Journal` 快照刷新各页面，不额外保存一份可漂移的累计余额。原小票有退款时保护其财务明细，备注和附件更新保留原商品行标识。
+
+详细金额与验收口径见[商品退款](domain-rules.md#商品退款验收场景)。
 
 ### 资产估值
 
@@ -68,7 +83,13 @@ erDiagram
 - 当前推算价值取最近估值金额加此后截至当前时刻的流水净额。恰在估值时刻发生的流水视为已经反映在估值中。累计增减值以期初价值加累计净转入为基准。估值曲线显示原币估值点。详细算例见[资产估值验收场景](domain-rules.md#资产估值验收场景)。
 - 估值记录和资金流水各自保存。补录、修改或删除流水时按生效时间重算推算值与增减值。资产汇总对估值账户取推算价值，对其他账户取流水余额，然后按币种汇总。
 
+账户汇总与余额图表共用 `domain/balance.dart` 的原币余额、估值选择、折算与缺报价语义。负债的方向由账户类型解释，保留溢缴款的符号；零余额不制造缺汇率提示。图表隐藏账户后，金额与缺报价提示都随可见集合更新。
+
 ### 历史汇率与当前汇率
+
+汇率扩展使用 SQLite v5，保留 v1–v4 升级路径，在报价与交易快照中保存数据源及准确分子、分母，在个人设置中保存来源、自动更新与缓存期限。公开报价请求、格式解析、缓存和页面状态分别放在 Service、纯解析函数、Repository 和 ViewModel 中。来源切换与清缓存通过请求代次阻止旧响应重新写回。完整的来源、缓存与精度规则见[汇率业务语义](exchange-rates.md)。
+
+汇率编排按来源、完整表或所需币种、强制与自动刷新区分请求意图；只有能满足当前意图的请求才共享结果。网络请求在本地写入队列外进行，会话报价在本地提交成功后发布。来源能力由 `RateProvider` 统一声明，Frankfurter 的整表与币对获取共用报价归一化。
 
 | 记录 | 字段与约束 |
 | --- | --- |
@@ -103,6 +124,20 @@ node tool/import_presets.mjs
 ```
 
 正式版首次建账时，分类预设按「交易类型、一级预设键、二级预设键」区分。多个类型都有「其他杂项」，同一个图标也可能跨分类复用。导入个人数据后使用独立记录标识，保留用户改名、排序、隐藏和删除的结果。同步已有个人数据时复用原有分类。
+
+## 应用更新
+
+软件更新以独立 AppUpdateRepository 和 Android 平台桥管理版本缓存及系统下载任务，不进入 MoneyRepository 的账本快照。页面只在用户主动检查时请求 GitHub；启动和记账操作不等待更新网络。版本比较、split APK 构建号以及安装验证规则见[软件更新](app-updates.md)。
+
+正式包身份、ABI 偏移和资源命名来自 `tool/update_contract.json`，运行 `dart run tool/generate_update_contract.dart` 生成 Dart 与 Kotlin 常量，发布工具也读取同一规则；CI 通过 `--check` 检查生成文件漂移。发布前还用独立配置的证书指纹校验每个 APK 的签名。Dart 对下载任务使用明确状态，Android 在后台验证前后复查任务与生命周期，阻止过期结果覆盖已取消或被替换的任务。
+
+## 个人数据备份与恢复
+
+备份包含全部账目、关联退款、模板、业务设置和照片，导出时可选择密码保护。当前个人数据与历史副本的导出都由 `MoneyRepository.exportBackup` 管理归档及临时目录，系统文件选择 adapter 只在保存期间借用已完成文件；保存成功、取消或失败后都释放临时归档。导出历史副本保留副本当时的内容和时间，不重新捕获当前账目。
+
+备份任务在入口受理并登记；关闭仓库后拒绝新任务，同时等待已受理任务完成，包括仍在创建临时目录或等待文件保存的导出。内部排队沿用这次受理结果，避免关闭过程中再次拒绝已经开始的工作。
+
+完整替换可以恢复独立个人数据；合并恢复要求相同个人数据标识，并把原小票和关联退款作为小票组共同选择。预览在暂存数据库验证全部内容、照片和关联约束，再展示冲突与余额变化。正式恢复先检查本地指纹，保留恢复前副本，然后成对替换数据库和照片。持久恢复标记保证进程中断后保留旧的一对或新的一对。
 
 ## 保存和同步
 

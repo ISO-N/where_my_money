@@ -1,37 +1,84 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/foundation.dart' show ChangeNotifier, kDebugMode;
 import 'package:sqflite/sqflite.dart' show DatabaseFactory;
 import 'package:uuid/uuid.dart';
 
 import '../../domain/account.dart';
+import '../../domain/backup.dart';
 import '../../domain/entry_template.dart';
 import '../../domain/journal.dart';
 import '../../domain/presets.dart';
 import '../../domain/rates.dart';
 import '../../domain/receipt.dart';
+import '../../domain/refund.dart';
 import '../debug/sample_data.dart';
+import '../local/backup_merge.dart';
+import '../local/backup_snapshot.dart';
+import '../local/backup_store.dart';
 import '../local/money_database.dart';
+import '../services/backup_archive.dart';
 import '../services/exchange_rate_service.dart';
+import 'rate_orchestration.dart';
+
+part 'money_repository_backup.dart';
 
 String newId() => const Uuid().v4();
 
 class MoneyRepository extends ChangeNotifier {
-  MoneyRepository._(this._local, this._exchangeRates, this._data);
+  MoneyRepository._(
+    this._local,
+    this._exchangeRates,
+    this._tableRates,
+    this._data,
+  );
   final MoneyDatabase _local;
   final ExchangeRateService _exchangeRates;
+  final ExchangeRateTableService _tableRates;
   Journal _data;
   Journal get data => _data;
   bool _closed = false;
-  bool _refreshing = false;
+  Future<RateRefreshResult>? _rateRefresh;
+  var _rateRefreshEpoch = -1;
+  var _rateRefreshIntent = const RateRefreshIntent(force: false, full: false);
+  Future<RateRefreshResult>? _queuedRefresh;
+  Completer<RateRefreshResult>? _queuedRefreshWaiter;
+  var _queuedRefreshEpoch = -1;
+  var _queuedRefreshIntent = const RateRefreshIntent(force: false, full: false);
+  var _rateEpoch = 0;
+  List<Quote> _sessionQuotes = [];
   Future<void> _pending = Future.value();
+  late final _backupStore = BackupStore(Directory('${_local.path}.backups'));
+  final _backupJobs = <Future<void>>{};
+  Future<void>? _automaticBackup;
+  bool _backupForeground = false;
+  DateTime Function() _backupClock = DateTime.now;
+  int _restoreGeneration = 0;
+  void _publishRestore(Journal snapshot) {
+    _data = snapshot;
+    _restoreGeneration++;
+    if (!_closed) notifyListeners();
+  }
 
   static Future<MoneyRepository> open({
     DatabaseFactory? factory,
     String? path,
     ExchangeRateService exchangeRates = const ExchangeRateService(),
+    ExchangeRateTableService tableRates = const ExchangeRateTableService(),
+    DateTime Function()? backupClock,
   }) async {
     final local = await MoneyDatabase.open(factory: factory, path: path);
     try {
-      return MoneyRepository._(local, exchangeRates, await local.load());
+      final repository = MoneyRepository._(
+        local,
+        exchangeRates,
+        tableRates,
+        await local.load(),
+      );
+      await repository._backupStore.cleanTemporaryFiles();
+      repository._backupClock = backupClock ?? DateTime.now;
+      return repository;
     } catch (_) {
       await local.close();
       rethrow;
@@ -41,7 +88,10 @@ class MoneyRepository extends ChangeNotifier {
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
+    _invalidateRateWork();
+    await Future.wait(_backupJobs.toList());
     await _pending;
+    await _backupStore.close();
     await _local.close();
     dispose();
   }
@@ -49,13 +99,26 @@ class MoneyRepository extends ChangeNotifier {
   // Serialize publication too: an older save may still be cleaning up attachments.
   Future<void> _commit(Future<Journal> Function() write) {
     if (_closed) throw StateError('账本已关闭');
-    final result = _pending.then((_) async {
-      _data = await write();
-      if (!_closed) notifyListeners();
+    return _serialize(() async {
+      final snapshot = await write();
+      _publish(snapshot);
     });
+  }
+
+  Future<T> _serialize<T>(Future<T> Function() work) {
+    if (_closed) throw StateError('账本已关闭');
+    final result = _pending.then((_) => work());
     // The original future carries the error to the caller. Keep the queue usable.
-    _pending = result.catchError((Object _) {});
+    _pending = result.then<void>((_) {}, onError: (Object _) {});
     return result;
+  }
+
+  void _publish(Journal snapshot) {
+    _data = _sessionQuotes.isEmpty
+        ? snapshot
+        : snapshot.withSessionQuotes(_sessionQuotes);
+    if (!_closed) notifyListeners();
+    _scheduleBackupCheck();
   }
 
   Future<String> addAccount(Account account) async {
@@ -84,13 +147,15 @@ class MoneyRepository extends ChangeNotifier {
     return _local.setDefaultAccount(book, account);
   });
 
-  Future<void> changeBase(String code) => _commit(() {
+  Future<void> changeBase(String code) => _serialize(() async {
     if (!currencies.containsKey(code)) throw const FormatException('币种无效');
-    return _local.changeBase(code);
+    final snapshot = await _local.changeBase(code);
+    _invalidateRateWork();
+    _publish(snapshot);
   });
 
   Future<void> save(Entry entry, {EntryTemplate? template}) => _commit(() {
-    entry.validate(data.accounts);
+    data.validateEntrySave(entry);
     template?.validate(data.accounts, data.books);
     return _local.save(entry, template: template);
   });
@@ -123,6 +188,7 @@ class MoneyRepository extends ChangeNotifier {
     if (current == null || current.version != entry.version) {
       throw const FormatException('这条记录已更改，请重新打开后再试');
     }
+    data.validateEntryDelete(current);
     return _local.delete(current);
   });
 
@@ -140,49 +206,428 @@ class MoneyRepository extends ChangeNotifier {
 
   Future<void> saveQuotes(List<Quote> quotes) {
     final snapshot = List<Quote>.unmodifiable(quotes);
-    return _commit(() {
-      final today = dayKey(DateTime.now());
-      if (snapshot.any((q) => !q.valid || q.day.compareTo(today) > 0)) {
-        throw const FormatException('汇率或日期无效');
-      }
-      return _local.saveQuotes(snapshot);
+    return _serialize(() async {
+      _validateQuotes(snapshot);
+      final policy = RateCachePolicy(data.rateSettings);
+      final persistent = policy.persistent(snapshot);
+      final result = await _local.saveQuotes(persistent);
+      final session = policy.sessionQuotes(snapshot);
+      if (session.isNotEmpty) _addSession(session);
+      _publish(result);
     });
   }
 
+  void _validateQuotes(List<Quote> quotes) {
+    final today = dayKey(DateTime.now());
+    if (quotes.any(
+      (q) =>
+          !q.valid ||
+          q.day.compareTo(today) > 0 ||
+          RateProvider.byId(q.provider) == null ||
+          q.manual != (q.provider == RateProvider.custom.id),
+    )) {
+      throw const FormatException('汇率、来源或日期无效');
+    }
+  }
+
+  void _addSession(Iterable<Quote> quotes) {
+    final values = {
+      for (final q in _sessionQuotes) (q.from, q.to, q.day, q.provider): q,
+    };
+    for (final q in quotes) {
+      values[(q.from, q.to, q.day, q.provider)] = q;
+    }
+    _sessionQuotes = values.values.toList();
+  }
+
+  Future<void> setRateSettings(RateSettings settings) => _serialize(() async {
+    if (!settings.valid) throw const FormatException('缓存设置无效');
+    final session = _sessionQuotes;
+    final online = data.quotes.where((q) => !q.manual).toList();
+    final result = await _local.setRateSettings(
+      settings,
+      session: RateCachePolicy(settings).sessionOnly ? const [] : session,
+    );
+    _invalidateRateWork();
+    final willBeSessionOnly = settings.sessionOnly;
+    _sessionQuotes = willBeSessionOnly
+        ? {...online, ...session}.toList()
+        : const [];
+    _publish(result);
+  });
+
+  Future<void> clearRateCache() => _serialize(() async {
+    final result = await _local.clearRateCache();
+    _invalidateRateWork();
+    _sessionQuotes = [];
+    _publish(result);
+  });
+
+  void _invalidateRateWork() {
+    _rateEpoch++;
+    _rateRefresh = null;
+    _rateRefreshEpoch = -1;
+    _rateRefreshIntent = const RateRefreshIntent(force: false, full: false);
+    final waiter = _queuedRefreshWaiter;
+    _queuedRefresh = null;
+    _queuedRefreshWaiter = null;
+    _queuedRefreshEpoch = -1;
+    _queuedRefreshIntent = const RateRefreshIntent(force: false, full: false);
+    if (waiter != null && !waiter.isCompleted) {
+      waiter.complete(const RateRefreshResult(RateRefreshStatus.superseded, 0));
+    }
+  }
+
+  Future<void> deleteQuote(Quote quote) =>
+      _commit(() => _local.deleteQuote(quote));
+
+  Future<void> deleteCustomCurrency(String code) =>
+      _commit(() => _local.deleteCustomCurrency(code));
+
+  Future<void> saveCustomRate(
+    String currency,
+    String baseAmount,
+    String targetAmount, {
+    required String expectedBase,
+  }) => _commit(() {
+    if (data.base != expectedBase) {
+      throw const FormatException('本位币已更改，请重新打开编辑');
+    }
+    if (!currencies.containsKey(currency)) throw const FormatException('币种无效');
+    for (final text in [baseAmount, targetAmount]) {
+      if (!RegExp(r'^\d{1,9}(?:\.\d{1,4})?$').hasMatch(text) ||
+          BigInt.parse(text.replaceAll('.', '')) <= BigInt.zero) {
+        throw const FormatException('金额须为正数，最多 9 位整数和 4 位小数');
+      }
+    }
+    final ratio =
+        RateRatio.decimal(targetAmount) / RateRatio.decimal(baseAmount);
+    final today = dayKey(DateTime.now());
+    final List<Quote> quotes;
+    if (currency == data.base) {
+      final manual = data.quotes.where((q) => q.manual).toList();
+      final codes = {
+        for (final q in manual) ...[q.from, q.to],
+      }..remove(data.base);
+      quotes = [
+        for (final code in codes)
+          if (findQuote(manual, data.base, code, today) case final previous?)
+            Quote.ratio(data.base, code, today, previous.ratio / ratio),
+      ];
+    } else {
+      quotes = [Quote.ratio(data.base, currency, today, ratio)];
+    }
+    _validateQuotes(quotes);
+    return _local.saveQuotes(quotes);
+  });
+
   Future<Quote> fetchHistoricalQuote(String from, String to, String day) async {
-    final quote = await _exchangeRates.fetch(from, to, day: day);
-    if (!_closed) await saveQuotes([quote]);
-    return quote;
+    if (_closed) throw StateError('账本已关闭');
+    final provider = data.rateSettings.provider;
+    final epoch = _rateEpoch;
+    final Quote? result;
+    if (provider == RateProvider.custom) {
+      result = findQuote(data.activeQuotes(), from, to, day);
+    } else if (provider.supportsHistorical) {
+      result = await _exchangeRates.fetch(from, to, day: day);
+    } else {
+      final table = await _tableRates.fetch(provider);
+      result = findQuote(table.quotes, from, to, day);
+    }
+    if (result == null ||
+        result.from != from ||
+        result.to != to ||
+        result.day.compareTo(day) > 0) {
+      throw const FormatException('该数据源没有所选日期的报价，可使用历史缓存或手工填写');
+    }
+    if (_closed || epoch != _rateEpoch) {
+      throw const FormatException('汇率设置已更改，请重新获取');
+    }
+    await _serialize(() async {
+      if (epoch != _rateEpoch) throw const FormatException('汇率设置已更改，请重新获取');
+      _validateQuotes([result!]);
+      final policy = RateCachePolicy(data.rateSettings);
+      final session = policy.sessionQuotes([result]);
+      final snapshot = await _local.saveQuotes(policy.persistent([result]));
+      if (session.isNotEmpty) _addSession(session);
+      _publish(snapshot);
+    });
+    return result;
   }
 
   Future<int> refresh({bool force = false}) async {
-    if (_refreshing || _closed) return 0;
-    _refreshing = true;
     try {
-      final base = data.base;
-      final codes = data.foreignCodes;
-      if (!force) {
-        final since = DateTime.now()
-            .subtract(const Duration(hours: 6))
-            .millisecondsSinceEpoch;
-        final earliestDay = dayKey(
-          DateTime.now().subtract(const Duration(days: 4)),
+      final result = await refreshRates(
+        force: force,
+        full: false,
+        automatic: !force,
+      );
+      return result.count;
+    } on Exception {
+      if (force) rethrow;
+      return 0;
+    }
+  }
+
+  Future<RateRefreshResult> refreshRates({
+    bool force = true,
+    bool full = true,
+    bool automatic = false,
+  }) {
+    if (_closed ||
+        !data.rateSettings.provider.online ||
+        automatic && !data.rateSettings.autoUpdate) {
+      return Future.value(const RateRefreshResult(RateRefreshStatus.cached, 0));
+    }
+    final intent = RateRefreshIntent(force: force, full: full);
+    final epoch = _rateEpoch;
+    _pruneStaleRateWork(epoch);
+    if (_rateRefresh case final running?) {
+      if (_rateRefreshIntent.dominates(intent)) return running;
+      return _queueRefresh(running, intent, epoch);
+    }
+    return _startRefresh(intent, epoch);
+  }
+
+  void _pruneStaleRateWork(int epoch) {
+    if (_rateRefresh != null && _rateRefreshEpoch != epoch) {
+      _rateRefresh = null;
+      _rateRefreshEpoch = -1;
+      _rateRefreshIntent = const RateRefreshIntent(force: false, full: false);
+    }
+    if (_queuedRefresh != null && _queuedRefreshEpoch != epoch) {
+      final waiter = _queuedRefreshWaiter;
+      _queuedRefresh = null;
+      _queuedRefreshWaiter = null;
+      _queuedRefreshEpoch = -1;
+      _queuedRefreshIntent = const RateRefreshIntent(force: false, full: false);
+      if (waiter != null && !waiter.isCompleted) {
+        waiter.complete(
+          const RateRefreshResult(RateRefreshStatus.superseded, 0),
         );
-        codes.removeAll(await _local.recentQuotes(base, since, earliestDay));
       }
-      final results = <Quote>[];
-      for (final code in codes) {
-        if (_closed) return 0;
-        try {
-          results.add(await _exchangeRates.fetch(code, base));
-        } on Exception {
-          // Other pairs and the local cache remain usable when a quote is unavailable.
+    }
+  }
+
+  Future<RateRefreshResult> _startRefresh(RateRefreshIntent intent, int epoch) {
+    final task = _refreshRates(
+      force: intent.force,
+      full: intent.full,
+      epoch: epoch,
+    );
+    _rateRefresh = task;
+    _rateRefreshEpoch = epoch;
+    _rateRefreshIntent = intent;
+    task.then(
+      (_) {
+        if (identical(_rateRefresh, task)) {
+          _rateRefresh = null;
+          _rateRefreshEpoch = -1;
+          _rateRefreshIntent = const RateRefreshIntent(
+            force: false,
+            full: false,
+          );
+        }
+      },
+      onError: (Object _, StackTrace _) {
+        if (identical(_rateRefresh, task)) {
+          _rateRefresh = null;
+          _rateRefreshEpoch = -1;
+          _rateRefreshIntent = const RateRefreshIntent(
+            force: false,
+            full: false,
+          );
+        }
+      },
+    );
+    return task;
+  }
+
+  Future<RateRefreshResult> _queueRefresh(
+    Future<RateRefreshResult> running,
+    RateRefreshIntent intent,
+    int epoch,
+  ) {
+    if (_queuedRefresh case final waiting?) {
+      _queuedRefreshIntent = _queuedRefreshIntent.merge(intent);
+      return waiting;
+    }
+    final waiter = Completer<RateRefreshResult>();
+    _queuedRefreshWaiter = waiter;
+    final waiting = waiter.future;
+    _queuedRefresh = waiting;
+    _queuedRefreshEpoch = epoch;
+    _queuedRefreshIntent = intent;
+    running.then(
+      (_) => _runQueuedRefresh(waiting, epoch),
+      onError: (Object _, StackTrace _) => _runQueuedRefresh(waiting, epoch),
+    );
+    return waiting;
+  }
+
+  void _runQueuedRefresh(Future<RateRefreshResult> waiting, int epoch) {
+    if (!identical(_queuedRefresh, waiting)) return;
+    _queuedRefresh = null;
+    final waiter = _queuedRefreshWaiter;
+    if (identical(waiter?.future, waiting)) _queuedRefreshWaiter = null;
+    _queuedRefreshEpoch = -1;
+    final intent = _queuedRefreshIntent;
+    _queuedRefreshIntent = const RateRefreshIntent(force: false, full: false);
+    if (_closed || epoch != _rateEpoch || !data.rateSettings.provider.online) {
+      if (waiter != null && !waiter.isCompleted) {
+        waiter.complete(
+          const RateRefreshResult(RateRefreshStatus.superseded, 0),
+        );
+      }
+      return;
+    }
+    refreshRates(force: intent.force, full: intent.full).then(
+      (result) {
+        if (!waiter!.isCompleted) waiter.complete(result);
+      },
+      onError: (Object error, StackTrace stack) {
+        if (!waiter!.isCompleted) waiter.completeError(error, stack);
+      },
+    );
+  }
+
+  Future<RateRefreshResult> _refreshRates({
+    required bool force,
+    required bool full,
+    required int epoch,
+  }) async {
+    final settings = data.rateSettings;
+    final provider = settings.provider;
+    final now = DateTime.now();
+    final base = data.base;
+    final codes = {
+      ...data.foreignCodes,
+      for (final q in data.quotes.where((q) => q.manual)) ...[q.from, q.to],
+    }..remove(base);
+    if (!full && codes.isEmpty) {
+      return const RateRefreshResult(RateRefreshStatus.cached, 0);
+    }
+    final check = data.rateChecks
+        .where((c) => c.provider == provider.id)
+        .firstOrNull;
+    final online = data.activeQuotes().where((q) => !q.manual).toList();
+    final covered = full
+        ? check?.complete == true && online.isNotEmpty
+        : codes.every(
+            (code) => findQuote(online, code, base, dayKey(now)) != null,
+          );
+    if (!force &&
+        check != null &&
+        covered &&
+        (check.day == dayKey(now) ||
+            dayKey(check.checked) == dayKey(now) &&
+                check.checked.hour == now.hour)) {
+      return const RateRefreshResult(RateRefreshStatus.cached, 0);
+    }
+    final results = <Quote>[];
+    var complete = false;
+    try {
+      if (!provider.supportsHistorical || full) {
+        final table = await _tableRates.fetch(provider);
+        results.addAll(table.quotes);
+        complete = true;
+      } else {
+        for (final code in codes) {
+          if (_closed || epoch != _rateEpoch) {
+            return const RateRefreshResult(RateRefreshStatus.superseded, 0);
+          }
+          try {
+            results.add(await _exchangeRates.fetch(code, base));
+          } on Exception {
+            /* Other pairs and the local cache remain usable. */
+          }
         }
       }
-      if (!_closed && results.isNotEmpty) await saveQuotes(results);
-      return results.length;
-    } finally {
-      _refreshing = false;
+      if (results.isEmpty) {
+        throw const FormatException('暂时无法获取报价，已保留本地缓存，可重试或手工填写');
+      }
+      _validateQuotes(results);
+      if (results.any((q) => q.provider != provider.id || q.manual)) {
+        throw const FormatException('数据源返回的报价来源不一致');
+      }
+    } catch (_) {
+      if (_closed || epoch != _rateEpoch) {
+        return const RateRefreshResult(RateRefreshStatus.superseded, 0);
+      }
+      if (!_closed && epoch == _rateEpoch) {
+        await _serialize(() async {
+          if (epoch != _rateEpoch) return;
+          final snapshot = await _local.saveQuotes(
+            [],
+            check: RateCheck(
+              provider.id,
+              now,
+              check?.day ?? '',
+              complete: check?.complete ?? false,
+            ),
+          );
+          if (epoch == _rateEpoch) _publish(snapshot);
+        });
+      }
+      if (_closed || epoch != _rateEpoch) {
+        return const RateRefreshResult(RateRefreshStatus.superseded, 0);
+      }
+      rethrow;
     }
+    if (_closed || epoch != _rateEpoch) {
+      return const RateRefreshResult(RateRefreshStatus.superseded, 0);
+    }
+    final updated = results.any(
+      (q) => !data.quotes.any(
+        (old) =>
+            old.from == q.from &&
+            old.to == q.to &&
+            old.provider == q.provider &&
+            old.day == q.day &&
+            old.ratio.numerator == q.ratio.numerator &&
+            old.ratio.denominator == q.ratio.denominator,
+      ),
+    );
+    final dated = [
+      for (final q in results)
+        Quote(
+          q.from,
+          q.to,
+          q.day,
+          q.rate,
+          manual: false,
+          providerId: q.provider,
+          numerator: q.numerator,
+          denominator: q.denominator,
+          fetched: now.millisecondsSinceEpoch,
+        ),
+    ];
+    final latest = results
+        .map((q) => q.day)
+        .reduce((a, b) => a.compareTo(b) > 0 ? a : b);
+    var superseded = false;
+    await _serialize(() async {
+      if (epoch != _rateEpoch) {
+        superseded = true;
+        return;
+      }
+      final policy = RateCachePolicy(settings);
+      final snapshot = await _local.saveQuotes(
+        policy.persistent(dated),
+        check: RateCheck(provider.id, now, latest, complete: complete),
+      );
+      final session = policy.sessionQuotes(dated);
+      if (session.isNotEmpty) _addSession(session);
+      _publish(snapshot);
+      if (epoch != _rateEpoch) superseded = true;
+    });
+    return RateRefreshResult(
+      superseded
+          ? RateRefreshStatus.superseded
+          : updated
+          ? RateRefreshStatus.updated
+          : RateRefreshStatus.unchanged,
+      superseded ? 0 : results.length,
+    );
   }
 }
