@@ -102,37 +102,7 @@ extension MoneyDatabaseBackups on MoneyDatabase {
         if ((await db.rawQuery('PRAGMA foreign_key_check')).isNotEmpty) {
           throw const FormatException('恢复数据的关联记录不完整');
         }
-        final journal = await readJournal(db, photos.path);
-        if (!currencies.containsKey(journal.base) ||
-            journal.accounts.values.any(
-              (a) =>
-                  a.name.trim().isEmpty ||
-                  !accountTypes.containsKey(a.typeId) ||
-                  !currencies.containsKey(a.code),
-            )) {
-          throw const FormatException('恢复数据的账户或币种无效');
-        }
-        final actuals = {
-          for (final row in snapshot.rows('line_item'))
-            row['id']: row['actual'],
-        };
-        for (final entry in journal.entries) {
-          journal.validateEntrySave(entry);
-          if (entry.items.any((i) => !journal.books.contains(i.ledger)) ||
-              entry.totals.lines.any((l) => actuals[l.item.id] != l.amount)) {
-            throw const FormatException('恢复数据的商品分摊金额不正确');
-          }
-        }
-        for (final template in journal.templates) {
-          template.validate(journal.accounts, journal.books);
-        }
-        for (final point in journal.valuations) {
-          if (journal.accounts[point.accountId]?.supportsValuation != true ||
-              point.value < 0) {
-            throw const FormatException('恢复数据的估值记录无效');
-          }
-        }
-        return journal;
+        return readJournal(db, photos.path);
       });
     } on DatabaseException {
       throw const FormatException('恢复数据存在重复记录或无效关联，请调整合并选择');

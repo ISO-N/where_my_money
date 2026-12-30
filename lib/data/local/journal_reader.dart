@@ -5,7 +5,7 @@ import '../../domain/journal.dart';
 import '../../domain/presets.dart';
 import '../../domain/rates.dart';
 import '../../domain/receipt.dart';
-import '../../domain/refund.dart';
+import 'journal_validation.dart';
 import 'template_store.dart';
 
 typedef RowData = Map<String, Object?>;
@@ -25,6 +25,18 @@ Quote _quote(RowData r) => Quote(
 );
 
 Future<Journal> readJournal(Transaction db, String photoDirectory) async {
+  try {
+    return await _readJournal(db, photoDirectory);
+  } on TypeError {
+    throw const FormatException('本地记录格式不正确，请从备份恢复后重试');
+  } on ArgumentError {
+    throw const FormatException('本地记录格式不正确，请从备份恢复后重试');
+  } on StateError {
+    throw const FormatException('本地关联记录不完整，请从备份恢复后重试');
+  }
+}
+
+Future<Journal> _readJournal(Transaction db, String photoDirectory) async {
   final profile = (await db.query('profile')).single;
   final accounts = <String, Account>{};
   for (final r in await db.query('accounts', orderBy: 'rowid')) {
@@ -81,7 +93,9 @@ Future<Journal> readJournal(Transaction db, String photoDirectory) async {
     );
   }
   final lines = <String, List<Item>>{};
+  final actuals = <String, int>{};
   for (final r in await db.query('line_item', orderBy: 'tx,position')) {
+    actuals[r['id'] as String] = r['actual'] as int;
     (lines[r['tx'] as String] ??= []).add(
       Item(
         r['name'] as String,
@@ -187,11 +201,6 @@ Future<Journal> readJournal(Transaction db, String photoDirectory) async {
       orderBy: 'day DESC, manual DESC',
     )).map(_quote).toList(),
   );
-  if (!journal.rateSettings.valid || journal.quotes.any((q) => !q.valid)) {
-    throw const FormatException('本地汇率或缓存设置无效');
-  }
-  for (final entry in entries.where((e) => e.isRefund)) {
-    journal.validateEntrySave(entry);
-  }
+  validateStoredJournal(journal, actuals);
   return journal;
 }

@@ -6,7 +6,6 @@ import 'package:uuid/uuid.dart';
 import '../../domain/account.dart';
 import '../../domain/entry_template.dart';
 import '../../domain/journal.dart';
-import '../../domain/presets.dart';
 import '../../domain/rates.dart';
 import '../../domain/receipt.dart';
 import '../../domain/refund.dart';

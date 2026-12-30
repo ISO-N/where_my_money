@@ -64,6 +64,14 @@ class _StartupState extends State<_Startup> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     const Text('无法打开本地账本'),
+                    if (snapshot.error is FormatException)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
+                        child: Text(
+                          '本地记录格式或账务校验失败，请保留数据并从备份恢复后重试。',
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
                     const SizedBox(height: 12),
                     FilledButton(
                       onPressed: () => setState(() => opening = open()),
