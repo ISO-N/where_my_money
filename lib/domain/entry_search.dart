@@ -259,6 +259,7 @@ class EntrySearch {
         }
         final lineText = [
           item.name,
+          item.ledger.label,
           category.parent,
           category.label,
         ].map(_fold).where((value) => value.isNotEmpty).toList(growable: false);

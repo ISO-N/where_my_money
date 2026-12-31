@@ -1,13 +1,22 @@
 import 'presets.dart';
 
 class Ledger {
-  const Ledger(this.id, this.label);
+  const Ledger(
+    this.id,
+    this.label, {
+    this.hidden = false,
+    this.position = 0,
+    this.version = 1,
+  });
   static const daily = Ledger('daily', '日常生活');
-  static const trip = Ledger('trip', '旅行');
-  static const work = Ledger('work', '工作');
+  static const trip = Ledger('trip', '旅行', position: 1);
+  static const work = Ledger('work', '工作', position: 2);
   static const values = [daily, trip, work];
   final String id;
   final String label;
+  final bool hidden;
+  final int position;
+  final int version;
 
   @override
   bool operator ==(Object other) => other is Ledger && id == other.id;
@@ -308,6 +317,16 @@ class Item {
     this.originalItemId,
     this.returnedQuantity,
   });
+
+  Item.forNewEntry(Item source)
+    : this(
+        source.name,
+        source.price,
+        source.quantity,
+        source.ledger,
+        source.category,
+        fixedDiscount: source.fixedDiscount,
+      );
 
   final String? id;
   final String? originalItemId;

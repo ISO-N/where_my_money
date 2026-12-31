@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart' show ChangeNotifier, kDebugMode;
+import 'package:flutter/foundation.dart'
+    show ChangeNotifier, ValueListenable, ValueNotifier, kDebugMode;
 import 'package:sqflite/sqflite.dart' show DatabaseFactory;
 import 'package:uuid/uuid.dart';
 
@@ -15,6 +16,7 @@ import '../../domain/rates.dart';
 import '../../domain/receipt.dart';
 import '../../domain/refund.dart';
 import '../../domain/recurring.dart';
+import '../../domain/transaction_draft.dart';
 import '../debug/sample_data.dart';
 import '../local/backup_merge.dart';
 import '../local/backup_snapshot.dart';
@@ -35,12 +37,15 @@ class MoneyRepository extends ChangeNotifier {
     this._exchangeRates,
     this._tableRates,
     this._data,
-  );
+    DraftLibrary drafts,
+  ) : _drafts = ValueNotifier(drafts);
   final MoneyDatabase _local;
   final ExchangeRateService _exchangeRates;
   final ExchangeRateTableService _tableRates;
   Journal _data;
   Journal get data => _data;
+  final ValueNotifier<DraftLibrary> _drafts;
+  ValueListenable<DraftLibrary> get drafts => _drafts;
   bool _closed = false;
   Future<RateRefreshResult>? _rateRefresh;
   var _rateRefreshEpoch = -1;
@@ -78,6 +83,7 @@ class MoneyRepository extends ChangeNotifier {
         exchangeRates,
         tableRates,
         await local.load(),
+        await local.loadDrafts(),
       );
       await repository._backupStore.cleanTemporaryFiles();
       repository._backupClock = backupClock ?? DateTime.now;
@@ -96,6 +102,7 @@ class MoneyRepository extends ChangeNotifier {
     await _pending;
     await _backupStore.close();
     await _local.close();
+    _drafts.dispose();
     dispose();
   }
 
@@ -137,10 +144,59 @@ class MoneyRepository extends ChangeNotifier {
 
   Future<Ledger> addBook(String label) async {
     final book = Ledger(newId(), label.trim());
-    if (book.label.isEmpty) throw const FormatException('请填写账本名称');
-    await _commit(() => _local.addBook(book));
-    return book;
+    await _commit(() {
+      _checkBookName(book.label);
+      return _local.addBook(book);
+    });
+    return data.booksById[book.id]!;
   }
+
+  void _checkBookName(String name, {Ledger? original}) {
+    if (name.isEmpty) throw const FormatException('请填写账本名称');
+    if (data.books.any((b) => b != original && b.label == name)) {
+      throw const FormatException('已存在同名账本');
+    }
+  }
+
+  Future<void> renameBook(Ledger book, String label) => _commit(() {
+    _checkBookName(label.trim(), original: book);
+    return _local.renameBook(book, label);
+  });
+
+  Future<void> setBookHidden(Ledger book, bool hidden) =>
+      _commit(() => _local.setBookHidden(book, hidden));
+
+  Future<void> reorderBooks(List<Ledger> books) {
+    final order = List<Ledger>.unmodifiable(books);
+    return _commit(() => _local.reorderBooks(order));
+  }
+
+  Future<void> deleteBook(Ledger book) =>
+      _commit(() => _local.deleteBook(book));
+
+  Future<void> updateAccount(String id, Account account) =>
+      _commit(() => _local.updateAccount(id, account));
+
+  Future<void> setAccountHidden(String id, bool hidden) => _commit(() {
+    final account = data.accounts[id];
+    if (account == null) throw const FormatException('账户已删除，请刷新后重试');
+    return _local.updateAccount(id, account.copyWith(hidden: hidden));
+  });
+
+  Future<void> setAccountIncluded(String id, bool included) => _commit(() {
+    final account = data.accounts[id];
+    if (account == null) throw const FormatException('账户已删除，请刷新后重试');
+    return _local.updateAccount(
+      id,
+      account.copyWith(includeInAssets: included),
+    );
+  });
+
+  Future<void> reorderAccounts(List<String> ids) =>
+      _commit(() => _local.reorderAccounts(List.unmodifiable(ids)));
+
+  Future<void> deleteAccount(String id, Account account) =>
+      _commit(() => _local.deleteAccount(id, account.version));
 
   /// Adds or edits a top-level category group. A stable ID is generated for
   /// new groups and never derived from the display name.
@@ -320,11 +376,12 @@ class MoneyRepository extends ChangeNotifier {
   );
 
   Future<void> setDefaultAccount(Ledger book, String? account) => _commit(() {
-    if (!data.books.contains(book) ||
-        account != null && !data.accounts.containsKey(account)) {
+    final current = data.booksById[book.id];
+    if (current == null ||
+        account != null && data.accounts[account]?.hidden != false) {
       throw const FormatException('请选择有效的账本和账户');
     }
-    return _local.setDefaultAccount(book, account);
+    return _local.setDefaultAccount(current, account);
   });
 
   Future<void> changeBase(String code) => _serialize(() async {
@@ -334,15 +391,73 @@ class MoneyRepository extends ChangeNotifier {
     _publish(snapshot);
   });
 
+  Future<void> setDraftMode(DraftMode mode) => _serialize(() async {
+    await _local.setDraftMode(mode);
+    _drafts.value = DraftLibrary(mode, _drafts.value.records);
+  });
+
+  void _updateDrafts(String id, [DraftRecord? saved]) {
+    final current = _drafts.value;
+    _drafts.value = DraftLibrary(current.mode, [
+      ?saved,
+      ...current.records.where((row) => row.id != id),
+    ]);
+  }
+
+  void _checkDraft(DraftRecord? draft) {
+    if (draft != null && !_drafts.value.records.contains(draft)) {
+      throw const FormatException('这份草稿已更新或删除，请返回记账草稿核对');
+    }
+  }
+
+  Future<DraftRecord> saveDraft({
+    DraftRecord? previous,
+    required String title,
+    required String payload,
+    List<String> photos = const [],
+  }) {
+    final files = List<String>.unmodifiable(photos);
+    return _serialize(() async {
+      _checkDraft(previous);
+      final saved = await _local.saveDraft(
+        previous: previous,
+        title: title,
+        payload: payload,
+        photos: files,
+      );
+      _updateDrafts(saved.id, saved);
+      return saved;
+    });
+  }
+
+  Future<void> discardDraft(DraftRecord draft) => _serialize(() async {
+    _checkDraft(draft);
+    await _local.discardDraft(draft);
+    _updateDrafts(draft.id);
+  });
+
   Future<void> save(
     Entry entry, {
     EntryTemplate? template,
     String? recurringKey,
-  }) => _commit(() {
+    DraftRecord? draft,
+    int? refundSourceVersion,
+  }) => _commit(() async {
+    _checkDraft(draft);
     data.validateEntrySave(entry);
+    data.validateEntryBooks(entry);
+    data.validateEntryAccounts(entry);
     _validateEntryCategories(entry);
     template?.validate(data.accounts, data.books);
-    return _local.save(entry, template: template, recurringKey: recurringKey);
+    final snapshot = await _local.save(
+      entry,
+      template: template,
+      recurringKey: recurringKey,
+      draft: draft,
+      refundSourceVersion: refundSourceVersion,
+    );
+    if (draft != null) _updateDrafts(draft.id);
+    return snapshot;
   });
 
   Future<void> saveTemplate(EntryTemplate template) => _commit(() {
@@ -393,6 +508,7 @@ class MoneyRepository extends ChangeNotifier {
     if (data.recurringRules.isEmpty) return Future.value();
     return _commit(() => _local.processRecurring(now ?? DateTime.now()));
   }
+
   Future<void> skipRecurring(String key) =>
       _commit(() => _local.skipRecurring(key));
   Future<void> retryRecurring(String key) =>
@@ -416,13 +532,16 @@ class MoneyRepository extends ChangeNotifier {
     return _local.addSamples(samples);
   });
 
-  Future<void> delete(Entry entry) => _commit(() {
+  Future<void> delete(Entry entry, {DraftRecord? draft}) => _commit(() async {
+    _checkDraft(draft);
     final current = data.entries.where((e) => e.id == entry.id).firstOrNull;
     if (current == null || current.version != entry.version) {
       throw const FormatException('这条记录已更改，请重新打开后再试');
     }
     data.validateEntryDelete(current);
-    return _local.delete(current);
+    final snapshot = await _local.delete(current, draft: draft);
+    if (draft != null) _updateDrafts(draft.id);
+    return snapshot;
   });
 
   Future<void> saveValue(Valuation point) => _commit(() {

@@ -314,6 +314,15 @@ BackupMerge mergeBackup(
     }
   }
   tables['pending_changes']!.addAll(pending.values);
+  // A ledger deletion also removes its local category visibility overrides,
+  // even when the category catalog was chosen from the other snapshot.
+  final bookIds = tables['ledgers']!.map((row) => row['id']).toSet();
+  for (final table in [
+    'category_ledger_visibility',
+    'category_group_ledger_visibility',
+  ]) {
+    tables[table]!.removeWhere((row) => !bookIds.contains(row['ledger']));
+  }
   final renames = <RestoreRename>[];
   for (final table in ['accounts', 'ledgers']) {
     final field = table == 'accounts' ? 'name' : 'label';
@@ -455,7 +464,7 @@ String _describe(_Group group, BackupSnapshot snapshot) {
         );
       case 'ledger':
         descriptions.add(
-          '${row['label']}\n默认账户：${ref('accounts', row['default_account'], 'name')}',
+          '${row['label']} · ${row['hidden'] == 1 ? '已隐藏' : '显示中'}\n排序：${(row['position'] as int) + 1}\n默认账户：${ref('accounts', row['default_account'], 'name')}',
         );
       case 'category':
         final parent = snapshot

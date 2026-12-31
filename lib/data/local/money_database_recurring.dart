@@ -2,6 +2,12 @@ part of 'money_database.dart';
 
 extension MoneyDatabaseRecurring on MoneyDatabase {
   Future<Journal> saveRecurringRule(RecurringRule rule) => _write((db) async {
+    final journal = await _read(db);
+    if (rule.enabled) {
+      rule.validate(journal.accounts, journal.books);
+    } else {
+      rule.validateSyntax();
+    }
     final snapshot = encodeRecurringRule(rule);
     if (rule.version == 0) {
       await db.insert('recurring_rule', {

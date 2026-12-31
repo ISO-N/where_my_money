@@ -25,18 +25,7 @@ class EntryTemplate {
     List<Item> items = const [],
     List<TemplatePayment> payments = const [],
   }) : name = name.trim(),
-       items = List.unmodifiable(
-         items.map(
-           (item) => Item(
-             item.name,
-             item.price,
-             item.quantity,
-             item.ledger,
-             item.category,
-             fixedDiscount: item.fixedDiscount,
-           ),
-         ),
-       ),
+       items = List.unmodifiable(items.map(Item.forNewEntry)),
        payments = List.unmodifiable(payments);
 
   final String id, name, code, title, note;
@@ -49,20 +38,32 @@ class EntryTemplate {
   final List<Item> items;
   final List<TemplatePayment> payments;
 
+  bool referencesBook(Ledger ledger) =>
+      book == ledger || items.any((item) => item.ledger == ledger);
+
   void validate(
     Map<String, Account> accounts,
     List<Ledger> books, {
     bool allowUnavailableCategories = false,
+    bool allowUnavailableAccounts = false,
+    bool allowHiddenBooks = false,
   }) {
     if (name.isEmpty) throw const FormatException('请填写模板名称');
     if (!currencies.containsKey(code) || (total != null && total! <= 0)) {
       throw const FormatException('请核对模板币种和金额');
     }
     final transfer = type == CategoryType.transfer;
+    if (!allowHiddenBooks &&
+        books.any((ledger) => ledger.hidden && referencesBook(ledger))) {
+      throw const FormatException('模板引用的账本已隐藏，请重新选择账本');
+    }
     if (items.isEmpty) {
+      if (book != null && !books.contains(book)) {
+        throw const FormatException('模板引用的账本已删除，请重新选择账本');
+      }
       final visible = book == null
-          ? books.every(category.visibleIn)
-          : books.contains(book) && category.visibleIn(book!);
+          ? books.where((b) => !b.hidden).every(category.visibleIn)
+          : category.visibleIn(book!);
       if ((!allowUnavailableCategories && !visible) ||
           category.kind != type.primaryKind) {
         throw const FormatException('请核对模板的账本和分类');
@@ -98,6 +99,9 @@ class EntryTemplate {
       final account = accounts[payment.account];
       if (account == null || !seen.add(payment.account)) {
         throw const FormatException('请选择不同的有效账户');
+      }
+      if (!allowUnavailableAccounts && account.hidden) {
+        throw const FormatException('模板引用的账户已停用，请重新选择账户');
       }
       if (payment.settled != null && (!split || payment.settled! <= 0) ||
           payment.actual != null &&

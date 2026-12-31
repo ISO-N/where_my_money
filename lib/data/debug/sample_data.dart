@@ -76,6 +76,12 @@ typedef SampleData = ({
 });
 
 SampleData buildSampleData(Journal existing, DateTime now) {
+  Ledger available(Ledger preset) =>
+      existing.visibleBooks.where((book) => book == preset).firstOrNull ??
+      existing.visibleBooks.first;
+  final daily = available(Ledger.daily);
+  final trip = available(Ledger.trip);
+  final work = available(Ledger.work);
   final accounts = {
     for (final pair in _accounts.entries)
       if (!existing.accounts.containsKey(pair.key))
@@ -149,12 +155,12 @@ SampleData buildSampleData(Journal existing, DateTime now) {
       String category,
       String account,
       int amount, {
-      Ledger book = Ledger.daily,
+      Ledger? book,
     }) {
       final minute = random.nextInt(60);
       if (day > last) return;
       final current = sampleCategory(category);
-      final item = Item(category, amount, 1000, book, current);
+      final item = Item(category, amount, 1000, book ?? daily, current);
       add(
         '$day-${item.category.id}',
         at(day, hour, minute),
@@ -178,7 +184,7 @@ SampleData buildSampleData(Journal existing, DateTime now) {
         '$day-transfer',
         at(day, 9, 30),
         title,
-        [Item(category, amount, 1000, Ledger.daily, current)],
+        [Item(category, amount, 1000, daily, current)],
         [Movement(_bank, -amount, amount), Movement(target, amount, amount)],
         type: CategoryType.transfer,
       );
@@ -186,10 +192,10 @@ SampleData buildSampleData(Journal existing, DateTime now) {
 
     final bonus = (5 + random.nextInt(16)) * 10000;
     final payroll = [
-      Item('基本工资', 1200000, 1000, Ledger.work, resolve(Category.salary)),
-      Item('绩效奖金', bonus, 1000, Ledger.work, resolve(Category.bonus)),
-      Item('个人所得税', 40000, 1000, Ledger.work, resolve(Category.tax)),
-      Item('社保公积金', 60000, 1000, Ledger.work, resolve(Category.insurance)),
+      Item('基本工资', 1200000, 1000, work, resolve(Category.salary)),
+      Item('绩效奖金', bonus, 1000, work, resolve(Category.bonus)),
+      Item('个人所得税', 40000, 1000, work, resolve(Category.tax)),
+      Item('社保公积金', 60000, 1000, work, resolve(Category.insurance)),
     ];
     final net = sumOf(payroll);
     add('payroll', at(1, 9, 10), '${month.month} 月工资', payroll, [
@@ -199,8 +205,8 @@ SampleData buildSampleData(Journal existing, DateTime now) {
     expense(3, 10, '房租', '租金贷款', _bank, 320000);
     transfer(5, '信用卡还款', '信用卡还款', _card, 60000);
     expense(8, 19, '水电燃气', '水电煤气', _card, 9500 + random.nextInt(12000));
-    expense(12, 11, '高铁往返', '火车票', _card, 32600, book: Ledger.trip);
-    expense(16, 15, '云端开发工具', '会员订阅', _dollars, 1999, book: Ledger.work);
+    expense(12, 11, '高铁往返', '火车票', _card, 32600, book: trip);
+    expense(16, 15, '云端开发工具', '会员订阅', _dollars, 1999, book: work);
     expense(20, 18, '话费充值', '电话费', _alipay, 5000);
 
     for (var day = 1; day <= last; day++) {
@@ -232,9 +238,9 @@ SampleData buildSampleData(Journal existing, DateTime now) {
       at(last, 20, 18),
       '超市采购',
       [
-        Item('牛奶', 2000, 2000, Ledger.daily, resolve(Category.dairy)),
-        Item('洗漱包', 4800, 1000, Ledger.trip, resolve(Category.travel)),
-        Item('笔记本', 1600, 2000, Ledger.work, resolve(Category.stationery)),
+        Item('牛奶', 2000, 2000, daily, resolve(Category.dairy)),
+        Item('洗漱包', 4800, 1000, trip, resolve(Category.travel)),
+        Item('笔记本', 1600, 2000, work, resolve(Category.stationery)),
       ],
       const [Movement(_wechat, -2000, 2000), Movement(_bank, -8800, 8800)],
       note: '满 120 减 12，微信零钱和工资卡共同付款',

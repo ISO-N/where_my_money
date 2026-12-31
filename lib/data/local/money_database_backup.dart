@@ -117,6 +117,7 @@ extension MoneyDatabaseBackups on MoneyDatabase {
     String stagedPath, {
     void Function(String phase)? checkpoint,
   }) async {
+    await _stageLocalDrafts(stagedPath);
     await _photos.create(recursive: true);
     await _restoreMarker(path, 'prepared');
     await _db.close();

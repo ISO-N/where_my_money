@@ -364,6 +364,7 @@ class ChartData {
     };
     final positions = data.positions(asOf: asOf);
     for (final MapEntry(key: id, value: account) in data.accounts.entries) {
+      if (!account.includeInAssets) continue;
       if (accountId != null && accountId != id) continue;
       final liability = account.type.isLiability;
       if (!balanceBelongsTo(side, liability: liability)) {

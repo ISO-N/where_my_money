@@ -42,7 +42,7 @@ Future<Journal> readJournal(Transaction db, String photoDirectory) async {
 Future<Journal> _readJournal(Transaction db, String photoDirectory) async {
   final profile = (await db.query('profile')).single;
   final accounts = <String, Account>{};
-  for (final r in await db.query('accounts', orderBy: 'rowid')) {
+  for (final r in await db.query('accounts', orderBy: 'position,rowid')) {
     accounts[r['id'] as String] = Account(
       r['name'] as String,
       r['type'] as String,
@@ -51,12 +51,22 @@ Future<Journal> _readJournal(Transaction db, String photoDirectory) async {
       code: r['currency'] as String,
       customIcon: r['icon'] as int?,
       color: r['color'] as int,
+      hidden: r['hidden'] == 1,
+      includeInAssets: r['include_in_assets'] == 1,
+      position: r['position'] as int,
+      version: r['version'] as int,
     );
   }
   final books = <String, Ledger>{};
   final fixedAccounts = <Ledger, String>{};
-  for (final row in await db.query('ledgers', orderBy: 'rowid')) {
-    final book = Ledger(row['id'] as String, row['label'] as String);
+  for (final row in await db.query('ledgers', orderBy: 'position,rowid')) {
+    final book = Ledger(
+      row['id'] as String,
+      row['label'] as String,
+      hidden: row['hidden'] == 1,
+      position: row['position'] as int,
+      version: row['version'] as int,
+    );
     books[book.id] = book;
     if (row['default_account'] case final String account) {
       fixedAccounts[book] = account;

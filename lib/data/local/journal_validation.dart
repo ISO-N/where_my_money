@@ -9,12 +9,20 @@ void validateStoredJournal(Journal journal, Map<String, int> actuals) {
       journal.accounts.values.any(
         (account) =>
             account.name.trim().isEmpty ||
+            account.position < 0 ||
+            account.version <= 0 ||
             !accountTypes.containsKey(account.typeId) ||
             !currencies.containsKey(account.code),
       )) {
     throw const FormatException('本地账户或币种无效，请核对数据或从备份恢复');
   }
-  if (journal.books.any((book) => book.label.trim().isEmpty) ||
+  if (journal.visibleBooks.isEmpty) {
+    throw const FormatException('请至少保留一个可用账本');
+  }
+  if (journal.books.any(
+        (book) =>
+            book.label.trim().isEmpty || book.version <= 0 || book.position < 0,
+      ) ||
       journal.fixedAccounts.entries.any(
         (row) =>
             !journal.books.contains(row.key) ||
@@ -51,6 +59,8 @@ void validateStoredJournal(Journal journal, Map<String, int> actuals) {
       journal.accounts,
       journal.books,
       allowUnavailableCategories: true,
+      allowUnavailableAccounts: true,
+      allowHiddenBooks: true,
     );
   }
   for (final rule in journal.recurringRules) {
@@ -64,6 +74,8 @@ void validateStoredJournal(Journal journal, Map<String, int> actuals) {
       journal.accounts,
       journal.books,
       allowUnavailableCategories: true,
+      allowUnavailableAccounts: true,
+      allowHiddenBooks: true,
     );
   }
   for (final point in journal.valuations) {

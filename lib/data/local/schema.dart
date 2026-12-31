@@ -4,7 +4,7 @@ import 'package:uuid/uuid.dart';
 import '../../domain/receipt.dart';
 import 'category_store.dart';
 
-const moneyDatabaseVersion = 7;
+const moneyDatabaseVersion = 10;
 
 const _addDefaultAccount =
     'ALTER TABLE ledgers ADD COLUMN default_account TEXT '
@@ -29,6 +29,61 @@ Future<void> upgradeSchema(
     _createRecurring(additions);
     await additions.commit(noResult: true);
   }
+  if (oldVersion < 8 && newVersion >= 8) {
+    final additions = database.batch();
+    _extendAccounts(additions);
+    await additions.commit(noResult: true);
+  }
+  if (oldVersion < 9 && newVersion >= 9) {
+    final additions = database.batch();
+    _createDrafts(additions);
+    await additions.commit(noResult: true);
+  }
+  if (oldVersion < 10 && newVersion >= 10) {
+    final additions = database.batch();
+    _extendLedgers(additions);
+    await additions.commit(noResult: true);
+  }
+}
+
+void _extendLedgers(Batch batch) {
+  for (final column in [
+    'hidden INTEGER NOT NULL DEFAULT 0 CHECK(hidden IN (0,1))',
+    'position INTEGER NOT NULL DEFAULT 0 CHECK(position>=0)',
+    'version INTEGER NOT NULL DEFAULT 1 CHECK(version>0)',
+  ]) {
+    batch.execute('ALTER TABLE ledgers ADD COLUMN $column');
+  }
+  batch.execute('UPDATE ledgers SET position=rowid-1');
+}
+
+void _createDrafts(Batch batch) {
+  batch.execute('''CREATE TABLE draft_settings (
+    id INTEGER PRIMARY KEY CHECK(id=1),
+    mode TEXT NOT NULL CHECK(mode IN ('automatic','ask','off'))
+  )''');
+  batch.insert('draft_settings', {'id': 1, 'mode': 'automatic'});
+  batch.execute('''CREATE TABLE entry_draft (
+    id TEXT PRIMARY KEY, owner TEXT NOT NULL, version INTEGER NOT NULL CHECK(version>0),
+    updated INTEGER NOT NULL, title TEXT NOT NULL, payload TEXT NOT NULL
+  )''');
+  batch.execute('''CREATE TABLE draft_photo (
+    draft TEXT NOT NULL REFERENCES entry_draft(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL, file TEXT NOT NULL UNIQUE,
+    PRIMARY KEY(draft,position)
+  )''');
+}
+
+void _extendAccounts(Batch batch) {
+  for (final column in [
+    'hidden INTEGER NOT NULL DEFAULT 0 CHECK(hidden IN (0,1))',
+    'include_in_assets INTEGER NOT NULL DEFAULT 1 CHECK(include_in_assets IN (0,1))',
+    'position INTEGER NOT NULL DEFAULT 0 CHECK(position>=0)',
+    'version INTEGER NOT NULL DEFAULT 1 CHECK(version>0)',
+  ]) {
+    batch.execute('ALTER TABLE accounts ADD COLUMN $column');
+  }
+  batch.execute('UPDATE accounts SET position=rowid-1');
 }
 
 Future<void> _migrateCategoryCatalog(Database db) async {
@@ -253,10 +308,13 @@ Future<void> createSchema(Database database, int version) async {
     )''');
   }
   if (version >= 7) _createRecurring(batch);
+  if (version >= 8) _extendAccounts(batch);
+  if (version >= 9) _createDrafts(batch);
   batch.insert('profile', {'id': const Uuid().v4(), 'base': 'CNY'});
   for (final book in Ledger.values) {
     batch.insert('ledgers', {'id': book.id, 'label': book.label});
   }
+  if (version >= 10) _extendLedgers(batch);
   await batch.commit(noResult: true);
   if (version >= 6) {
     await database.transaction((txn) async {

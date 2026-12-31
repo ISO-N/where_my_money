@@ -5,6 +5,7 @@ import 'presets.dart';
 import 'rates.dart';
 import 'receipt.dart';
 import 'recurring.dart';
+import 'transaction_draft.dart';
 
 CategoryCatalog _defaultCatalog() => CategoryCatalog(
   groups: {
@@ -323,6 +324,12 @@ class Journal {
   final String base;
   final Map<String, Account> accounts;
   final List<Ledger> books;
+  late final List<Ledger> visibleBooks = List.unmodifiable(
+    books.where((book) => !book.hidden),
+  );
+  late final Map<String, Ledger> booksById = Map.unmodifiable({
+    for (final book in books) book.id: book,
+  });
   final Map<Ledger, String> fixedAccounts;
   final Map<Ledger, String> lastPayments;
   final List<EntryTemplate> _templates;
@@ -366,8 +373,87 @@ class Journal {
             rateSettings.acceptsFetched(q.fetched, now ?? DateTime.now()),
   );
 
-  String defaultPaymentAccount(Ledger book) =>
-      fixedAccounts[book] ?? lastPayments[book] ?? accounts.keys.first;
+  Iterable<String> get activeAccountIds =>
+      accounts.entries.where((row) => !row.value.hidden).map((row) => row.key);
+
+  Map<String, int> bookReferences(Ledger book, Iterable<DraftRecord> drafts) =>
+      {
+        '交易': entries.where((entry) => entry.matches(book)).length,
+        '模板': templates.where((t) => t.referencesBook(book)).length,
+        '周期规则': recurringRules
+            .where((r) => r.template.referencesBook(book))
+            .length,
+        '周期事项': recurringTasks
+            .where((t) => t.rule.template.referencesBook(book))
+            .length,
+        '草稿': drafts.where((draft) => draft.referencesBook(book.id)).length,
+      }..removeWhere((_, count) => count == 0);
+
+  String? entryBookError(Ledger book, {Entry? original, String? itemId}) {
+    final current = booksById[book.id];
+    if (current == null) return '账本已删除，请重新选择账本';
+    if (!current.hidden) return null;
+    if (original != null &&
+        itemId != null &&
+        original.items.any(
+          (item) => item.id == itemId && item.ledger == book,
+        )) {
+      return null;
+    }
+    return '「${current.label}」已隐藏，请重新选择账本';
+  }
+
+  void validateEntryBooks(Entry entry) {
+    // Refund lines inherit their source ledger, checked by validateEntrySave.
+    if (entry.isRefund) return;
+    final old = entry.version == 0
+        ? null
+        : entries.where((row) => row.id == entry.id).firstOrNull;
+    for (final item in entry.items) {
+      final error = entryBookError(item.ledger, original: old, itemId: item.id);
+      if (error != null) throw FormatException(error);
+    }
+  }
+
+  String defaultPaymentAccount(Ledger book) {
+    for (final id in [
+      fixedAccounts[book],
+      lastPayments[book],
+      ...activeAccountIds,
+    ]) {
+      if (id != null && accounts[id]?.hidden == false) return id;
+    }
+    // Keep the editor usable so the user can restore or create an account.
+    // Saving a new transaction still requires an active account.
+    return accounts.keys.firstOrNull ?? '';
+  }
+
+  void validateEntryAccounts(Entry entry) {
+    final old = entries.where((row) => row.id == entry.id).firstOrNull;
+    for (final movement in entry.movements) {
+      final account = accounts[movement.accountId];
+      final retained =
+          old?.movements.any((m) => m.accountId == movement.accountId) == true;
+      if (account == null || account.hidden && !retained) {
+        throw const FormatException('账户已停用或删除，请重新选择可用账户');
+      }
+    }
+  }
+
+  Map<String, int> accountReferences(String id) => {
+    '交易': entries
+        .where((e) => e.movements.any((m) => m.accountId == id))
+        .length,
+    '估值': valuations.where((v) => v.accountId == id).length,
+    '默认账户': fixedAccounts.values.where((a) => a == id).length,
+    '模板': templates.where((t) => t.payments.any((p) => p.account == id)).length,
+    '周期规则': recurringRules
+        .where((r) => r.template.payments.any((p) => p.account == id))
+        .length,
+    '周期事项': recurringTasks
+        .where((t) => t.rule.template.payments.any((p) => p.account == id))
+        .length,
+  }..removeWhere((_, count) => count == 0);
 
   // The persisted catalog is the source of truth. This list also contains
   // categories referenced by historical records so old data never disappears.

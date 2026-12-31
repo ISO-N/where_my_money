@@ -12,6 +12,7 @@ import '../../domain/rates.dart';
 import '../../domain/receipt.dart';
 import '../../domain/refund.dart';
 import '../../domain/recurring.dart';
+import '../../domain/transaction_draft.dart';
 import '../debug/sample_data.dart';
 import 'backup_snapshot.dart';
 import 'category_store.dart';
@@ -21,6 +22,9 @@ import 'recurring_codec.dart';
 import 'template_store.dart';
 
 part 'money_database_backup.dart';
+part 'money_database_accounts.dart';
+part 'money_database_books.dart';
+part 'money_database_drafts.dart';
 part 'money_database_recurring.dart';
 
 String _newId() => const Uuid().v4();
@@ -34,6 +38,10 @@ Map<String, Object?> _accountRow(String id, Account account) => {
   'currency': account.code,
   'icon': account.customIcon,
   'color': account.color,
+  'hidden': account.hidden ? 1 : 0,
+  'include_in_assets': account.includeInAssets ? 1 : 0,
+  'position': account.position,
+  'version': account.version + 1,
 };
 
 Map<String, Object?> _entryRow(Entry entry) => {
@@ -149,6 +157,7 @@ class MoneyDatabase {
 
   Future<Journal> load() async {
     await _photos.create(recursive: true);
+    await _cleanDraftPhotos();
     final snapshot = await _db.transaction(_read);
     final used = {for (final entry in snapshot.entries) ...entry.photos};
     await for (final file in _photos.list()) {
@@ -176,12 +185,16 @@ class MoneyDatabase {
   }
 
   Future<Journal> addAccount(String id, Account account) => _write((db) async {
-    await db.insert('accounts', _accountRow(id, account));
+    final next =
+        (await db.rawQuery(
+              'SELECT COALESCE(MAX(position),-1)+1 AS value FROM accounts',
+            )).single['value']
+            as int;
+    await db.insert(
+      'accounts',
+      _accountRow(id, account.copyWith(position: next)),
+    );
     await _mark(db, 'account', id);
-  });
-  Future<Journal> addBook(Ledger book) => _write((db) async {
-    await db.insert('ledgers', {'id': book.id, 'label': book.label});
-    await _mark(db, 'ledger', book.id);
   });
 
   Future<Journal> saveCategory(Category category, {bool group = false}) =>
@@ -312,18 +325,6 @@ class MoneyDatabase {
   Future<CategoryReferenceCounts> categoryReferences(String id) =>
       _db.transaction((db) => readCategoryReferences(db, id));
 
-  Future<Journal> setDefaultAccount(Ledger book, String? account) =>
-      _write((db) async {
-        final count = await db.update(
-          'ledgers',
-          {'default_account': account},
-          where: 'id=?',
-          whereArgs: [book.id],
-        );
-        if (count != 1) throw _conflict;
-        await _mark(db, 'ledger', book.id);
-      });
-
   Future<Journal> changeBase(String code) => _write((db) async {
     await db.update('profile', {'base': code});
     await _mark(db, 'profile', 'base');
@@ -338,6 +339,8 @@ class MoneyDatabase {
   }
 
   Future<void> _saveTemplate(Transaction db, EntryTemplate template) async {
+    final journal = await _read(db);
+    template.validate(journal.accounts, journal.books);
     await writeTemplate(db, template);
     await _mark(db, 'template', template.id);
   }
@@ -352,12 +355,28 @@ class MoneyDatabase {
     Entry entry, {
     EntryTemplate? template,
     String? recurringKey,
+    DraftRecord? draft,
+    int? refundSourceVersion,
   }) async {
     final Journal snapshot;
     final copied = <File>[];
     final removed = <File>[];
     try {
       snapshot = await _write((db) async {
+        if (draft != null) await _consumeDraft(db, draft);
+        if (refundSourceVersion != null) {
+          final source = await db.query(
+            'transactions',
+            columns: ['version'],
+            where: 'id=?',
+            whereArgs: [entry.refundOf],
+          );
+          if (source.firstOrNull?['version'] != refundSourceVersion) {
+            throw const FormatException('原小票已更改，请重新打开退款页面');
+          }
+        }
+        await _checkEntryAccounts(db, entry);
+        await _checkEntryBooks(db, entry);
         if (recurringKey != null) {
           await _completeRecurring(db, recurringKey, entry.id);
         }
@@ -449,6 +468,7 @@ class MoneyDatabase {
     for (final file in removed) {
       await _removeFile(file);
     }
+    if (draft != null) await _removeDraftFiles(draft.photos);
     return snapshot;
   }
 
@@ -456,8 +476,10 @@ class MoneyDatabase {
     String table,
     String entity,
     String id,
-    int version,
-  ) => _write((db) async {
+    int version, {
+    DraftRecord? draft,
+  }) => _write((db) async {
+    if (draft != null) await _consumeDraft(db, draft);
     if (table == 'transactions') {
       final current = await _read(db);
       final entry = current.entryById(id);
@@ -473,13 +495,15 @@ class MoneyDatabase {
     await _mark(db, entity, id, deleted: true);
   });
 
-  Future<Journal> delete(Entry entry) async {
+  Future<Journal> delete(Entry entry, {DraftRecord? draft}) async {
     final snapshot = await _delete(
       'transactions',
       'transaction',
       entry.id,
       entry.version,
+      draft: draft,
     );
+    if (draft != null) await _removeDraftFiles(draft.photos);
     for (final path in entry.photos) {
       await _removeFile(File(path));
     }
