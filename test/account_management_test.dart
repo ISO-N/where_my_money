@@ -399,7 +399,7 @@ void main() {
       await repo.setAccountIncluded(other, false);
       final backup = await repo.openBackup((await repo.createBackup()).path);
       addTearDown(backup.dispose);
-      expect(backup.snapshot.schema, 9);
+      expect(backup.snapshot.schema, backupSchema);
       await repo.setAccountHidden(bank, false);
       final plan = await repo.previewRestore(backup);
       addTearDown(plan.dispose);
@@ -427,8 +427,13 @@ void main() {
           (row as Map).remove(key);
         }
       }
+      for (final row in (json['tables'] as Map)['entry_template'] as List) {
+        for (final field in ['hidden', 'position']) {
+          (row as Map).remove(field);
+        }
+      }
       final legacy = BackupSnapshot.fromJson(json);
-      expect(legacy.schema, 9);
+      expect(legacy.schema, backupSchema);
       expect(
         legacy
             .rows('accounts')

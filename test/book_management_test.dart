@@ -461,7 +461,7 @@ void main() {
       }
     }
     final legacy = BackupSnapshot.fromJson(json);
-    expect(legacy.schema, 9);
+    expect(legacy.schema, backupSchema);
     expect(legacy.rows('ledgers').map((r) => r['position']), [0, 1, 2]);
     expect(
       legacy
