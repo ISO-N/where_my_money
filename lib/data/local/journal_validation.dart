@@ -54,6 +54,9 @@ void validateStoredJournal(Journal journal, Map<String, int> actuals) {
     }
   }
   for (final template in journal.templates) {
+    if (template.version <= 0 || template.position < 0) {
+      throw const FormatException('本地模板版本或顺序无效，请核对数据或从备份恢复');
+    }
     // Hidden or ledger-restricted categories remain valid in saved templates.
     template.validate(
       journal.accounts,

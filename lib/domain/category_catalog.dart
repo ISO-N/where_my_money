@@ -257,6 +257,8 @@ class CategoryCatalog {
   EntryTemplate resolvedTemplate(EntryTemplate template) => EntryTemplate(
     id: template.id,
     version: template.version,
+    hidden: template.hidden,
+    position: template.position,
     name: template.name,
     type: template.type,
     code: template.code,

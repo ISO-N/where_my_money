@@ -4,7 +4,7 @@ import 'package:uuid/uuid.dart';
 import '../../domain/receipt.dart';
 import 'category_store.dart';
 
-const moneyDatabaseVersion = 10;
+const moneyDatabaseVersion = 11;
 
 const _addDefaultAccount =
     'ALTER TABLE ledgers ADD COLUMN default_account TEXT '
@@ -44,6 +44,22 @@ Future<void> upgradeSchema(
     _extendLedgers(additions);
     await additions.commit(noResult: true);
   }
+  if (oldVersion < 11 && newVersion >= 11) {
+    final additions = database.batch();
+    _extendTemplates(additions);
+    await additions.commit(noResult: true);
+  }
+}
+
+void _extendTemplates(Batch batch) {
+  for (final column in [
+    'hidden INTEGER NOT NULL DEFAULT 0 CHECK(hidden IN (0,1))',
+    'position INTEGER NOT NULL DEFAULT 0 CHECK(position>=0)',
+  ]) {
+    batch.execute('ALTER TABLE entry_template ADD COLUMN $column');
+  }
+  // Templates have always been displayed newest first, including after deletions.
+  batch.execute('UPDATE entry_template SET position=rowid-1');
 }
 
 void _extendLedgers(Batch batch) {
@@ -315,6 +331,7 @@ Future<void> createSchema(Database database, int version) async {
     batch.insert('ledgers', {'id': book.id, 'label': book.label});
   }
   if (version >= 10) _extendLedgers(batch);
+  if (version >= 11) _extendTemplates(batch);
   await batch.commit(noResult: true);
   if (version >= 6) {
     await database.transaction((txn) async {

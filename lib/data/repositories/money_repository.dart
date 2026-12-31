@@ -467,6 +467,14 @@ class MoneyRepository extends ChangeNotifier {
     return _local.saveTemplate(template);
   });
 
+  Future<void> setTemplateHidden(EntryTemplate template, bool hidden) =>
+      _commit(() => _local.setTemplateHidden(template, hidden));
+
+  Future<void> reorderTemplates(List<EntryTemplate> templates) {
+    final order = List<EntryTemplate>.unmodifiable(templates);
+    return _commit(() => _local.reorderTemplates(order));
+  }
+
   void _validateEntryCategories(Entry entry) {
     final old = data.entries.where((row) => row.id == entry.id).firstOrNull;
     for (final item in entry.items) {

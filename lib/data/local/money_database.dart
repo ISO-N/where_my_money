@@ -348,6 +348,37 @@ class MoneyDatabase {
   Future<Journal> saveTemplate(EntryTemplate template) =>
       _write((db) => _saveTemplate(db, template));
 
+  Future<Journal> setTemplateHidden(EntryTemplate template, bool hidden) =>
+      _write((db) async {
+        await updateTemplateRow(db, template, {'hidden': hidden ? 1 : 0});
+        await _mark(db, 'template', template.id);
+      });
+
+  Future<Journal> reorderTemplates(List<EntryTemplate> templates) => _write((
+    db,
+  ) async {
+    final rows = await db.query(
+      'entry_template',
+      columns: ['id', 'version', 'position'],
+          orderBy: 'position,rowid',
+    );
+    final current = {for (final row in rows) row['id']: row};
+    if (templates.length != rows.length ||
+        templates.map((t) => t.id).toSet().length != templates.length ||
+        templates.any((t) => current[t.id]?['version'] != t.version)) {
+      throw const FormatException('模板列表已变化，请重新打开后排序');
+    }
+    // Reuse gaps left by deletion. A partial backup merge can tie two slots.
+    var position = -1;
+    for (final (index, template) in templates.reversed.indexed) {
+      final slot = rows[index]['position'] as int;
+      position = slot > position ? slot : position + 1;
+      if (current[template.id]!['position'] == position) continue;
+      await updateTemplateRow(db, template, {'position': position});
+      await _mark(db, 'template', template.id);
+    }
+  });
+
   Future<Journal> deleteTemplate(EntryTemplate template) =>
       _delete('entry_template', 'template', template.id, template.version);
 

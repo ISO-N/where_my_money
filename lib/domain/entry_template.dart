@@ -14,6 +14,8 @@ class EntryTemplate {
   EntryTemplate({
     required this.id,
     this.version = 0,
+    this.hidden = false,
+    this.position = 0,
     required String name,
     required this.type,
     required this.code,
@@ -30,6 +32,9 @@ class EntryTemplate {
 
   final String id, name, code, title, note;
   final int version;
+  // Only the manual template library uses these fields. Rules keep their own content.
+  final bool hidden;
+  final int position;
   final CategoryType type;
   final int? total;
   // A simple template can follow the current book and its default account.

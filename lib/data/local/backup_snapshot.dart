@@ -6,6 +6,8 @@ import '../../domain/receipt.dart';
 
 typedef BackupRow = Map<String, Object?>;
 
+const backupSchema = 10;
+
 // Ordered for insertion; deferred foreign keys permit ledger defaults and refunds.
 const backupColumns = <String, String>{
   'profile': 'id,base,rate_provider,rate_auto_update,rate_cache_seconds',
@@ -25,8 +27,7 @@ const backupColumns = <String, String>{
       'tx,source,target,day,rate,manual,provider,numerator,denominator',
   'attachments': 'file,tx',
   'asset_valuation': 'id,account,version,occurred,offset_minutes,value,note',
-  'entry_template':
-      'id,version,name,type,currency,total,title,note,ledger,category',
+  'entry_template': 'id,version,name,type,currency,total,title,note,ledger,category,hidden,position',
   'template_item':
       'template,position,ledger,category,name,price,quantity,fixed_discount',
   'template_payment': 'template,position,account,settled,actual',
@@ -50,13 +51,15 @@ String backupDigest(Object? value) =>
     sha256.convert(utf8.encode(canonicalJson(value))).toString();
 
 class BackupSnapshot {
-  BackupSnapshot(Map<String, List<BackupRow>> tables, {this.schema = 9})
-    : tables = Map.unmodifiable({
-        for (final entry in tables.entries)
-          entry.key: List<BackupRow>.unmodifiable(
-            entry.value.map((r) => Map<String, Object?>.unmodifiable(r)),
-          ),
-      });
+  BackupSnapshot(
+    Map<String, List<BackupRow>> tables, {
+    this.schema = backupSchema,
+  }) : tables = Map.unmodifiable({
+         for (final entry in tables.entries)
+           entry.key: List<BackupRow>.unmodifiable(
+             entry.value.map((r) => Map<String, Object?>.unmodifiable(r)),
+           ),
+       });
   final Map<String, List<BackupRow>> tables;
   final int schema;
   List<BackupRow> rows(String table) => tables[table]!;
@@ -81,7 +84,7 @@ class BackupSnapshot {
 
   factory BackupSnapshot.fromJson(Map<String, dynamic> json) {
     final schema = json['schema'];
-    if (schema is! int || schema < 5 || schema > 9) {
+    if (schema is! int || schema < 5 || schema > backupSchema) {
       throw const FormatException('此备份的数据版本暂不支持，请更新应用后重试');
     }
     final source = json['tables'];
@@ -93,6 +96,7 @@ class BackupSnapshot {
       6 => _schema6Columns,
       7 => _schema7Columns,
       8 => _schema8Columns,
+      9 => _schema9Columns,
       _ => backupColumns,
     };
     if (source.length != columnsByTable.length ||
@@ -153,6 +157,12 @@ class BackupSnapshot {
         });
       }
     }
+    if (schema < 10) {
+      for (final row in tables['entry_template']!) {
+        row['hidden'] = 0;
+        row['position'] = (row['rowid'] as int) - 1;
+      }
+    }
     final snapshot = BackupSnapshot(tables);
     if (snapshot.rows('profile').length != 1 ||
         snapshot.ownerId.isEmpty ||
@@ -163,8 +173,14 @@ class BackupSnapshot {
   }
 }
 
-final _schema8Columns = <String, String>{
+final _schema9Columns = <String, String>{
   ...backupColumns,
+  'entry_template':
+      'id,version,name,type,currency,total,title,note,ledger,category',
+};
+
+final _schema8Columns = <String, String>{
+  ..._schema9Columns,
   'ledgers': 'id,label,default_account',
 };
 

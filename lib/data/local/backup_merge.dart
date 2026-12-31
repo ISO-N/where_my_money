@@ -493,8 +493,16 @@ String _describe(_Group group, BackupSnapshot snapshot) {
           '${ref('accounts', row['account'], 'name')}\n时间：${time(row)}\n估值：${amount(row['value'], account['currency'])}\n备注：${row['note']}',
         );
       case 'template':
+        final position = row['position'] as int;
+        final preceding = snapshot.rows('entry_template').where((other) {
+          final slot = other['position'] as int;
+          return slot > position ||
+              slot == position &&
+                  (other['rowid'] as int) > (row['rowid'] as int);
+        });
         descriptions.add(
-          '${row['name']}\n标题：${row['title']}\n金额：${row['total'] == null ? '待填写' : amount(row['total'], row['currency'])}\n账本：${ref('ledgers', row['ledger'], 'label')}\n分类：${ref('categories', row['category'], 'label')}\n备注：${row['note']}\n明细 ${group.tables['template_item']?.length ?? 0} 项，账户 ${group.tables['template_payment']?.length ?? 0} 个',
+          '${row['name']} · ${row['hidden'] == 1 ? '已隐藏' : '显示中'}\n排序：${preceding.length + 1}\n'
+          '标题：${row['title']}\n金额：${row['total'] == null ? '待填写' : amount(row['total'], row['currency'])}\n账本：${ref('ledgers', row['ledger'], 'label')}\n分类：${ref('categories', row['category'], 'label')}\n备注：${row['note']}\n明细 ${group.tables['template_item']?.length ?? 0} 项，账户 ${group.tables['template_payment']?.length ?? 0} 个',
         );
       case 'rate':
         descriptions.add(

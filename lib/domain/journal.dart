@@ -345,6 +345,9 @@ class Journal {
   late final List<EntryTemplate> templates = List.unmodifiable([
     for (final template in _templates) categories.resolvedTemplate(template),
   ]);
+  late final List<EntryTemplate> visibleTemplates = List.unmodifiable(
+    templates.where((template) => !template.hidden),
+  );
   late final List<Entry> entries = List.unmodifiable([
     for (final entry in _entries) categories.resolvedEntry(entry),
   ]);
