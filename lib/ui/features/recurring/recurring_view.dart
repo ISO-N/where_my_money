@@ -317,18 +317,14 @@ class _RecurringRuleEditorState extends State<RecurringRuleEditor> {
   }
 
   Future<void> _chooseTemplate() async {
+    final available = widget.store.data.visibleTemplates;
     final id = await showChoices(
       context,
       title: '从交易模板复制',
-      options: [
-        for (final item in widget.store.data.templates)
-          SheetOption(item.id, item.name),
-      ],
+      options: [for (final item in available) SheetOption(item.id, item.name)],
     );
     if (!mounted || id == null) return;
-    final source = widget.store.data.templates
-        .where((row) => row.id == id)
-        .firstOrNull;
+    final source = available.where((row) => row.id == id).firstOrNull;
     if (source != null) {
       setState(() {
         template = _fixed(source);
@@ -410,7 +406,7 @@ class _RecurringRuleEditorState extends State<RecurringRuleEditor> {
             trailing: const Icon(Icons.edit_outlined),
             onTap: busy ? null : _content,
           ),
-          if (widget.store.data.templates.isNotEmpty)
+          if (widget.store.data.visibleTemplates.isNotEmpty)
             TextButton(
               onPressed: busy ? null : _chooseTemplate,
               child: const Text('从交易模板复制'),

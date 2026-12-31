@@ -1009,6 +1009,8 @@ class EntryViewModel extends TransactionDraftModel {
     return EntryTemplate(
       id: previous?.id ?? newId(),
       version: previous?.version ?? 0,
+      hidden: previous?.hidden ?? false,
+      position: previous?.position ?? 0,
       name: name,
       type: type,
       code: code,
