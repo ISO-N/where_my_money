@@ -77,6 +77,12 @@ SQLite v10 给 `ledgers` 增加 `hidden`、`position` 与 `version`。旧库按 
 
 删除在同一事务内复查交易、模板、周期规则、期次快照和当前用户草稿的账本引用。删除时级联清理分类显示设置，写入待同步删除记录。普通写入和恢复都通过 `validateStoredJournal` 检查至少有一个可用账本。备份合并同步清理已删除账本的分类显示设置。见[账本写入](../lib/data/local/money_database_books.dart)、[回归测试](../test/book_management_test.dart)和[真机验收](book-management-device-acceptance.md)。
 
+### 模板管理
+
+SQLite v11 给 `entry_template` 增加 `hidden` 和 `position`。旧库按原 `rowid` 保留从新到旧的展示顺序，初始全部显示；新模板追加到顶部。隐藏、恢复和排序在写事务中检查版本，排序还核对完整模板集合与每一行的版本。删除继续按版本级联清理明细和收付行，并在同一事务中记录待同步删除。
+
+`Journal.templates` 保留全部模板供管理页、草稿恢复和引用检查使用，`visibleTemplates` 只保留未隐藏项供快捷记账、完整编辑和周期规则的模板复制使用。周期规则与已保存交易继续保存独立内容，不随手动模板的隐藏、排序或删除改写。见[模板写入](../lib/data/local/template_store.dart)、[管理界面](../lib/ui/features/entries/template_views.dart)、[回归测试](../test/template_management_test.dart)和[真机验收](template-management-device-acceptance.md)。
+
 ### 再记一笔
 
 `EntryPage` 将完整交易传给 `EntryEditor` 的 `duplicateSource`。`EntryViewModel` 复用已入账交易的表单初始化逻辑，按新单解析时间、汇率和引用可用性。明细通过与模板共用的 `Item.forNewEntry` 复制，收付行只带账户与金额。入账时 `EntryViewModel.save` 分配交易标识，`MoneyDatabase` 为明细和流水分配标识。
@@ -189,7 +195,7 @@ node tool/import_presets.mjs
 
 ## 保存和同步
 
-当前备份快照为 schema 9，兼容读取 schema 5–8。旧快照按原行序补齐账本顺序，默认显示且版本为 1。合并预览展示账本名称、隐藏状态、顺序和默认账户。分类目录按一组处理合并冲突。周期规则、事项和关联交易共同处理冲突，并保留本地仅有的已处理标记，避免恢复后再次自动入账。
+当前备份快照为 schema 10，兼容读取 schema 5–9。旧快照按原行序补齐账本顺序，默认显示且版本为 1；schema 5–9 的模板也按原行序补齐显示状态和顺序。合并预览展示账本名称、隐藏状态、顺序和默认账户，以及模板的隐藏状态和顺序。分类目录按一组处理合并冲突。周期规则、事项和关联交易共同处理冲突，并保留本地仅有的已处理标记，避免恢复后再次自动入账。
 
 1. 页面通过 ViewModel 观察仓库发布的快照。仓库在写入前校验跨行金额合计。SQLite 在事务内检查外键引用，一起提交整单、账户流水、明细、汇率快照、附件路径和待同步操作。写入或读回失败时整笔回滚，页面在提交成功后显示保存结果。
 2. 连接同步服务后，已有数据先完成首次同步。此后按个人数据范围增量同步所有账本和共享账户，记录服务端变更进度。每个操作携带稳定的操作标识和基础版本。
