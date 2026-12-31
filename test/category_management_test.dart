@@ -718,6 +718,21 @@ void main() {
             'icon': raw['icon'],
           },
       ];
+      for (final row in tables['accounts'] as List) {
+        for (final field in [
+          'hidden',
+          'include_in_assets',
+          'position',
+          'version',
+        ]) {
+          (row as Map).remove(field);
+        }
+      }
+      for (final row in tables['ledgers'] as List) {
+        for (final field in ['hidden', 'position', 'version']) {
+          (row as Map).remove(field);
+        }
+      }
       final v5 = BackupSnapshot.fromJson({'schema': 5, 'tables': tables});
       expect(
         v5.rows('categories').any((r) => r['id'] == Category.bakery.id),

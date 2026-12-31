@@ -17,6 +17,8 @@ import 'package:where_my_money/ui/features/entries/entry_view.dart';
 import 'package:where_my_money/ui/features/entries/item_editor.dart';
 import 'package:where_my_money/ui/features/home/home.dart';
 
+import 'fixtures/draft_ui.dart';
+
 void main() {
   sqfliteFfiInit();
   testWidgets(
@@ -49,7 +51,7 @@ void main() {
       );
       await t.pumpAndSettle();
       Future<void> tap(String label) async {
-        await t.tap(find.text(label));
+        await t.runAsync(() => t.tap(find.text(label)));
         await t.pumpAndSettle();
       }
 
@@ -138,13 +140,15 @@ void main() {
       expect(item.remainder, 13);
       await tap('填入剩余 ¥13');
       await tap('完成');
-      await t.binding.handlePopRoute();
+      await t.runAsync(t.binding.handlePopRoute);
       await t.pumpAndSettle();
       await tap('继续编辑');
       expect(find.text('饮料'), findsOneWidget);
-      await t.binding.handlePopRoute();
+      await t.runAsync(t.binding.handlePopRoute);
       await t.pumpAndSettle();
       await tap('放弃');
+      await waitForDraftUi(t, () => find.text('记一笔').evaluate().isNotEmpty);
+      expect(store.drafts.value.records, isEmpty);
       expect(find.text('记一笔'), findsOneWidget);
       expect(store.data.entries, isEmpty);
       await t.pumpWidget(const SizedBox.shrink());
@@ -192,7 +196,7 @@ void main() {
         final finder = find.text(label);
         await t.ensureVisible(finder);
         await t.pumpAndSettle();
-        await t.tap(finder);
+        await t.runAsync(() => t.tap(finder));
         await t.pumpAndSettle();
       }
 
@@ -203,7 +207,7 @@ void main() {
       await tap('牛奶和面包');
       expect(find.text('待填单价'), findsOneWidget);
       expect(find.text('待填数量'), findsOneWidget);
-      await t.binding.handlePopRoute();
+      await t.runAsync(t.binding.handlePopRoute);
       await t.pumpAndSettle();
       expect(find.text('¥ 9'), findsOneWidget);
       t.view.physicalSize = const Size(568, 320);
@@ -211,6 +215,7 @@ void main() {
       await tap('管理模板');
       await tap('牛奶和面包');
       expect(find.text('编辑模板'), findsOneWidget);
+      await waitForDraftUi(t, () => store.drafts.value.records.isNotEmpty);
       expect(store.data.entries, isEmpty);
       await t.pumpWidget(const SizedBox.shrink());
     },

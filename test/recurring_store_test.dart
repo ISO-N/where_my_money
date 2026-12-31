@@ -801,56 +801,50 @@ void main() {
     expect(repo.data.positions()[usd]!.balance, 2000 - 10000 - 500);
   });
 
-  test(
-    'schema 5 and 6 databases upgrade to schema 7 without losing data',
-    () async {
-      for (final version in [5, 6]) {
-        final path = '${dir.path}/v$version.db';
-        final db = await databaseFactoryFfi.openDatabase(
-          path,
-          options: OpenDatabaseOptions(
-            version: version,
-            onCreate: createSchema,
-          ),
-        );
-        await db.insert('accounts', {
-          'id': 'old-bank',
-          'name': '旧卡',
-          'type': 'ebk:8',
-          'group_name': '',
-          'currency': 'CNY',
-          'opening': 10000,
-          'color': 0,
+  test('schema 5 through 7 databases upgrade without losing data', () async {
+    for (final version in [5, 6, 7]) {
+      final path = '${dir.path}/v$version.db';
+      final db = await databaseFactoryFfi.openDatabase(
+        path,
+        options: OpenDatabaseOptions(version: version, onCreate: createSchema),
+      );
+      await db.insert('accounts', {
+        'id': 'old-bank',
+        'name': '旧卡',
+        'type': 'ebk:8',
+        'group_name': '',
+        'currency': 'CNY',
+        'opening': 10000,
+        'color': 0,
+      });
+      if (version == 5) {
+        await db.insert('categories', {
+          'id': 'old-cat',
+          'parent': '旧分类',
+          'label': '旧房租',
+          'kind': 'product',
+          'color': 7,
+          'icon': 30,
         });
-        if (version == 5) {
-          await db.insert('categories', {
-            'id': 'old-cat',
-            'parent': '旧分类',
-            'label': '旧房租',
-            'kind': 'product',
-            'color': 7,
-            'icon': 30,
-          });
-        }
-        await db.close();
-        final upgraded = await open('v$version.db');
-        expect(upgraded.data.accounts['old-bank']?.name, '旧卡');
-        expect(upgraded.data.recurringRules, isEmpty);
-        final raw = await databaseFactoryFfi.openDatabase(path);
-        expect(
-          (await raw.rawQuery('PRAGMA user_version')).single['user_version'],
-          7,
-        );
-        final tables = await raw.query('sqlite_master', where: "type='table'");
-        expect(
-          tables.map((row) => row['name']),
-          containsAll(['recurring_rule', 'recurring_occurrence']),
-        );
-        await raw.close();
-        await upgraded.close();
       }
-    },
-  );
+      await db.close();
+      final upgraded = await open('v$version.db');
+      expect(upgraded.data.accounts['old-bank']?.name, '旧卡');
+      expect(upgraded.data.recurringRules, isEmpty);
+      final raw = await databaseFactoryFfi.openDatabase(path);
+      expect(
+        (await raw.rawQuery('PRAGMA user_version')).single['user_version'],
+        moneyDatabaseVersion,
+      );
+      final tables = await raw.query('sqlite_master', where: "type='table'");
+      expect(
+        tables.map((row) => row['name']),
+        containsAll(['recurring_rule', 'recurring_occurrence']),
+      );
+      await raw.close();
+      await upgraded.close();
+    }
+  });
 
   test(
     'a schema 6 backup restores with post-upgrade schema and stays empty',

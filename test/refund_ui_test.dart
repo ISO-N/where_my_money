@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -11,6 +10,7 @@ import 'package:where_my_money/ui/core/theme.dart';
 import 'package:where_my_money/ui/features/entries/entry_view.dart';
 import 'package:where_my_money/ui/features/entries/refund_editor.dart';
 
+import 'fixtures/draft_ui.dart';
 import 'fixtures/receipts.dart';
 
 void main() {
@@ -51,21 +51,7 @@ void main() {
   Future<void> commit(WidgetTester tester, Finder finder) async {
     await tester.ensureVisible(finder);
     await tester.pumpAndSettle();
-    await tester.runAsync(() async {
-      final done = Completer<void>();
-      void changed() {
-        if (!done.isCompleted) done.complete();
-      }
-
-      store.addListener(changed);
-      try {
-        await tester.tap(finder);
-        await done.future.timeout(const Duration(seconds: 5));
-      } finally {
-        store.removeListener(changed);
-      }
-    });
-    await tester.pumpAndSettle();
+    await commitDraftTap(tester, store, finder);
   }
 
   testWidgets(
@@ -94,10 +80,12 @@ void main() {
       await commit(tester, find.byKey(const Key('save_refund')));
       expect(find.byType(RefundEditor), findsNothing);
       expect(find.text('累计退款'), findsOneWidget);
+      expect(find.text('再记一笔'), findsOneWidget);
       expect(find.textContaining('已退 1 · 剩余可退 1'), findsOneWidget);
       final refund = store.data.entries.singleWhere((e) => e.isRefund);
       await tap(tester, find.text(refund.label));
       expect(find.text('退款详情'), findsOneWidget);
+      expect(find.text('再记一笔'), findsNothing);
       expect(find.text('退货数量 1'), findsOneWidget);
       await tap(tester, find.text('编辑'));
       await tester.ensureVisible(find.byKey(Key('refund_amount_$milk')));

@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -11,6 +10,7 @@ import 'package:where_my_money/ui/core/widgets.dart';
 import 'package:where_my_money/ui/features/entries/discount_editor.dart';
 import 'package:where_my_money/ui/features/home/home.dart';
 
+import 'fixtures/draft_ui.dart';
 import 'fixtures/receipts.dart';
 
 Future<void> tapLabel(WidgetTester tester, String label) async {
@@ -52,17 +52,7 @@ void main() {
   Future<void> save(WidgetTester tester) async {
     final button = find.byKey(const Key('save_entry'));
     expect(tester.widget<TextButton>(button).onPressed, isNotNull);
-    await tester.runAsync(() async {
-      final committed = Completer<void>();
-      store.addListener(committed.complete);
-      try {
-        await tester.tap(button);
-        await committed.future.timeout(const Duration(seconds: 5));
-      } finally {
-        store.removeListener(committed.complete);
-      }
-    });
-    await tester.pumpAndSettle();
+    await commitDraftTap(tester, store, button);
   }
 
   Future<void> edit(WidgetTester tester, String title) async {
