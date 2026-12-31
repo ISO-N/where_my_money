@@ -4,7 +4,8 @@ import '../../../domain/presets.dart';
 import '../../../domain/rates.dart';
 import '../../../domain/receipt.dart';
 import '../../../domain/refund.dart';
-import '../../core/draft_lifecycle.dart';
+import '../../../domain/transaction_draft.dart';
+import 'transaction_draft_model.dart';
 
 class RefundLineDraft {
   const RefundLineDraft({
@@ -17,8 +18,8 @@ class RefundLineDraft {
   final bool adjustment, manualAmount;
 }
 
-class RefundViewModel extends DraftLifecycle {
-  RefundViewModel(this._repository, this.originalId, {this.editing}) {
+class RefundViewModel extends TransactionDraftModel {
+  RefundViewModel(super.repository, this.originalId, {this.editing}) {
     _sourceVersion = original?.version;
     _time = editing?.time ?? DateTime.now();
     _offset = editing?.offset ?? _time.timeZoneOffset.inMinutes;
@@ -45,11 +46,10 @@ class RefundViewModel extends DraftLifecycle {
         manualAmount: true,
       );
     }
-    _repository.addListener(_changed);
+    repository.addListener(_changed);
     beginDraft();
   }
 
-  final MoneyRepository _repository;
   final String originalId;
   final Entry? editing;
   late final String _id = editing?.id ?? newId();
@@ -62,14 +62,14 @@ class RefundViewModel extends DraftLifecycle {
   String _note = '';
   Quote? _rate;
 
-  Journal get data => _repository.data;
+  Journal get data => repository.data;
   Entry? get original => data.entryById(originalId);
   String get code => original?.code ?? editing?.code ?? data.base;
   String? get accountId => _account;
   String get actual => _actual;
   Quote? get rate => _rate;
   bool get foreignAccount =>
-      _account != null && data.accounts[_account]?.code != code;
+      data.accounts[_account] != null && data.accounts[_account]!.code != code;
   String get note => _note;
   set note(String value) => setNote(value);
   DateTime get localTime => _time.toUtc().add(Duration(minutes: _offset));
@@ -78,41 +78,81 @@ class RefundViewModel extends DraftLifecycle {
       : data.refundsFor(original!, excluding: editing?.id);
   RefundLineDraft? line(String id) => _lines[id];
 
-  static List<Object?>? _quoteState(Quote? quote) => quote == null
-      ? null
-      : [
-          quote.from,
-          quote.to,
-          quote.day,
-          quote.rate,
-          quote.manual,
-          quote.providerId,
-          quote.numerator,
-          quote.denominator,
-          quote.fetched,
-        ];
+  @override
+  String get draftTitle =>
+      '${editing == null ? '退款' : '编辑退款'} · ${original?.label ?? '原小票'}';
 
   @override
-  Object? draftState() {
-    final ids = _lines.keys.toList()..sort();
-    return [
-      _time.microsecondsSinceEpoch,
-      _offset,
-      _account,
-      _actual,
-      _note,
-      _quoteState(_rate),
-      [
-        for (final id in ids)
-          [
-            id,
-            _lines[id]!.quantity,
-            _lines[id]!.amount,
-            _lines[id]!.adjustment,
-            _lines[id]!.manualAmount,
-          ],
-      ],
-    ];
+  Map<String, Object?> get fields => {
+    'kind': 'refund',
+    'original': editing?.id,
+    'version': editing?.version,
+    'source': originalId,
+    'sourceVersion': _sourceVersion,
+    'time': _time.microsecondsSinceEpoch,
+    'offset': _offset,
+    'account': _account,
+    'actual': _actual,
+    'note': _note,
+    'rate': draftQuote(_rate),
+    'lines': {
+      for (final row in _lines.entries)
+        row.key: {
+          'quantity': row.value.quantity,
+          'amount': row.value.amount,
+          'adjustment': row.value.adjustment,
+          'manual': row.value.manualAmount,
+        },
+    },
+  };
+
+  factory RefundViewModel.resume(
+    MoneyRepository repository,
+    DraftRecord saved,
+  ) {
+    final raw = readDraft(saved);
+    final sourceId = raw['source'] as String;
+    final source = repository.data.entryById(sourceId);
+    if (source == null || source.version != raw['sourceVersion']) {
+      throw const FormatException('原支出小票已更改或删除，请核对原小票，退款草稿已保留');
+    }
+    final model = RefundViewModel(
+      repository,
+      sourceId,
+      editing: draftOriginal(repository.data, raw),
+    );
+    try {
+      model._time = DateTime.fromMicrosecondsSinceEpoch(
+        raw['time'] as int,
+        isUtc: true,
+      );
+      model._offset = raw['offset'] as int;
+      model._account = raw['account'] as String?;
+      model._actual = raw['actual'] as String;
+      model._note = raw['note'] as String;
+      final rate = readDraftQuote(raw['rate']);
+      model._rate = rate?.to == repository.data.base
+          ? rate
+          : model.editing?.fx[repository.data.base];
+      model._lines.clear();
+      for (final line in (raw['lines'] as Map<String, dynamic>).entries) {
+        if (model.summary?.item(line.key) == null) {
+          throw const FormatException('原商品已更改或删除，请核对原小票');
+        }
+        final row = line.value;
+        model._lines[line.key] = RefundLineDraft(
+          quantity: row['quantity'] as String,
+          amount: row['amount'] as String,
+          adjustment: row['adjustment'] as bool,
+          manualAmount: row['manual'] as bool,
+        );
+      }
+      model.resumeDraft(saved);
+      return model;
+    } catch (_) {
+      model.dispose();
+      rethrow;
+    }
   }
 
   int? get total {
@@ -183,11 +223,13 @@ class RefundViewModel extends DraftLifecycle {
     }
     if (total == null) return '退款合计过大，请核对金额';
     if (_account == null) return '请选择实际到账账户';
+    if (!data.accounts.containsKey(_account)) return '到账账户已删除，请重新选择';
     if (foreignAccount &&
         (parseAmount(_actual, data.accounts[_account]!.code) ?? 0) <= 0) {
       return '请填写到账账户原币的实际金额';
     }
     try {
+      data.validateEntryAccounts(_draft());
       data.validateEntrySave(_draft());
     } on FormatException catch (error) {
       return error.message;
@@ -326,12 +368,18 @@ class RefundViewModel extends DraftLifecycle {
     if (busy) throw const FormatException('正在保存退款');
     if (validation case final error?) throw FormatException(error);
     final entry = _draft();
-    await submit(() => _repository.save(entry));
+    await submit(
+      () => repository.save(
+        entry,
+        draft: savedDraft,
+        refundSourceVersion: _sourceVersion,
+      ),
+    );
   }
 
   Future<void> delete() async {
     if (busy || editing == null) return;
-    await submit(() => _repository.delete(editing!));
+    await submit(() => repository.delete(editing!, draft: savedDraft));
   }
 
   void _edit() {
@@ -342,7 +390,7 @@ class RefundViewModel extends DraftLifecycle {
 
   @override
   void dispose() {
-    _repository.removeListener(_changed);
+    repository.removeListener(_changed);
     super.dispose();
   }
 }

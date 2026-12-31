@@ -191,7 +191,7 @@ class _RecurringViewState extends State<RecurringView> {
                     ListTile(
                       title: Text(rule.name),
                       subtitle: Text(
-                        '${recurringFrequencyLabel(rule.frequency)} · ${rule.mode.label}${rule.enabled ? '' : ' · 已暂停'}',
+                        '${recurringFrequencyLabel(rule.frequency)} · ${rule.mode.label}${rule.enabled ? '' : ' · 已暂停'}${rule.template.payments.any((p) => model.data.accounts[p.account]?.hidden != false) ? ' · 账户已停用，请编辑规则' : ''}',
                       ),
                       onTap: model.busy ? null : () => _edit(rule),
                       trailing: const Icon(Icons.chevron_right),
@@ -278,7 +278,7 @@ class _RecurringRuleEditorState extends State<RecurringRuleEditor> {
     name: source.name,
     type: source.type,
     code: source.code,
-    book: source.book ?? widget.store.data.books.first,
+    book: source.book ?? widget.store.data.visibleBooks.first,
     category: source.category,
     total: source.total,
     title: source.title,
@@ -288,7 +288,7 @@ class _RecurringRuleEditorState extends State<RecurringRuleEditor> {
         ? [
             TemplatePayment(
               widget.store.data.defaultPaymentAccount(
-                source.book ?? widget.store.data.books.first,
+                source.book ?? widget.store.data.visibleBooks.first,
               ),
             ),
           ]

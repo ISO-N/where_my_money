@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'motion.dart';
 import 'theme.dart';
+import 'widgets.dart';
 
 /// Shared modification, submission and discard semantics for editable drafts.
 ///
@@ -92,30 +93,45 @@ abstract class DraftLifecycle extends ChangeNotifier {
   }
 }
 
-Future<bool> confirmDraftDiscard(
+abstract interface class DraftPersistence {
+  bool get canKeepDraft;
+  bool get hasCheckpoint;
+  String? get draftError;
+  Future<void> keepDraft();
+  Future<void> discardDraft();
+  Future<void> flushDraft();
+}
+
+enum _Exit { discard, keep }
+
+Future<_Exit?> _confirmExit(
   BuildContext context, {
   required String title,
+  required bool canKeep,
   String? message,
-}) async =>
-    await showDialog<bool>(
-      context: context,
-      animationStyle: MoneyMotion.dialog(context),
-      builder: (dialogContext) => AlertDialog(
-        title: Text(title),
-        content: message == null ? null : Text(message),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('继续编辑'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('放弃', style: TextStyle(color: danger)),
-          ),
-        ],
+}) => showDialog<_Exit>(
+  context: context,
+  animationStyle: MoneyMotion.dialog(context),
+  builder: (dialogContext) => AlertDialog(
+    title: Text(title),
+    content: message == null ? null : Text(message),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(dialogContext),
+        child: const Text('继续编辑'),
       ),
-    ) ??
-    false;
+      TextButton(
+        onPressed: () => Navigator.pop(dialogContext, _Exit.discard),
+        child: const Text('放弃', style: TextStyle(color: danger)),
+      ),
+      if (canKeep)
+        TextButton(
+          onPressed: () => Navigator.pop(dialogContext, _Exit.keep),
+          child: const Text('存为草稿'),
+        ),
+    ],
+  ),
+);
 
 /// The route-level guard shared by transaction, template and refund drafts.
 class DraftPopScope extends StatefulWidget {
@@ -128,9 +144,11 @@ class DraftPopScope extends StatefulWidget {
     this.discardMessage,
     this.allowPop = false,
     this.onCollapse,
+    this.persistence,
   });
 
   final DraftLifecycle draft;
+  final DraftPersistence? persistence;
   final Widget child;
   final String discardTitle;
   final String? discardMessage;
@@ -145,8 +163,50 @@ class DraftPopScope extends StatefulWidget {
   State<DraftPopScope> createState() => _DraftPopScopeState();
 }
 
-class _DraftPopScopeState extends State<DraftPopScope> {
+class _DraftPopScopeState extends State<DraftPopScope>
+    with WidgetsBindingObserver {
   bool _confirming = false;
+  String? _shownError;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    widget.draft.addListener(_showError);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    widget.draft.removeListener(_showError);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed && !widget.allowPop) {
+      widget.persistence?.flushDraft();
+    }
+  }
+
+  void _showError() {
+    final error = widget.persistence?.draftError;
+    if (_shownError == error) return;
+    _shownError = error;
+    if (error == null) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(error),
+        action: SnackBarAction(
+          label: '重试',
+          onPressed: () {
+            _shownError = null;
+            if (mounted) widget.persistence?.flushDraft();
+          },
+        ),
+      ),
+    );
+  }
 
   Future<void> _handleBack() async {
     if (widget.allowPop || widget.draft.busy || _confirming) return;
@@ -154,18 +214,30 @@ class _DraftPopScopeState extends State<DraftPopScope> {
       collapse();
       return;
     }
-    if (!widget.draft.dirty) {
-      widget.onLeave();
-      return;
-    }
     _confirming = true;
     try {
-      final discard = await confirmDraftDiscard(
-        context,
-        title: widget.discardTitle,
-        message: widget.discardMessage,
-      );
-      if (mounted && discard) widget.onLeave();
+      final persistence = widget.persistence;
+      final choice = widget.draft.dirty
+          ? await _confirmExit(
+              context,
+              title: widget.discardTitle,
+              message: persistence?.hasCheckpoint == true
+                  ? '选择「放弃」会删除这份草稿和草稿中的图片。'
+                  : widget.discardMessage,
+              canKeep: persistence?.canKeepDraft ?? false,
+            )
+          : _Exit.discard;
+      if (!mounted || choice == null || widget.draft.busy) return;
+      if (persistence != null) {
+        final ok = await tryWrite(
+          context,
+          choice == _Exit.keep
+              ? persistence.keepDraft
+              : persistence.discardDraft,
+        );
+        if (!mounted || !ok) return;
+      }
+      widget.onLeave();
     } finally {
       if (mounted) _confirming = false;
     }
@@ -179,6 +251,7 @@ class _DraftPopScopeState extends State<DraftPopScope> {
           widget.allowPop ||
           (widget.onCollapse == null &&
               !widget.draft.busy &&
+              widget.persistence?.hasCheckpoint != true &&
               !widget.draft.dirty),
       onPopInvokedWithResult: (popped, _) {
         if (!popped) _handleBack();

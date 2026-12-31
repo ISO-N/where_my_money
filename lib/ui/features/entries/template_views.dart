@@ -131,12 +131,15 @@ class _TemplateRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final books = template.items.map((i) => i.ledger).toSet();
     final book = books.length > 1
-        ? '${books.length} 个账本'
-        : template.book?.label ?? '当前账本';
+        ? '${books.length} 个账本${books.any((b) => b.hidden) ? '（含隐藏）' : ''}'
+        : template.book == null
+        ? '当前账本'
+        : '${template.book!.label}${template.book!.hidden ? '（已隐藏）' : ''}';
     final category = template.category;
-    final accounts = template.payments
-        .map((p) => data.accounts[p.account]!.name)
-        .toList();
+    final accounts = template.payments.map((p) {
+      final a = data.accounts[p.account]!;
+      return '${a.name}${a.hidden ? '（已停用）' : ''}';
+    }).toList();
     final account = accounts.isEmpty
         ? '默认账户'
         : template.type == CategoryType.transfer

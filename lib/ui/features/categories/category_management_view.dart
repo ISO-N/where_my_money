@@ -870,7 +870,7 @@ class _BookVisibilitySheetState extends State<_BookVisibilitySheet> {
             CheckboxListTile(
               key: Key('category_visibility_${book.id}'),
               contentPadding: EdgeInsets.zero,
-              title: Text(book.label),
+              title: Text(book.hidden ? '${book.label}（已隐藏）' : book.label),
               value: selected.contains(book.id),
               onChanged: (value) => setState(() {
                 if (value == true) {

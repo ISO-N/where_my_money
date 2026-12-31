@@ -62,7 +62,7 @@ class StatisticsView extends StatelessWidget {
           '全部账户',
           icon: Icons.account_balance_wallet_outlined,
         ),
-        ...accountOptions(accounts),
+        ...accountOptions(accounts, includeHidden: true),
       ],
     );
     if (context.mounted && id != null) {

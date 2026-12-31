@@ -238,18 +238,41 @@ class _EntryPageState extends State<EntryPage> {
                           displayMoney(refunds.net, code: code),
                         ),
                       ],
-                      if (!entry.transfer && !income)
-                        TextButton.icon(
-                          key: const Key('start_refund'),
-                          onPressed: () => Navigator.push<bool>(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) =>
-                                  RefundEditor(widget.store, entry.id),
+                      if (!entry.isRefund)
+                        Wrap(
+                          alignment: WrapAlignment.center,
+                          spacing: 8,
+                          children: [
+                            TextButton.icon(
+                              key: const Key('duplicate_entry'),
+                              onPressed: () => Navigator.push<bool>(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => EntryEditor(
+                                    widget.store,
+                                    duplicateSource: entry,
+                                  ),
+                                ),
+                              ),
+                              icon: const Icon(Icons.content_copy_rounded),
+                              label: const Text('再记一笔'),
                             ),
-                          ),
-                          icon: const Icon(Icons.assignment_return_outlined),
-                          label: const Text('退款'),
+                            if (!entry.transfer && !income)
+                              TextButton.icon(
+                                key: const Key('start_refund'),
+                                onPressed: () => Navigator.push<bool>(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) =>
+                                        RefundEditor(widget.store, entry.id),
+                                  ),
+                                ),
+                                icon: const Icon(
+                                  Icons.assignment_return_outlined,
+                                ),
+                                label: const Text('退款'),
+                              ),
+                          ],
                         ),
                       if (code != data.base && !entry.transfer)
                         Text(

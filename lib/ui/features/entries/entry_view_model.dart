@@ -6,7 +6,18 @@ import '../../../domain/presets.dart';
 import '../../../domain/rates.dart';
 import '../../../domain/receipt.dart';
 import '../../../domain/recurring.dart';
-import '../../core/draft_lifecycle.dart';
+import '../../../domain/transaction_draft.dart';
+import 'transaction_draft_model.dart';
+
+typedef ItemInput = ({
+  int? index,
+  String name,
+  String price,
+  String quantity,
+  Ledger book,
+  LineKind kind,
+  Category? category,
+});
 
 class PaymentDraft {
   const PaymentDraft(
@@ -22,9 +33,9 @@ class PaymentDraft {
   int? amount(String code) => parseAmount(settled, code);
 }
 
-class EntryViewModel extends DraftLifecycle {
+class EntryViewModel extends TransactionDraftModel {
   EntryViewModel(
-    this._repository, {
+    MoneyRepository repository, {
     this.original,
     Ledger? initialBook,
     String? initialAccount,
@@ -32,24 +43,43 @@ class EntryViewModel extends DraftLifecycle {
     this.editingTemplate = false,
     this.recurringTask,
     Entry? templateSource,
+    Entry? duplicateSource,
     CategoryType initialType = CategoryType.expense,
   }) : assert(templateSource == null || editingTemplate),
-       assert(original == null || template == null && !editingTemplate) {
-    final old = original ?? templateSource;
+       assert(original == null || template == null && !editingTemplate),
+       assert(
+         duplicateSource == null ||
+             original == null &&
+                 template == null &&
+                 !editingTemplate &&
+                 recurringTask == null &&
+                 initialAccount == null,
+       ),
+       super(repository, persistent: !editingTemplate) {
+    if (duplicateSource?.isRefund == true) {
+      throw const FormatException('请从原支出小票发起退款');
+    }
+    final old = original ?? templateSource ?? duplicateSource;
+    repository.addListener(_repositoryChanged);
     final preset = template;
     _templateName = preset?.name ?? templateSource?.label ?? '';
     _book =
         old?.items.first.ledger ??
         preset?.book ??
-        initialBook ??
-        data.books.first;
+        data.visibleBooks.where((b) => b == initialBook).firstOrNull ??
+        data.visibleBooks.first;
     _followBook =
         old == null &&
         initialAccount == null &&
         (preset == null || preset.payments.isEmpty);
-    final first = initialAccount ?? data.defaultPaymentAccount(book);
+    final first =
+        initialAccount ??
+        old?.movements.first.accountId ??
+        preset?.payments.firstOrNull?.account ??
+        data.defaultPaymentAccount(book);
     _type = old?.type ?? preset?.type ?? CategoryType.expense;
-    _code = old?.code ?? preset?.code ?? data.accounts[first]!.code;
+    _code =
+        old?.code ?? preset?.code ?? (data.accounts[first]?.code ?? data.base);
     _time =
         original?.time ??
         recurringTask?.occurrence.plannedTime ??
@@ -64,7 +94,8 @@ class EntryViewModel extends DraftLifecycle {
     _category = initial == null
         ? _suggestedCategory
         : (data.categories.category(initial.id) ?? initial);
-    _pickedCategory = preset != null || templateSource != null;
+    _pickedCategory =
+        preset != null || templateSource != null || duplicateSource != null;
     _snapshots = original?.fx ?? const {};
     _rate =
         _snapshots[data.base] ??
@@ -79,7 +110,7 @@ class EntryViewModel extends DraftLifecycle {
       if (!missingItems) _confirmed = sumOf(_items);
       if (preset.payments.isEmpty) _payments.add(PaymentDraft(first));
       for (final payment in preset.payments) {
-        final currency = data.accounts[payment.account]!.code;
+        final currency = (data.accounts[payment.account]?.code ?? code);
         _payments.add(
           PaymentDraft(
             payment.account,
@@ -112,31 +143,66 @@ class EntryViewModel extends DraftLifecycle {
             item.fixedDiscount != null ||
             item.amount != old.total ||
             item.name != item.category.label)) {
-      _items.addAll(old.items);
+      _items.addAll(
+        original == null ? old.items.map(Item.forNewEntry) : old.items,
+      );
     }
     _confirmed = sumOf(old.items);
-    if (old.items.isNotEmpty) {
-      _category =
-          data.categories.category(old.items.first.category.id) ??
-          old.items.first.category;
-    }
     for (final m in old.movements) {
       _payments.add(
         PaymentDraft(
           m.accountId,
-          id: m.id,
+          id: original == null ? null : m.id,
           settled: formatAmount(m.settled, code),
           actual: formatAmount(
             m.amount.abs(),
-            data.accounts[m.accountId]!.code,
+            (data.accounts[m.accountId]?.code ?? code),
           ),
         ),
       );
     }
     beginDraft();
+    if (duplicateSource != null) {
+      // Copying is the first user edit, even if the amounts need no changes.
+      _sourceTime = (
+        time: duplicateSource.time,
+        offset: duplicateSource.offset,
+      );
+      draftChanged();
+    }
   }
 
-  final MoneyRepository _repository;
+  void _repositoryChanged() {
+    _frequent = null;
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    repository.removeListener(_repositoryChanged);
+    super.dispose();
+  }
+
+  String? get accountError {
+    for (final row in _payments) {
+      final account = data.accounts[row.account];
+      final retained =
+          original?.movements.any((m) => m.accountId == row.account) == true;
+      if (account == null) return '账户已删除，请重新选择账户';
+      if (account.hidden && !retained) return '${account.title}已停用，请重新选择账户';
+    }
+    return null;
+  }
+
+  String? get accountNotice {
+    if (accountError case final error?) return error;
+    final fixed = data.accounts[data.fixedAccounts[book]];
+    if (_followBook && fixed?.hidden == true) {
+      return '原默认账户${fixed!.title}已停用，当前使用${data.accounts[_payments.first.account]?.title ?? '可用账户'}，请核对';
+    }
+    return null;
+  }
+
   final Entry? original;
   final EntryTemplate? template;
   final bool editingTemplate;
@@ -146,12 +212,13 @@ class EntryViewModel extends DraftLifecycle {
   bool get useDefaultPayment =>
       _useDefaultPayment && !transfer && _payments.length == 1;
   bool get missingItems => _items.any((item) => item.needsInput);
-  Journal get data => _repository.data;
+  Journal get data => repository.data;
   late String _code, _amount;
   String? _expression, _calculationError;
   bool _afterEquals = false;
   late DateTime _time;
   late int _offset;
+  ({DateTime time, int offset})? _sourceTime;
   late Ledger _book;
   late Category _category;
   late CategoryType _type;
@@ -174,7 +241,36 @@ class EntryViewModel extends DraftLifecycle {
   String? get calculationError => _calculationError;
   int? get total => parseAmount(_amount, code);
   DateTime get local => _time.toUtc().add(Duration(minutes: _offset));
-  Ledger get book => _book;
+  bool get isDuplicate => _sourceTime != null;
+  bool get usingSourceTime {
+    final source = _sourceTime;
+    return source != null &&
+        _time.isAtSameMomentAs(source.time) &&
+        _offset == source.offset;
+  }
+
+  Ledger get book => data.booksById[_book.id] ?? _book;
+
+  String? get bookError {
+    if (useCurrentBook) return null;
+    if (_items.isEmpty) {
+      return data.entryBookError(
+        book,
+        original: original,
+        itemId: original?.items.first.id,
+      );
+    }
+    for (final item in _items) {
+      final error = data.entryBookError(
+        item.ledger,
+        original: original,
+        itemId: item.id,
+      );
+      if (error != null) return error;
+    }
+    return null;
+  }
+
   Category get category => _category;
   List<Category> get frequent =>
       _frequent ??= data.frequentCategories(book, type, options);
@@ -205,7 +301,9 @@ class EntryViewModel extends DraftLifecycle {
   Quote? get rate => _rate;
   bool get transfer => type == CategoryType.transfer;
   bool get income => type == CategoryType.income;
-  List<String> get photos => _photos;
+  @override
+  List<String> get photoInputs => _photos;
+  List<String> get photos => managedPhotos;
   List<Item> get items => List.unmodifiable(_items);
   List<PaymentDraft> get payments => List.unmodifiable(_payments);
 
@@ -243,73 +341,258 @@ class EntryViewModel extends DraftLifecycle {
       ? null
       : ReceiptTotals(_items, total, confirmedSubtotal: _confirmed ?? -1);
 
-  static List<Object?>? _quoteState(Quote? quote) => quote == null
-      ? null
-      : [
-          quote.from,
-          quote.to,
-          quote.day,
-          quote.rate,
-          quote.manual,
-          quote.providerId,
-          quote.numerator,
-          quote.denominator,
-          quote.fetched,
-        ];
+  bool expanded = false;
+  ItemInput? pendingItem;
+  List<String>? pendingDiscounts;
 
-  static List<Object?> _itemState(Item item) => [
-    item.id,
-    item.originalItemId,
-    item.returnedQuantity,
-    item.name,
-    item.price,
-    item.quantity,
-    item.ledger.id,
-    item.category.id,
-    item.fixedDiscount,
-  ];
+  void setExpanded(bool value) {
+    expanded = value;
+    draftChanged();
+  }
 
-  static List<Object?> _paymentState(PaymentDraft payment) => [
-    payment.id,
-    payment.account,
-    payment.settled,
-    payment.actual,
-  ];
+  void editItemInput(ItemInput? input) {
+    pendingItem = input;
+    draftChanged();
+  }
+
+  void editDiscounts(List<String>? values) {
+    pendingDiscounts = values;
+    draftChanged();
+  }
 
   @override
-  Object? draftState() {
-    final fxKeys = _snapshots.keys.toList()..sort();
-    return [
-      _title,
-      _note,
-      _templateName,
-      _templateUnavailable,
-      _photos,
-      _code,
-      _amount,
-      _expression,
-      _time.microsecondsSinceEpoch,
-      _offset,
-      _book.id,
-      _category.id,
-      _type.name,
-      useCurrentBook,
-      useDefaultPayment,
-      _followBook,
-      _items.isEmpty ? null : _confirmed,
-      _quoteState(_rate),
-      [
-        for (final key in fxKeys) [key, _quoteState(_snapshots[key])],
-      ],
-      [for (final item in _items) _itemState(item)],
-      [for (final payment in _payments) _paymentState(payment)],
-    ];
+  String get draftTitle {
+    final action = original != null
+        ? '编辑'
+        : recurringTask != null
+        ? '周期'
+        : isDuplicate
+        ? '再记一笔 · '
+        : '';
+    final input = expression ?? amount;
+    return '$action${type.label} · $suggestedName${input.isEmpty ? '' : ' · $input $code'}';
+  }
+
+  @override
+  Map<String, Object?> get editorState => {
+    'expanded': expanded,
+    'afterEquals': _afterEquals,
+    'pickedCategory': _pickedCategory,
+  };
+
+  @override
+  Map<String, Object?> get fields => {
+    'kind': 'entry',
+    'original': original?.id,
+    'version': original?.version,
+    'recurring': recurringTask?.key,
+    'template': template?.id,
+    'title': title,
+    'note': note,
+    'templateName': _templateName,
+    'templateNotice': _templateUnavailable,
+    'code': code,
+    'amount': amount,
+    'expression': expression,
+    'time': _time.microsecondsSinceEpoch,
+    'offset': _offset,
+    if (_sourceTime case final source?)
+      'sourceTime': {
+        'time': source.time.microsecondsSinceEpoch,
+        'offset': source.offset,
+      },
+    'book': book.id,
+    'category': category.id,
+    'type': type.name,
+    'currentBook': useCurrentBook,
+    'defaultPayment': useDefaultPayment,
+    'followBook': _followBook,
+    'confirmed': _items.isEmpty ? null : _confirmed,
+    'rate': draftQuote(_rate),
+    'fx': {
+      for (final pair in _snapshots.entries) pair.key: draftQuote(pair.value),
+    },
+    'items': [
+      for (final item in _items)
+        {
+          'id': item.id,
+          'name': item.name,
+          'price': item.price,
+          'quantity': item.quantity,
+          'book': item.ledger.id,
+          'category': item.category.id,
+          'lineKind': item.category.kind.name,
+          'discount': item.fixedDiscount,
+          'originalItem': item.originalItemId,
+          'returned': item.returnedQuantity,
+        },
+    ],
+    'payments': [
+      for (final row in _payments)
+        {
+          'id': row.id,
+          'account': row.account,
+          'settled': row.settled,
+          'actual': row.actual,
+        },
+    ],
+    if (pendingItem case final input?)
+      'itemInput': {
+        'index': input.index,
+        'name': input.name,
+        'price': input.price,
+        'quantity': input.quantity,
+        'book': input.book.id,
+        'category': input.category?.id,
+        'lineKind': input.kind.name,
+      },
+    'discountInputs': pendingDiscounts,
+  };
+
+  factory EntryViewModel.resume(MoneyRepository repository, DraftRecord saved) {
+    final fields = readDraft(saved);
+    final data = repository.data;
+    final original = draftOriginal(data, fields);
+    final key = fields['recurring'];
+    final task = data.recurringTasks
+        .where((row) => row.key == key && row.needsAction)
+        .firstOrNull;
+    if (key != null && task == null) {
+      throw const FormatException('这期事项已处理或删除，请核对周期交易');
+    }
+    final template =
+        task?.rule.template ??
+        data.templates.where((t) => t.id == fields['template']).firstOrNull;
+    final model = EntryViewModel(
+      repository,
+      original: original,
+      recurringTask: task,
+      template: template,
+    );
+    try {
+      model._restore(fields, saved);
+      return model;
+    } catch (_) {
+      model.dispose();
+      rethrow;
+    }
+  }
+
+  void _restore(Map<String, dynamic> raw, DraftRecord saved) {
+    Ledger ledger(Object? id) =>
+        data.booksById[id] ?? Ledger(id as String, '已删除的账本', hidden: true);
+    Category resolve(Object? id, LineKind kind) =>
+        data.categories.category(id as String) ??
+        Category.seeded('待核对', '已删除的分类', 0, id: id, kind: kind, hidden: true);
+    _type = CategoryType.values.byName(raw['type'] as String);
+    _code = raw['code'] as String;
+    _time = DateTime.fromMicrosecondsSinceEpoch(
+      raw['time'] as int,
+      isUtc: true,
+    );
+    _offset = raw['offset'] as int;
+    if (raw['sourceTime'] case final Map<String, dynamic> source) {
+      _sourceTime = (
+        time: DateTime.fromMicrosecondsSinceEpoch(
+          source['time'] as int,
+          isUtc: true,
+        ),
+        offset: source['offset'] as int,
+      );
+    }
+    _book = ledger(raw['book']);
+    _category = resolve(raw['category'], type.primaryKind);
+    _pickedCategory = raw['pickedCategory'] as bool;
+    _followBook = raw['followBook'] as bool;
+    _frequent = null;
+    _amount = raw['amount'] as String;
+    _expression = raw['expression'] as String?;
+    _afterEquals = raw['afterEquals'] as bool;
+    _title = raw['title'] as String;
+    _note = raw['note'] as String;
+    _templateName = raw['templateName'] as String;
+    _photos = saved.photos;
+    _confirmed = raw['confirmed'] as int?;
+    _snapshots = {
+      for (final pair in (raw['fx'] as Map<String, dynamic>).entries)
+        pair.key: readDraftQuote(pair.value)!,
+    };
+    _rate = readDraftQuote(raw['rate']);
+    if (_rate != null && _rate!.to != data.base) {
+      _snapshots[_rate!.to] = _rate!;
+      _rate = _snapshots[data.base];
+    }
+    _items.clear();
+    for (final row in raw['items'] as List) {
+      _items.add(
+        Item(
+          row['name'] as String,
+          row['price'] as int,
+          row['quantity'] as int,
+          ledger(row['book']),
+          resolve(
+            row['category'],
+            LineKind.values.byName(row['lineKind'] as String),
+          ),
+          id: row['id'] as String?,
+          fixedDiscount: row['discount'] as int?,
+          originalItemId: row['originalItem'] as String?,
+          returnedQuantity: row['returned'] as int?,
+        ),
+      );
+    }
+    _payments.clear();
+    for (final row in raw['payments'] as List) {
+      _payments.add(
+        PaymentDraft(
+          row['account'] as String,
+          id: row['id'] as String?,
+          settled: row['settled'] as String,
+          actual: row['actual'] as String,
+        ),
+      );
+    }
+    if (raw['itemInput'] case final Map<String, dynamic> input) {
+      final kind = LineKind.values.byName(input['lineKind'] as String);
+      pendingItem = (
+        index: input['index'] as int?,
+        name: input['name'] as String,
+        price: input['price'] as String,
+        quantity: input['quantity'] as String,
+        book: ledger(input['book']),
+        kind: kind,
+        category: input['category'] == null
+            ? null
+            : resolve(input['category'], kind),
+      );
+    }
+    pendingDiscounts = (raw['discountInputs'] as List?)?.cast<String>();
+    if (!currencies.containsKey(code) ||
+        _payments.isEmpty ||
+        _payments.map((row) => row.account).toSet().length !=
+            _payments.length ||
+        pendingItem?.index != null &&
+            _items.elementAtOrNull(pendingItem!.index!) == null ||
+        pendingDiscounts != null &&
+            (pendingDiscounts!.isEmpty ||
+                pendingDiscounts!.length != _items.length)) {
+      throw const FormatException('草稿明细或收付数据不完整');
+    }
+    if (_expression != null) _calculate();
+    expanded = raw['expanded'] as bool;
+    _checkTemplateAvailability();
+    resumeDraft(saved);
   }
 
   bool get canSave =>
       !editingTemplate &&
       !busy &&
+      (!isDuplicate || dirty) &&
+      pendingItem == null &&
+      pendingDiscounts == null &&
       !missingItems &&
+      bookError == null &&
+      accountError == null &&
       _categoriesAvailable &&
       (totals?.valid ?? true) &&
       _movements() != null;
@@ -320,16 +603,16 @@ class EntryViewModel extends DraftLifecycle {
       original == null &&
       _items.isEmpty &&
       (_payments.length == 1 || transfer && _payments.last.actual.isEmpty) &&
-      data.accounts[_payments.first.account]!.code == code;
+      data.accounts[_payments.first.account]?.code == code;
 
   String? get foreignTransferCode {
     if (!transfer || _payments.length != 2) return null;
-    final target = data.accounts[_payments.last.account]!.code;
+    final target = data.accounts[_payments.last.account]?.code ?? code;
     return target == code ? null : target;
   }
 
   String? get foreignPaymentCode {
-    final target = data.accounts[_payments.first.account]!.code;
+    final target = data.accounts[_payments.first.account]?.code ?? code;
     return transfer || target == code ? null : target;
   }
 
@@ -345,7 +628,7 @@ class EntryViewModel extends DraftLifecycle {
 
   Iterable<Category> get options =>
       (useCurrentBook
-              ? data.categories.selectableEverywhere(type, data.books)
+              ? data.categories.selectableEverywhere(type, data.visibleBooks)
               : data.categories.newEntryOptions(type, book))
           .where((category) => category.kind == type.primaryKind);
 
@@ -415,6 +698,7 @@ class EntryViewModel extends DraftLifecycle {
 
   void followCurrentBook() {
     _useCurrentBook = true;
+    if (!data.visibleBooks.contains(book)) _book = data.visibleBooks.first;
     _frequent = null;
     if (hasSelectableCategory &&
         template == null &&
@@ -442,6 +726,7 @@ class EntryViewModel extends DraftLifecycle {
   bool get canSetDefaultAccount =>
       !editingTemplate &&
       original == null &&
+      data.visibleBooks.contains(book) &&
       type == CategoryType.expense &&
       _payments.length == 1 &&
       _items.isEmpty;
@@ -451,15 +736,18 @@ class EntryViewModel extends DraftLifecycle {
     final account = data.defaultPaymentAccount(book);
     if (_payments.first.account == account) return;
     _payments[0] = PaymentDraft(account);
-    if (template == null) _resetCurrency(data.accounts[account]!.code);
+    if (template == null) {
+      _resetCurrency((data.accounts[account]?.code ?? code));
+    }
   }
 
   Future<void> setDefaultAccount(String? account) async {
     if (!canSetDefaultAccount) return;
     await _write(completesDraft: false, () async {
-      await _repository.setDefaultAccount(book, account);
+      await repository.setDefaultAccount(book, account);
       _followBook = true;
       _applyBookAccount();
+      draftChanged();
     });
   }
 
@@ -469,11 +757,23 @@ class EntryViewModel extends DraftLifecycle {
   }
 
   void changeTime(DateTime value, {int? offset}) {
-    final changed = dayKey(local) != dayKey(value);
+    final previousDay = dayKey(local);
     _time = value;
     _offset = offset ?? value.timeZoneOffset.inMinutes;
-    if (changed && original == null) _rate = data.quote(code, on: local);
+    if (original == null && dayKey(local) != previousDay) {
+      _rate = data.quote(code, on: local);
+    }
     draftChanged();
+  }
+
+  void toggleSourceTime() {
+    final source = _sourceTime;
+    if (source == null) return;
+    if (usingSourceTime) {
+      changeTime(DateTime.now());
+    } else {
+      changeTime(source.time, offset: source.offset);
+    }
   }
 
   void setRate(Quote quote) {
@@ -508,10 +808,10 @@ class EntryViewModel extends DraftLifecycle {
     if (hasSelectableCategory) _category = _firstOption!;
     if (transfer) {
       _useDefaultPayment = false;
-      _resetCurrency(data.accounts[_payments.first.account]!.code);
+      _resetCurrency((data.accounts[_payments.first.account]?.code ?? code));
       if (_payments.length > 2) _payments.removeRange(2, _payments.length);
       if (_payments.length == 1) {
-        final second = data.accounts.keys
+        final second = data.activeAccountIds
             .where((id) => id != _payments.first.account)
             .firstOrNull;
         if (second != null) _payments.add(PaymentDraft(second));
@@ -588,7 +888,7 @@ class EntryViewModel extends DraftLifecycle {
   }
 
   void selectPayment(int index, String id, {bool useAccountCurrency = false}) {
-    if (!data.accounts.containsKey(id)) return;
+    if (data.accounts[id]?.hidden != false) return;
     if (_payments.any((row) => row.account == id) &&
         !(index == 0 && useDefaultPayment)) {
       return;
@@ -611,7 +911,7 @@ class EntryViewModel extends DraftLifecycle {
       _payments[index] = PaymentDraft(id, id: row.id, settled: row.settled);
     }
     if (transfer || useAccountCurrency) {
-      _resetCurrency(data.accounts[_payments.first.account]!.code);
+      _resetCurrency((data.accounts[_payments.first.account]?.code ?? code));
     }
     draftChanged();
   }
@@ -620,7 +920,7 @@ class EntryViewModel extends DraftLifecycle {
     if (!transfer || _payments.length != 2 || !canUseKeypad) return;
     _followBook = false;
     _payments.insert(0, _payments.removeLast());
-    _resetCurrency(data.accounts[_payments.first.account]!.code);
+    _resetCurrency((data.accounts[_payments.first.account]?.code ?? code));
     draftChanged();
   }
 
@@ -649,7 +949,8 @@ class EntryViewModel extends DraftLifecycle {
     }
     final result = <Movement>[];
     for (final (index, row) in _payments.indexed) {
-      final account = data.accounts[row.account]!;
+      final account = data.accounts[row.account];
+      if (account == null) return null;
       final part = _payments.length == 1 || transfer ? sum : row.amount(code);
       final actual = code == account.code
           ? part
@@ -675,6 +976,7 @@ class EntryViewModel extends DraftLifecycle {
   }
 
   EntryTemplate _templateDraft(String name, {bool blankAmount = false}) {
+    if (accountError case final error?) throw FormatException(error);
     int? optionalAmount(String input, String currency) {
       if (input.trim().isEmpty) return null;
       final value = parseAmount(input, currency);
@@ -738,18 +1040,19 @@ class EntryViewModel extends DraftLifecycle {
     if (unavailable) {
       throw const FormatException('请重新选择已隐藏或当前账本不可用的分类');
     }
-    await _write(() => _repository.saveTemplate(template));
+    await _write(() => repository.saveTemplate(template));
   }
 
   Future<void> deleteTemplate() =>
-      _write(() => _repository.deleteTemplate(template!));
+      _write(() => repository.deleteTemplate(template!));
 
   Future<void> save({String? templateName, bool blankAmount = false}) async {
+    if (bookError case final error?) throw FormatException(error);
     if (!canSave) throw const FormatException('请先核对明细和收付合计');
     if ((_items.isEmpty || transfer) && categoryUnavailable) {
       throw const FormatException('请选择当前账本可用的分类');
     }
-    final entry = Entry(
+    Entry buildEntry() => Entry(
       id: original?.id ?? recurringTask?.key ?? newId(),
       version: original?.version ?? 0,
       type: type,
@@ -779,15 +1082,17 @@ class EntryViewModel extends DraftLifecycle {
         ? null
         : _templateDraft(templateName, blankAmount: blankAmount);
     await _write(
-      () => _repository.save(
-        entry,
+      () => repository.save(
+        buildEntry(),
+        draft: savedDraft,
         template: draft,
         recurringKey: recurringTask?.key,
       ),
     );
   }
 
-  Future<void> delete() => _write(() => _repository.delete(original!));
+  Future<void> delete() =>
+      _write(() => repository.delete(original!, draft: savedDraft));
 
   Future<void> _write(
     Future<void> Function() action, {

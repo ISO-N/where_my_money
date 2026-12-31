@@ -168,7 +168,7 @@ class _BackupViewState extends State<BackupView> {
               ),
               const SizedBox(height: 8),
               const Text(
-                '备份包含全部账目、退款、模板、设置和照片。导出文件可用于换机恢复。',
+                '备份包含账目、退款、模板、账本设置和交易照片，可用于换机恢复。记账草稿和草稿图片仅保存在本机。',
                 style: captionStyle,
               ),
               const SizedBox(height: 20),

@@ -114,12 +114,14 @@ class QuickEntry extends StatelessWidget {
 
   Widget _layout(BuildContext context, BoxConstraints bounds) {
     final wide = bounds.maxWidth >= 510 && bounds.maxWidth > bounds.maxHeight;
+    final notices = [
+      ?model.bookError,
+      ?model.accountNotice,
+      if (model.hasSelectableCategory) ?model.categoryNotice,
+    ];
     final categories = Column(
       spacing: 10,
       children: [
-        if (model.hasSelectableCategory)
-          if (model.categoryNotice case final notice?)
-            Text(notice, style: small),
         Expanded(
           child: _Categories(
             model,
@@ -167,13 +169,35 @@ class QuickEntry extends StatelessWidget {
     return Center(
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: wide ? 1040 : 540),
-        child: SingleChildScrollView(
-          child: SizedBox(
-            height: bounds.maxHeight < minimumHeight
-                ? minimumHeight
-                : bounds.maxHeight,
-            child: content,
-          ),
+        child: CustomScrollView(
+          slivers: [
+            SliverToBoxAdapter(
+              child: Column(
+                children: [
+                  for (final notice in notices)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Text(notice, style: small),
+                    ),
+                ],
+              ),
+            ),
+            // Keep the keypad and category grid usable when warnings wrap.
+            SliverLayoutBuilder(
+              builder: (context, constraints) {
+                final available =
+                    bounds.maxHeight - constraints.precedingScrollExtent;
+                return SliverToBoxAdapter(
+                  child: SizedBox(
+                    height: available < minimumHeight
+                        ? minimumHeight
+                        : available,
+                    child: content,
+                  ),
+                );
+              },
+            ),
+          ],
         ),
       ),
     );
@@ -427,7 +451,11 @@ class _AccountsAndBook extends StatelessWidget {
       icon: Icons.menu_book_rounded,
       color: model.book.color,
       onTap: () async {
-        final next = await pickBook(context, model.data.books, model.book);
+        final next = await pickBook(
+          context,
+          model.data.visibleBooks,
+          model.book,
+        );
         if (context.mounted && next != null) model.setBook(next);
       },
     );

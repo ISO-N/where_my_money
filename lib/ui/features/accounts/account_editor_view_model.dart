@@ -9,8 +9,21 @@ class AccountEditorViewModel extends ChangeNotifier {
     required Iterable<Account> accounts,
     required String initialCode,
     required this.onSave,
+    this.original,
   }) : _accounts = List.unmodifiable(accounts),
-       _code = initialCode;
+       _code = original?.code ?? initialCode {
+    if (original case final account?) {
+      _name = account.name;
+      _group = account.group;
+      _typeId = account.typeId;
+      _icon = account.customIcon;
+      _color = account.color;
+      _amount = formatAmount(account.opening.abs(), account.code);
+    }
+  }
+
+  final Account? original;
+  bool get editing => original != null;
 
   final List<Account> _accounts;
   final Future<void> Function(Account)? onSave;
@@ -37,6 +50,7 @@ class AccountEditorViewModel extends ChangeNotifier {
   int? get opening => _amount.isEmpty ? 0 : parseAmount(_amount, code);
   bool get duplicate => _accounts.any(
     (account) =>
+        !identical(account, original) &&
         account.group == _group &&
         account.name == _name &&
         account.code == code,
@@ -81,15 +95,23 @@ class AccountEditorViewModel extends ChangeNotifier {
 
   Future<Account> save() async {
     if (!canSave) throw const FormatException('请核对账户信息');
-    final account = Account(
-      _name,
-      typeId,
-      type.isLiability ? -opening! : opening!,
-      code: code,
-      group: _group,
-      customIcon: _icon,
-      color: color,
-    );
+    final account =
+        original?.copyWith(
+          name: _name,
+          group: _group,
+          customIcon: _icon,
+          resetIcon: _icon == null,
+          color: color,
+        ) ??
+        Account(
+          _name,
+          typeId,
+          type.isLiability ? -opening! : opening!,
+          code: code,
+          group: _group,
+          customIcon: _icon,
+          color: color,
+        );
     _busy = true;
     notifyListeners();
     try {

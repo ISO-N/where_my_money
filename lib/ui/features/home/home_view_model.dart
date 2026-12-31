@@ -161,7 +161,7 @@ class HomeViewModel extends ChangeNotifier {
   }
 
   void selectBook(String? id) {
-    _book = data.books.where((b) => b.id == id).firstOrNull;
+    _book = data.visibleBooks.where((b) => b.id == id).firstOrNull;
     _invalidate();
   }
 
@@ -180,11 +180,11 @@ class HomeViewModel extends ChangeNotifier {
   Future<void> generateSamples() => _repository.generateSamples();
 
   void _onJournalChanged() {
+    if (_book case final selected?) {
+      _book = data.visibleBooks.where((book) => book == selected).firstOrNull;
+    }
     if (_restoreGeneration != _repository.restoreGeneration) {
       _restoreGeneration = _repository.restoreGeneration;
-      if (_book case final selected?) {
-        _book = data.books.where((book) => book.id == selected.id).firstOrNull;
-      }
       if (_accountFilter != null &&
           !data.accounts.containsKey(_accountFilter)) {
         _accountFilter = null;

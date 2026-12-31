@@ -13,21 +13,26 @@ import '../accounts/account_navigation.dart';
 import 'refund_view_model.dart';
 
 class RefundEditor extends StatefulWidget {
-  const RefundEditor(this.store, this.originalId, {super.key, this.editing});
+  const RefundEditor(
+    this.store,
+    this.originalId, {
+    super.key,
+    this.editing,
+    this.resumed,
+  });
   final MoneyRepository store;
   final String originalId;
   final Entry? editing;
+  final RefundViewModel? resumed;
 
   @override
   State<RefundEditor> createState() => _RefundEditorState();
 }
 
 class _RefundEditorState extends State<RefundEditor> {
-  late final model = RefundViewModel(
-    widget.store,
-    widget.originalId,
-    editing: widget.editing,
-  );
+  late final model =
+      widget.resumed ??
+      RefundViewModel(widget.store, widget.originalId, editing: widget.editing);
   bool _allowPop = false;
 
   @override
@@ -81,6 +86,7 @@ class _RefundEditorState extends State<RefundEditor> {
       final summary = model.summary;
       return DraftPopScope(
         draft: model,
+        persistence: model,
         allowPop: _allowPop,
         discardTitle: '放弃本次退款编辑？',
         onLeave: _pop,

@@ -6,6 +6,7 @@ import '../../../domain/receipt.dart';
 import '../../core/motion.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
+import '../entries/drafts_view.dart';
 import '../entries/entry_editor.dart';
 import '../entries/entry_view.dart';
 import 'home_view_model.dart';
@@ -146,6 +147,36 @@ class _EntryDaysState extends State<EntryDays> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                ValueListenableBuilder(
+                  valueListenable: widget.store.drafts,
+                  builder: (context, library, _) => library.records.isEmpty
+                      ? const SizedBox.shrink()
+                      : Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: Paper(
+                            children: [
+                              ListTile(
+                                leading: const Icon(
+                                  Icons.edit_note_rounded,
+                                  color: green,
+                                ),
+                                title: Text(
+                                  '${library.records.length} 份记账草稿',
+                                  style: strong,
+                                ),
+                                trailing: const Icon(
+                                  Icons.chevron_right_rounded,
+                                ),
+                                onTap: () => openDrafts(
+                                  context,
+                                  widget.store,
+                                  onSaved: model.setMonth,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                ),
                 TotalCard(
                   monthly: true,
                   label: missing.isEmpty ? '本月结余' : '已折算结余',

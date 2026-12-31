@@ -12,7 +12,10 @@ import '../../core/widgets.dart';
 import '../accounts/account_navigation.dart';
 import '../accounts/accounts_view.dart';
 import '../accounts/accounts_view_model.dart';
+import '../accounts/account_management_view.dart';
+import '../books/book_management_view.dart';
 import '../categories/category_management_view.dart';
+import '../entries/drafts_view.dart';
 import '../entries/entry_editor.dart';
 import '../rates/rates_view.dart';
 import '../recurring/recurring_view.dart';
@@ -91,47 +94,15 @@ class _MoneyHomeState extends State<MoneyHome> with WidgetsBindingObserver {
     super.dispose();
   }
 
-  Future<void> newBook() async {
-    String name = '';
-    final result = await showDialog<String>(
-      context: context,
-      animationStyle: MoneyMotion.dialog(context),
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, update) {
-          final duplicate = data.books.any((b) => b.label == name);
-          return AlertDialog(
-            title: const Text('新建账本'),
-            content: TextField(
-              autofocus: true,
-              maxLength: 24,
-              decoration: InputDecoration(
-                labelText: '账本名称',
-                errorText: duplicate ? '已存在同名账本' : null,
-              ),
-              onChanged: (s) => update(() => name = s.trim()),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('取消'),
-              ),
-              TextButton(
-                onPressed: duplicate || name.isEmpty
-                    ? null
-                    : () => Navigator.pop(ctx, name),
-                child: const Text('创建'),
-              ),
-            ],
-          );
-        },
-      ),
-    );
-    if (!mounted || result == null) return;
-    await tryWrite(context, () async {
-      final added = await model.addBook(result);
-      if (mounted) model.selectBook(added.id);
-    });
-  }
+  Future<void> newBook() => editBookName(context, data.books, (name) async {
+    final added = await model.addBook(name);
+    if (mounted) model.selectBook(added.id);
+  });
+
+  Future<void> manageBooks() => Navigator.push<void>(
+    context,
+    MaterialPageRoute(builder: (_) => BookManagementPage(store)),
+  );
 
   Future<void> startEntry() async {
     await Navigator.push<bool>(
@@ -190,16 +161,19 @@ class _MoneyHomeState extends State<MoneyHome> with WidgetsBindingObserver {
           context,
           title: '切换账本',
           selected: model.book?.id ?? 'all',
-          searchHint: data.books.length > 8 ? '搜索账本' : null,
+          searchHint: data.visibleBooks.length > 8 ? '搜索账本' : null,
           options: [
             const SheetOption('all', '全部账本', icon: Icons.auto_stories_outlined),
-            ...bookOptions(data.books),
+            ...bookOptions(data.visibleBooks),
             const SheetOption('add', '新建账本', icon: Icons.add_circle_outline),
+            const SheetOption('manage', '账本管理', icon: Icons.tune_rounded),
           ],
         );
         if (!mounted || result == null) return;
         if (result == 'add') {
           await newBook();
+        } else if (result == 'manage') {
+          await manageBooks();
         } else {
           model.selectBook(result);
         }
@@ -336,8 +310,25 @@ class _MoneyHomeState extends State<MoneyHome> with WidgetsBindingObserver {
               tooltip: '更多',
               icon: const Icon(Icons.more_horiz_rounded),
               onSelected: (value) {
+                if (value == 'books') {
+                  manageBooks();
+                  return;
+                }
+                if (value == 'drafts') {
+                  openDrafts(context, store, onSaved: model.setMonth);
+                  return;
+                }
                 if (value == 'rates') {
                   showRates();
+                  return;
+                }
+                if (value == 'accounts') {
+                  Navigator.push<void>(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => AccountManagementPage(store),
+                    ),
+                  );
                   return;
                 }
                 if (value == 'recurring' || value == 'categories') {
@@ -361,6 +352,9 @@ class _MoneyHomeState extends State<MoneyHome> with WidgetsBindingObserver {
                 );
               },
               itemBuilder: (_) => const [
+                PopupMenuItem(value: 'accounts', child: Text('账户管理')),
+                PopupMenuItem(value: 'books', child: Text('账本管理')),
+                PopupMenuItem(value: 'drafts', child: Text('记账草稿')),
                 PopupMenuItem(value: 'recurring', child: Text('周期交易')),
                 PopupMenuItem(value: 'categories', child: Text('分类管理')),
                 PopupMenuItem(value: 'backup', child: Text('备份与恢复')),
@@ -426,7 +420,7 @@ class _FirstAccount extends StatelessWidget {
             ),
             const SizedBox(height: 12),
             Text(
-              '添加现金或银行卡，填入期初余额。\n日常、旅行和工作账本都能使用。',
+              '添加现金或银行卡，填入期初余额。\n所有账本都能使用。',
               textAlign: split ? TextAlign.left : TextAlign.center,
               style: const TextStyle(color: muted, fontSize: 15, height: 1.7),
             ),

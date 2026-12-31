@@ -4,16 +4,21 @@ import '../../../domain/presets.dart';
 import '../../../domain/receipt.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
+import 'entry_view_model.dart';
 
 class ItemEditor extends StatefulWidget {
   const ItemEditor({
     super.key,
     required this.income,
     this.original,
+    this.input,
+    this.index,
+    this.onInput,
     this.remainder,
     this.onRemove,
     this.code = 'CNY',
     this.books = Ledger.values,
+    this.bookError,
     this.initialBook,
     this.initialCategory,
     this.allowBlanks = false,
@@ -22,6 +27,7 @@ class ItemEditor extends StatefulWidget {
   });
   final String code;
   final List<Ledger> books;
+  final String? Function(Ledger ledger)? bookError;
   final Ledger? initialBook;
   final Category? initialCategory;
   final bool allowBlanks;
@@ -30,6 +36,9 @@ class ItemEditor extends StatefulWidget {
 
   final bool income;
   final Item? original;
+  final ItemInput? input;
+  final int? index;
+  final ValueChanged<ItemInput>? onInput;
   final int? remainder;
   final VoidCallback? onRemove;
 
@@ -38,22 +47,30 @@ class ItemEditor extends StatefulWidget {
 }
 
 class _ItemEditorState extends State<ItemEditor> {
-  late String name = widget.original?.name ?? '';
-  late String quantity = widget.original?.quantity == 0
-      ? ''
-      : units(widget.original?.quantity ?? 1000);
+  late String name = widget.input?.name ?? widget.original?.name ?? '';
+  late String quantity =
+      widget.input?.quantity ??
+      (widget.original?.quantity == 0
+          ? ''
+          : units(widget.original?.quantity ?? 1000));
   late Ledger ledger =
+      widget.input?.book ??
       widget.original?.ledger ??
       widget.initialBook ??
       (widget.income ? Ledger.work : Ledger.daily);
   late LineKind kind =
+      widget.input?.kind ??
       widget.original?.category.kind ??
       (widget.income ? LineKind.addition : LineKind.product);
-  late Category? category = widget.original?.category ?? widget.initialCategory;
+  late Category? category = widget.input == null
+      ? widget.original?.category ?? widget.initialCategory
+      : widget.input!.category;
   late final priceController = TextEditingController(
-    text: (widget.original?.price ?? 0) == 0
-        ? ''
-        : formatAmount(widget.original!.price, widget.code),
+    text:
+        widget.input?.price ??
+        ((widget.original?.price ?? 0) == 0
+            ? ''
+            : formatAmount(widget.original!.price, widget.code)),
   );
 
   Iterable<Category> _availableFor(Ledger ledger) =>
@@ -72,8 +89,21 @@ class _ItemEditorState extends State<ItemEditor> {
     super.dispose();
   }
 
+  void _change(VoidCallback update) {
+    setState(update);
+    widget.onInput?.call((
+      index: widget.index,
+      name: name,
+      price: priceController.text,
+      quantity: quantity,
+      book: ledger,
+      kind: kind,
+      category: category,
+    ));
+  }
+
   void _setLedger(Ledger next) {
-    setState(() {
+    _change(() {
       ledger = next;
       if (!_validForCurrent(category)) {
         if (widget.original != null &&
@@ -113,8 +143,10 @@ class _ItemEditorState extends State<ItemEditor> {
         (available.any((item) => item.id == category!.id) ||
             widget.original?.category.id == category!.id &&
                 widget.original!.ledger == ledger);
+    final bookError = widget.bookError?.call(ledger);
     final candidate =
-        unitPrice == null ||
+        bookError != null ||
+            unitPrice == null ||
             count == null ||
             category == null ||
             !categoryValid ||
@@ -173,7 +205,7 @@ class _ItemEditorState extends State<ItemEditor> {
                 LineKind.deduction: '扣项',
               },
               selected: kind,
-              onSelect: (value) => setState(() {
+              onSelect: (value) => _change(() {
                 kind = value;
                 category = null;
               }),
@@ -185,7 +217,7 @@ class _ItemEditorState extends State<ItemEditor> {
               hintText: '留空时使用分类名称',
             ),
             textInputAction: TextInputAction.next,
-            onChanged: (text) => setState(() => name = text),
+            onChanged: (text) => _change(() => name = text),
           ),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -210,7 +242,7 @@ class _ItemEditorState extends State<ItemEditor> {
                         ? '请输入正数，最多 ${precision(widget.code)} 位小数'
                         : null,
                   ),
-                  onChanged: (_) => setState(() {}),
+                  onChanged: (_) => _change(() {}),
                 ),
               ),
               if (!widget.income)
@@ -227,7 +259,7 @@ class _ItemEditorState extends State<ItemEditor> {
                           ? '正数，最多三位小数'
                           : null,
                     ),
-                    onChanged: (text) => setState(() => quantity = text),
+                    onChanged: (text) => _change(() => quantity = text),
                   ),
                 ),
             ],
@@ -241,7 +273,7 @@ class _ItemEditorState extends State<ItemEditor> {
                 label: Text(
                   '填入剩余 ${currency(remainder.abs(), code: widget.code)}',
                 ),
-                onPressed: () => setState(() {
+                onPressed: () => _change(() {
                   priceController.text = formatAmount(
                     remainder.abs(),
                     widget.code,
@@ -249,7 +281,9 @@ class _ItemEditorState extends State<ItemEditor> {
                 }),
               ),
             ),
-          if (widget.books.length <= 3)
+          if (bookError != null)
+            Text(bookError, style: const TextStyle(color: caution)),
+          if (widget.books.length <= 3 && widget.books.contains(ledger))
             MoneySegments<Ledger>(
               options: {for (final book in widget.books) book: book.label},
               selected: ledger,
@@ -260,7 +294,7 @@ class _ItemEditorState extends State<ItemEditor> {
           CategoryPicker(
             _availableFor(ledger),
             category,
-            (next) => setState(() => category = next),
+            (next) => _change(() => category = next),
             allowUnavailableSelection: widget.original != null,
           ),
           Row(

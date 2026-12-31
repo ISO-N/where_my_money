@@ -16,6 +16,8 @@ import '../../core/widgets.dart';
 import '../entries/entry_editor.dart';
 import '../rates/rates_view.dart';
 import 'accounts_view_model.dart';
+import 'account_management_view.dart';
+import 'account_navigation.dart';
 
 class AccountsPage extends StatelessWidget {
   const AccountsPage(this.store, this.model, {super.key});
@@ -91,6 +93,16 @@ class AccountsPage extends StatelessWidget {
                   ),
                 ),
               ),
+              IconButton(
+                tooltip: '账户管理',
+                icon: const Icon(Icons.tune_rounded),
+                onPressed: () => Navigator.push<void>(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => AccountManagementPage(store),
+                  ),
+                ),
+              ),
               TextButton.icon(
                 onPressed: () => Navigator.push(
                   context,
@@ -124,7 +136,8 @@ class AccountsPage extends StatelessWidget {
                           presetColor(account.color),
                         ),
                         title: account.name,
-                        subtitle: '${account.type.label} · ${account.code}',
+                        subtitle:
+                            '${account.type.label} · ${account.code}${account.hidden ? ' · 已停用' : ''}${account.includeInAssets ? '' : ' · 不计入资产'}',
                         value: displayMoney(position.value, code: account.code),
                         valueColor: position.value < 0 ? caution : ink,
                         onTap: () => Navigator.push(
@@ -162,7 +175,13 @@ class AccountPage extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: model,
     builder: (context, _) {
-      final account = model.data.accounts[id]!;
+      final account = model.data.accounts[id];
+      if (account == null) {
+        return Scaffold(
+          appBar: AppBar(title: const Text('账户')),
+          body: const Center(child: Text('账户已删除或已从备份恢复，请返回账户列表')),
+        );
+      }
       final code = account.code;
       final position = model.summary.positions[id]!;
       final points = model.valuationsFor(id);
@@ -177,14 +196,29 @@ class AccountPage extends StatelessWidget {
           ),
           actions: [
             IconButton(
+              tooltip: '编辑账户',
+              icon: const Icon(Icons.edit_outlined),
+              onPressed: () => editAccount(context, store, id),
+            ),
+            IconButton(
+              tooltip: '账户管理',
+              icon: const Icon(Icons.tune_rounded),
+              onPressed: () => Navigator.push<void>(
+                context,
+                MaterialPageRoute(builder: (_) => AccountManagementPage(store)),
+              ),
+            ),
+            IconButton(
               tooltip: '记一笔',
               icon: const Icon(Icons.add),
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute<bool>(
-                  builder: (_) => EntryEditor(store, initialAccount: id),
-                ),
-              ),
+              onPressed: account.hidden
+                  ? null
+                  : () => Navigator.push(
+                      context,
+                      MaterialPageRoute<bool>(
+                        builder: (_) => EntryEditor(store, initialAccount: id),
+                      ),
+                    ),
             ),
           ],
         ),

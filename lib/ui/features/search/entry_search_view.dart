@@ -152,6 +152,7 @@ class _EntrySearchViewState extends State<EntrySearchView> {
           SheetOption<String>(
             book.id,
             book.label,
+            detail: book.hidden ? '已隐藏' : null,
             icon: Icons.auto_stories_outlined,
           ),
       ],
