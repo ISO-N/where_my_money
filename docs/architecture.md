@@ -10,7 +10,7 @@ Flutter 客户端面向 Android 首发。每台设备保存完整的个人数据
 - [data/local](../lib/data/local/) 负责 SQLite 建表、事务、附件和数据还原。[data/services](../lib/data/services/) 封装外部服务。[data/repositories](../lib/data/repositories/) 协调读写，按提交顺序发布账本快照。普通写入、启动与恢复共用 `readJournal` 的存储校验，核对全部交易的账户收付、明细分摊、退款、模板及估值；回读发现不一致时拒绝发布，事务内失败则整笔回滚。
 - [ui/features](../lib/ui/features/) 按首页、账本、账户、分类、记账、搜索、周期交易和汇率组织。ViewModel 处理草稿、筛选和保存，页面负责展示与导航。[ui/core](../lib/ui/core/) 复用主题、图标和选择器。
 
-Android 上运行 `flutter run` 启动 WMM Debug（`wmm.kariscode.top.debug`），运行 `flutter run --release` 启动 Where My Money（`wmm.kariscode.top`）。两者可以同时安装，各自保存账本和附件。调试版的「明细 → 模拟数据 → 生成」会补齐最近 6 个月的示例交易，保留手动录入、编辑和删除的结果。
+Android 上运行 `flutter run` 启动 WMM Debug（`wmm.kariscode.top.debug`），运行 `flutter run --release` 启动 Where My Money（`wmm.kariscode.top`）。两者可以同时安装，各自保存账本和附件。调试版的「更多 → 调试 → 模拟数据 → 生成」会补齐最近 6 个月的示例交易，保留手动录入、编辑和删除的结果。
 
 交易、模板和退款草稿共用 `DraftLifecycle` 的原始状态比较、提交互斥和成功基线；无效或尚未解析的输入也属于草稿状态。`DraftPopScope` 统一处理系统返回、继续编辑和确认放弃。完整编辑收起到兼容的快捷记账时保留同一草稿，保存失败保留输入供重试。
 
