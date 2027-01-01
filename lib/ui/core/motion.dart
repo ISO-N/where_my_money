@@ -7,6 +7,7 @@ abstract final class MoneyMotion {
   static const change = Duration(milliseconds: 180);
   static const expand = Duration(milliseconds: 220);
   static const curve = Curves.easeOutCubic;
+  static const pressScale = .967;
 
   static Duration of(BuildContext context, [Duration duration = change]) =>
       MediaQuery.disableAnimationsOf(context) ? Duration.zero : duration;
@@ -162,30 +163,6 @@ class ImmediateTransitions extends PageTransitionsBuilder {
     Animation<double> secondaryAnimation,
     Widget child,
   ) => child;
-}
-
-/// Animate only the incoming surface. Keeping the outgoing tree alive would leave
-/// its input fields, save actions and keyboard focus attached to the same draft.
-class SurfaceEntrance extends StatelessWidget {
-  const SurfaceEntrance({
-    super.key,
-    required this.child,
-    this.offset = const Offset(0, 6),
-  });
-  final Widget child;
-  final Offset offset;
-
-  @override
-  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
-    tween: Tween(begin: 0, end: 1),
-    duration: MoneyMotion.of(context),
-    curve: MoneyMotion.curve,
-    child: child,
-    builder: (context, progress, child) => Transform.translate(
-      offset: offset * (1 - progress),
-      child: Opacity(opacity: progress, child: child),
-    ),
-  );
 }
 
 class SurfaceResize extends StatelessWidget {

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../data/repositories/money_repository.dart';
 import '../../../domain/journal.dart';
 import '../../core/choice_sheet.dart';
+import '../../core/interaction.dart';
 import '../../core/motion.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
@@ -42,7 +43,6 @@ class _MoneyHomeState extends State<MoneyHome> with WidgetsBindingObserver {
   late final accounts = AccountsViewModel(store, model);
   Journal get data => model.data;
   bool _processingRecurring = false;
-  int _tabDirection = 1;
 
   @override
   void initState() {
@@ -207,7 +207,6 @@ class _MoneyHomeState extends State<MoneyHome> with WidgetsBindingObserver {
 
   void _selectTab(HomeTab tab) {
     if (tab == model.tab) return;
-    _tabDirection = tab.index > model.tab.index ? 1 : -1;
     model.setTab(tab);
   }
 
@@ -215,19 +214,15 @@ class _MoneyHomeState extends State<MoneyHome> with WidgetsBindingObserver {
     if (data.accounts.isEmpty) {
       return _FirstAccount(onCreate: () => createAccount(context, store));
     }
-    return SurfaceEntrance(
-      key: ValueKey(model.tab),
-      offset: Offset(_tabDirection * 8, 0),
-      child: switch (model.tab) {
-        HomeTab.accounts => AccountsPage(store, accounts),
-        HomeTab.statistics => StatisticsView(store, statistics),
-        HomeTab.entries => EntryDays(
-          store,
-          model,
-          key: PageStorageKey((model.month, model.focusDay, model.book?.id)),
-        ),
-      },
-    );
+    return switch (model.tab) {
+      HomeTab.accounts => AccountsPage(store, accounts),
+      HomeTab.statistics => StatisticsView(store, statistics),
+      HomeTab.entries => EntryDays(
+        store,
+        model,
+        key: PageStorageKey((model.month, model.focusDay, model.book?.id)),
+      ),
+    };
   }
 
   @override
@@ -351,11 +346,13 @@ class _FirstAccount extends StatelessWidget {
               style: TextStyle(color: context.muted, fontSize: 15, height: 1.7),
             ),
             SizedBox(height: bounds.maxHeight < 500 ? 20 : 32),
-            FilledButton.icon(
-              onPressed: onCreate,
-              style: FilledButton.styleFrom(minimumSize: const Size(222, 54)),
-              icon: const Icon(Icons.add_rounded),
-              label: const Text('添加第一个账户'),
+            MoneyPressable(
+              child: FilledButton.icon(
+                onPressed: onCreate,
+                style: FilledButton.styleFrom(minimumSize: const Size(222, 54)),
+                icon: const Icon(Icons.add_rounded),
+                label: const Text('添加第一个账户'),
+              ),
             ),
           ],
         ),
@@ -417,10 +414,15 @@ class _Navigation extends StatelessWidget {
                   child: Column(
                     children: [
                       if (record != null) ...[
-                        IconButton.filled(
-                          onPressed: record,
-                          tooltip: '记一笔',
-                          icon: const Icon(Icons.add_rounded),
+                        MoneyFocusRing(
+                          borderRadius: BorderRadius.circular(24),
+                          child: MoneyPressable(
+                            child: IconButton.filled(
+                              onPressed: record,
+                              tooltip: '记一笔',
+                              icon: const Icon(Icons.add_rounded),
+                            ),
+                          ),
                         ),
                         const SizedBox(height: 10),
                       ],
@@ -480,14 +482,18 @@ class _Navigation extends StatelessWidget {
                     if (record != null)
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 12),
-                        child: FilledButton.icon(
-                          style: FilledButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(horizontal: 15),
-                            minimumSize: const Size(96, 48),
+                        child: MoneyPressable(
+                          child: FilledButton.icon(
+                            style: FilledButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 15,
+                              ),
+                              minimumSize: const Size(96, 48),
+                            ),
+                            icon: const Icon(Icons.add_rounded, size: 22),
+                            label: const Text('记一笔'),
+                            onPressed: record,
                           ),
-                          icon: const Icon(Icons.add_rounded, size: 22),
-                          label: const Text('记一笔'),
-                          onPressed: record,
                         ),
                       ),
                   ],
@@ -504,59 +510,62 @@ class _Navigation extends StatelessWidget {
   }) {
     final (title, outline, solid) = destinations[tab.index];
     final active = current == tab;
-    return Semantics(
-      button: true,
-      selected: active,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: () {
-          if (!active) {
-            MoneyHaptics.selection();
-            onSelect(tab);
-          }
-        },
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 5),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            spacing: 2,
-            children: [
-              if (showPill)
-                AnimatedContainer(
-                  duration: MoneyMotion.of(context),
-                  curve: MoneyMotion.curve,
-                  width: active ? 54 : 36,
-                  height: 30,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(14),
-                    color: active ? context.mint : Colors.transparent,
+    return MoneyFocusRing(
+      borderRadius: BorderRadius.circular(14),
+      child: Semantics(
+        button: true,
+        selected: active,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: () {
+            if (!active) {
+              MoneyHaptics.selection();
+              onSelect(tab);
+            }
+          },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 5),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 2,
+              children: [
+                if (showPill)
+                  AnimatedContainer(
+                    duration: MoneyMotion.of(context),
+                    curve: MoneyMotion.curve,
+                    width: active ? 54 : 36,
+                    height: 30,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(14),
+                      color: active ? context.mint : Colors.transparent,
+                    ),
+                    child: Icon(
+                      active ? solid : outline,
+                      size: 23,
+                      color: active ? context.green : context.muted,
+                    ),
+                  )
+                else
+                  SizedBox(
+                    width: 54,
+                    height: 30,
+                    child: Icon(
+                      active ? solid : outline,
+                      size: 23,
+                      color: active ? context.green : context.muted,
+                    ),
                   ),
-                  child: Icon(
-                    active ? solid : outline,
-                    size: 23,
-                    color: active ? context.green : context.muted,
-                  ),
-                )
-              else
-                SizedBox(
-                  width: 54,
-                  height: 30,
-                  child: Icon(
-                    active ? solid : outline,
-                    size: 23,
+                Text(
+                  title,
+                  maxLines: 2,
+                  textAlign: TextAlign.center,
+                  style: context.small.copyWith(
+                    fontWeight: active ? FontWeight.w700 : FontWeight.w500,
                     color: active ? context.green : context.muted,
                   ),
                 ),
-              Text(
-                title,
-                maxLines: 2,
-                textAlign: TextAlign.center,
-                style: context.small.copyWith(
-                  fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-                  color: active ? context.green : context.muted,
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

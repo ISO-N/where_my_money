@@ -31,6 +31,8 @@ class MoneyColors extends ThemeExtension<MoneyColors> {
     required this.muted,
     required this.hairline,
     required this.outline,
+    required this.controlOutline,
+    required this.focusRing,
     required this.primary,
     required this.onPrimary,
     required this.primaryContainer,
@@ -68,6 +70,8 @@ class MoneyColors extends ThemeExtension<MoneyColors> {
   final Color muted;
   final Color hairline;
   final Color outline;
+  final Color controlOutline;
+  final Color focusRing;
   final Color primary;
   final Color onPrimary;
   final Color primaryContainer;
@@ -105,6 +109,8 @@ class MoneyColors extends ThemeExtension<MoneyColors> {
     muted: Color(0xff566963),
     hairline: Color(0xffe0e7e2),
     outline: Color(0xff899b93),
+    controlOutline: Color(0xff7b8e86),
+    focusRing: Color(0xff09684f),
     primary: Color(0xff09684f),
     onPrimary: Color(0xffffffff),
     primaryContainer: Color(0xffe2f2ea),
@@ -154,6 +160,8 @@ class MoneyColors extends ThemeExtension<MoneyColors> {
     muted: Color(0xffa7bab1),
     hairline: Color(0xff2d4038),
     outline: Color(0xff6f867c),
+    controlOutline: Color(0xff6f867c),
+    focusRing: Color(0xff74d6b2),
     primary: Color(0xff74d6b2),
     onPrimary: Color(0xff03261d),
     primaryContainer: Color(0xff174235),
@@ -213,6 +221,8 @@ class MoneyColors extends ThemeExtension<MoneyColors> {
       muted: mix(muted, other.muted),
       hairline: mix(hairline, other.hairline),
       outline: mix(outline, other.outline),
+      controlOutline: mix(controlOutline, other.controlOutline),
+      focusRing: mix(focusRing, other.focusRing),
       primary: mix(primary, other.primary),
       onPrimary: mix(onPrimary, other.onPrimary),
       primaryContainer: mix(primaryContainer, other.primaryContainer),
@@ -357,6 +367,14 @@ ThemeData moneyTheme({
   final buttonShape = RoundedRectangleBorder(
     borderRadius: BorderRadius.circular(14),
   );
+  WidgetStateProperty<BorderSide?> focusedSide(Color color) =>
+      WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.focused) &&
+            !states.contains(WidgetState.disabled)) {
+          return BorderSide(color: color, width: 2);
+        }
+        return BorderSide.none;
+      });
   final immediateTransitions = const PageTransitionsTheme(
     builders: {
       TargetPlatform.android: ImmediateTransitions(),
@@ -392,7 +410,10 @@ ThemeData moneyTheme({
     splashFactory: reducedMotion
         ? NoSplash.splashFactory
         : InkRipple.splashFactory,
-    focusColor: colors.focus.withValues(alpha: .18),
+    focusColor: colors.focusRing.withValues(alpha: .24),
+    iconButtonTheme: IconButtonThemeData(
+      style: ButtonStyle(side: focusedSide(colors.focusRing)),
+    ),
     pageTransitionsTheme: reducedMotion
         ? immediateTransitions
         : const PageTransitionsTheme(),
@@ -440,15 +461,15 @@ ThemeData moneyTheme({
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(color: colors.outline.withValues(alpha: .55)),
+        borderSide: BorderSide(color: colors.controlOutline),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(color: colors.outline.withValues(alpha: .55)),
+        borderSide: BorderSide(color: colors.controlOutline),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(color: colors.primary, width: 1.6),
+        borderSide: BorderSide(color: colors.focusRing, width: 2),
       ),
       disabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
@@ -460,7 +481,7 @@ ThemeData moneyTheme({
       ),
       focusedErrorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(color: colors.danger, width: 1.6),
+        borderSide: BorderSide(color: colors.danger, width: 2),
       ),
       errorMaxLines: 3,
       hintStyle: TextStyle(color: colors.muted),
@@ -484,7 +505,7 @@ ThemeData moneyTheme({
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
         shape: buttonShape,
         textStyle: buttonText,
-      ),
+      ).copyWith(side: focusedSide(colors.onPrimary)),
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
@@ -492,7 +513,7 @@ ThemeData moneyTheme({
         minimumSize: const Size(48, 48),
         shape: buttonShape,
         textStyle: buttonText.copyWith(fontSize: 15),
-      ),
+      ).copyWith(side: focusedSide(colors.focusRing)),
     ),
     chipTheme: ChipThemeData(
       side: BorderSide(color: colors.hairline),

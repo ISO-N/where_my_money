@@ -84,6 +84,18 @@ void main() {
         greaterThanOrEqualTo(4.5),
         reason: '$name ledger muted',
       );
+      for (final background in [colors.surface, colors.background]) {
+        expect(
+          _contrast(colors.controlOutline, background),
+          greaterThanOrEqualTo(3),
+          reason: '$name control outline',
+        );
+        expect(
+          _contrast(colors.focusRing, background),
+          greaterThanOrEqualTo(3),
+          reason: '$name focus ring',
+        );
+      }
       expect(colors.chartColors, hasLength(10));
       for (final (index, color) in colors.chartColors.indexed) {
         expect(

@@ -8,6 +8,7 @@ import '../../../domain/presets.dart';
 import '../../../domain/receipt.dart';
 import '../../../domain/refund.dart';
 import '../../../domain/recurring.dart';
+import '../../core/interaction.dart';
 import '../../core/motion.dart';
 import '../../core/choice_sheet.dart';
 import '../../core/currency_picker.dart';
@@ -119,7 +120,8 @@ class EntryEditor extends StatefulWidget {
   State<EntryEditor> createState() => _EntryEditorState();
 }
 
-class _EntryEditorState extends State<EntryEditor> {
+class _EntryEditorState extends State<EntryEditor>
+    with SingleTickerProviderStateMixin {
   late final model =
       widget.resumed ??
       EntryViewModel(
@@ -144,6 +146,11 @@ class _EntryEditorState extends State<EntryEditor> {
   bool get expanded => model.expanded;
   bool _allowPop = false;
   bool _tryingTemplate = false;
+  late final _modeReveal = AnimationController(
+    vsync: this,
+    duration: MoneyMotion.change,
+    value: 1,
+  );
 
   @override
   void initState() {
@@ -160,7 +167,16 @@ class _EntryEditorState extends State<EntryEditor> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_modeReveal.isAnimating && MediaQuery.disableAnimationsOf(context)) {
+      _modeReveal.value = 1;
+    }
+  }
+
+  @override
   void dispose() {
+    _modeReveal.dispose();
     amount.dispose();
     model.dispose();
     super.dispose();
@@ -169,14 +185,25 @@ class _EntryEditorState extends State<EntryEditor> {
   void expand() {
     model.finishCalculation();
     if (model.expression != null) return;
+    FocusScope.of(context).unfocus();
     amount.text = model.amount;
     model.setExpanded(true);
+    _revealModeChange();
   }
 
   void collapse() {
     if (!model.canUseKeypad) return;
     FocusScope.of(context).unfocus();
     model.setExpanded(false);
+    _revealModeChange();
+  }
+
+  void _revealModeChange() {
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _modeReveal.value = 1;
+      return;
+    }
+    _modeReveal.forward(from: 0);
   }
 
   void closeRoute([Object? result]) {
@@ -483,28 +510,31 @@ class _EntryEditorState extends State<EntryEditor> {
   }
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: model,
-    builder: (context, _) => SurfaceEntrance(
-      key: ValueKey(expanded),
-      child: DraftPopScope(
-        draft: model,
-        persistence: widget.editingTemplate ? null : model,
-        allowPop: _allowPop,
-        discardTitle: widget.editingTemplate ? '放弃本次模板编辑？' : '放弃这笔记账？',
-        discardMessage: widget.editingTemplate
-            ? '模板的修改尚未保存。'
-            : model.canUseKeypad && expanded
-            ? null
-            : '这笔交易有尚未保存的修改。',
-        onCollapse: startsQuick && expanded && model.canUseKeypad
-            ? collapse
-            : null,
-        onLeave: () => closeRoute(),
-        child: _buildForm(context),
-      ),
-    ),
-  );
+  Widget build(BuildContext context) =>
+      MoneySelector<({bool expanded, bool canUseKeypad})>(
+        listenable: model,
+        select: () =>
+            (expanded: model.expanded, canUseKeypad: model.canUseKeypad),
+        builder: (context, _) => FadeTransition(
+          opacity: _modeReveal.drive(CurveTween(curve: MoneyMotion.curve)),
+          child: DraftPopScope(
+            draft: model,
+            persistence: widget.editingTemplate ? null : model,
+            allowPop: _allowPop,
+            discardTitle: widget.editingTemplate ? '放弃本次模板编辑？' : '放弃这笔记账？',
+            discardMessage: widget.editingTemplate
+                ? '模板的修改尚未保存。'
+                : model.canUseKeypad && expanded
+                ? null
+                : '这笔交易有尚未保存的修改。',
+            onCollapse: startsQuick && expanded && model.canUseKeypad
+                ? collapse
+                : null,
+            onLeave: () => closeRoute(),
+            child: _buildForm(context),
+          ),
+        ),
+      );
 
   Widget _buildForm(BuildContext context) {
     if (startsQuick && !expanded) {
@@ -530,6 +560,13 @@ class _EntryEditorState extends State<EntryEditor> {
         onChangeTime: changeTime,
       );
     }
+    return ListenableBuilder(
+      listenable: model,
+      builder: (context, _) => _fullForm(context),
+    );
+  }
+
+  Widget _fullForm(BuildContext context) {
     final data = model.data;
     final type = model.type;
     final transfer = model.transfer;
@@ -538,6 +575,9 @@ class _EntryEditorState extends State<EntryEditor> {
     final category = model.category;
     final busy = model.busy;
     final editingTemplate = widget.editingTemplate;
+    final canWrite = editingTemplate
+        ? !busy && model.templateName.trim().isNotEmpty
+        : model.canSave;
     final totals = model.totals;
     final selectedRate = model.rate;
     final amountLabel = transfer
@@ -568,25 +608,26 @@ class _EntryEditorState extends State<EntryEditor> {
               tooltip: editingTemplate ? '删除模板' : '删除交易',
               icon: Icon(Icons.delete_outline_rounded, color: context.danger),
             ),
-          TextButton(
-            key: Key(editingTemplate ? 'save_template' : 'save_entry'),
-            style: TextButton.styleFrom(
-              backgroundColor: context.mint,
-              disabledBackgroundColor: context.hairline,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              minimumSize: const Size(64, 40),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
+          MoneyPressable(
+            enabled: canWrite,
+            child: TextButton(
+              key: Key(editingTemplate ? 'save_template' : 'save_entry'),
+              style: TextButton.styleFrom(
+                backgroundColor: context.mint,
+                disabledBackgroundColor: context.hairline,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                minimumSize: const Size(64, 40),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
               ),
+              onPressed: canWrite
+                  ? editingTemplate
+                        ? saveTemplate
+                        : save
+                  : null,
+              child: Text(busy ? '保存中…' : '保存', style: strong),
             ),
-            onPressed: editingTemplate
-                ? busy || model.templateName.trim().isEmpty
-                      ? null
-                      : saveTemplate
-                : model.canSave
-                ? save
-                : null,
-            child: Text(busy ? '保存中…' : '保存', style: strong),
           ),
           const SizedBox(width: 6),
         ],
