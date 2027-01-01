@@ -523,7 +523,8 @@ class _Navigation extends StatelessWidget {
               onSelect(tab);
             }
           },
-          child: Padding(
+          child: Container(
+            width: double.infinity,
             padding: const EdgeInsets.symmetric(vertical: 5),
             child: Column(
               mainAxisSize: MainAxisSize.min,
