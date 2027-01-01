@@ -137,6 +137,31 @@ void main() {
     expect(find.text('记一笔'), findsNothing);
   });
 
+  testWidgets('switching tabs restores the statistics scroll position', (
+    tester,
+  ) async {
+    await tester.runAsync(store.generateSamples);
+    await launch(tester, size: const Size(430, 700));
+    await tester.tap(find.text('统计').hitTestable());
+    await tester.pumpAndSettle();
+    final scrollable = find.descendant(
+      of: find.byType(CustomScrollView),
+      matching: find.byType(Scrollable),
+    );
+    expect(scrollable, findsOneWidget);
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -260));
+    await tester.pumpAndSettle();
+    final before = tester.state<ScrollableState>(scrollable).position.pixels;
+    expect(before, greaterThan(0));
+
+    await tester.tap(find.text('账户').hitTestable());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('统计').hitTestable());
+    await tester.pumpAndSettle();
+    final after = tester.state<ScrollableState>(scrollable).position.pixels;
+    expect(after, closeTo(before, .5));
+  });
+
   testWidgets('More stays reachable on a compact large-text screen', (
     tester,
   ) async {

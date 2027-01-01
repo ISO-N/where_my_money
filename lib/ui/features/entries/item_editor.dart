@@ -208,6 +208,7 @@ class _ItemEditorState extends State<ItemEditor> {
                 LineKind.deduction: '扣项',
               },
               selected: kind,
+              choiceTitle: '收入组成',
               onSelect: (value) => _change(() {
                 kind = value;
                 category = null;
@@ -290,6 +291,7 @@ class _ItemEditorState extends State<ItemEditor> {
             MoneySegments<Ledger>(
               options: {for (final book in widget.books) book: book.label},
               selected: ledger,
+              choiceTitle: '归属账本',
               onSelect: _setLedger,
             )
           else

@@ -162,7 +162,7 @@ void main() {
   );
 
   testWidgets(
-    'the labeled chart control stays usable on a compact large-text screen',
+    'the chart form control degrades to a labeled field at large text',
     (t) async {
       sqfliteFfiInit();
       final store = (await t.runAsync(() async {
@@ -204,7 +204,9 @@ void main() {
       );
       await t.pumpAndSettle();
       expect(find.text('环形图').hitTestable(), findsOneWidget);
-      expect(find.text('条形图').hitTestable(), findsOneWidget);
+      expect(find.text('条形图'), findsNothing);
+      await t.tap(find.text('环形图').hitTestable());
+      await t.pumpAndSettle();
       await t.tap(find.text('条形图').hitTestable());
       await t.pumpAndSettle();
       expect(model.ring, isFalse);

@@ -55,6 +55,7 @@ class AccountsPage extends StatelessWidget {
               MoneySegments<String?>(
                 options: {null: '全部折算', for (final code in codes) code: code},
                 selected: currency,
+                choiceTitle: '显示币种',
                 onSelect: model.selectCurrency,
               )
             else

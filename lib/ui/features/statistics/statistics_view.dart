@@ -133,6 +133,7 @@ class StatisticsView extends StatelessWidget {
         child: MoneySegments(
           options: {for (final mode in Analysis.values) mode: mode.label},
           selected: model.mode,
+          choiceTitle: '分析方式',
           onSelect: model.selectAnalysis,
         ),
       ),
@@ -239,6 +240,7 @@ class StatisticsView extends StatelessWidget {
               child: MoneySegments<bool>(
                 options: const {true: '环形图', false: '条形图'},
                 selected: model.ring,
+                choiceTitle: '图表形式',
                 onSelect: model.showRing,
               ),
             ),
@@ -293,7 +295,7 @@ class StatisticsView extends StatelessWidget {
         Text('部分期间缺少 ${missing.join('、')} 汇率，仅显示已折算金额', style: context.small),
     ];
     return CustomScrollView(
-      key: ValueKey((
+      key: PageStorageKey((
         model.mode,
         model.metric,
         model.rangeLabel,
@@ -398,6 +400,7 @@ class _IncomeBasis extends StatelessWidget {
   Widget build(BuildContext context) => MoneySegments(
     options: const {false: '净收入', true: '毛收入'},
     selected: model.home.gross,
+    choiceTitle: '收入口径',
     onSelect: model.home.setGross,
   );
 }

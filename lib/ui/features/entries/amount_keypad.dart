@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/receipt.dart';
+import '../../core/interaction.dart';
 import '../../core/motion.dart';
 import '../../core/preset_icons.g.dart';
 import '../../core/theme.dart';
@@ -83,6 +84,7 @@ class AmountKeypad extends StatelessWidget {
                     SizedBox(height: keyHeight, child: _dateKey(context)),
                     Expanded(
                       child: _submit(
+                        context,
                         model.busy
                             ? '保存中…'
                             : target != null
@@ -155,21 +157,49 @@ class AmountKeypad extends StatelessWidget {
     );
   }
 
-  Widget _submit(String label, VoidCallback? action) => FilledButton(
-    key: const Key('save_entry'),
-    onPressed: action,
-    style: FilledButton.styleFrom(
-      padding: const EdgeInsets.all(4),
-      minimumSize: Size.zero,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
-    ),
-    child: Text(
-      label,
-      textAlign: TextAlign.center,
-      maxLines: 2,
-      overflow: TextOverflow.ellipsis,
-      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-    ),
+  Widget _submit(
+    BuildContext context,
+    String label,
+    VoidCallback? action,
+  ) => LayoutBuilder(
+    builder: (context, bounds) {
+      final style = const TextStyle(fontSize: 18, fontWeight: FontWeight.bold);
+      final fits = _fitsOneLine(context, label, style, bounds.maxWidth - 12);
+      final child = fits
+          ? Text(
+              label,
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              style: style,
+            )
+          : Icon(
+              label.startsWith('保存中')
+                  ? Icons.hourglass_top_rounded
+                  : label == '下一步'
+                  ? Icons.arrow_forward_rounded
+                  : Icons.check_rounded,
+              semanticLabel: label,
+              size: 24,
+            );
+      final button = MoneyPressable(
+        enabled: action != null,
+        child: FilledButton(
+          key: const Key('save_entry'),
+          onPressed: action,
+          style: FilledButton.styleFrom(
+            padding: const EdgeInsets.all(4),
+            minimumSize: Size.zero,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(15),
+            ),
+          ),
+          child: child,
+        ),
+      );
+      return fits ? button : Tooltip(message: label, child: button);
+    },
   );
 
   Widget _inputKey(BuildContext context, String key) {
@@ -404,45 +434,64 @@ class _KeyState extends State<_Key> {
   bool focused = false;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    enabled: widget.onTap != null,
-    child: InkWell(
-      borderRadius: BorderRadius.circular(14),
-      onTap: widget.onTap == null
-          ? null
-          : () {
-              MoneyHaptics.key();
-              widget.onTap!();
-            },
-      onLongPress: widget.onLongPress == null
-          ? null
-          : () {
-              MoneyHaptics.key();
-              widget.onLongPress!();
-            },
-      onFocusChange: (value) => setState(() => focused = value),
-      onHighlightChanged: (value) => setState(() => pressed = value),
-      child: AnimatedScale(
-        scale: pressed && !MediaQuery.disableAnimationsOf(context) ? .967 : 1,
-        duration: MoneyMotion.of(
-          context,
-          pressed ? MoneyMotion.press : MoneyMotion.release,
-        ),
-        curve: MoneyMotion.curve,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            border: focused ? Border.all(color: context.green, width: 2) : null,
-            color: pressed
-                ? context.money.keyPressed
-                : widget.color ?? context.money.keyFace,
+  Widget build(BuildContext context) => MoneyPressable(
+    enabled: widget.onTap != null || widget.onLongPress != null,
+    scale: false,
+    onPressStart: MoneyHaptics.key,
+    child: Semantics(
+      button: true,
+      enabled: widget.onTap != null,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: widget.onTap,
+        onLongPress: widget.onLongPress,
+        onFocusChange: (value) => setState(() => focused = value),
+        onHighlightChanged: (value) => setState(() => pressed = value),
+        child: AnimatedScale(
+          scale: pressed && !MediaQuery.disableAnimationsOf(context)
+              ? MoneyMotion.pressScale
+              : 1,
+          duration: MoneyMotion.of(
+            context,
+            pressed ? MoneyMotion.press : MoneyMotion.release,
           ),
-          child: Center(
-            child: FittedBox(fit: BoxFit.scaleDown, child: widget.child),
+          curve: MoneyMotion.curve,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              border: focused
+                  ? Border.all(color: context.green, width: 2)
+                  : null,
+              color: pressed
+                  ? context.money.keyPressed
+                  : widget.color ?? context.money.keyFace,
+            ),
+            child: Center(
+              child: FittedBox(fit: BoxFit.scaleDown, child: widget.child),
+            ),
           ),
         ),
       ),
     ),
   );
+}
+
+bool _fitsOneLine(
+  BuildContext context,
+  String text,
+  TextStyle style,
+  double width,
+) {
+  final painter = TextPainter(
+    text: TextSpan(
+      text: text,
+      style: DefaultTextStyle.of(context).style.merge(style),
+    ),
+    textDirection: Directionality.of(context),
+    textScaler: MediaQuery.textScalerOf(context),
+    maxLines: 1,
+  )..layout();
+  final fits = painter.width <= width;
+  painter.dispose();
+  return fits;
 }

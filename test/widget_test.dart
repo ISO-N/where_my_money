@@ -118,7 +118,8 @@ void main() {
       t.view.physicalSize = const Size(568, 320);
       await t.pumpAndSettle();
       await tap('转账');
-      expect(find.text('下一步').hitTestable(), findsOneWidget);
+      expect(find.byKey(const Key('save_entry')).hitTestable(), findsOneWidget);
+      expect(find.byTooltip('下一步'), findsOneWidget);
       await t.tap(find.byTooltip('交换转出和转入账户'));
       await t.pumpAndSettle();
       expect(find.text('¥ 1'), findsOneWidget);

@@ -1,3 +1,6 @@
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -77,14 +80,89 @@ void main() {
     expectVisibleOnScreen(tester, find.text('全部'));
   }
 
+  void expectNameFits(WidgetTester tester, Key field) {
+    final name = find.descendant(
+      of: find.byKey(field),
+      matching: find.byType(Text),
+    );
+    expect(name, findsOneWidget);
+    expect(
+      tester.renderObject<RenderParagraph>(name).didExceedMaxLines,
+      isFalse,
+    );
+  }
+
+  void expectSaveActionIsOneLine(WidgetTester tester) {
+    final save = find.byKey(const Key('save_entry'));
+    final text = find.descendant(of: save, matching: find.byType(Text));
+    if (text.evaluate().isNotEmpty) {
+      expect(tester.widget<Text>(text).maxLines, 1);
+      expect(
+        tester.renderObject<RenderParagraph>(text).didExceedMaxLines,
+        isFalse,
+      );
+      return;
+    }
+    final icon = find.descendant(of: save, matching: find.byType(Icon));
+    expect(icon, findsOneWidget);
+    final label = tester.widget<Icon>(icon).semanticLabel!;
+    expect(label, isIn(['保存', '下一步']));
+    expect(find.byTooltip(label), findsOneWidget);
+  }
+
+  void expectGridLabelsNotClipped(WidgetTester tester) {
+    final grid = find.byType(GridView);
+    expect(grid, findsOneWidget);
+    final bounds = tester.getRect(grid);
+    final labels = find.descendant(of: grid, matching: find.byType(Text));
+    expect(labels, findsWidgets);
+    for (final element in labels.evaluate()) {
+      final label = find.byElementPredicate(
+        (candidate) => candidate == element,
+      );
+      final rect = tester.getRect(label);
+      if (rect.bottom <= bounds.top || rect.top >= bounds.bottom) continue;
+      expect(
+        rect.bottom,
+        lessThanOrEqualTo(bounds.bottom + .5),
+        reason: '${tester.widget<Text>(label).data} 在分类首行被裁切',
+      );
+    }
+  }
+
   testWidgets(
     'quick entry keeps the keypad and save action on screen at 320x568 at 150%',
     (tester) async {
       await openQuickEntry(tester, size: const Size(320, 568), textScale: 1.5);
       expectKeypadOnScreen(tester);
+      expectNameFits(tester, const ValueKey('account_choice_0'));
+      expectNameFits(tester, const ValueKey('book_choice'));
+      expectSaveActionIsOneLine(tester);
+      expect(find.text('收入').hitTestable(), findsOneWidget);
+      expectGridLabelsNotClipped(tester);
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('long account and book names stay readable at 150% text', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      final id = await store.addAccount(const Account('微信零钱', 'ebk:1', 100000));
+      await store.setDefaultAccount(store.data.books.first, id);
+    });
+    await openQuickEntry(tester, size: const Size(320, 568), textScale: 1.5);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('account_choice_0')),
+        matching: find.text('微信零钱'),
+      ),
+      findsOneWidget,
+    );
+    expectNameFits(tester, const ValueKey('account_choice_0'));
+    expectNameFits(tester, const ValueKey('book_choice'));
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     'quick entry keeps the keypad and save action on screen at 568x320',
@@ -100,9 +178,68 @@ void main() {
   ) async {
     await openQuickEntry(tester, size: const Size(320, 568), textScale: 2);
     expect(tester.takeException(), isNull);
+    expect(find.byKey(const Key('compact_category')), findsOneWidget);
+    expect(find.text('收入'), findsNothing);
+    expectNameFits(tester, const ValueKey('account_choice_0'));
+    expectNameFits(tester, const ValueKey('book_choice'));
+    expectSaveActionIsOneLine(tester);
     await tester.ensureVisible(find.byKey(const Key('save_entry')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('save_entry')).hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('transfer keeps the keypad and save action at 150% text', (
+    tester,
+  ) async {
+    await openQuickEntry(tester, size: const Size(320, 568), textScale: 1.5);
+    await tester.tap(find.text('转账').hitTestable());
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('compact_category')), findsOneWidget);
+    for (final label in ['1', '5', '9', '0', '.', '+', '=']) {
+      expectVisibleOnScreen(tester, find.text(label));
+    }
+    expectVisibleOnScreen(tester, find.byKey(const Key('save_entry')));
+    expectSaveActionIsOneLine(tester);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('type switch falls back to a labeled choice at 200% text', (
+    tester,
+  ) async {
+    await openQuickEntry(tester, size: const Size(320, 568), textScale: 2);
+    expect(find.text('收入'), findsNothing);
+    await tester.tap(find.text('支出').hitTestable());
+    await tester.pumpAndSettle();
+    expect(find.text('交易类型'), findsOneWidget);
+    await tester.tap(find.text('收入').hitTestable());
+    await tester.pumpAndSettle();
+    expect(find.text('收入').hitTestable(), findsOneWidget);
+    expect(find.byKey(const Key('compact_category')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('keypad haptics fire on pointer down, not on release', (
+    tester,
+  ) async {
+    await openQuickEntry(tester, size: const Size(390, 844), textScale: 1);
+    final haptics = <MethodCall>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'HapticFeedback.vibrate') haptics.add(call);
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.text('1')),
+      kind: PointerDeviceKind.touch,
+    );
+    await tester.pump();
+    expect(haptics, hasLength(1));
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(haptics, hasLength(1));
   });
 }

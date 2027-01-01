@@ -4,6 +4,7 @@ import '../../domain/account.dart';
 import '../../domain/rates.dart';
 import '../../domain/receipt.dart';
 import 'choice_sheet.dart';
+import 'interaction.dart';
 import 'motion.dart';
 import 'preset_icons.g.dart';
 import 'receipt_view.dart';
@@ -120,45 +121,219 @@ class MoneySegments<T> extends StatelessWidget {
     required this.options,
     required this.selected,
     required this.onSelect,
+    required this.choiceTitle,
   });
   final Map<T, String> options;
   final T selected;
   final ValueChanged<T> onSelect;
+  final String choiceTitle;
 
   @override
   Widget build(BuildContext context) {
-    final index = options.keys.toList().indexOf(selected);
-    final count = options.length;
-    final duration = MoneyMotion.of(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: context.money.segmentTrack,
-        borderRadius: BorderRadius.circular(15),
-      ),
-      child: Stack(
-        children: [
-          Positioned.fill(
-            child: Padding(
-              padding: const EdgeInsets.all(4),
-              child: AnimatedAlign(
-                alignment: AlignmentDirectional(
-                  count < 2 ? 0 : 2 * index / (count - 1) - 1,
-                  0,
+    final entries = options.entries.toList(growable: false);
+    final baseStyle = DefaultTextStyle.of(context).style
+        .merge(strong)
+        .copyWith(fontSize: 15);
+    var widest = 0.0;
+    for (final entry in entries) {
+      final painter = TextPainter(
+        text: TextSpan(
+          text: entry.value,
+          style: baseStyle.copyWith(fontWeight: FontWeight.w700),
+        ),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+        maxLines: 1,
+      )..layout();
+      if (painter.width > widest) widest = painter.width;
+      painter.dispose();
+    }
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final cell = widest + 4 < 48 ? 48.0 : widest + 4;
+        final fits =
+            entries.length < 2 ||
+            constraints.maxWidth >= cell * entries.length + 8;
+        if (!fits) {
+          return _SegmentChoice(
+            title: choiceTitle,
+            entries: entries,
+            selected: selected,
+            onSelect: onSelect,
+            style: baseStyle.copyWith(fontWeight: FontWeight.w700),
+          );
+        }
+        final index = entries.indexWhere((entry) => entry.key == selected);
+        final count = entries.length;
+        final duration = MoneyMotion.of(context);
+        return DecoratedBox(
+          decoration: BoxDecoration(
+            color: context.money.segmentTrack,
+            borderRadius: BorderRadius.circular(15),
+          ),
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: AnimatedAlign(
+                    alignment: AlignmentDirectional(
+                      count < 2 ? 0 : 2 * index / (count - 1) - 1,
+                      0,
+                    ),
+                    duration: duration,
+                    curve: MoneyMotion.curve,
+                    child: FractionallySizedBox(
+                      widthFactor: 1 / count,
+                      heightFactor: 1,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: context.money.segmentThumb,
+                          borderRadius: BorderRadius.circular(11),
+                          boxShadow: [
+                            BoxShadow(
+                              color: context.money.shadow,
+                              blurRadius: 4,
+                              offset: Offset(0, 1),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
-                duration: duration,
-                curve: MoneyMotion.curve,
-                child: FractionallySizedBox(
-                  widthFactor: 1 / count,
-                  heightFactor: 1,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: context.money.segmentThumb,
-                      borderRadius: BorderRadius.circular(11),
-                      boxShadow: [
-                        BoxShadow(
-                          color: context.money.shadow,
-                          blurRadius: 4,
-                          offset: Offset(0, 1),
+              ),
+              Material(
+                type: MaterialType.transparency,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: Row(
+                    children: [
+                      for (final entry in entries)
+                        Expanded(
+                          child: MoneyFocusRing(
+                            borderRadius: BorderRadius.circular(12),
+                            child: Semantics(
+                              selected: entry.key == selected,
+                              button: true,
+                              inMutuallyExclusiveGroup: true,
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(12),
+                                onTap: () {
+                                  if (entry.key != selected) {
+                                    MoneyHaptics.selection();
+                                    onSelect(entry.key);
+                                  }
+                                },
+                                child: Container(
+                                  constraints: const BoxConstraints(
+                                    minHeight: 48,
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 1,
+                                    vertical: 7,
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: Text(
+                                    entry.value,
+                                    maxLines: 1,
+                                    textAlign: TextAlign.center,
+                                    style: baseStyle.copyWith(
+                                      fontWeight: entry.key == selected
+                                          ? FontWeight.w700
+                                          : FontWeight.w500,
+                                      color: entry.key == selected
+                                          ? context.green
+                                          : context.muted,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _SegmentChoice<T> extends StatelessWidget {
+  const _SegmentChoice({
+    required this.title,
+    required this.entries,
+    required this.selected,
+    required this.onSelect,
+    required this.style,
+  });
+
+  final String title;
+  final List<MapEntry<T, String>> entries;
+  final T selected;
+  final ValueChanged<T> onSelect;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    final current = entries
+        .where((entry) => entry.key == selected)
+        .firstOrNull
+        ?.value;
+    final label = current ?? '';
+    return Tooltip(
+      message: '$title：$label',
+      child: MoneyFocusRing(
+        borderRadius: BorderRadius.circular(14),
+        child: Material(
+          color: context.money.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+            side: BorderSide(color: context.money.controlOutline),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Semantics(
+            button: true,
+            label: '$title：$label',
+            child: ExcludeSemantics(
+              child: InkWell(
+                onTap: () async {
+                  final next = await showChoices<T>(
+                    context,
+                    title: title,
+                    selected: selected,
+                    options: [
+                      for (final entry in entries)
+                        SheetOption(entry.key, entry.value),
+                    ],
+                  );
+                  if (next == null || next == selected) return;
+                  MoneyHaptics.selection();
+                  onSelect(next);
+                },
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: style.copyWith(color: context.green),
+                          ),
+                        ),
+                        Icon(
+                          Icons.keyboard_arrow_down_rounded,
+                          size: 20,
+                          color: context.green,
                         ),
                       ],
                     ),
@@ -167,55 +342,7 @@ class MoneySegments<T> extends StatelessWidget {
               ),
             ),
           ),
-          Material(
-            type: MaterialType.transparency,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: Row(
-                children: [
-                  for (final entry in options.entries)
-                    Expanded(
-                      child: Semantics(
-                        selected: entry.key == selected,
-                        button: true,
-                        inMutuallyExclusiveGroup: true,
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(12),
-                          onTap: () {
-                            if (entry.key != selected) {
-                              MoneyHaptics.selection();
-                              onSelect(entry.key);
-                            }
-                          },
-                          child: Container(
-                            constraints: const BoxConstraints(minHeight: 48),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 1,
-                              vertical: 7,
-                            ),
-                            alignment: Alignment.center,
-                            child: Text(
-                              entry.value,
-                              textAlign: TextAlign.center,
-                              style: strong.copyWith(
-                                fontSize: 15,
-                                fontWeight: entry.key == selected
-                                    ? FontWeight.w700
-                                    : FontWeight.w500,
-                                color: entry.key == selected
-                                    ? context.green
-                                    : context.muted,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
