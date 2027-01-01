@@ -16,6 +16,7 @@
 
 ## 真机验收
 
+- [前端问题修复真机验收](ui-device-acceptance.md)：周期规则离开确认、搜索首屏与条件摘要、大字号日期、窄屏下一步的 P2／P3 修复和回归记录。
 - [商品退款真机验收](refund-device-acceptance.md)：退款业务流程、金额核对与复现记录。
 - [汇率功能真机验收](exchange-rate-device-acceptance.md)：汇率业务流程、真实来源连接结果与复现记录。
 
