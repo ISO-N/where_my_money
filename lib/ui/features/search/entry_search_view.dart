@@ -6,6 +6,7 @@ import '../../../domain/entry_search.dart';
 import '../../../domain/presets.dart';
 import '../../../domain/receipt.dart';
 import '../../core/choice_sheet.dart';
+import '../../core/motion.dart';
 import '../../core/preset_icons.g.dart';
 import '../../core/receipt_view.dart';
 import '../../core/theme.dart';
@@ -112,7 +113,7 @@ class _EntrySearchViewState extends State<EntrySearchView> {
   Future<void> _pickDate() async {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
-    final picked = await showDateRangePicker(
+    final picked = await showMoneyDateRangePicker(
       context: context,
       firstDate: DateTime(1900),
       lastDate: today,
@@ -180,7 +181,7 @@ class _EntrySearchViewState extends State<EntrySearchView> {
             account.title,
             detail: account.code,
             icon: accountIcons[account.iconId],
-            color: presetColor(account.color),
+            color: context.presetColor(account.color),
           ),
       ],
     );
@@ -202,7 +203,7 @@ class _EntrySearchViewState extends State<EntrySearchView> {
             category.label,
             group: category.parent,
             icon: categoryIcons[category.iconId],
-            color: presetColor(category.color),
+            color: context.presetColor(category.color),
           ),
       ],
     );
@@ -324,7 +325,7 @@ class _EntrySearchViewState extends State<EntrySearchView> {
                 onPressed: model.clearText,
               ),
         filled: true,
-        fillColor: Colors.white,
+        fillColor: context.money.surface,
       ),
     ),
   );
@@ -332,7 +333,7 @@ class _EntrySearchViewState extends State<EntrySearchView> {
   Widget _filterPanel() => Padding(
     padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
     child: Material(
-      color: Colors.white,
+      color: context.money.surface,
       borderRadius: BorderRadius.circular(18),
       clipBehavior: Clip.antiAlias,
       child: Column(
@@ -356,7 +357,10 @@ class _EntrySearchViewState extends State<EntrySearchView> {
                     ),
                   ),
                   if (model.query.filterCount > 0)
-                    Text('${model.query.filterCount} 项筛选', style: small),
+                    Text(
+                      '${model.query.filterCount} 项筛选',
+                      style: context.small,
+                    ),
                 ],
               );
               final toggle = TextButton.icon(
@@ -518,7 +522,7 @@ class _EntrySearchViewState extends State<EntrySearchView> {
         children: [Semantics(header: true, child: Text('金额范围', style: strong))],
       ),
       const SizedBox(height: 2),
-      const Text('按原币金额筛选，不跨币种比较；退款显示为实际流入的负支出，匹配明细范围比较绝对值。', style: small),
+      Text('按原币金额筛选，不跨币种比较；退款显示为实际流入的负支出，匹配明细范围比较绝对值。', style: context.small),
       const SizedBox(height: 8),
       LayoutBuilder(
         builder: (context, bounds) {
@@ -556,7 +560,7 @@ class _EntrySearchViewState extends State<EntrySearchView> {
           padding: const EdgeInsets.only(top: 4),
           child: Semantics(
             liveRegion: true,
-            child: Text(error, style: const TextStyle(color: danger)),
+            child: Text(error, style: TextStyle(color: context.danger)),
           ),
         ),
       const SizedBox(height: 8),
@@ -595,12 +599,12 @@ class _EntrySearchViewState extends State<EntrySearchView> {
                     children: [
                       Text(
                         model.query.amountTarget.label,
-                        style: const TextStyle(color: green, fontSize: 13),
+                        style: TextStyle(color: context.green, fontSize: 13),
                       ),
-                      const Icon(
+                      Icon(
                         Icons.arrow_drop_down_rounded,
                         size: 20,
-                        color: green,
+                        color: context.green,
                       ),
                     ],
                   ),
@@ -650,7 +654,7 @@ class _EntrySearchViewState extends State<EntrySearchView> {
           Flexible(
             child: Text(
               '${model.query.filterCount} 项筛选',
-              style: small,
+              style: context.small,
               textAlign: TextAlign.right,
             ),
           ),
@@ -664,7 +668,7 @@ class _EntrySearchViewState extends State<EntrySearchView> {
         SliverPadding(
           padding: const EdgeInsets.all(20),
           sliver: SliverToBoxAdapter(
-            child: Text(dateError, style: const TextStyle(color: danger)),
+            child: Text(dateError, style: TextStyle(color: context.danger)),
           ),
         ),
       ];
@@ -678,7 +682,7 @@ class _EntrySearchViewState extends State<EntrySearchView> {
               child: Text(
                 model.amountError!,
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: danger),
+                style: TextStyle(color: context.danger),
               ),
             ),
           ),
@@ -807,7 +811,7 @@ class _SearchHitCard extends StatelessWidget {
     final showMatched = hit.lines.length > 1 || entry.items.length > 1;
     final signedMatched = hit.matchedAmount;
     return Material(
-      color: Colors.white,
+      color: context.money.surface,
       borderRadius: BorderRadius.circular(18),
       clipBehavior: Clip.antiAlias,
       child: Semantics(
@@ -832,7 +836,7 @@ class _SearchHitCard extends StatelessWidget {
                         category == null
                             ? Icons.receipt_long_outlined
                             : categoryIcons[category.iconId],
-                        presetColor(category?.color ?? 0),
+                        context.presetColor(category?.color ?? 0),
                       ),
                       Expanded(
                         child: Column(
@@ -845,7 +849,7 @@ class _SearchHitCard extends StatelessWidget {
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                             ),
-                            Text(subtitle, style: small),
+                            Text(subtitle, style: context.small),
                           ],
                         ),
                       ),
@@ -857,7 +861,7 @@ class _SearchHitCard extends StatelessWidget {
                           child: Text(
                             displayMoney(displayAmount, code: entry.code),
                             style: amountStyle.copyWith(
-                              color: incoming ? green : ink,
+                              color: incoming ? context.green : context.ink,
                             ),
                           ),
                         ),
@@ -868,7 +872,7 @@ class _SearchHitCard extends StatelessWidget {
                     Container(
                       padding: const EdgeInsets.fromLTRB(10, 7, 10, 7),
                       decoration: BoxDecoration(
-                        color: paperBackground,
+                        color: context.paperBackground,
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Column(
@@ -877,7 +881,9 @@ class _SearchHitCard extends StatelessWidget {
                         children: [
                           Text(
                             matchedLabel,
-                            style: small.copyWith(fontWeight: FontWeight.w600),
+                            style: context.small.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                           for (final line in lines.take(3))
                             LayoutBuilder(
@@ -912,11 +918,11 @@ class _SearchHitCard extends StatelessWidget {
                                     style: amountStyle.copyWith(
                                       fontSize: 13,
                                       color: lineIncoming
-                                          ? green
+                                          ? context.green
                                           : line.item.category.kind ==
                                                 LineKind.deduction
-                                          ? caution
-                                          : ink,
+                                          ? context.caution
+                                          : context.ink,
                                     ),
                                   ),
                                 );
@@ -952,7 +958,10 @@ class _SearchHitCard extends StatelessWidget {
                               },
                             ),
                           if (lines.length > 3)
-                            Text('另有 ${lines.length - 3} 项', style: small),
+                            Text(
+                              '另有 ${lines.length - 3} 项',
+                              style: context.small,
+                            ),
                         ],
                       ),
                     ),
@@ -961,7 +970,7 @@ class _SearchHitCard extends StatelessWidget {
                     runSpacing: 2,
                     children: [
                       if (hit.titleOrNoteMatch)
-                        const Text('标题或备注命中', style: small),
+                        Text('标题或备注命中', style: context.small),
                       Text(
                         '${entry.isRefund
                             ? '退款'
@@ -970,18 +979,20 @@ class _SearchHitCard extends StatelessWidget {
                             : entry.transfer
                             ? '转账金额'
                             : '整单金额'} ${displayMoney(displayAmount, code: entry.code)}',
-                        style: small,
+                        style: context.small,
                       ),
                       if (entry.items.length > 1 || refund || entry.transfer)
                         Text(
                           '$matchedLabel ${displayMoney(signedMatched, code: entry.code)}',
-                          style: small.copyWith(fontWeight: FontWeight.w600),
+                          style: context.small.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       if (hit.amountBasis == EntryAmountTarget.matchedLines &&
                           _showMatchedAmountBasis(hit))
                         Text(
                           '金额筛选：${displayMoney(hit.matchedAbsoluteAmount, code: entry.code)}',
-                          style: small,
+                          style: context.small,
                         ),
                     ],
                   ),

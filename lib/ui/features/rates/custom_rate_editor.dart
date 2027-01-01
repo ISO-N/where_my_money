@@ -6,7 +6,6 @@ import '../../core/choice_sheet.dart';
 import '../../core/currency_picker.dart';
 import '../../core/motion.dart';
 import '../../core/theme.dart';
-import '../../core/widgets.dart';
 import 'rates_view_model.dart';
 
 Future<void> editCustomRate(
@@ -56,9 +55,8 @@ class _CustomRateFormState extends State<_CustomRateForm> {
     leaving = true;
     final discard =
         !model.dirty ||
-        await showDialog<bool>(
+        await showMoneyDialog<bool>(
               context: context,
-              animationStyle: MoneyMotion.dialog(context),
               builder: (context) => AlertDialog(
                 title: const Text('放弃汇率修改？'),
                 content: const Text('尚未保存的金额和币种将丢失。'),
@@ -130,13 +128,13 @@ class _CustomRateFormState extends State<_CustomRateForm> {
                 ],
               ),
               const SizedBox(height: 12),
-              Text('用两边的实际金额建立换算关系。金额最多保留 4 位小数。', style: small),
+              Text('用两边的实际金额建立换算关系。金额最多保留 4 位小数。', style: context.small),
               if (model.initialQuote case final quote?)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
                   child: Text(
                     '原换算关系：1 ${quote.from} = ${quote.rate} ${quote.to}',
-                    style: small,
+                    style: context.small,
                   ),
                 ),
               const SizedBox(height: 16),
@@ -155,10 +153,10 @@ class _CustomRateFormState extends State<_CustomRateForm> {
                 ),
               ),
               const SizedBox(height: 8),
-              Text(currencies[model.base]!.label, style: small),
-              const Padding(
+              Text(currencies[model.base]!.label, style: context.small),
+              Padding(
                 padding: EdgeInsets.all(12),
-                child: Icon(Icons.swap_vert_rounded, color: green),
+                child: Icon(Icons.swap_vert_rounded, color: context.green),
               ),
               ChoiceField(
                 label: '换算币种',
@@ -185,11 +183,11 @@ class _CustomRateFormState extends State<_CustomRateForm> {
                 ),
               ),
               if (model.currency == model.base)
-                const Padding(
+                Padding(
                   padding: EdgeInsets.only(top: 12),
                   child: Text(
                     '正在调整本位币基准：其他自定义汇率将按相同比例重新计算。',
-                    style: TextStyle(color: caution),
+                    style: TextStyle(color: context.caution),
                   ),
                 ),
               if (model.validation != null)
@@ -197,13 +195,13 @@ class _CustomRateFormState extends State<_CustomRateForm> {
                   padding: const EdgeInsets.only(top: 12),
                   child: Text(
                     model.validation!,
-                    style: const TextStyle(color: danger),
+                    style: TextStyle(color: context.danger),
                   ),
                 ),
               if (error != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 12),
-                  child: Text(error!, style: const TextStyle(color: danger)),
+                  child: Text(error!, style: TextStyle(color: context.danger)),
                 ),
               const SizedBox(height: 20),
               FilledButton.icon(

@@ -39,9 +39,8 @@ class _UpdateViewState extends State<UpdateView> with WidgetsBindingObserver {
   Future<void> install() async {
     final result = await updates.install();
     if (!mounted || result != false) return;
-    final allow = await showDialog<bool>(
+    final allow = await showMoneyDialog<bool>(
       context: context,
-      animationStyle: MoneyMotion.dialog(context),
       builder: (context) => AlertDialog(
         title: const Text('允许安装更新'),
         content: const Text('请在系统设置中允许此应用安装软件。授权后返回本页，再点击“立即安装”。'),
@@ -73,12 +72,12 @@ class _UpdateViewState extends State<UpdateView> with WidgetsBindingObserver {
           return ListView(
             padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
             children: [
-              const Text(
+              Text(
                 '让记账体验持续变好',
                 style: TextStyle(
                   fontSize: 25,
                   fontWeight: FontWeight.w700,
-                  color: pine,
+                  color: context.pine,
                   height: 1.35,
                 ),
               ),
@@ -87,7 +86,7 @@ class _UpdateViewState extends State<UpdateView> with WidgetsBindingObserver {
                 installed == null
                     ? '正在读取当前版本…'
                     : '当前版本 ${installed.version.label}${installed.debug ? ' · 调试版' : ''}',
-                style: captionStyle,
+                style: context.captionStyle,
               ),
               const SizedBox(height: 24),
               Paper(
@@ -99,19 +98,19 @@ class _UpdateViewState extends State<UpdateView> with WidgetsBindingObserver {
                     updates.checkedAt == null
                         ? '手动检查 GitHub 正式版，记账无需等待网络。'
                         : '最近成功检查：${dateTimeLabel(updates.checkedAt!.toLocal())}',
-                    style: small,
+                    style: context.small,
                   ),
                   if (updates.checkError != null ||
                       updates.loadError != null) ...[
                     const SizedBox(height: 10),
                     Text(
                       updates.checkError ?? updates.loadError!,
-                      style: small.copyWith(color: danger),
+                      style: context.small.copyWith(color: context.danger),
                     ),
                     if (updates.checkedAt != null)
-                      const Padding(
+                      Padding(
                         padding: EdgeInsets.only(top: 6),
-                        child: Text('当前展示上次成功获取的信息。', style: small),
+                        child: Text('当前展示上次成功获取的信息。', style: context.small),
                       ),
                   ],
                   const SizedBox(height: 16),
@@ -139,7 +138,7 @@ class _UpdateViewState extends State<UpdateView> with WidgetsBindingObserver {
                 const SizedBox(height: 6),
                 Text(
                   '发布于 ${dateTimeLabel(release.publishedAt.toLocal())}',
-                  style: small,
+                  style: context.small,
                 ),
                 if (updates.hasUpdate && installed?.canInstall == true) ...[
                   const SizedBox(height: 14),
@@ -153,11 +152,11 @@ class _UpdateViewState extends State<UpdateView> with WidgetsBindingObserver {
                       label: Text('下载更新 · ${_bytes(asset.size)}'),
                     ),
                     const SizedBox(height: 8),
-                    const Text('可使用 Wi-Fi 或移动网络，离开页面后由系统继续下载。', style: small),
+                    Text('可使用 Wi-Fi 或移动网络，离开页面后由系统继续下载。', style: context.small),
                   ] else
-                    const Text(
+                    Text(
                       '此版本暂未提供适合本机的安装包，请查看 Release 页面。',
-                      style: captionStyle,
+                      style: context.captionStyle,
                     ),
                 ],
                 const SizedBox(height: 18),
@@ -165,7 +164,11 @@ class _UpdateViewState extends State<UpdateView> with WidgetsBindingObserver {
                 const SizedBox(height: 10),
                 SelectableText(
                   release.notes.isEmpty ? '此版本未提供更新说明。' : release.notes,
-                  style: const TextStyle(fontSize: 15, height: 1.7, color: ink),
+                  style: TextStyle(
+                    fontSize: 15,
+                    height: 1.7,
+                    color: context.ink,
+                  ),
                 ),
               ],
               if (installed != null && !installed.canInstall) ...[
@@ -174,7 +177,7 @@ class _UpdateViewState extends State<UpdateView> with WidgetsBindingObserver {
                   installed.android
                       ? '调试版无法覆盖正式版，可前往 Release 下载正式版。'
                       : '请前往 Release 页面查看适合当前平台的发布文件。',
-                  style: captionStyle,
+                  style: context.captionStyle,
                 ),
               ],
               if (task != null) ...[
@@ -184,7 +187,7 @@ class _UpdateViewState extends State<UpdateView> with WidgetsBindingObserver {
                   children: [
                     Text('安装包 ${task.version.label}', style: strong),
                     const SizedBox(height: 8),
-                    Text(_downloadLabel(task), style: captionStyle),
+                    Text(_downloadLabel(task), style: context.captionStyle),
                     if (task.active) ...[
                       const SizedBox(height: 12),
                       LinearProgressIndicator(
@@ -195,7 +198,7 @@ class _UpdateViewState extends State<UpdateView> with WidgetsBindingObserver {
                       const SizedBox(height: 8),
                       Text(
                         '${_bytes(task.received)} / ${_bytes(task.total)}',
-                        style: small,
+                        style: context.small,
                       ),
                     ],
                     const SizedBox(height: 12),
@@ -224,7 +227,10 @@ class _UpdateViewState extends State<UpdateView> with WidgetsBindingObserver {
               ],
               if (updates.taskError case final error?) ...[
                 const SizedBox(height: 12),
-                Text(error, style: small.copyWith(color: danger)),
+                Text(
+                  error,
+                  style: context.small.copyWith(color: context.danger),
+                ),
                 Align(
                   alignment: Alignment.centerLeft,
                   child: TextButton(

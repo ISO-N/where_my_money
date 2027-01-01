@@ -8,6 +8,9 @@ import '../../core/motion.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 
+const _photoBackdrop = Color(0xff101714);
+const _onPhoto = Color(0xffffffff);
+
 class ReceiptNotes extends StatefulWidget {
   const ReceiptNotes({
     super.key,
@@ -65,17 +68,16 @@ class _ReceiptNotesState extends State<ReceiptNotes> {
   }
 
   void preview(String path) {
-    showDialog<void>(
+    showMoneyDialog<void>(
       context: context,
-      animationStyle: MoneyMotion.dialog(context),
       builder: (context) => Dialog.fullscreen(
         child: Scaffold(
-          backgroundColor: ink,
+          backgroundColor: _photoBackdrop,
           appBar: AppBar(
-            backgroundColor: ink,
-            foregroundColor: Colors.white,
+            backgroundColor: _photoBackdrop,
+            foregroundColor: _onPhoto,
             leading: const CloseButton(),
-            title: const Text('图片附件', style: TextStyle(color: Colors.white)),
+            title: const Text('图片附件', style: TextStyle(color: _onPhoto)),
           ),
           body: Center(
             child: InteractiveViewer(
@@ -83,10 +85,8 @@ class _ReceiptNotesState extends State<ReceiptNotes> {
               child: Image.file(
                 File(path),
                 semanticLabel: '小票原图',
-                errorBuilder: (_, _, _) => const Text(
-                  '无法读取这张图片',
-                  style: TextStyle(color: Colors.white),
-                ),
+                errorBuilder: (_, _, _) =>
+                    const Text('无法读取这张图片', style: TextStyle(color: _onPhoto)),
               ),
             ),
           ),
@@ -133,9 +133,9 @@ class _ReceiptNotesState extends State<ReceiptNotes> {
                             dimension: 20,
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
-                        : const Icon(
+                        : Icon(
                             Icons.add_photo_alternate_outlined,
-                            color: green,
+                            color: context.green,
                           ),
                   ),
               ],
@@ -147,13 +147,15 @@ class _ReceiptNotesState extends State<ReceiptNotes> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 spacing: 8,
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.notes_rounded,
-                    color: muted,
+                    color: context.muted,
                     size: 20,
                     semanticLabel: '备注',
                   ),
-                  Expanded(child: Text(widget.note, style: captionStyle)),
+                  Expanded(
+                    child: Text(widget.note, style: context.captionStyle),
+                  ),
                 ],
               ),
             ),
@@ -196,7 +198,7 @@ class _ReceiptNotesState extends State<ReceiptNotes> {
                             child: IconButton(
                               tooltip: '移除图片',
                               style: IconButton.styleFrom(
-                                backgroundColor: Colors.white,
+                                backgroundColor: context.money.surface,
                               ),
                               iconSize: 18,
                               onPressed: () => widget.onPhotosChanged!(

@@ -109,9 +109,8 @@ Future<_Exit?> _confirmExit(
   required String title,
   required bool canKeep,
   String? message,
-}) => showDialog<_Exit>(
+}) => showMoneyDialog<_Exit>(
   context: context,
-  animationStyle: MoneyMotion.dialog(context),
   builder: (dialogContext) => AlertDialog(
     title: Text(title),
     content: message == null ? null : Text(message),
@@ -122,7 +121,7 @@ Future<_Exit?> _confirmExit(
       ),
       TextButton(
         onPressed: () => Navigator.pop(dialogContext, _Exit.discard),
-        child: const Text('放弃', style: TextStyle(color: danger)),
+        child: Text('放弃', style: TextStyle(color: context.danger)),
       ),
       if (canKeep)
         TextButton(

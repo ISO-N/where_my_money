@@ -250,7 +250,7 @@ class _EntryEditorState extends State<EntryEditor> {
     label: '账本',
     value: model.useCurrentBook ? '跟随当前账本' : model.book.label,
     icon: Icons.menu_book_rounded,
-    color: model.useCurrentBook ? green : model.book.color,
+    color: model.useCurrentBook ? context.green : model.book.color,
     onTap: () async {
       final books = model.data.visibleBooks;
       final id = await showChoices(
@@ -361,6 +361,7 @@ class _EntryEditorState extends State<EntryEditor> {
           : '${books.length} 个账本';
       message(context, '${model.type.label}已记入$target');
     }
+    MoneyHaptics.success();
     closeRoute(true);
   }
 
@@ -392,7 +393,7 @@ class _EntryEditorState extends State<EntryEditor> {
           child: Row(
             children: [
               Expanded(child: Text(income ? '收入明细' : '商品明细', style: strong)),
-              Text('${totals.lines.length} 项', style: small),
+              Text('${totals.lines.length} 项', style: context.small),
             ],
           ),
         ),
@@ -404,7 +405,7 @@ class _EntryEditorState extends State<EntryEditor> {
             padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
             child: Text(
               widget.editingTemplate ? '留空的明细将在使用时填写' : '点开待填明细，补齐后即可核对合计',
-              style: small,
+              style: context.small,
               textAlign: TextAlign.center,
             ),
           )
@@ -565,13 +566,13 @@ class _EntryEditorState extends State<EntryEditor> {
             IconButton(
               onPressed: busy ? null : remove,
               tooltip: editingTemplate ? '删除模板' : '删除交易',
-              icon: const Icon(Icons.delete_outline_rounded, color: danger),
+              icon: Icon(Icons.delete_outline_rounded, color: context.danger),
             ),
           TextButton(
             key: Key(editingTemplate ? 'save_template' : 'save_entry'),
             style: TextButton.styleFrom(
-              backgroundColor: mint,
-              disabledBackgroundColor: hairline,
+              backgroundColor: context.mint,
+              disabledBackgroundColor: context.hairline,
               padding: const EdgeInsets.symmetric(horizontal: 16),
               minimumSize: const Size(64, 40),
               shape: RoundedRectangleBorder(
@@ -599,12 +600,12 @@ class _EntryEditorState extends State<EntryEditor> {
             children: [
               if (model.original != null &&
                   data.hasRefunds(model.original!.id)) ...[
-                const Paper(
+                Paper(
                   inset: EdgeInsets.all(16),
                   children: [
                     Text(
                       '这张小票已有退款，可修改标题、备注和照片。修改金额、数量、账户或归属前，请先处理关联退款。',
-                      style: small,
+                      style: context.small,
                     ),
                   ],
                 ),
@@ -621,10 +622,10 @@ class _EntryEditorState extends State<EntryEditor> {
                       key: const Key('template_name'),
                       initialValue: model.templateName,
                       selectAllOnFocus: true,
-                      decoration: const InputDecoration(
+                      decoration: InputDecoration(
                         prefixIcon: Icon(
                           Icons.bookmark_outline_rounded,
-                          color: green,
+                          color: context.green,
                         ),
                         labelText: '模板名称',
                         border: InputBorder.none,
@@ -644,7 +645,9 @@ class _EntryEditorState extends State<EntryEditor> {
                 children: [
                   Row(
                     children: [
-                      Expanded(child: Text(amountLabel, style: captionStyle)),
+                      Expanded(
+                        child: Text(amountLabel, style: context.captionStyle),
+                      ),
                       if (transfer || totals != null)
                         Text(code, style: strong)
                       else
@@ -665,22 +668,25 @@ class _EntryEditorState extends State<EntryEditor> {
                     controller: amount,
                     selectAllOnFocus: true,
                     keyboardType: numberKeyboard,
-                    style: amountStyle.copyWith(color: pine, fontSize: 34),
+                    style: amountStyle.copyWith(
+                      color: context.pine,
+                      fontSize: 34,
+                    ),
                     decoration: InputDecoration(
                       hintText: editingTemplate
                           ? '使用时填'
                           : formatAmount(0, code),
                       hintStyle: editingTemplate
-                          ? const TextStyle(
+                          ? TextStyle(
                               fontSize: 20,
-                              color: muted,
+                              color: context.muted,
                               fontWeight: FontWeight.w500,
                             )
                           : null,
                       border: InputBorder.none,
                       contentPadding: const EdgeInsets.only(bottom: 10, top: 4),
                       prefixStyle: amountStyle.copyWith(
-                        color: green,
+                        color: context.green,
                         fontSize: 24,
                       ),
                       prefixText: '${currencies[code]!.symbol ?? code} ',
@@ -710,7 +716,7 @@ class _EntryEditorState extends State<EntryEditor> {
                         selectedRate == null
                             ? '可在统计页补填'
                             : '${selectedRate.day} · ${selectedRate.source}',
-                        style: small,
+                        style: context.small,
                       ),
                       trailing: const Icon(Icons.edit_outlined, size: 20),
                       onTap: () async {
@@ -732,14 +738,16 @@ class _EntryEditorState extends State<EntryEditor> {
                       contentPadding: EdgeInsets.zero,
                       minTileHeight: 48,
                       minVerticalPadding: 6,
-                      leading: const Icon(
+                      leading: Icon(
                         Icons.calendar_today_outlined,
                         size: 20,
-                        color: green,
+                        color: context.green,
                       ),
                       title: Text(
                         dateTimeLabel(local),
-                        style: captionStyle.copyWith(color: ink),
+                        style: context.captionStyle.copyWith(
+                          color: context.ink,
+                        ),
                       ),
                       trailing: model.isDuplicate
                           ? TextButton(
@@ -763,9 +771,9 @@ class _EntryEditorState extends State<EntryEditor> {
                   child: Paper(
                     inset: const EdgeInsets.all(16),
                     children: [
-                      const Text(
+                      Text(
                         '当前账本暂无可选分类，请先到分类管理中新增、恢复或调整显示范围。',
-                        style: small,
+                        style: context.small,
                       ),
                       TextButton(
                         onPressed: () => Navigator.push(
@@ -783,7 +791,7 @@ class _EntryEditorState extends State<EntryEditor> {
               if (model.bookError case final error?)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 12),
-                  child: Text(error, style: const TextStyle(color: caution)),
+                  child: Text(error, style: TextStyle(color: context.caution)),
                 ),
               if (model.categoryNotice case final notice?)
                 Padding(
@@ -791,7 +799,7 @@ class _EntryEditorState extends State<EntryEditor> {
                   child: Paper(
                     inset: const EdgeInsets.all(16),
                     children: [
-                      Text(notice, style: small),
+                      Text(notice, style: context.small),
                       if (model.items.isNotEmpty && !model.transfer)
                         for (final (index, item) in model.items.indexed)
                           Padding(
@@ -829,7 +837,7 @@ class _EntryEditorState extends State<EntryEditor> {
               if (model.accountNotice case final notice?)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 12),
-                  child: Text(notice, style: const TextStyle(color: caution)),
+                  child: Text(notice, style: TextStyle(color: context.caution)),
                 ),
               PaymentEditor(
                 key: ValueKey((type, code)),

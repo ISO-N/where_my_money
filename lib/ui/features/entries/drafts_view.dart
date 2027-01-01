@@ -99,9 +99,8 @@ class _DraftsPageState extends State<DraftsPage> {
 
   Future<void> _preview(DraftRecord record, String reason) {
     final preview = draftPreview(record, store.data);
-    return showDialog<void>(
+    return showMoneyDialog<void>(
       context: context,
-      animationStyle: MoneyMotion.dialog(context),
       builder: (context) => AlertDialog(
         title: const Text('无法继续编辑'),
         content: SingleChildScrollView(
@@ -109,7 +108,10 @@ class _DraftsPageState extends State<DraftsPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(reason, style: small.copyWith(color: caution)),
+              Text(
+                reason,
+                style: context.small.copyWith(color: context.caution),
+              ),
               const SizedBox(height: 12),
               SelectableText(preview),
               if (record.photos.isNotEmpty)
@@ -139,7 +141,7 @@ class _DraftsPageState extends State<DraftsPage> {
             Paper(
               children: [
                 ListTile(
-                  leading: const Icon(Icons.tune_rounded, color: green),
+                  leading: Icon(Icons.tune_rounded, color: context.green),
                   title: const Text('保存方式'),
                   subtitle: Text(switch (library.mode) {
                     DraftMode.automatic => '自动保存',
@@ -151,14 +153,19 @@ class _DraftsPageState extends State<DraftsPage> {
                 ),
               ],
             ),
-            const Padding(
+            Padding(
               padding: EdgeInsets.symmetric(horizontal: 4, vertical: 14),
-              child: Text('草稿和图片仅保存在本机。打开草稿并保存交易后，才会计入余额和统计。', style: small),
+              child: Text(
+                '草稿和图片仅保存在本机。打开草稿并保存交易后，才会计入余额和统计。',
+                style: context.small,
+              ),
             ),
             if (library.records.isEmpty)
-              const Padding(
+              Padding(
                 padding: EdgeInsets.only(top: 40),
-                child: Center(child: Text('暂无记账草稿', style: captionStyle)),
+                child: Center(
+                  child: Text('暂无记账草稿', style: context.captionStyle),
+                ),
               )
             else
               Paper(
@@ -175,13 +182,13 @@ class _DraftsPageState extends State<DraftsPage> {
                       ),
                       subtitle: Text(
                         dateTimeLabel(record.updated),
-                        style: small,
+                        style: context.small,
                       ),
                       trailing: IconButton(
                         tooltip: '删除草稿',
-                        icon: const Icon(
+                        icon: Icon(
                           Icons.delete_outline_rounded,
-                          color: danger,
+                          color: context.danger,
                         ),
                         onPressed: _busy ? null : () => _delete(record),
                       ),
