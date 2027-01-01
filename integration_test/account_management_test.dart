@@ -47,7 +47,7 @@ void main() {
   Future<void> launch(WidgetTester tester) async {
     await tester.pumpWidget(
       MaterialApp(
-        theme: moneyTheme(),
+        theme: moneyTheme(brightness: Brightness.light),
         home: MoneyHome(store, autoRefresh: false, autoBackup: false),
       ),
     );
@@ -58,6 +58,15 @@ void main() {
     await tester.tapOn(find.byTooltip('更多'));
     await tester.tapOn(find.text('账户管理'));
     expect(find.byType(AccountManagementPage), findsOneWidget);
+  }
+
+  Future<void> accountAction(
+    WidgetTester tester,
+    String id,
+    String label,
+  ) async {
+    await tester.tapOn(find.byKey(ValueKey('account_menu_$id')));
+    await tester.tapOn(find.text(label));
   }
 
   Future<void> waitData(WidgetTester tester, bool Function() ready) async {
@@ -113,9 +122,11 @@ void main() {
       await tester.tapOn(find.byKey(ValueKey('account_assets_$bank')));
       await waitData(tester, () => !store.data.accounts[bank]!.includeInAssets);
       expect(AccountSummary(store.data, null).assets, 20000);
-      await tester.tapOn(find.byTooltip('下移离线生活卡'));
+      await accountAction(tester, bank, '下移');
       await waitData(tester, () => store.data.accounts.keys.first == spare);
       await shot(tester, 'accounts-02-independent-assets-and-order');
+      await tester.pageBack();
+      await tester.pumpAndSettle();
       await tester.pageBack();
       await tester.pumpAndSettle();
       await tester.tapOn(find.text('记一笔'));
@@ -148,7 +159,7 @@ void main() {
       await store.setDefaultAccount(Ledger.daily, bank);
       await launch(tester);
       await manage(tester);
-      await tester.tapOn(find.text('删除账户'));
+      await accountAction(tester, bank, '删除账户');
       expect(find.text('账户仍被引用'), findsOneWidget);
       expect(find.textContaining('默认账户 1 项'), findsOneWidget);
       await shot(tester, 'accounts-04-protected-deletion');
@@ -159,7 +170,7 @@ void main() {
       await tester.tapOn(find.text('保存账户'));
       await waitData(tester, () => store.data.accounts.length == 2);
       final unused = store.data.accounts.keys.last;
-      await tester.tapOn(find.text('删除账户').last);
+      await accountAction(tester, unused, '删除账户');
       expect(find.text('删除账户？'), findsOneWidget);
       await tester.tapOn(find.text('删除'));
       await waitData(tester, () => !store.data.accounts.containsKey(unused));

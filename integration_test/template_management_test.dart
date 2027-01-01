@@ -61,7 +61,7 @@ void main() {
   Future<void> launch(WidgetTester tester) async {
     await tester.pumpWidget(
       MaterialApp(
-        theme: moneyTheme(),
+        theme: moneyTheme(brightness: Brightness.light),
         home: MoneyHome(store, autoRefresh: false, autoBackup: false),
       ),
     );
@@ -86,6 +86,20 @@ void main() {
     await binding.takeScreenshot(name);
   }
 
+  Future<void> openTemplates(WidgetTester tester) async {
+    await tester.tapOn(find.byTooltip('更多'));
+    await tester.tapOn(find.text('交易模板'));
+  }
+
+  Future<void> templateAction(
+    WidgetTester tester,
+    String id,
+    String label,
+  ) async {
+    await tester.tapOn(find.byKey(ValueKey('template_menu_$id')));
+    await tester.tapOn(find.text(label));
+  }
+
   void scenario(String name, WidgetTesterCallback action) {
     testWidgets(name, (tester) async {
       try {
@@ -104,17 +118,17 @@ void main() {
       await store.saveTemplate(template('lunch', '午餐', 2600));
       await store.saveTemplate(template('rent', '房租', 12000));
       await launch(tester);
-      await tester.tapOn(find.byTooltip('交易模板'));
+      await openTemplates(tester);
       expect(store.data.templates.map((t) => t.name), ['房租', '午餐', '咖啡']);
-      await tester.tapOn(find.byKey(const ValueKey('template_hidden_lunch')));
+      await templateAction(tester, 'lunch', '隐藏');
       await tester.until(
         () => store.data.templates.firstWhere((t) => t.id == 'lunch').hidden,
       );
       await shot(tester, 'templates-01-hidden');
-      await tester.tapOn(find.byTooltip('上移午餐'));
+      await templateAction(tester, 'lunch', '上移');
       await tester.until(() => store.data.templates.first.id == 'lunch');
       expect(store.data.templates.map((t) => t.name), ['午餐', '房租', '咖啡']);
-      await tester.tapOn(find.byTooltip('下移午餐'));
+      await templateAction(tester, 'lunch', '下移');
       await tester.until(() => store.data.templates[1].id == 'lunch');
       expect(store.data.templates.map((t) => t.name), ['房租', '午餐', '咖啡']);
       await reopen(tester);
@@ -137,19 +151,15 @@ void main() {
       expect(store.data.entries.single.total, 1800);
       expect(store.data.positions()[bank]!.balance, 98200);
       await tester.until(
-        () => find.byTooltip('交易模板').hitTestable().evaluate().isNotEmpty,
+        () => find.byTooltip('更多').hitTestable().evaluate().isNotEmpty,
       );
-      expect(find.byTooltip('交易模板'), findsOneWidget);
-      await tester.tapOn(find.byTooltip('交易模板'));
-      expect(
-        find.byKey(const ValueKey('template_hidden_lunch')),
-        findsOneWidget,
-      );
-      await tester.tapOn(find.byKey(const ValueKey('template_hidden_lunch')));
+      await openTemplates(tester);
+      expect(find.byKey(const ValueKey('template_menu_lunch')), findsOneWidget);
+      await templateAction(tester, 'lunch', '恢复');
       await tester.until(
         () => !store.data.templates.firstWhere((t) => t.id == 'lunch').hidden,
       );
-      await tester.tapOn(find.byTooltip('删除咖啡'));
+      await templateAction(tester, 'coffee', '删除模板');
       await tester.tapOn(find.text('删除'));
       await tester.until(() => store.data.templates.length == 2);
       await shot(tester, 'templates-03-restored-and-deleted');
@@ -193,7 +203,7 @@ void main() {
       await shot(tester, 'templates-05-all-hidden');
       await tester.tapOn(find.text('管理模板'));
       expect(find.text('已隐藏'), findsOneWidget);
-      await tester.tapOn(find.byKey(const ValueKey('template_hidden_coffee')));
+      await templateAction(tester, 'coffee', '恢复');
       await tester.until(() => !store.data.templates.single.hidden);
       await tester.runAsync(tester.binding.handlePopRoute);
       await tester.pumpAndSettle();
@@ -219,8 +229,8 @@ void main() {
       expect(find.text('工作日咖啡'), findsAtLeastNWidgets(1));
       await shot(tester, 'templates-06-draft-and-rule');
       await tester.tapOn(find.byType(BackButton));
-      await tester.tapOn(find.byTooltip('交易模板'));
-      await tester.tapOn(find.byTooltip('删除咖啡'));
+      await tester.tapOn(find.text('交易模板'));
+      await templateAction(tester, 'coffee', '删除模板');
       await tester.tapOn(find.text('删除'));
       await tester.until(() => store.data.templates.isEmpty);
       await reopen(tester);

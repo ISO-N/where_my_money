@@ -48,7 +48,7 @@ void main() {
   Future<void> launch(WidgetTester tester) async {
     await tester.pumpWidget(
       MaterialApp(
-        theme: moneyTheme(),
+        theme: moneyTheme(brightness: Brightness.light),
         home: MoneyHome(store, autoRefresh: false, autoBackup: false),
       ),
     );
@@ -71,6 +71,11 @@ void main() {
     }
     await tester.pumpAndSettle();
     await binding.takeScreenshot(name);
+  }
+
+  Future<void> bookAction(WidgetTester tester, String id, String label) async {
+    await tester.tapOn(find.byKey(ValueKey('book_menu_$id')));
+    await tester.tapOn(find.text(label));
   }
 
   void scenario(String name, WidgetTesterCallback action) {
@@ -97,7 +102,7 @@ void main() {
       await tester.enterText(find.byKey(const Key('book_name')), '周末出游');
       await tester.label('保存');
       await tester.until(() => store.data.books[1].label == '周末出游');
-      await tester.tapOn(find.byTooltip('上移周末出游'));
+      await bookAction(tester, Ledger.trip.id, '上移');
       await tester.until(() => store.data.books.first == Ledger.trip);
       await tester.tapOn(find.byKey(const Key('book_default_trip')));
       await tester.label('零钱');
@@ -137,7 +142,7 @@ void main() {
       await tester.enterText(find.byKey(const Key('book_name')), '海岛假期');
       await tester.label('保存');
       await tester.until(() => store.data.books[1].label == '海岛假期');
-      await tester.tapOn(find.byTooltip('删除海岛假期'));
+      await bookAction(tester, Ledger.trip.id, '删除账本');
       expect(find.textContaining('交易 1 项'), findsOneWidget);
       await shot(tester, 'books-03-used-book');
       await tester.label('隐藏账本');
@@ -164,7 +169,7 @@ void main() {
       final archive = await store.openBackup((await store.createBackup()).path);
       try {
         await tester.manage();
-        await tester.tapOn(find.byKey(const Key('book_hidden_trip')));
+        await bookAction(tester, Ledger.trip.id, '恢复');
         await tester.until(() => !store.data.books[1].hidden);
         final plan = await store.previewRestore(archive);
         try {
@@ -199,7 +204,7 @@ void main() {
       await model.flushDraft();
       model.dispose();
       await tester.manage();
-      await tester.tapOn(find.byTooltip('删除装修'));
+      await bookAction(tester, book.id, '删除账本');
       expect(find.textContaining('草稿 1 项'), findsOneWidget);
       await shot(tester, 'books-06-draft-protection');
       await tester.label('隐藏账本');
@@ -218,7 +223,7 @@ void main() {
       await tester.tapOn(find.byKey(const Key('save_entry')));
       await tester.until(() => store.data.entries.length == 1);
       await tester.manage();
-      await tester.tapOn(find.byTooltip('删除装修'));
+      await bookAction(tester, book.id, '删除账本');
       expect(find.text('删除账本？'), findsOneWidget);
       await tester.label('删除');
       await tester.until(() => store.data.books.length == 3);

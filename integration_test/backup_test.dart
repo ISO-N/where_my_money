@@ -90,7 +90,7 @@ void main() {
       await repo.checkAutomaticBackup();
       await t.pumpWidget(
         MaterialApp(
-          theme: moneyTheme(),
+          theme: moneyTheme(brightness: Brightness.light),
           home: BackupView(repo, files: files),
         ),
       );
@@ -131,7 +131,7 @@ void main() {
       expect((await repo.backupStatus()).copies.any((s) => s.safety), isTrue);
       await t.pumpWidget(
         MaterialApp(
-          theme: moneyTheme(reducedMotion: true),
+          theme: moneyTheme(brightness: Brightness.light, reducedMotion: true),
           builder: (context, child) => MediaQuery(
             data: MediaQuery.of(context).copyWith(
               textScaler: TextScaler.linear(1.8),
@@ -182,7 +182,7 @@ void main() {
         );
         await t.pumpWidget(
           MaterialApp(
-            theme: moneyTheme(),
+            theme: moneyTheme(brightness: Brightness.light),
             home: BackupView(repo, files: files),
           ),
         );

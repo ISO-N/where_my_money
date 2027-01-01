@@ -49,7 +49,7 @@ void main() {
   Future<void> launch(WidgetTester tester) async {
     await tester.pumpWidget(
       MaterialApp(
-        theme: moneyTheme(),
+        theme: moneyTheme(brightness: Brightness.light),
         home: MoneyHome(store, autoRefresh: false, autoBackup: false),
       ),
     );
