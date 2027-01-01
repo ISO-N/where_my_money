@@ -98,7 +98,7 @@ class _DiscountEditorState extends State<DiscountEditor> {
               ),
             ],
           ),
-          const Text('留空按原价分摊，填 0 可排除该项。', style: captionStyle),
+          Text('留空按原价分摊，填 0 可排除该项。', style: context.captionStyle),
           for (final (index, item) in draft.indexed)
             Row(
               spacing: 10,
@@ -110,13 +110,13 @@ class _DiscountEditorState extends State<DiscountEditor> {
                       Text(item.name, style: strong),
                       Text(
                         '原价 ${currency(item.amount, code: widget.code)}',
-                        style: small,
+                        style: context.small,
                       ),
                       if (shares != null)
                         Text(
                           '实付 ${currency(item.amount - shares[index], code: widget.code)}',
-                          style: small.copyWith(
-                            color: green,
+                          style: context.small.copyWith(
+                            color: context.green,
                             fontWeight: FontWeight.w600,
                           ),
                         ),

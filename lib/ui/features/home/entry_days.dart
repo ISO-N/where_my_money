@@ -101,19 +101,18 @@ class _EntryDaysState extends State<EntryDays> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Flexible(
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              '${month.year} 年 ${month.month} 月',
-                              style: strong.copyWith(color: ink),
-                            ),
+                          child: Text(
+                            '${month.year} 年 ${month.month} 月',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: strong.copyWith(color: context.ink),
                           ),
                         ),
                         const SizedBox(width: 4),
-                        const Icon(
+                        Icon(
                           Icons.expand_more_rounded,
                           size: 19,
-                          color: muted,
+                          color: context.muted,
                         ),
                       ],
                     ),
@@ -134,7 +133,7 @@ class _EntryDaysState extends State<EntryDays> {
               ),
               IconButton(
                 tooltip: '回到今天',
-                icon: const Icon(Icons.today_rounded, color: green),
+                icon: Icon(Icons.today_rounded, color: context.green),
                 onPressed: () => _selectDate(DateTime.now()),
               ),
             ],
@@ -156,9 +155,9 @@ class _EntryDaysState extends State<EntryDays> {
                           child: Paper(
                             children: [
                               ListTile(
-                                leading: const Icon(
+                                leading: Icon(
                                   Icons.edit_note_rounded,
-                                  color: green,
+                                  color: context.green,
                                 ),
                                 title: Text(
                                   '${library.records.length} 份记账草稿',
@@ -188,7 +187,10 @@ class _EntryDaysState extends State<EntryDays> {
                 ),
                 Heading(
                   '本月明细',
-                  action: Text('${model.entries.length} 笔', style: small),
+                  action: Text(
+                    '${model.entries.length} 笔',
+                    style: context.small,
+                  ),
                 ),
                 Paper(
                   children: [
@@ -241,7 +243,7 @@ class _EntryDaysState extends State<EntryDays> {
           child: InkWell(
             onTap: () => _toggle(date.day),
             child: Ink(
-              color: expanded ? const Color(0xffe7f1eb) : null,
+              color: expanded ? context.money.primaryContainer : null,
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 54),
                 child: Padding(
@@ -260,13 +262,13 @@ class _EntryDaysState extends State<EntryDays> {
                             Text(
                               '${date.month}月${date.day}日',
                               style: strong.copyWith(
-                                color: today ? green : ink,
+                                color: today ? context.green : context.ink,
                               ),
                             ),
                             Text(
                               name,
-                              style: small.copyWith(
-                                color: today ? green : muted,
+                              style: context.small.copyWith(
+                                color: today ? context.green : context.muted,
                               ),
                             ),
                           ],
@@ -277,13 +279,16 @@ class _EntryDaysState extends State<EntryDays> {
                           crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
                             if (amounts.isEmpty)
-                              Text('${day.entries.length} 笔', style: small),
+                              Text(
+                                '${day.entries.length} 笔',
+                                style: context.small,
+                              ),
                             for (final text in amounts)
                               FittedBox(
                                 fit: BoxFit.scaleDown,
                                 child: Text(
                                   text,
-                                  style: small.copyWith(
+                                  style: context.small.copyWith(
                                     fontFeatures: amountStyle.fontFeatures,
                                     fontWeight: FontWeight.w500,
                                   ),
@@ -296,10 +301,10 @@ class _EntryDaysState extends State<EntryDays> {
                         turns: expanded ? .5 : 0,
                         duration: MoneyMotion.of(context, MoneyMotion.expand),
                         curve: MoneyMotion.curve,
-                        child: const Icon(
+                        child: Icon(
                           Icons.keyboard_arrow_down_rounded,
                           size: 20,
-                          color: muted,
+                          color: context.muted,
                         ),
                       ),
                     ],
@@ -318,9 +323,11 @@ class _EntryDaysState extends State<EntryDays> {
                       if (model.entries.isEmpty)
                         const ReceiptPlaceholder('本月暂无交易')
                       else
-                        const Padding(
+                        Padding(
                           padding: EdgeInsets.all(18),
-                          child: Center(child: Text('当天暂无交易', style: small)),
+                          child: Center(
+                            child: Text('当天暂无交易', style: context.small),
+                          ),
                         ),
                     for (final entry in day.entries)
                       EntryTile(widget.store, entry, book: model.book),
@@ -346,16 +353,16 @@ class MissingRates extends StatelessWidget {
     children: [
       for (final entry in entries)
         ListTile(
-          leading: const Icon(
+          leading: Icon(
             Icons.currency_exchange_rounded,
             size: 20,
-            color: caution,
+            color: context.caution,
           ),
           title: Text('${entry.label} · 待补汇率'),
           subtitle: Text(
             '${entry.code} ${formatAmount(entry.amountFor(book), entry.code)}',
           ),
-          trailing: const Text('补填', style: TextStyle(color: green)),
+          trailing: Text('补填', style: TextStyle(color: context.green)),
           onTap: () => Navigator.push(
             context,
             MaterialPageRoute<bool>(

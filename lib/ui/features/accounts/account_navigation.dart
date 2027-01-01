@@ -5,8 +5,8 @@ import '../../../domain/account.dart';
 import '../../../domain/journal.dart';
 import '../../../domain/receipt.dart';
 import '../../core/preset_icons.g.dart';
-import '../../core/receipt_view.dart';
 import '../../core/choice_sheet.dart';
+import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import 'account_editor.dart';
 
@@ -32,6 +32,7 @@ Future<String?> createAccount(
 }
 
 List<SheetOption<String>> accountOptions(
+  BuildContext context,
   Map<String, Account> accounts, {
   Set<String> excluded = const {},
   String? group,
@@ -45,7 +46,7 @@ List<SheetOption<String>> accountOptions(
         group: group,
         detail: account.code,
         icon: accountIcons[account.iconId],
-        color: presetColor(account.color),
+        color: context.presetColor(account.color),
       ),
 ];
 
@@ -90,7 +91,7 @@ Future<void> chooseDefaultPaymentAccount(
             ? '使用${data.accounts.values.where((a) => !a.hidden).firstOrNull?.title ?? '可用账户'}'
             : '上次使用${recent.title}',
       ),
-      ...accountOptions(data.accounts, group: '固定使用'),
+      ...accountOptions(context, data.accounts, group: '固定使用'),
     ],
   );
   if (!context.mounted || selected == null) return;
@@ -116,7 +117,7 @@ Future<String?> selectAccount(
     searchHint: store.data.accounts.length > 8 ? '搜索账户或币种' : null,
     options: [
       ?setting,
-      ...accountOptions(store.data.accounts, excluded: excluded),
+      ...accountOptions(context, store.data.accounts, excluded: excluded),
       const SheetOption('add', '添加账户', icon: Icons.add_circle_outline),
     ],
   );

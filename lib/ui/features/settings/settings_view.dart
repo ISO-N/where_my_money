@@ -41,16 +41,16 @@ class _SettingsViewState extends State<SettingsView> {
         builder: (context, _) => ListView(
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
           children: [
-            const Text(
+            Text(
               'Where My Money',
               style: TextStyle(
                 fontSize: 26,
                 fontWeight: FontWeight.w700,
-                color: pine,
+                color: context.pine,
               ),
             ),
             const SizedBox(height: 8),
-            const Text('离线记账，数据留在自己手中。', style: captionStyle),
+            Text('离线记账，数据留在自己手中。', style: context.captionStyle),
             const SizedBox(height: 28),
             Paper(
               children: [
@@ -94,7 +94,7 @@ class _SettingsViewState extends State<SettingsView> {
                         (updates.loading ? '正在读取…' : '版本信息读取失败'),
                   ),
                   trailing: updates.installed?.debug == true
-                      ? const Text('调试版', style: small)
+                      ? Text('调试版', style: context.small)
                       : null,
                 ),
                 const Divider(),
@@ -109,7 +109,7 @@ class _SettingsViewState extends State<SettingsView> {
             ),
             if (updates.loadError case final error?) ...[
               const SizedBox(height: 16),
-              Text(error, style: small.copyWith(color: danger)),
+              Text(error, style: context.small.copyWith(color: context.danger)),
               if (updates.installed == null)
                 Align(
                   alignment: Alignment.centerLeft,

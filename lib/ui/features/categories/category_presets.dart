@@ -8,6 +8,7 @@ import '../../../domain/receipt.dart';
 import '../../core/motion.dart';
 import '../../core/preset_icons.g.dart';
 import '../../core/receipt_view.dart';
+import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import 'category_management_view.dart';
 
@@ -139,14 +140,17 @@ class _CategoryGroup extends StatelessWidget {
       Row(
         spacing: 12,
         children: [
-          IconTile(categoryIcons[group.iconId], presetColor(group.color)),
+          IconTile(
+            categoryIcons[group.iconId],
+            context.presetColor(group.color),
+          ),
           Expanded(
             child: Semantics(
               header: true,
               child: Text(group.label, style: strong.copyWith(fontSize: 17)),
             ),
           ),
-          Text('${children.length} 项', style: small),
+          Text('${children.length} 项', style: context.small),
         ],
       ),
       const SizedBox(height: 16),
@@ -165,7 +169,7 @@ class _CategoryGroup extends StatelessWidget {
                     children: [
                       Icon(
                         categoryIcons[child.iconId],
-                        color: presetColor(child.color),
+                        color: context.presetColor(child.color),
                         size: 24,
                       ),
                       Expanded(

@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 abstract final class MoneyMotion {
@@ -14,6 +15,12 @@ abstract final class MoneyMotion {
       MediaQuery.disableAnimationsOf(context)
       ? AnimationStyle.noAnimation
       : null;
+}
+
+abstract final class MoneyHaptics {
+  static void key() => HapticFeedback.lightImpact();
+  static void selection() => HapticFeedback.selectionClick();
+  static void success() => HapticFeedback.mediumImpact();
 }
 
 Future<T?> showMoneySheet<T>({
@@ -35,6 +42,112 @@ Future<T?> showMoneySheet<T>({
   builder: builder,
 );
 
+Future<T?> showMoneyDialog<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+  bool barrierDismissible = true,
+}) => showDialog<T>(
+  context: context,
+  barrierDismissible: barrierDismissible,
+  animationStyle: MediaQuery.disableAnimationsOf(context)
+      ? AnimationStyle.noAnimation
+      : null,
+  builder: builder,
+);
+
+/// Keeps stock Material picker behavior, except that the route transition is
+/// removed when the system asks for fewer animations. The pickers themselves
+/// do not expose `animationStyle`, so the reduced path shows the public dialog
+/// widgets through [showMoneyDialog].
+Future<DateTime?> showMoneyDatePicker({
+  required BuildContext context,
+  required DateTime initialDate,
+  required DateTime firstDate,
+  required DateTime lastDate,
+  String? helpText,
+}) {
+  if (!MediaQuery.disableAnimationsOf(context)) {
+    return showDatePicker(
+      context: context,
+      initialDate: initialDate,
+      firstDate: firstDate,
+      lastDate: lastDate,
+      helpText: helpText,
+    );
+  }
+  return showMoneyDialog<DateTime>(
+    context: context,
+    builder: (_) => DatePickerDialog(
+      initialDate: initialDate,
+      firstDate: firstDate,
+      lastDate: lastDate,
+      helpText: helpText,
+    ),
+  );
+}
+
+Future<TimeOfDay?> showMoneyTimePicker({
+  required BuildContext context,
+  required TimeOfDay initialTime,
+}) {
+  if (!MediaQuery.disableAnimationsOf(context)) {
+    return showTimePicker(context: context, initialTime: initialTime);
+  }
+  return showMoneyDialog<TimeOfDay>(
+    context: context,
+    builder: (_) => TimePickerDialog(initialTime: initialTime),
+  );
+}
+
+Future<DateTimeRange?> showMoneyDateRangePicker({
+  required BuildContext context,
+  required DateTime firstDate,
+  required DateTime lastDate,
+  DateTime? currentDate,
+  DateTimeRange? initialDateRange,
+  String? helpText,
+  String? cancelText,
+  String? confirmText,
+  Locale? locale,
+}) {
+  if (!MediaQuery.disableAnimationsOf(context)) {
+    return showDateRangePicker(
+      context: context,
+      firstDate: firstDate,
+      lastDate: lastDate,
+      currentDate: currentDate,
+      initialDateRange: initialDateRange,
+      helpText: helpText,
+      cancelText: cancelText,
+      confirmText: confirmText,
+      locale: locale,
+    );
+  }
+  return showDialog<DateTimeRange>(
+    context: context,
+    useSafeArea: false,
+    animationStyle: AnimationStyle.noAnimation,
+    builder: (dialogContext) {
+      Widget dialog = DateRangePickerDialog(
+        firstDate: firstDate,
+        lastDate: lastDate,
+        initialDateRange: initialDateRange,
+        helpText: helpText,
+        cancelText: cancelText,
+        confirmText: confirmText,
+      );
+      if (locale != null) {
+        dialog = Localizations.override(
+          context: dialogContext,
+          locale: locale,
+          child: dialog,
+        );
+      }
+      return dialog;
+    },
+  );
+}
+
 class ImmediateTransitions extends PageTransitionsBuilder {
   const ImmediateTransitions();
 
@@ -54,8 +167,13 @@ class ImmediateTransitions extends PageTransitionsBuilder {
 /// Animate only the incoming surface. Keeping the outgoing tree alive would leave
 /// its input fields, save actions and keyboard focus attached to the same draft.
 class SurfaceEntrance extends StatelessWidget {
-  const SurfaceEntrance({super.key, required this.child});
+  const SurfaceEntrance({
+    super.key,
+    required this.child,
+    this.offset = const Offset(0, 6),
+  });
   final Widget child;
+  final Offset offset;
 
   @override
   Widget build(BuildContext context) => TweenAnimationBuilder<double>(
@@ -64,7 +182,7 @@ class SurfaceEntrance extends StatelessWidget {
     curve: MoneyMotion.curve,
     child: child,
     builder: (context, progress, child) => Transform.translate(
-      offset: Offset(0, 6 * (1 - progress)),
+      offset: offset * (1 - progress),
       child: Opacity(opacity: progress, child: child),
     ),
   );

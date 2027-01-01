@@ -189,7 +189,10 @@ class _ItemEditorState extends State<ItemEditor> {
               if (widget.onRemove != null)
                 IconButton(
                   tooltip: '删除明细',
-                  icon: const Icon(Icons.delete_outline_rounded, color: danger),
+                  icon: Icon(
+                    Icons.delete_outline_rounded,
+                    color: context.danger,
+                  ),
                   onPressed: () {
                     Navigator.pop(context);
                     widget.onRemove!();
@@ -282,7 +285,7 @@ class _ItemEditorState extends State<ItemEditor> {
               ),
             ),
           if (bookError != null)
-            Text(bookError, style: const TextStyle(color: caution)),
+            Text(bookError, style: TextStyle(color: context.caution)),
           if (widget.books.length <= 3 && widget.books.contains(ledger))
             MoneySegments<Ledger>(
               options: {for (final book in widget.books) book: book.label},
@@ -301,17 +304,17 @@ class _ItemEditorState extends State<ItemEditor> {
             spacing: 10,
             children: [
               Expanded(
-                child: FittedBox(
-                  alignment: Alignment.centerLeft,
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    candidate?.needsInput == true
-                        ? '使用时填写'
-                        : '小计  ${amount == null ? '—' : currency(amount, showPlus: widget.income, code: widget.code)}',
-                    style: amountStyle.copyWith(
-                      color: kind == LineKind.deduction ? caution : green,
-                      fontSize: 19,
-                    ),
+                child: Text(
+                  candidate?.needsInput == true
+                      ? '使用时填写'
+                      : '小计  ${amount == null ? '—' : currency(amount, showPlus: widget.income, code: widget.code)}',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: amountStyle.copyWith(
+                    color: kind == LineKind.deduction
+                        ? context.caution
+                        : context.green,
+                    fontSize: 19,
                   ),
                 ),
               ),

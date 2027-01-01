@@ -226,11 +226,11 @@ class _CategoryManagementBodyState extends State<_CategoryManagementBody> {
                     ],
                   ),
                 ),
-                const Padding(
+                Padding(
                   padding: EdgeInsets.symmetric(horizontal: 20),
                   child: Align(
                     alignment: Alignment.centerLeft,
-                    child: Text('点按上下箭头调整显示顺序。', style: small),
+                    child: Text('点按上下箭头调整显示顺序。', style: context.small),
                   ),
                 ),
                 Expanded(
@@ -520,7 +520,7 @@ class _GroupCard extends StatelessWidget {
         minTileHeight: 48,
         leading: IconTile(
           categoryIcons[group.iconId] ?? Icons.folder_outlined,
-          presetColor(group.color),
+          context.presetColor(group.color),
         ),
         title: Text(group.label, style: strong),
         subtitle: Text(
@@ -562,9 +562,9 @@ class _GroupCard extends StatelessWidget {
         ),
       ),
       if (categories.isEmpty)
-        const Padding(
+        Padding(
           padding: EdgeInsets.fromLTRB(18, 2, 18, 14),
-          child: Text('暂无二级分类', style: small),
+          child: Text('暂无二级分类', style: context.small),
         )
       else
         for (final category in categories)
@@ -618,7 +618,7 @@ class _CategoryRow extends StatelessWidget {
     minTileHeight: 48,
     leading: Icon(
       categoryIcons[category.iconId] ?? Icons.category_outlined,
-      color: presetColor(category.color),
+      color: context.presetColor(category.color),
     ),
     title: Text(category.label),
     subtitle: Text(
@@ -764,16 +764,16 @@ class _CategoryEditorSheetState extends State<_CategoryEditorSheet> {
                       onTap: () => setState(() => icon = id),
                       child: DecoratedBox(
                         decoration: BoxDecoration(
-                          color: active ? mint : Colors.white,
+                          color: active ? context.mint : context.money.surface,
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
-                            color: active ? green : hairline,
+                            color: active ? context.green : context.hairline,
                             width: active ? 2 : 1,
                           ),
                         ),
                         child: Icon(
                           categoryIcons[id],
-                          color: active ? green : muted,
+                          color: active ? context.green : context.muted,
                         ),
                       ),
                     ),
@@ -799,17 +799,25 @@ class _CategoryEditorSheetState extends State<_CategoryEditorSheet> {
                         width: 40,
                         height: 40,
                         decoration: BoxDecoration(
-                          color: presetColor(rgb),
+                          color: context.presetColor(rgb),
                           shape: BoxShape.circle,
                           border: Border.all(
-                            color: rgb == color ? ink : hairline,
+                            color: rgb == color
+                                ? context.ink
+                                : context.hairline,
                             width: rgb == color ? 3 : 1,
                           ),
                         ),
                         child: rgb == color
-                            ? const Icon(
+                            ? Icon(
                                 Icons.check_rounded,
-                                color: Colors.white,
+                                color:
+                                    context
+                                            .presetColor(rgb)
+                                            .computeLuminance() >
+                                        .36
+                                    ? Colors.black
+                                    : Colors.white,
                                 size: 20,
                               )
                             : null,
@@ -821,7 +829,7 @@ class _CategoryEditorSheetState extends State<_CategoryEditorSheet> {
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('隐藏分类'),
-              subtitle: const Text('隐藏后仍保留历史记录，只限制后续选择', style: small),
+              subtitle: Text('隐藏后仍保留历史记录，只限制后续选择', style: context.small),
               value: hidden,
               onChanged: (value) => setState(() => hidden = value),
             ),
@@ -865,7 +873,7 @@ class _BookVisibilitySheetState extends State<_BookVisibilitySheet> {
         spacing: 8,
         children: [
           Text(widget.title, style: sheetTitle),
-          const Text('勾选的账本可在新录入时选择该分类。历史记录不受影响。', style: small),
+          Text('勾选的账本可在新录入时选择该分类。历史记录不受影响。', style: context.small),
           for (final book in widget.books)
             CheckboxListTile(
               key: Key('category_visibility_${book.id}'),

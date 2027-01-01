@@ -100,9 +100,9 @@ class _PaymentEditorState extends State<PaymentEditor> {
       return Paper(
         children: [
           ListTile(
-            leading: const IconTile(
+            leading: IconTile(
               Icons.account_balance_wallet_outlined,
-              green,
+              context.green,
             ),
             title: const Text('跟随账本默认账户'),
             subtitle: Text('$label账户'),
@@ -128,19 +128,19 @@ class _PaymentEditorState extends State<PaymentEditor> {
                   ListTile(
                     leading: IconTile(
                       accountIcons[account.iconId],
-                      presetColor(account.color),
+                      context.presetColor(account.color),
                     ),
                     title: Text(account.title, style: strong),
                     subtitle: Text(
                       '${model.paymentLabel(i)}账户 · ${account.code}${account.hidden ? ' · 已停用' : ''}',
-                      style: small,
+                      style: context.small,
                     ),
                     trailing: split
                         ? IconButton(
                             tooltip: '移除${account.name}',
-                            icon: const Icon(
+                            icon: Icon(
                               Icons.remove_circle_outline,
-                              color: danger,
+                              color: context.danger,
                             ),
                             onPressed: () {
                               model.removePayment(i);
@@ -241,15 +241,15 @@ class _PaymentEditorState extends State<PaymentEditor> {
                         ? Icons.check_circle_outline_rounded
                         : Icons.info_outline_rounded,
                     size: 18,
-                    color: difference == 0 ? green : danger,
+                    color: difference == 0 ? context.green : context.danger,
                   ),
                   Flexible(
                     child: Text(
                       difference == 0
                           ? '$label合计已对齐'
                           : '${difference > 0 ? '还差' : '超出'} ${displayMoney(difference.abs(), code: code)}',
-                      style: captionStyle.copyWith(
-                        color: difference == 0 ? green : danger,
+                      style: context.captionStyle.copyWith(
+                        color: difference == 0 ? context.green : context.danger,
                         fontWeight: FontWeight.w600,
                       ),
                     ),

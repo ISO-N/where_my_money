@@ -120,7 +120,7 @@ class _RefundEditorState extends State<RefundEditor> {
                             children: [
                               Text(
                                 error,
-                                style: const TextStyle(color: danger),
+                                style: TextStyle(color: context.danger),
                               ),
                               TextButton(
                                 onPressed: _leave,
@@ -131,9 +131,9 @@ class _RefundEditorState extends State<RefundEditor> {
                         if (summary != null) ...[
                           Text(summary.original.label, style: strong),
                           const SizedBox(height: 6),
-                          const Text(
+                          Text(
                             '选择商品，填写退货数量及实际退款。原付款与优惠分摊会保留。',
-                            style: small,
+                            style: context.small,
                           ),
                           const SizedBox(height: 12),
                           for (final row in summary.items) ...[
@@ -208,7 +208,7 @@ class _RefundEditorState extends State<RefundEditor> {
                                 model.rate == null
                                     ? '缺少汇率，将按原币保存退款'
                                     : '报表汇率 ${model.rate!.rate} · ${model.rate!.day}',
-                                style: small,
+                                style: context.small,
                               ),
                             ],
                             const SizedBox(height: 14),
@@ -244,7 +244,7 @@ class _RefundEditorState extends State<RefundEditor> {
                               padding: const EdgeInsets.only(bottom: 8),
                               child: Text(
                                 error,
-                                style: small,
+                                style: context.small,
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                               ),
@@ -334,7 +334,7 @@ class _RefundProductState extends State<_RefundProduct> {
             '${row.item.ledger.label} · ${row.item.category.label}\n'
             '购买 ${units(row.item.quantity)} · 已退 ${units(row.quantity)} · 可退 ${units(row.remainingQuantity)}\n'
             '实付 ${displayMoney(row.paid, code: model.code)} · 已退 ${displayMoney(row.amount, code: model.code)}',
-            style: small,
+            style: context.small,
           ),
           isThreeLine: true,
           contentPadding: const EdgeInsets.all(16),
@@ -345,7 +345,7 @@ class _RefundProductState extends State<_RefundProduct> {
             value: draft.adjustment,
             onChanged: (value) => model.setAdjustment(id, value),
             title: const Text('仅退差价'),
-            subtitle: const Text('商品保留，退货数量记为 0', style: small),
+            subtitle: Text('商品保留，退货数量记为 0', style: context.small),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),

@@ -89,21 +89,22 @@ class _AccountEditorState extends State<AccountEditor> {
                         clipBehavior: Clip.none,
                         children: [
                           Icon(entry.value, size: 28),
-                          const Positioned(
+                          Positioned(
                             right: -8,
                             bottom: -6,
                             child: Icon(
                               Icons.check_circle_rounded,
-                              color: green,
+                              color: context.green,
                               size: 15,
                             ),
                           ),
                         ],
                       ),
-                      color: presetColor(color),
+                      color: context.presetColor(color),
                       style: entry.key == model.iconId
                           ? IconButton.styleFrom(
-                              backgroundColor: presetColor(color)
+                              backgroundColor: context
+                                  .presetColor(color)
                                   .withValues(alpha: .12),
                             )
                           : null,
@@ -133,7 +134,7 @@ class _AccountEditorState extends State<AccountEditor> {
     final digits = precision(code);
     final opening = model.opening;
     final liability = model.type.isLiability;
-    final color = presetColor(model.color);
+    final color = context.presetColor(model.color);
     return Scaffold(
       appBar: AppBar(title: Text(model.editing ? '编辑账户' : '添加账户')),
       body: ReadingArea(
@@ -155,15 +156,15 @@ class _AccountEditorState extends State<AccountEditor> {
                         clipBehavior: Clip.none,
                         children: [
                           IconTile(accountIcons[model.iconId], color),
-                          const Positioned(
+                          Positioned(
                             bottom: -4,
                             right: -4,
                             child: CircleAvatar(
                               radius: 9,
-                              backgroundColor: green,
+                              backgroundColor: context.green,
                               child: Icon(
                                 Icons.edit_rounded,
-                                color: Colors.white,
+                                color: context.money.onPrimary,
                                 size: 12,
                               ),
                             ),
@@ -186,7 +187,7 @@ class _AccountEditorState extends State<AccountEditor> {
                                 (liability ? -opening : opening),
                             code: code,
                           ),
-                    valueColor: liability ? caution : ink,
+                    valueColor: liability ? context.caution : context.ink,
                   ),
                 ],
               ),
@@ -281,7 +282,7 @@ class _AccountEditorState extends State<AccountEditor> {
                   onChanged: model.setAmount,
                 ),
               const SizedBox(height: 20),
-              const Text('图标颜色', style: captionStyle),
+              Text('图标颜色', style: context.captionStyle),
               const SizedBox(height: 4),
               Wrap(
                 children: [
@@ -294,12 +295,16 @@ class _AccountEditorState extends State<AccountEditor> {
                       onPressed: () => model.setColor(rgb),
                       icon: CircleAvatar(
                         radius: 13,
-                        backgroundColor: presetColor(rgb),
+                        backgroundColor: context.presetColor(rgb),
                         child: model.color == rgb
                             ? Icon(
                                 Icons.check_rounded,
-                                color: presetColor(rgb).computeLuminance() > .36
-                                    ? ink
+                                color:
+                                    context
+                                            .presetColor(rgb)
+                                            .computeLuminance() >
+                                        .36
+                                    ? Colors.black
                                     : Colors.white,
                                 size: 20,
                               )

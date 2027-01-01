@@ -11,13 +11,6 @@ import 'theme.dart';
 
 const padding = EdgeInsets.fromLTRB(16, 8, 16, 24);
 const numberKeyboard = TextInputType.numberWithOptions(decimal: true);
-const small = TextStyle(
-  color: muted,
-  fontSize: 13,
-  height: 1.45,
-  letterSpacing: 0,
-);
-const captionStyle = TextStyle(fontSize: 14, color: muted, height: 1.45);
 const strong = TextStyle(
   fontWeight: FontWeight.w600,
   fontSize: 16,
@@ -53,9 +46,8 @@ Future<bool> tryWrite(
 }
 
 Future<bool> confirmDelete(BuildContext context, String label) async =>
-    await showDialog<bool>(
+    await showMoneyDialog<bool>(
       context: context,
-      animationStyle: MoneyMotion.dialog(context),
       builder: (ctx) => AlertDialog(
         title: Text('删除$label？'),
         actions: [
@@ -65,7 +57,7 @@ Future<bool> confirmDelete(BuildContext context, String label) async =>
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('删除', style: TextStyle(color: danger)),
+            child: Text('删除', style: TextStyle(color: context.danger)),
           ),
         ],
       ),
@@ -78,14 +70,14 @@ Future<DateTime?> pickDate(
   bool withTime = false,
 }) async {
   final now = DateTime.now();
-  final date = await showDatePicker(
+  final date = await showMoneyDatePicker(
     context: context,
     initialDate: initial.isAfter(now) ? now : initial,
     firstDate: DateTime(1900),
     lastDate: now,
   );
   if (!withTime || date == null || !context.mounted) return date;
-  final time = await showTimePicker(
+  final time = await showMoneyTimePicker(
     context: context,
     initialTime: TimeOfDay.fromDateTime(initial),
   );
@@ -140,7 +132,7 @@ class MoneySegments<T> extends StatelessWidget {
     final duration = MoneyMotion.of(context);
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: const Color(0xffe6ece7),
+        color: context.money.segmentTrack,
         borderRadius: BorderRadius.circular(15),
       ),
       child: Stack(
@@ -160,11 +152,11 @@ class MoneySegments<T> extends StatelessWidget {
                   heightFactor: 1,
                   child: DecoratedBox(
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: context.money.segmentThumb,
                       borderRadius: BorderRadius.circular(11),
-                      boxShadow: const [
+                      boxShadow: [
                         BoxShadow(
-                          color: Color(0x10143226),
+                          color: context.money.shadow,
                           blurRadius: 4,
                           offset: Offset(0, 1),
                         ),
@@ -190,7 +182,10 @@ class MoneySegments<T> extends StatelessWidget {
                         child: InkWell(
                           borderRadius: BorderRadius.circular(12),
                           onTap: () {
-                            if (entry.key != selected) onSelect(entry.key);
+                            if (entry.key != selected) {
+                              MoneyHaptics.selection();
+                              onSelect(entry.key);
+                            }
                           },
                           child: Container(
                             constraints: const BoxConstraints(minHeight: 48),
@@ -207,7 +202,9 @@ class MoneySegments<T> extends StatelessWidget {
                                 fontWeight: entry.key == selected
                                     ? FontWeight.w700
                                     : FontWeight.w500,
-                                color: entry.key == selected ? green : muted,
+                                color: entry.key == selected
+                                    ? context.green
+                                    : context.muted,
                               ),
                             ),
                           ),
@@ -224,6 +221,74 @@ class MoneySegments<T> extends StatelessWidget {
   }
 }
 
+class ActionMenuButton extends StatelessWidget {
+  const ActionMenuButton({
+    super.key,
+    required this.tooltip,
+    required this.actions,
+  });
+
+  final String tooltip;
+  final List<MenuAction> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = actions.any((action) => action.onPressed != null);
+    return PopupMenuButton<int>(
+      tooltip: tooltip,
+      enabled: enabled,
+      onSelected: (index) => actions[index].onPressed?.call(),
+      itemBuilder: (context) => [
+        for (final (index, action) in actions.indexed)
+          PopupMenuItem<int>(
+            value: index,
+            enabled: action.onPressed != null,
+            child: Row(
+              spacing: 12,
+              children: [
+                Icon(
+                  action.icon,
+                  size: 20,
+                  color: action.onPressed == null
+                      ? context.money.disabledForeground
+                      : action.destructive
+                      ? Theme.of(context).colorScheme.error
+                      : context.muted,
+                ),
+                Expanded(
+                  child: Text(
+                    action.label,
+                    style: TextStyle(
+                      color: action.onPressed == null
+                          ? context.money.disabledForeground
+                          : action.destructive
+                          ? Theme.of(context).colorScheme.error
+                          : context.ink,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class MenuAction {
+  const MenuAction({
+    required this.label,
+    required this.icon,
+    required this.onPressed,
+    this.destructive = false,
+  });
+
+  final String label;
+  final IconData icon;
+  final VoidCallback? onPressed;
+  final bool destructive;
+}
+
 class Paper extends StatelessWidget {
   const Paper({
     super.key,
@@ -234,7 +299,7 @@ class Paper extends StatelessWidget {
   final EdgeInsets inset;
   @override
   Widget build(BuildContext context) => Material(
-    color: Colors.white,
+    color: context.money.surface,
     borderRadius: BorderRadius.circular(18),
     clipBehavior: Clip.antiAlias,
     child: Padding(
@@ -388,7 +453,7 @@ class CategoryPicker extends StatelessWidget {
       icon: current == null
           ? Icons.category_outlined
           : categoryIcons[current.iconId],
-      color: presetColor(current?.color ?? 0),
+      color: context.presetColor(current?.color ?? 0),
       onTap: () async {
         if (choices.isEmpty) {
           message(context, '当前账本暂无可选分类，请先到分类管理中新增、恢复或调整显示范围');
@@ -406,7 +471,7 @@ class CategoryPicker extends StatelessWidget {
                 c.label,
                 group: c.parent,
                 icon: categoryIcons[c.iconId],
-                color: presetColor(c.color),
+                color: context.presetColor(c.color),
               ),
             if (allowUnavailableSelection &&
                 current != null &&
@@ -416,7 +481,7 @@ class CategoryPicker extends StatelessWidget {
                 '${current.label}（沿用当前，待重新选择）',
                 group: current.parent,
                 icon: categoryIcons[current.iconId],
-                color: presetColor(current.color),
+                color: context.presetColor(current.color),
               ),
           ],
         );
@@ -436,7 +501,7 @@ class LedgerRow extends StatelessWidget {
     this.detail,
     this.leading,
     this.onTap,
-    this.valueColor = ink,
+    this.valueColor,
     this.inset = const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
     this.maxTitleLines = 2,
   });
@@ -445,7 +510,7 @@ class LedgerRow extends StatelessWidget {
   final String? subtitle, detail;
   final Widget? leading;
   final VoidCallback? onTap;
-  final Color valueColor;
+  final Color? valueColor;
   final EdgeInsets inset;
   final int maxTitleLines;
 
@@ -461,7 +526,7 @@ class LedgerRow extends StatelessWidget {
           maxLines: maxTitleLines,
           overflow: TextOverflow.ellipsis,
         ),
-        if (subtitle != null) Text(subtitle!, style: small),
+        if (subtitle != null) Text(subtitle!, style: context.small),
       ],
     );
     final figures = Column(
@@ -470,10 +535,13 @@ class LedgerRow extends StatelessWidget {
       children: [
         FittedBox(
           fit: BoxFit.scaleDown,
-          child: Text(value, style: amountStyle.copyWith(color: valueColor)),
+          child: Text(
+            value,
+            style: amountStyle.copyWith(color: valueColor ?? context.ink),
+          ),
         ),
         if (detail != null)
-          Text(detail!, style: small, textAlign: TextAlign.right),
+          Text(detail!, style: context.small, textAlign: TextAlign.right),
       ],
     );
     return InkWell(
@@ -529,26 +597,57 @@ class ReceiptPlaceholder extends StatelessWidget {
   final String? description;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Image.asset(
-          'assets/illustrations/receipts.jpg',
-          width: 158,
-          height: 118,
-          excludeFromSemantics: true,
-        ),
-        const SizedBox(height: 6),
-        Text(title, style: strong, textAlign: TextAlign.center),
-        if (description != null) ...[
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IllustrationFrame(
+            child: Image.asset(
+              'assets/illustrations/receipts.jpg',
+              width: dark ? 132 : 158,
+              height: dark ? 99 : 118,
+              excludeFromSemantics: true,
+            ),
+          ),
           const SizedBox(height: 6),
-          Text(description!, style: captionStyle, textAlign: TextAlign.center),
+          Text(title, style: strong, textAlign: TextAlign.center),
+          if (description != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              description!,
+              style: context.captionStyle,
+              textAlign: TextAlign.center,
+            ),
+          ],
         ],
-      ],
-    ),
-  );
+      ),
+    );
+  }
+}
+
+/// The wallet and receipt illustrations have a baked light background. In dark
+/// mode they read as a deliberate paper card instead of a glaring rectangle.
+class IllustrationFrame extends StatelessWidget {
+  const IllustrationFrame({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (Theme.of(context).brightness != Brightness.dark) return child;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: const Color(0xffffffff),
+        borderRadius: BorderRadius.circular(22),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(10),
+        child: ClipRRect(borderRadius: BorderRadius.circular(14), child: child),
+      ),
+    );
+  }
 }
 
 class TotalCard extends StatelessWidget {
@@ -581,7 +680,9 @@ class TotalCard extends StatelessWidget {
       return Container(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(22),
-          color: monthly ? const Color(0xff12483b) : const Color(0xff104438),
+          color: monthly
+              ? context.money.ledgerCardAlt
+              : context.money.ledgerCard,
         ),
         clipBehavior: Clip.antiAlias,
         child: Stack(
@@ -611,8 +712,8 @@ class TotalCard extends StatelessWidget {
                       children: [
                         Text(
                           '$label · $code',
-                          style: captionStyle.copyWith(
-                            color: const Color(0xffd5ece1),
+                          style: context.captionStyle.copyWith(
+                            color: context.money.onLedgerMuted,
                           ),
                         ),
                         const SizedBox(height: 5),
@@ -624,7 +725,7 @@ class TotalCard extends StatelessWidget {
                             child: Text(
                               amount,
                               style: amountStyle.copyWith(
-                                color: Colors.white,
+                                color: context.money.onLedger,
                                 fontSize: 37,
                                 height: 1.1,
                               ),
@@ -654,14 +755,14 @@ class TotalCard extends StatelessWidget {
                                           : Icons.north_east_rounded,
                                       size: 15,
                                       color: pair == left
-                                          ? const Color(0xff9ae6bd)
-                                          : apricot,
+                                          ? context.money.ledgerInflow
+                                          : context.money.accent,
                                     ),
                                   Flexible(
                                     child: Text(
                                       pair.$1,
-                                      style: small.copyWith(
-                                        color: const Color(0xffd5ece1),
+                                      style: context.small.copyWith(
+                                        color: context.money.onLedgerMuted,
                                       ),
                                     ),
                                   ),
@@ -673,7 +774,7 @@ class TotalCard extends StatelessWidget {
                                 child: Text(
                                   displayMoney(pair.$2, code: code),
                                   style: amountStyle.copyWith(
-                                    color: Colors.white,
+                                    color: context.money.onLedger,
                                     fontSize: 19,
                                   ),
                                 ),
@@ -687,7 +788,9 @@ class TotalCard extends StatelessWidget {
                     const SizedBox(height: 12),
                     Text(
                       foot!,
-                      style: small.copyWith(color: const Color(0xffffdda6)),
+                      style: context.small.copyWith(
+                        color: context.money.ledgerFootnote,
+                      ),
                     ),
                   ],
                 ],
