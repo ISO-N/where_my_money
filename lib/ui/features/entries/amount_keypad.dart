@@ -174,11 +174,20 @@ class AmountKeypad extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: style,
             )
+          : label == '下一步'
+          ? Semantics(
+              label: label,
+              excludeSemantics: true,
+              child: Text(
+                '继续',
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                style: style.copyWith(height: 1.1),
+              ),
+            )
           : Icon(
               label.startsWith('保存中')
                   ? Icons.hourglass_top_rounded
-                  : label == '下一步'
-                  ? Icons.arrow_forward_rounded
                   : Icons.check_rounded,
               semanticLabel: label,
               size: 24,

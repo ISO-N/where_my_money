@@ -219,6 +219,56 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  for (final scale in [1.0, 1.5, 2.0]) {
+    testWidgets(
+      'foreign transfer keeps a visible next-step label at ${scale * 100}% text',
+      (tester) async {
+        await tester.runAsync(
+          () => store.addAccount(const Account('美元卡', 'ebk:8', 0, code: 'USD')),
+        );
+        await openQuickEntry(
+          tester,
+          size: const Size(320, 568),
+          textScale: scale,
+        );
+        if (find.text('转账').hitTestable().evaluate().isEmpty) {
+          await tester.tap(find.text('支出').hitTestable());
+          await tester.pumpAndSettle();
+        }
+        await tester.tap(find.text('转账').hitTestable());
+        await tester.pumpAndSettle();
+        for (final digit in ['7', '0', '0']) {
+          await tester.ensureVisible(find.text(digit));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text(digit).hitTestable());
+          await tester.pump();
+        }
+        final save = find.byKey(const Key('save_entry'));
+        await tester.ensureVisible(save);
+        await tester.pumpAndSettle();
+        expectVisibleOnScreen(tester, save);
+        final label = find.descendant(of: save, matching: find.byType(Text));
+        expect(label, findsOneWidget);
+        expect(tester.widget<Text>(label).data, isIn(['下一步', '继续']));
+        expect(
+          tester.renderObject<RenderParagraph>(label).didExceedMaxLines,
+          isFalse,
+        );
+        final labelBounds = tester.getRect(label);
+        final buttonBounds = tester.getRect(save);
+        expect(labelBounds.left, greaterThanOrEqualTo(buttonBounds.left));
+        expect(labelBounds.right, lessThanOrEqualTo(buttonBounds.right));
+        expect(labelBounds.top, greaterThanOrEqualTo(buttonBounds.top));
+        expect(labelBounds.bottom, lessThanOrEqualTo(buttonBounds.bottom));
+        await tester.tap(save);
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('total')), findsOneWidget);
+        expect(store.data.entries, isEmpty);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   testWidgets('keypad haptics fire on pointer down, not on release', (
     tester,
   ) async {

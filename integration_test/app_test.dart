@@ -1039,7 +1039,7 @@ void main() {
       expect(find.text('转入 · CNY'), findsOneWidget);
       await t.tapOn(find.byTooltip('交换转出和转入账户'));
       await t.keyAmount('700');
-      await t.tapOn(find.text('下一步'));
+      await t.tapOn(find.byKey(const Key('save_entry')));
       expect(find.text('700'), findsOneWidget);
       expect(store.data.entries, isEmpty);
       final actual = find.descendant(
