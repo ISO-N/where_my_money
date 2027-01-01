@@ -59,7 +59,7 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       MaterialApp(
-        theme: moneyTheme(reducedMotion: true),
+        theme: moneyTheme(brightness: Brightness.light, reducedMotion: true),
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(context).copyWith(
             disableAnimations: true,
@@ -88,6 +88,16 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  Future<void> menu(
+    WidgetTester tester,
+    String id,
+    String label, {
+    bool write = false,
+  }) async {
+    await tap(tester, find.byKey(ValueKey('template_menu_$id')));
+    await tap(tester, find.text(label), write: write);
+  }
+
   testWidgets('manage page hides, restores, reorders and deletes templates', (
     tester,
   ) async {
@@ -100,11 +110,7 @@ void main() {
     expect(store.data.templates.map((t) => t.name), ['房租', '午餐', '咖啡']);
     await tester.drag(find.text('房租'), const Offset(0, 500));
     await tester.pumpAndSettle();
-    await tap(
-      tester,
-      find.byKey(const ValueKey('template_hidden_lunch')),
-      write: true,
-    );
+    await menu(tester, 'lunch', '隐藏', write: true);
     expect(
       store.data.templates.firstWhere((t) => t.id == 'lunch').hidden,
       isTrue,
@@ -112,20 +118,16 @@ void main() {
     expect(find.text('已隐藏'), findsOneWidget);
     await tester.drag(find.text('午餐'), const Offset(0, 500));
     await tester.pumpAndSettle();
-    await tap(tester, find.byTooltip('上移午餐'), write: true);
+    await menu(tester, 'lunch', '上移', write: true);
     expect(store.data.templates.map((t) => t.name), ['午餐', '房租', '咖啡']);
-    await tap(tester, find.byTooltip('下移午餐'), write: true);
+    await menu(tester, 'lunch', '下移', write: true);
     expect(store.data.templates.map((t) => t.name), ['房租', '午餐', '咖啡']);
-    await tap(
-      tester,
-      find.byKey(const ValueKey('template_hidden_lunch')),
-      write: true,
-    );
+    await menu(tester, 'lunch', '恢复', write: true);
     expect(
       store.data.templates.firstWhere((t) => t.id == 'lunch').hidden,
       isFalse,
     );
-    await tap(tester, find.byTooltip('删除咖啡'));
+    await menu(tester, 'coffee', '删除模板');
     await tap(tester, find.text('删除'), write: true);
     expect(store.data.templates.map((t) => t.name), ['房租', '午餐']);
     await tester.pumpWidget(const SizedBox.shrink());
@@ -157,7 +159,7 @@ void main() {
         page: MoneyHome(store, autoRefresh: false, autoBackup: false),
       );
       await tester.pumpAndSettle();
-      expect(find.byTooltip('交易模板'), findsOneWidget);
+      expect(find.byTooltip('更多'), findsOneWidget);
       await tap(tester, find.text('记一笔'));
       await tap(tester, find.text('模板'));
       expect(find.text('咖啡'), findsOneWidget);
@@ -170,7 +172,7 @@ void main() {
         await tester.runAsync(tester.binding.handlePopRoute);
         await tester.pumpAndSettle();
       }
-      expect(find.byTooltip('交易模板'), findsOneWidget);
+      expect(find.byTooltip('更多'), findsOneWidget);
       await tap(tester, find.byTooltip('更多'));
       await tap(tester, find.text('周期交易'));
       await tap(tester, find.byTooltip('新建周期规则'));
@@ -189,10 +191,11 @@ void main() {
         await store.saveTemplate(template('lunch', '午餐'));
       });
       await launch(tester, compact: true);
-      expect(find.byTooltip('上移午餐'), findsOneWidget);
-      expect(find.byTooltip('下移咖啡'), findsOneWidget);
-      expect(find.byTooltip('删除咖啡'), findsOneWidget);
       expect(find.byKey(const ValueKey('template_drag_lunch')), findsOneWidget);
+      await tap(tester, find.byKey(const ValueKey('template_menu_coffee')));
+      expect(find.text('上移'), findsOneWidget);
+      expect(find.text('下移'), findsOneWidget);
+      expect(find.text('删除模板'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     },
@@ -204,7 +207,7 @@ void main() {
     await launch(tester, page: const SizedBox.shrink());
     await tester.pumpWidget(
       MaterialApp(
-        theme: moneyTheme(reducedMotion: true),
+        theme: moneyTheme(brightness: Brightness.light, reducedMotion: true),
         home: Builder(
           builder: (context) => Scaffold(
             body: Center(

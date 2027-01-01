@@ -45,7 +45,7 @@ void main() {
       addTearDown(t.view.reset);
       await t.pumpWidget(
         MaterialApp(
-          theme: moneyTheme(),
+          theme: moneyTheme(brightness: Brightness.light),
           home: MoneyHome(store!, autoRefresh: false, autoBackup: false),
         ),
       );

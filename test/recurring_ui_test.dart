@@ -53,7 +53,10 @@ void main() {
     await tester.runAsync(
       () => tester.pumpWidget(
         MaterialApp(
-          theme: moneyTheme(reducedMotion: compact),
+          theme: moneyTheme(
+            brightness: Brightness.light,
+            reducedMotion: compact,
+          ),
           builder: compact
               ? (context, child) => MediaQuery(
                   data: MediaQuery.of(context).copyWith(
@@ -308,7 +311,8 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('待处理 1'), findsOneWidget);
-      await commit(tester, find.text('跳过本期').last);
+      await tap(tester, find.byTooltip('更多处理'));
+      await commit(tester, find.text('跳过本期'));
       expect(
         store.data.recurringTasks
             .where((t) => t.state.status == RecurringOccurrenceStatus.skipped)

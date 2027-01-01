@@ -61,6 +61,14 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  Future<void> openMenu(WidgetTester tester, String id) async {
+    final menu = find.byKey(ValueKey('account_menu_$id'));
+    await tester.ensureVisible(menu);
+    await tester.pumpAndSettle();
+    await tester.runAsync(() => tester.tap(menu));
+    await tester.pumpAndSettle();
+  }
+
   testWidgets(
     'narrow screen with large text and reduced motion supports account management',
     (tester) async {
@@ -69,7 +77,7 @@ void main() {
       addTearDown(tester.view.reset);
       await tester.pumpWidget(
         MaterialApp(
-          theme: moneyTheme(reducedMotion: true),
+          theme: moneyTheme(brightness: Brightness.light, reducedMotion: true),
           builder: (context, child) => MediaQuery(
             data: MediaQuery.of(context).copyWith(
               textScaler: const TextScaler.linear(1.6),
@@ -90,8 +98,9 @@ void main() {
       );
       expect(repo.data.accounts[bank]!.hidden, isTrue);
       expect(AccountSummary(repo.data, null).assets, 120000);
+      final context = tester.element(find.byType(AccountManagementPage));
       expect(
-        accountOptions(repo.data.accounts).map((o) => o.value),
+        accountOptions(context, repo.data.accounts).map((o) => o.value),
         isNot(contains(bank)),
       );
       await tester.ensureVisible(find.byKey(ValueKey('account_assets_$bank')));
@@ -111,12 +120,11 @@ void main() {
       expect(repo.data.accounts[bank]!.hidden, isTrue);
       expect(repo.data.accounts[bank]!.includeInAssets, isFalse);
 
-      await tester.ensureVisible(find.byTooltip('下移生活卡'));
-      await committedTap(tester, repo, find.byTooltip('下移生活卡'));
+      await openMenu(tester, bank);
+      await committedTap(tester, repo, find.text('下移'));
       expect(repo.data.accounts.keys.first, spare);
-      await tester.ensureVisible(find.text('删除账户').first);
-      await tester.pumpAndSettle();
-      await tester.runAsync(() => tester.tap(find.text('删除账户').first));
+      await openMenu(tester, spare);
+      await tester.runAsync(() => tester.tap(find.text('删除账户')));
       await tester.pumpAndSettle();
       expect(find.text('删除账户？'), findsOneWidget);
       await committedTap(tester, repo, find.text('删除').last);
@@ -130,12 +138,14 @@ void main() {
   ) async {
     await tester.runAsync(() => repo.setDefaultAccount(Ledger.daily, bank));
     await tester.pumpWidget(
-      MaterialApp(theme: moneyTheme(), home: AccountManagementPage(repo)),
+      MaterialApp(
+        theme: moneyTheme(brightness: Brightness.light),
+        home: AccountManagementPage(repo),
+      ),
     );
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('删除账户').first);
-    await tester.pumpAndSettle();
-    await tester.runAsync(() => tester.tap(find.text('删除账户').first));
+    await openMenu(tester, bank);
+    await tester.runAsync(() => tester.tap(find.text('删除账户')));
     await tester.pumpAndSettle();
     expect(find.text('账户仍被引用'), findsOneWidget);
     expect(find.textContaining('默认账户 1 项'), findsOneWidget);
@@ -154,7 +164,7 @@ void main() {
       });
       await tester.pumpWidget(
         MaterialApp(
-          theme: moneyTheme(),
+          theme: moneyTheme(brightness: Brightness.light),
           home: MoneyHome(repo, autoRefresh: false, autoBackup: false),
         ),
       );

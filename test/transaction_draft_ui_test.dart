@@ -47,7 +47,7 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       MaterialApp(
-        theme: moneyTheme(reducedMotion: true),
+        theme: moneyTheme(brightness: Brightness.light, reducedMotion: true),
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(context).copyWith(
             disableAnimations: true,

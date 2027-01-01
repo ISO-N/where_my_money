@@ -6,6 +6,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:where_my_money/data/repositories/money_repository.dart';
 import 'package:where_my_money/domain/receipt.dart';
 import 'package:where_my_money/ui/core/theme.dart';
+import 'package:where_my_money/ui/core/widgets.dart';
 import 'package:where_my_money/ui/features/books/book_management_view.dart';
 import 'package:where_my_money/ui/features/entries/entry_editor.dart';
 import 'package:where_my_money/ui/features/entries/entry_view_model.dart';
@@ -44,7 +45,7 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       MaterialApp(
-        theme: moneyTheme(reducedMotion: true),
+        theme: moneyTheme(brightness: Brightness.light, reducedMotion: true),
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(context).copyWith(
             disableAnimations: true,
@@ -71,6 +72,16 @@ void main() {
       await tester.runAsync(() => tester.tap(finder));
     }
     await tester.pumpAndSettle();
+  }
+
+  Future<void> menu(
+    WidgetTester tester,
+    String id,
+    String label, {
+    bool write = false,
+  }) async {
+    await tap(tester, find.byKey(ValueKey('book_menu_$id')));
+    await tap(tester, find.text(label), write: write);
   }
 
   testWidgets(
@@ -100,6 +111,8 @@ void main() {
       await tap(tester, find.text('保存'), write: true);
       await tester.pageBack();
       await tester.pumpAndSettle();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
       expect(find.text('短途游'), findsOneWidget);
       await tap(tester, find.text('记一笔'));
       await tap(tester, find.text('8'));
@@ -107,7 +120,8 @@ void main() {
       expect(store.data.entries.single.items.single.ledger.id, book.id);
       await tap(tester, find.byTooltip('切换账本'));
       await tap(tester, find.text('账本管理'));
-      await tap(tester, find.byTooltip('删除短途游'));
+      await tap(tester, find.byKey(ValueKey('book_menu_${book.id}')));
+      await tap(tester, find.text('删除账本'));
       expect(find.text('账本仍被引用'), findsOneWidget);
       expect(find.textContaining('交易 1 项'), findsOneWidget);
       await tap(tester, find.text('隐藏账本'), write: true);
@@ -118,11 +132,7 @@ void main() {
       await tap(tester, find.byTooltip('切换账本'));
       expect(find.widgetWithText(ListTile, '短途游'), findsNothing);
       await tap(tester, find.text('账本管理'));
-      await tap(
-        tester,
-        find.byKey(ValueKey('book_hidden_${book.id}')),
-        write: true,
-      );
+      await menu(tester, book.id, '恢复', write: true);
       expect(store.data.visibleBooks.last.id, book.id);
       expect(tester.takeException(), isNull);
     },
@@ -135,29 +145,28 @@ void main() {
         () => store.addAccount(receiptAccounts['cash']!),
       );
       await launch(tester, page: BookManagementPage(store), compact: true);
-      await tap(tester, find.byTooltip('下移日常生活'), write: true);
+      await menu(tester, Ledger.daily.id, '下移', write: true);
       expect(store.data.books.first, Ledger.trip);
       await tap(tester, find.byKey(const Key('book_default_trip')));
       await tap(tester, find.text('现金'), write: true);
       expect(store.data.fixedAccounts[Ledger.trip], cash);
-      await tap(tester, find.byKey(const Key('book_hidden_trip')), write: true);
-      await tap(tester, find.byTooltip('删除日常生活'));
+      await menu(tester, Ledger.trip.id, '隐藏', write: true);
+      await menu(tester, Ledger.daily.id, '删除账本');
       await tap(tester, find.text('取消'));
       expect(store.data.books, hasLength(3));
-      await tap(tester, find.byTooltip('删除日常生活'));
+      await menu(tester, Ledger.daily.id, '删除账本');
       await tap(tester, find.text('删除'), write: true);
       expect(store.data.visibleBooks, [Ledger.work]);
-      await tester.ensureVisible(find.byTooltip('删除工作'));
-      await tester.pumpAndSettle();
       expect(find.text('至少保留一个可用账本'), findsOneWidget);
-      final remove = find
-          .widgetWithIcon(IconButton, Icons.delete_outline_rounded)
-          .last;
-      expect(tester.widget<IconButton>(remove).onPressed, isNull);
+      final menuButton = tester.widget<ActionMenuButton>(
+        find.byKey(ValueKey('book_menu_${Ledger.work.id}')),
+      );
       expect(
-        tester
-            .widget<TextButton>(find.byKey(const Key('book_hidden_work')))
-            .onPressed,
+        menuButton.actions.firstWhere((a) => a.label == '隐藏').onPressed,
+        isNull,
+      );
+      expect(
+        menuButton.actions.firstWhere((a) => a.label == '删除账本').onPressed,
         isNull,
       );
       expect(tester.takeException(), isNull);

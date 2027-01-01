@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:where_my_money/data/repositories/money_repository.dart';
 import 'package:where_my_money/ui/core/theme.dart';
+import 'package:where_my_money/ui/core/widgets.dart';
 import 'package:where_my_money/ui/features/home/home_view_model.dart';
 import 'package:where_my_money/ui/features/statistics/charts.dart';
 import 'package:where_my_money/ui/features/statistics/statistics_view.dart';
@@ -85,7 +86,7 @@ void main() {
       addTearDown(t.view.reset);
       await t.pumpWidget(
         MaterialApp(
-          theme: moneyTheme(),
+          theme: moneyTheme(brightness: Brightness.light),
           home: Scaffold(
             body: ListenableBuilder(
               listenable: model,
@@ -103,11 +104,73 @@ void main() {
       model.showRing(false);
       await t.pumpAndSettle();
       expect(position().pixels, 0);
-      expect(find.byTooltip('条形图').hitTestable(), findsOneWidget);
+      expect(find.text('环形图').hitTestable(), findsOneWidget);
+      expect(find.text('条形图').hitTestable(), findsOneWidget);
+      expect(
+        t
+            .widget<MoneySegments<bool>>(find.byType(MoneySegments<bool>))
+            .selected,
+        isFalse,
+      );
       position().jumpTo(160);
       home.setAccountFilter(store.data.accounts.keys.first);
       await t.pumpAndSettle();
       expect(position().pixels, 0);
+      await t.tap(find.text('环形图').hitTestable());
+      await t.pumpAndSettle();
+      expect(model.ring, isTrue);
+      expect(t.takeException(), isNull);
+      await t.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'the labeled chart control stays usable on a compact large-text screen',
+    (t) async {
+      sqfliteFfiInit();
+      final store = (await t.runAsync(() async {
+        final store = await MoneyRepository.open(
+          factory: databaseFactoryFfi,
+          path: inMemoryDatabasePath,
+        );
+        await store.generateSamples();
+        return store;
+      }))!;
+      final home = HomeViewModel(store, autoRefresh: false)
+        ..setTab(HomeTab.statistics);
+      final model = StatisticsViewModel(home);
+      addTearDown(() async {
+        model.dispose();
+        home.dispose();
+        await store.close();
+      });
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(320, 568);
+      addTearDown(t.view.reset);
+      await t.pumpWidget(
+        MaterialApp(
+          theme: moneyTheme(brightness: Brightness.light, reducedMotion: true),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: const TextScaler.linear(1.5),
+              disableAnimations: true,
+            ),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: ListenableBuilder(
+              listenable: model,
+              builder: (_, _) => StatisticsView(store, model),
+            ),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(find.text('环形图').hitTestable(), findsOneWidget);
+      expect(find.text('条形图').hitTestable(), findsOneWidget);
+      await t.tap(find.text('条形图').hitTestable());
+      await t.pumpAndSettle();
+      expect(model.ring, isFalse);
       expect(t.takeException(), isNull);
       await t.pumpWidget(const SizedBox.shrink());
     },

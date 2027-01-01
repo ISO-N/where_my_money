@@ -101,7 +101,10 @@ void main() {
     await tester.runAsync(
       () => tester.pumpWidget(
         MaterialApp(
-          theme: moneyTheme(reducedMotion: compact),
+          theme: moneyTheme(
+            brightness: Brightness.light,
+            reducedMotion: compact,
+          ),
           builder: compact
               ? (context, child) => MediaQuery(
                   data: MediaQuery.of(context).copyWith(

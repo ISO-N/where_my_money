@@ -61,7 +61,7 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       MaterialApp(
-        theme: moneyTheme(),
+        theme: moneyTheme(brightness: Brightness.light),
         home: MoneyHome(store, autoRefresh: false, autoBackup: false),
       ),
     );

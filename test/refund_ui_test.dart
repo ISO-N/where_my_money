@@ -61,7 +61,10 @@ void main() {
       tester.view.physicalSize = const Size(430, 950);
       addTearDown(tester.view.reset);
       await tester.pumpWidget(
-        MaterialApp(theme: moneyTheme(), home: EntryPage(store, 'purchase')),
+        MaterialApp(
+          theme: moneyTheme(brightness: Brightness.light),
+          home: EntryPage(store, 'purchase'),
+        ),
       );
       await tester.pumpAndSettle();
       await tap(tester, find.byKey(const Key('start_refund')));
@@ -109,7 +112,10 @@ void main() {
     'quantity validation, price-only refunds and discard preserve the purchase',
     (tester) async {
       await tester.pumpWidget(
-        MaterialApp(theme: moneyTheme(), home: EntryPage(store, 'purchase')),
+        MaterialApp(
+          theme: moneyTheme(brightness: Brightness.light),
+          home: EntryPage(store, 'purchase'),
+        ),
       );
       await tester.pumpAndSettle();
       await tap(tester, find.byKey(const Key('start_refund')));
@@ -163,7 +169,7 @@ void main() {
       addTearDown(tester.view.reset);
       await tester.pumpWidget(
         MaterialApp(
-          theme: moneyTheme(),
+          theme: moneyTheme(brightness: Brightness.light),
           builder: (context, child) => MediaQuery(
             data: MediaQuery.of(context).copyWith(
               textScaler: TextScaler.linear(1.5),
