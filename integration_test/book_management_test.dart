@@ -153,7 +153,6 @@ void main() {
       expect(find.text('¥ 108.00'), findsOneWidget);
       await shot(tester, 'books-04-all-books');
       await tester.tapOn(find.byTooltip('搜索交易'));
-      await tester.tapOn(find.byKey(const Key('entry_search_toggle_filters')));
       await tester.enterText(
         find.byKey(const Key('entry_search_input')),
         '海岛假期',

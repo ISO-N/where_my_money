@@ -35,7 +35,7 @@ class _EntrySearchViewState extends State<EntrySearchView> {
   final _max = TextEditingController();
   final _scroll = ScrollController();
   double? _restoreScroll;
-  bool _filtersOpen = true;
+  bool _filtersOpen = false;
 
   @override
   void initState() {
@@ -339,56 +339,50 @@ class _EntrySearchViewState extends State<EntrySearchView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          LayoutBuilder(
-            builder: (context, bounds) {
-              final compact =
-                  MediaQuery.sizeOf(context).width <= 360 ||
-                  MediaQuery.textScalerOf(context).scale(1) > 1.35;
-              final title = Row(
-                spacing: 8,
-                children: [
-                  Expanded(
-                    child: Semantics(
-                      header: true,
-                      child: Text(
-                        _filtersOpen ? '筛选条件' : '已收起筛选',
-                        style: strong,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 4, 6, 4),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Semantics(
+                        header: true,
+                        child: Text(
+                          _filtersOpen ? '筛选条件' : '筛选',
+                          style: strong,
+                        ),
                       ),
-                    ),
+                      if (model.query.filterCount > 0)
+                        Text(
+                          '${model.query.filterCount} 项筛选',
+                          style: context.small,
+                        ),
+                    ],
                   ),
-                  if (model.query.filterCount > 0)
-                    Text(
-                      '${model.query.filterCount} 项筛选',
-                      style: context.small,
-                    ),
-                ],
-              );
-              final toggle = TextButton.icon(
-                key: const Key('entry_search_toggle_filters'),
-                onPressed: () => setState(() => _filtersOpen = !_filtersOpen),
-                icon: Icon(
-                  _filtersOpen ? Icons.expand_less_rounded : Icons.tune_rounded,
-                  size: 18,
                 ),
-                label: Text(_filtersOpen ? '收起' : '展开'),
-              );
-              if (compact) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    title,
-                    Align(alignment: Alignment.centerRight, child: toggle),
-                  ],
-                );
-              }
-              return Row(
-                children: [
-                  Expanded(child: title),
-                  toggle,
-                ],
-              );
-            },
+                TextButton.icon(
+                  key: const Key('entry_search_toggle_filters'),
+                  onPressed: () => setState(() => _filtersOpen = !_filtersOpen),
+                  icon: Icon(
+                    _filtersOpen
+                        ? Icons.expand_less_rounded
+                        : Icons.tune_rounded,
+                    size: 18,
+                  ),
+                  label: Text(_filtersOpen ? '收起' : '展开'),
+                ),
+              ],
+            ),
           ),
+          if (!_filtersOpen && model.hasActiveFilters)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+              child: _activeFilters(),
+            ),
           if (_filtersOpen)
             Padding(
               padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
@@ -616,6 +610,46 @@ class _EntrySearchViewState extends State<EntrySearchView> {
       ),
     ],
   );
+
+  Widget _activeFilters() {
+    final query = model.query;
+    Widget chip(String id, String label, VoidCallback clear) => InputChip(
+      key: ValueKey('entry_search_active_$id'),
+      label: Text(label, maxLines: 2, overflow: TextOverflow.ellipsis),
+      tooltip: label,
+      deleteButtonTooltipMessage: '移除$label筛选',
+      onDeleted: clear,
+      materialTapTargetSize: MaterialTapTargetSize.padded,
+    );
+    return Wrap(
+      spacing: 8,
+      runSpacing: 4,
+      children: [
+        if (model.book case final book?)
+          chip('book', '账本：${book.label}', model.clearBook),
+        if (query.accountId case final id?)
+          chip(
+            'account',
+            '账户：${model.data.accounts[id]!.title}',
+            model.clearAccount,
+          ),
+        if (query.categoryId case final id?)
+          chip('category', '分类：${_categoryLabel(id)}', model.clearCategory),
+        if (query.type case final type?)
+          chip('type', '类型：${type.label}', model.clearType),
+        if (query.currency case final code?)
+          chip('currency', '币种：$code', model.clearCurrency),
+        if (query.from != null || query.to != null)
+          chip('date', '日期：${_dateLabel()}', model.clearDate),
+        if (query.hasAmountRange)
+          chip(
+            'amount',
+            '${query.amountTarget == EntryAmountTarget.entryTotal ? '整单金额' : '匹配明细金额'}：${query.minAmount.trim().isEmpty ? '不限' : query.minAmount.trim()}～${query.maxAmount.trim().isEmpty ? '不限' : query.maxAmount.trim()}',
+            model.clearAmountRange,
+          ),
+      ],
+    );
+  }
 
   Widget _amountField({
     required Key key,

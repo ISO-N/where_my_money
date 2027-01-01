@@ -153,11 +153,72 @@ void main() {
   }
 
   testWidgets(
+    'search starts with visible results and a summary of the initial book',
+    (tester) async {
+      await launch(tester, compact: true, initialBook: Ledger.daily);
+      expect(find.byKey(const Key('entry_search_book')), findsNothing);
+      expect(find.text('账本：日常生活'), findsOneWidget);
+      expect(find.text('超市采购').hitTestable(), findsOneWidget);
+      final title = tester.getRect(find.text('超市采购'));
+      expect(title.bottom, lessThanOrEqualTo(568));
+      await tester.enterText(
+        find.byKey(const Key('entry_search_input')),
+        '牛 奶',
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pumpAndSettle();
+      expect(find.text('找到 1 笔交易').hitTestable(), findsOneWidget);
+      expect(find.byKey(const Key('entry_search_book')), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'collapsed filter chips remove only their own conditions and retain the query',
+    (tester) async {
+      await launch(tester, initialBook: Ledger.daily);
+      final input = find.byKey(const Key('entry_search_input'));
+      await tester.enterText(input, '牛 奶');
+      await tester.pumpAndSettle();
+      await tap(tester, find.byKey(const Key('entry_search_toggle_filters')));
+      await tap(tester, find.byKey(const Key('entry_search_currency')));
+      await tap(tester, sheetOption('人民币'));
+      await tester.enterText(
+        find.byKey(const Key('entry_search_min_amount')),
+        '20',
+      );
+      await tester.pumpAndSettle();
+      await tap(tester, find.byKey(const Key('entry_search_toggle_filters')));
+      expect(find.text('币种：CNY'), findsOneWidget);
+      expect(find.text('匹配明细金额：20～不限'), findsOneWidget);
+      await tap(tester, find.byTooltip('移除匹配明细金额：20～不限筛选'));
+      expect(
+        find.byKey(const ValueKey('entry_search_active_amount')),
+        findsNothing,
+      );
+      expect(find.text('账本：日常生活'), findsOneWidget);
+      expect(find.text('币种：CNY'), findsOneWidget);
+      expect(tester.widget<TextField>(input).controller!.text, '牛 奶');
+      expect(find.text('找到 1 笔交易'), findsOneWidget);
+      await tap(tester, find.byKey(const Key('entry_search_toggle_filters')));
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('entry_search_min_amount')))
+            .controller!
+            .text,
+        isEmpty,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
     'search input, filters, clear actions and detail navigation preserve the query and scroll',
     (tester) async {
       await launch(tester, initialBook: Ledger.daily);
       expect(find.text('超市采购'), findsOneWidget);
       expect(find.text('美元午餐'), findsNothing);
+      await tap(tester, find.byKey(const Key('entry_search_toggle_filters')));
 
       final min = find.byKey(const Key('entry_search_min_amount'));
       await tester.enterText(
@@ -285,7 +346,7 @@ void main() {
       await tap(tester, find.byKey(const Key('entry_search_clear_all')));
       await tester.pumpAndSettle();
       await tap(tester, find.byKey(const Key('entry_search_toggle_filters')));
-      expect(find.text('已收起筛选'), findsOneWidget);
+      expect(find.text('筛选'), findsOneWidget);
       expect(find.byKey(const Key('entry_search_book')), findsNothing);
       await tap(tester, find.byKey(const Key('entry_search_toggle_filters')));
       expect(find.byKey(const Key('entry_search_book')), findsOneWidget);
@@ -304,6 +365,9 @@ void main() {
     'a narrow screen with enlarged text and keyboard keeps controls reachable',
     (tester) async {
       await launch(tester, compact: true);
+      await tap(tester, find.byKey(const Key('entry_search_toggle_filters')));
+      tester.state<ScrollableState>(pageScrollable()).position.jumpTo(0);
+      await tester.pumpAndSettle();
       final input = find.byKey(const Key('entry_search_input'));
       await tester.ensureVisible(input);
       await tester.tap(input);
@@ -325,6 +389,7 @@ void main() {
     'repository changes refresh live results and restore clears stale filters',
     (tester) async {
       await launch(tester);
+      await tap(tester, find.byKey(const Key('entry_search_toggle_filters')));
       await tap(tester, find.byKey(const Key('entry_search_currency')));
       await tap(tester, sheetOption('美元'));
       expect(find.text('美元午餐'), findsOneWidget);
