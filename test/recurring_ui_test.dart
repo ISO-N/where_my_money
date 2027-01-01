@@ -346,6 +346,92 @@ void main() {
     },
   );
 
+  testWidgets(
+    'unsaved rules confirm both system and app bar back and keep input when canceled',
+    (tester) async {
+      await tester.runAsync(() async {
+        await openStore();
+        await store.saveTemplate(
+          baseTemplate(payments: [TemplatePayment(bank)]),
+        );
+      });
+      await launch(tester);
+      await tap(tester, find.byTooltip('新建周期规则'));
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(RecurringRuleEditor), findsNothing);
+      expect(find.byType(AlertDialog), findsNothing);
+
+      await tap(tester, find.byTooltip('新建周期规则'));
+      await tester.enterText(find.byType(TextField).first, '尚未保存的房租');
+      await tap(tester, find.text('从交易模板复制'));
+      await tap(tester, choice('房租模板'));
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('放弃周期规则修改？'), findsOneWidget);
+      await tap(tester, find.text('继续编辑'));
+      expect(
+        tester.widget<TextField>(find.byType(TextField).first).controller!.text,
+        '尚未保存的房租',
+      );
+      expect(find.textContaining('房租模板 ·'), findsOneWidget);
+      expect(store.data.recurringRules, isEmpty);
+
+      await tap(tester, find.byType(BackButton));
+      expect(find.text('放弃周期规则修改？'), findsOneWidget);
+      await tap(tester, find.text('放弃修改'));
+      expect(find.byType(RecurringRuleEditor), findsNothing);
+      expect(store.data.recurringRules, isEmpty);
+      await tap(tester, find.byTooltip('新建周期规则'));
+      expect(
+        tester.widget<TextField>(find.byType(TextField).first).controller!.text,
+        isEmpty,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'schedule-only edits are protected and restoring the original value leaves cleanly',
+    (tester) async {
+      await tester.runAsync(() async {
+        await openStore();
+        await store.saveRecurringRule(
+          RecurringRule(
+            id: 'schedule-rule',
+            name: '待编辑的房租',
+            template: baseTemplate(payments: [TemplatePayment(bank)]),
+            mode: RecurringMode.confirmation,
+            startDate: DateTime.utc(2030, 1, 1),
+            atMinutes: 9 * 60,
+            utcOffsetMinutes: 480,
+            frequency: RecurringMonthly(const [MonthlyDayOfMonth(15)]),
+          ),
+        );
+      });
+      await launch(tester);
+      await tap(tester, find.text('待编辑的房租'));
+      final frequency = find.byKey(const Key('recurring_frequency_input'));
+      await tester.ensureVisible(frequency);
+      await tester.enterText(frequency, '20');
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('放弃周期规则修改？'), findsOneWidget);
+      await tap(tester, find.text('继续编辑'));
+      expect(tester.widget<TextField>(frequency).controller!.text, '20');
+      expect(
+        store.data.recurringRules.single.frequency,
+        RecurringMonthly(const [MonthlyDayOfMonth(15)]),
+      );
+      await tester.ensureVisible(frequency);
+      await tester.enterText(frequency, '15');
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.byType(RecurringRuleEditor), findsNothing);
+    },
+  );
+
   testWidgets('editing a rule validates and keeps draft after failure', (
     tester,
   ) async {
@@ -395,6 +481,11 @@ void main() {
       '0',
     );
     expect(store.data.recurringRules.single.name, '原规则');
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('放弃周期规则修改？'), findsOneWidget);
+    await tap(tester, find.text('继续编辑'));
+    expect(tester.widget<TextField>(nameField).controller!.text, '草稿规则名称');
   });
 
   testWidgets('returnTemplate draft does not persist a manual template', (

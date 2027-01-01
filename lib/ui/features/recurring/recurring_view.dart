@@ -275,12 +275,65 @@ class _RecurringRuleEditorState extends State<RecurringRuleEditor> {
         );
   late EntryTemplate? template = widget.rule?.template;
   bool busy = false;
+  bool _allowPop = false, _leaving = false;
+  late final Object _initialValues;
+
+  Object get _values => (
+    name.text,
+    frequencyInput.text,
+    frequency,
+    mode,
+    DateUtils.dateOnly(start),
+    end == null ? null : DateUtils.dateOnly(end!),
+    time,
+    template,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _initialValues = _values;
+  }
 
   @override
   void dispose() {
     name.dispose();
     frequencyInput.dispose();
     super.dispose();
+  }
+
+  void _pop([bool? saved]) {
+    setState(() => _allowPop = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) Navigator.pop(context, saved);
+    });
+  }
+
+  Future<void> _leave() async {
+    if (busy || _leaving) return;
+    _leaving = true;
+    final discard =
+        _values == _initialValues ||
+        await showMoneyDialog<bool>(
+              context: context,
+              builder: (context) => AlertDialog(
+                title: const Text('放弃周期规则修改？'),
+                content: const Text('尚未保存的规则名称、记账内容和计划设置将丢失。'),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(context, false),
+                    child: const Text('继续编辑'),
+                  ),
+                  TextButton(
+                    onPressed: () => Navigator.pop(context, true),
+                    child: const Text('放弃修改'),
+                  ),
+                ],
+              ),
+            ) ==
+            true;
+    if (mounted && discard) _pop();
+    _leaving = false;
   }
 
   EntryTemplate _fixed(EntryTemplate source) => EntryTemplate(
@@ -385,160 +438,166 @@ class _RecurringRuleEditorState extends State<RecurringRuleEditor> {
     });
     if (!mounted) return;
     setState(() => busy = false);
-    if (ok) Navigator.pop(context, true);
+    if (ok) _pop(true);
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(widget.rule == null ? '新建周期规则' : '编辑周期规则')),
-    body: ReadingArea(
-      child: ListView(
-        padding: padding,
-        children: [
-          TextField(
-            controller: name,
-            enabled: !busy,
-            maxLength: 60,
-            decoration: const InputDecoration(
-              labelText: '规则名称',
-              hintText: '房租、会员订阅或工资',
+  Widget build(BuildContext context) => PopScope<bool>(
+    canPop: _allowPop,
+    onPopInvokedWithResult: (didPop, _) {
+      if (!didPop) _leave();
+    },
+    child: Scaffold(
+      appBar: AppBar(title: Text(widget.rule == null ? '新建周期规则' : '编辑周期规则')),
+      body: ReadingArea(
+        child: ListView(
+          padding: padding,
+          children: [
+            TextField(
+              controller: name,
+              enabled: !busy,
+              maxLength: 60,
+              decoration: const InputDecoration(
+                labelText: '规则名称',
+                hintText: '房租、会员订阅或工资',
+              ),
             ),
-          ),
-          const SizedBox(height: 12),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('记账内容'),
-            subtitle: Text(
-              template == null
-                  ? '设置金额、分类、固定账本和账户'
-                  : '${template!.name} · ${template!.total == null ? '金额待确认' : displayMoney(template!.total!, code: template!.code)}',
+            const SizedBox(height: 12),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('记账内容'),
+              subtitle: Text(
+                template == null
+                    ? '设置金额、分类、固定账本和账户'
+                    : '${template!.name} · ${template!.total == null ? '金额待确认' : displayMoney(template!.total!, code: template!.code)}',
+              ),
+              trailing: const Icon(Icons.edit_outlined),
+              onTap: busy ? null : _content,
             ),
-            trailing: const Icon(Icons.edit_outlined),
-            onTap: busy ? null : _content,
-          ),
-          if (widget.store.data.visibleTemplates.isNotEmpty)
-            TextButton(
-              onPressed: busy ? null : _chooseTemplate,
-              child: const Text('从交易模板复制'),
+            if (widget.store.data.visibleTemplates.isNotEmpty)
+              TextButton(
+                onPressed: busy ? null : _chooseTemplate,
+                child: const Text('从交易模板复制'),
+              ),
+            Text('规则保存独立内容，后续修改手动模板不会改动规则。', style: context.small),
+            const SizedBox(height: 20),
+            DropdownButtonFormField<RecurringMode>(
+              initialValue: mode,
+              decoration: const InputDecoration(labelText: '入账方式'),
+              items: [
+                for (final value in RecurringMode.values)
+                  DropdownMenuItem(value: value, child: Text(value.label)),
+              ],
+              onChanged: busy ? null : (value) => setState(() => mode = value!),
             ),
-          Text('规则保存独立内容，后续修改手动模板不会改动规则。', style: context.small),
-          const SizedBox(height: 20),
-          DropdownButtonFormField<RecurringMode>(
-            initialValue: mode,
-            decoration: const InputDecoration(labelText: '入账方式'),
-            items: [
-              for (final value in RecurringMode.values)
-                DropdownMenuItem(value: value, child: Text(value.label)),
-            ],
-            onChanged: busy ? null : (value) => setState(() => mode = value!),
-          ),
-          const SizedBox(height: 16),
-          DropdownButtonFormField<int>(
-            initialValue: frequency,
-            decoration: const InputDecoration(labelText: '重复周期'),
-            items: [
-              for (final (index, label) in const [
-                '每天',
-                '每隔 N 天',
-                '每周',
-                '每月',
-                '每年',
-              ].indexed)
-                DropdownMenuItem(value: index, child: Text(label)),
-            ],
-            onChanged: busy
-                ? null
-                : (value) => setState(() {
-                    frequency = value!;
-                    frequencyInput.text = const [
+            const SizedBox(height: 16),
+            DropdownButtonFormField<int>(
+              initialValue: frequency,
+              decoration: const InputDecoration(labelText: '重复周期'),
+              items: [
+                for (final (index, label) in const [
+                  '每天',
+                  '每隔 N 天',
+                  '每周',
+                  '每月',
+                  '每年',
+                ].indexed)
+                  DropdownMenuItem(value: index, child: Text(label)),
+              ],
+              onChanged: busy
+                  ? null
+                  : (value) => setState(() {
+                      frequency = value!;
+                      frequencyInput.text = const [
+                        '',
+                        '1',
+                        '1',
+                        '1',
+                        '1-1',
+                      ][frequency];
+                    }),
+            ),
+            if (frequency != 0)
+              Padding(
+                padding: const EdgeInsets.only(top: 16),
+                child: TextField(
+                  key: const Key('recurring_frequency_input'),
+                  controller: frequencyInput,
+                  enabled: !busy,
+                  decoration: InputDecoration(
+                    labelText: const [
                       '',
-                      '1',
-                      '1',
-                      '1',
-                      '1-1',
-                    ][frequency];
-                  }),
-          ),
-          if (frequency != 0)
-            Padding(
-              padding: const EdgeInsets.only(top: 16),
-              child: TextField(
-                key: const Key('recurring_frequency_input'),
-                controller: frequencyInput,
-                enabled: !busy,
-                decoration: InputDecoration(
-                  labelText: const [
-                    '',
-                    '间隔天数',
-                    '星期（周一为 1，周日为 7）',
-                    '每月日期',
-                    '每年日期（月-日）',
-                  ][frequency],
-                  helperText: const [
-                    '',
-                    '例如 10：从开始日期起每隔 10 天',
-                    '例如 1,3,5：每周一、三、五',
-                    '例如 1,15,末1：1 日、15 日和月末',
-                    '例如 2-29,12-31；无该日期时跳过',
-                  ][frequency],
+                      '间隔天数',
+                      '星期（周一为 1，周日为 7）',
+                      '每月日期',
+                      '每年日期（月-日）',
+                    ][frequency],
+                    helperText: const [
+                      '',
+                      '例如 10：从开始日期起每隔 10 天',
+                      '例如 1,3,5：每周一、三、五',
+                      '例如 1,15,末1：1 日、15 日和月末',
+                      '例如 2-29,12-31；无该日期时跳过',
+                    ][frequency],
+                  ),
                 ),
               ),
-            ),
-          if (frequency == 3)
-            Padding(
-              padding: EdgeInsets.only(top: 8),
-              child: Text(
-                '固定 31 日会跳过没有 31 日的月份；末1 为每月最后一天。',
-                style: context.small,
+            if (frequency == 3)
+              Padding(
+                padding: EdgeInsets.only(top: 8),
+                child: Text(
+                  '固定 31 日会跳过没有 31 日的月份；末1 为每月最后一天。',
+                  style: context.small,
+                ),
               ),
+            const SizedBox(height: 12),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('开始日期'),
+              subtitle: Text(_date(start)),
+              onTap: busy ? null : () => _pickDate(false),
             ),
-          const SizedBox(height: 12),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('开始日期'),
-            subtitle: Text(_date(start)),
-            onTap: busy ? null : () => _pickDate(false),
-          ),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('结束日期'),
-            subtitle: Text(end == null ? '不设结束日期' : _date(end!)),
-            onTap: busy ? null : () => _pickDate(true),
-            trailing: end == null
-                ? null
-                : IconButton(
-                    tooltip: '清除结束日期',
-                    onPressed: busy ? null : () => setState(() => end = null),
-                    icon: const Icon(Icons.clear),
-                  ),
-          ),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('计划时刻'),
-            subtitle: Text(time.format(context)),
-            onTap: busy
-                ? null
-                : () async {
-                    final result = await showMoneyTimePicker(
-                      context: context,
-                      initialTime: time,
-                    );
-                    if (mounted && result != null) {
-                      setState(() => time = result);
-                    }
-                  },
-          ),
-          Text(
-            '按规则保存时的固定时区计算。已生成的待处理事项保留当期内容；规则修改用于后续补齐。暂停期间停止补齐，恢复后会补齐遗漏事项。',
-            style: context.small,
-          ),
-          const SizedBox(height: 24),
-          FilledButton(
-            onPressed: busy || template == null ? null : _save,
-            child: Text(busy ? '保存中…' : '保存规则'),
-          ),
-          const SizedBox(height: 24),
-        ],
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('结束日期'),
+              subtitle: Text(end == null ? '不设结束日期' : _date(end!)),
+              onTap: busy ? null : () => _pickDate(true),
+              trailing: end == null
+                  ? null
+                  : IconButton(
+                      tooltip: '清除结束日期',
+                      onPressed: busy ? null : () => setState(() => end = null),
+                      icon: const Icon(Icons.clear),
+                    ),
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('计划时刻'),
+              subtitle: Text(time.format(context)),
+              onTap: busy
+                  ? null
+                  : () async {
+                      final result = await showMoneyTimePicker(
+                        context: context,
+                        initialTime: time,
+                      );
+                      if (mounted && result != null) {
+                        setState(() => time = result);
+                      }
+                    },
+            ),
+            Text(
+              '按规则保存时的固定时区计算。已生成的待处理事项保留当期内容；规则修改用于后续补齐。暂停期间停止补齐，恢复后会补齐遗漏事项。',
+              style: context.small,
+            ),
+            const SizedBox(height: 24),
+            FilledButton(
+              onPressed: busy || template == null ? null : _save,
+              child: Text(busy ? '保存中…' : '保存规则'),
+            ),
+            const SizedBox(height: 24),
+          ],
+        ),
       ),
     ),
   );
