@@ -11,6 +11,21 @@ import '../entries/entry_editor.dart';
 import '../entries/entry_view.dart';
 import 'home_view_model.dart';
 
+double _textWidth(BuildContext context, String text, TextStyle style) {
+  final painter = TextPainter(
+    text: TextSpan(
+      text: text,
+      style: DefaultTextStyle.of(context).style.merge(style),
+    ),
+    textDirection: Directionality.of(context),
+    textScaler: MediaQuery.textScalerOf(context),
+    maxLines: 1,
+  )..layout();
+  final width = painter.width;
+  painter.dispose();
+  return width;
+}
+
 class EntryDays extends StatefulWidget {
   const EntryDays(this.store, this.model, {super.key});
   final MoneyRepository store;
@@ -78,66 +93,87 @@ class _EntryDaysState extends State<EntryDays> {
     }
   }
 
+  Widget _monthNavigation() => LayoutBuilder(
+    builder: (context, bounds) {
+      final month = model.month;
+      final label = '${month.year}年${month.month}月';
+      final selector = TextButton(
+        style: TextButton.styleFrom(
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+        ),
+        onPressed: () async {
+          final date = await pickDate(context, month);
+          if (mounted && date != null) _selectDate(date);
+        },
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+                style: strong.copyWith(color: context.ink),
+              ),
+            ),
+            const SizedBox(width: 4),
+            Icon(Icons.expand_more_rounded, size: 19, color: context.muted),
+          ],
+        ),
+      );
+      final actions = Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton(
+            tooltip: '上个月',
+            icon: const Icon(Icons.chevron_left_rounded),
+            onPressed: month.year == 1900 && month.month == 1
+                ? null
+                : () => model.moveMonth(-1),
+          ),
+          IconButton(
+            tooltip: '下个月',
+            icon: const Icon(Icons.chevron_right_rounded),
+            onPressed: model.currentMonth ? null : () => model.moveMonth(1),
+          ),
+          IconButton(
+            tooltip: '回到今天',
+            icon: Icon(Icons.today_rounded, color: context.green),
+            onPressed: () => _selectDate(DateTime.now()),
+          ),
+        ],
+      );
+      // Keep the month intact before moving the controls onto a second row.
+      if (_textWidth(context, label, strong) + 43 + 3 * 48 > bounds.maxWidth) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Align(alignment: Alignment.centerLeft, child: selector),
+            Align(alignment: Alignment.centerRight, child: actions),
+          ],
+        );
+      }
+      return Row(
+        children: [
+          Expanded(
+            child: Align(alignment: Alignment.centerLeft, child: selector),
+          ),
+          actions,
+        ],
+      );
+    },
+  );
+
   @override
   Widget build(BuildContext context) {
-    final month = model.month;
     final report = model.report;
     final missing = report.missing;
     return Column(
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(10, 0, 8, 6),
-          child: Row(
-            children: [
-              Expanded(
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton(
-                    onPressed: () async {
-                      final date = await pickDate(context, month);
-                      if (mounted && date != null) _selectDate(date);
-                    },
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Flexible(
-                          child: Text(
-                            '${month.year} 年 ${month.month} 月',
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: strong.copyWith(color: context.ink),
-                          ),
-                        ),
-                        const SizedBox(width: 4),
-                        Icon(
-                          Icons.expand_more_rounded,
-                          size: 19,
-                          color: context.muted,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              IconButton(
-                tooltip: '上个月',
-                icon: const Icon(Icons.chevron_left_rounded),
-                onPressed: month.year == 1900 && month.month == 1
-                    ? null
-                    : () => model.moveMonth(-1),
-              ),
-              IconButton(
-                tooltip: '下个月',
-                icon: const Icon(Icons.chevron_right_rounded),
-                onPressed: model.currentMonth ? null : () => model.moveMonth(1),
-              ),
-              IconButton(
-                tooltip: '回到今天',
-                icon: Icon(Icons.today_rounded, color: context.green),
-                onPressed: () => _selectDate(DateTime.now()),
-              ),
-            ],
-          ),
+          child: _monthNavigation(),
         ),
         Expanded(
           child: SingleChildScrollView(
@@ -234,6 +270,43 @@ class _EntryDaysState extends State<EntryDays> {
       if (report.expenses != 0) '支 ${currency(report.expenses, code: code)}',
       if (report.missing.isNotEmpty) '${report.missing.length} 笔待折算',
     ];
+    final dateLabel = '${date.month}月${date.day}日';
+    final heading = Wrap(
+      spacing: 8,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text(
+          dateLabel,
+          maxLines: 1,
+          softWrap: false,
+          style: strong.copyWith(color: today ? context.green : context.ink),
+        ),
+        Text(
+          name,
+          style: context.small.copyWith(
+            color: today ? context.green : context.muted,
+          ),
+        ),
+      ],
+    );
+    final totals = Column(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        if (amounts.isEmpty)
+          Text('${day.entries.length} 笔', style: context.small),
+        for (final text in amounts)
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              text,
+              style: context.small.copyWith(
+                fontFeatures: amountStyle.fontFeatures,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+      ],
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -251,63 +324,46 @@ class _EntryDaysState extends State<EntryDays> {
                     horizontal: 15,
                     vertical: 12,
                   ),
-                  child: Row(
-                    spacing: 8,
-                    children: [
-                      Expanded(
-                        child: Wrap(
-                          spacing: 8,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            Text(
-                              '${date.month}月${date.day}日',
-                              style: strong.copyWith(
-                                color: today ? context.green : context.ink,
-                              ),
-                            ),
-                            Text(
-                              name,
-                              style: context.small.copyWith(
-                                color: today ? context.green : context.muted,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            if (amounts.isEmpty)
-                              Text(
-                                '${day.entries.length} 笔',
-                                style: context.small,
-                              ),
-                            for (final text in amounts)
-                              FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Text(
-                                  text,
-                                  style: context.small.copyWith(
-                                    fontFeatures: amountStyle.fontFeatures,
-                                    fontWeight: FontWeight.w500,
+                  child: LayoutBuilder(
+                    builder: (context, bounds) {
+                      final stacked =
+                          _textWidth(context, dateLabel, strong) >
+                          (bounds.maxWidth - 36) / 2;
+                      return Row(
+                        spacing: 8,
+                        children: [
+                          Expanded(
+                            child: stacked
+                                ? Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    spacing: 6,
+                                    children: [heading, totals],
+                                  )
+                                : Row(
+                                    spacing: 8,
+                                    children: [
+                                      Expanded(child: heading),
+                                      Expanded(child: totals),
+                                    ],
                                   ),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                      AnimatedRotation(
-                        turns: expanded ? .5 : 0,
-                        duration: MoneyMotion.of(context, MoneyMotion.expand),
-                        curve: MoneyMotion.curve,
-                        child: Icon(
-                          Icons.keyboard_arrow_down_rounded,
-                          size: 20,
-                          color: context.muted,
-                        ),
-                      ),
-                    ],
+                          ),
+                          AnimatedRotation(
+                            turns: expanded ? .5 : 0,
+                            duration: MoneyMotion.of(
+                              context,
+                              MoneyMotion.expand,
+                            ),
+                            curve: MoneyMotion.curve,
+                            child: Icon(
+                              Icons.keyboard_arrow_down_rounded,
+                              size: 20,
+                              color: context.muted,
+                            ),
+                          ),
+                        ],
+                      );
+                    },
                   ),
                 ),
               ),
