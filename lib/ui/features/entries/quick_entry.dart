@@ -75,51 +75,84 @@ class QuickEntry extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => AbsorbPointer(
-    absorbing: model.busy,
-    child: Focus(
-      autofocus: true,
-      onKeyEvent: _handleKey,
-      child: Scaffold(
-        appBar: AppBar(
-          leadingWidth: 48,
-          titleSpacing: 0,
-          title: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 400),
-              child: EntryTypeSwitch(model),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: model.expression != null && model.total == null
-                  ? null
-                  : onExpand,
-              style: TextButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 10),
+  Widget build(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final shortLandscape = size.height <= 400 && size.width > size.height;
+    return AbsorbPointer(
+      absorbing: model.busy,
+      child: Focus(
+        autofocus: true,
+        onKeyEvent: _handleKey,
+        child: Scaffold(
+          appBar: AppBar(
+            toolbarHeight: shortLandscape ? 48 : null,
+            leadingWidth: 48,
+            titleSpacing: 0,
+            title: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 400),
+                child: EntryTypeSwitch(model),
               ),
-              child: const Text('完整编辑'),
             ),
-          ],
-        ),
-        body: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 6, 14, 12),
-            child: LayoutBuilder(builder: _layout),
+            actions: [
+              TextButton(
+                onPressed: model.expression != null && model.total == null
+                    ? null
+                    : onExpand,
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                ),
+                child: const Text('完整编辑'),
+              ),
+            ],
+          ),
+          body: SafeArea(
+            child: Padding(
+              padding: shortLandscape
+                  ? const EdgeInsets.fromLTRB(10, 2, 10, 4)
+                  : const EdgeInsets.fromLTRB(14, 6, 14, 12),
+              child: LayoutBuilder(builder: _layout),
+            ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 
   Widget _layout(BuildContext context, BoxConstraints bounds) {
     final wide = bounds.maxWidth >= 510 && bounds.maxWidth > bounds.maxHeight;
+    final compact = bounds.maxHeight < 480;
     final notices = [
       ?model.bookError,
       ?model.accountNotice,
       if (model.hasSelectableCategory) ?model.categoryNotice,
     ];
+    final keyHeight =
+        (wide
+                ? (bounds.maxHeight -
+                          (compact
+                              ? AmountKeypad.compactAmountHeight +
+                                    AmountKeypad.compactGap
+                              : AmountKeypad.regularAmountHeight +
+                                    AmountKeypad.regularGap) -
+                          18) /
+                      4
+                : bounds.maxHeight * .08)
+            .clamp(48.0, 64.0);
+    final keypad = AmountKeypad(
+      model: model,
+      keyHeight: keyHeight,
+      compact: compact,
+      onExpand: onExpand,
+      onSave: onSave,
+      onChangeTime: onChangeTime,
+    );
+    final keypadHeight = AmountKeypad.heightFor(
+      compact: compact,
+      keyHeight: keyHeight,
+    );
     final categories = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 10,
       children: [
         Expanded(
@@ -140,64 +173,58 @@ class QuickEntry extends StatelessWidget {
         _AccountsAndBook(store, model),
       ],
     );
-    final keypad = AmountKeypad(
-      model: model,
-      keyHeight: (wide ? (bounds.maxHeight - 88) / 4 : bounds.maxHeight * .08)
-          .clamp(48.0, 64.0),
-      onExpand: onExpand,
-      onSave: onSave,
-      onChangeTime: onChangeTime,
-    );
-    // Keep the category tabs mounted when the keyboard moves to the side.
-    final content = Flex(
-      direction: wide ? Axis.horizontal : Axis.vertical,
-      spacing: wide ? 16 : 8,
+    final upper = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Expanded(child: categories),
-        if (wide) Expanded(child: Center(child: keypad)) else keypad,
-      ],
-    );
-    final extraTextHeight = (MediaQuery.textScalerOf(context).scale(16) - 16)
-        .clamp(0.0, double.infinity);
-    final minimumHeight =
-        (wide
-            ? 280.0
-            : model.transfer
-            ? 510.0
-            : 462.0) +
-        extraTextHeight * 8;
-    return Center(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: wide ? 1040 : 540),
-        child: CustomScrollView(
-          slivers: [
-            SliverToBoxAdapter(
+        if (notices.isNotEmpty)
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 72),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.only(bottom: 6),
               child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   for (final notice in notices)
                     Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: Text(notice, style: small),
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: Text(notice, style: context.small),
                     ),
                 ],
               ),
             ),
-            // Keep the keypad and category grid usable when warnings wrap.
-            SliverLayoutBuilder(
-              builder: (context, constraints) {
-                final available =
-                    bounds.maxHeight - constraints.precedingScrollExtent;
-                return SliverToBoxAdapter(
-                  child: SizedBox(
-                    height: available < minimumHeight
-                        ? minimumHeight
-                        : available,
-                    child: content,
-                  ),
-                );
-              },
-            ),
-          ],
+          ),
+        Expanded(child: categories),
+      ],
+    );
+    // Keep the category tabs mounted when the keyboard moves to the side.
+    final content = Flex(
+      direction: wide ? Axis.horizontal : Axis.vertical,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: wide ? 16 : 8,
+      children: [
+        Expanded(child: upper),
+        if (wide) Expanded(child: Center(child: keypad)) else keypad,
+      ],
+    );
+    final noticeHeight = notices.isEmpty ? 0.0 : 72.0;
+    final minUpper = (model.transfer ? 97.0 : 48.0) + 10 + 96 + noticeHeight;
+    final needed = wide
+        ? (keypadHeight > minUpper ? keypadHeight : minUpper)
+        : keypadHeight + 8 + minUpper;
+    final needsScroll = bounds.maxHeight < needed;
+    final contentHeight = needsScroll ? needed : bounds.maxHeight;
+    final box = SizedBox(
+      width: double.infinity,
+      height: contentHeight,
+      child: content,
+    );
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: wide ? 1040 : 540),
+        child: SingleChildScrollView(
+          physics: needsScroll ? null : const NeverScrollableScrollPhysics(),
+          child: box,
         ),
       ),
     );
@@ -233,12 +260,12 @@ class _Categories extends StatelessWidget {
     if (options.isEmpty) {
       return Paper(
         children: [
-          const Padding(
+          Padding(
             padding: EdgeInsets.fromLTRB(18, 20, 18, 8),
             child: Text(
               '当前账本暂无可选分类，请先新增、恢复分类或调整分类显示范围。',
               textAlign: TextAlign.center,
-              style: small,
+              style: context.small,
             ),
           ),
           Center(
@@ -271,8 +298,8 @@ class _Categories extends StatelessWidget {
               fontSize: 14,
               fontWeight: FontWeight.w600,
             ),
-            unselectedLabelColor: muted,
-            dividerColor: paperBackground,
+            unselectedLabelColor: context.muted,
+            dividerColor: context.paperBackground,
             tabs: [
               const Tab(text: '常用', height: 48),
               const Tab(text: '全部', height: 48),
@@ -286,7 +313,7 @@ class _Categories extends StatelessWidget {
               child: TabBarView(
                 children: [
                   if (frequent.isEmpty)
-                    const Center(child: Text('近 30 天还没有常用分类', style: small))
+                    Center(child: Text('近 30 天还没有常用分类', style: context.small))
                   else
                     _CategoryGrid(frequent, model.category, model.setCategory),
                   _CategoryGrid(options, model.category, model.setCategory),
@@ -330,14 +357,17 @@ class _CategoryGrid extends StatelessWidget {
         itemBuilder: (context, index) {
           final category = options[index];
           final active = selected == category;
-          final color = presetColor(category.color);
+          final color = context.presetColor(category.color);
           return Semantics(
             selected: active,
             button: true,
             child: InkWell(
               key: ValueKey(category.id),
               borderRadius: BorderRadius.circular(14),
-              onTap: () => onSelect(category),
+              onTap: () {
+                MoneyHaptics.selection();
+                onSelect(category);
+              },
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 spacing: 3,
@@ -348,7 +378,15 @@ class _CategoryGrid extends StatelessWidget {
                       duration: MoneyMotion.of(context),
                       curve: MoneyMotion.curve,
                       decoration: BoxDecoration(
-                        color: active ? green : color.withValues(alpha: .10),
+                        color: active
+                            ? context.green
+                            : color.withValues(
+                                alpha:
+                                    Theme.of(context).brightness ==
+                                        Brightness.dark
+                                    ? .16
+                                    : .10,
+                              ),
                         shape: BoxShape.circle,
                       ),
                       child: Stack(
@@ -358,20 +396,20 @@ class _CategoryGrid extends StatelessWidget {
                           Icon(
                             categoryIcons[category.iconId],
                             size: 27,
-                            color: active ? Colors.white : color,
+                            color: active ? context.money.onPrimary : color,
                           ),
                           if (active)
-                            const Positioned(
+                            Positioned(
                               right: -3,
                               bottom: -1,
                               child: DecoratedBox(
                                 decoration: BoxDecoration(
-                                  color: Colors.white,
+                                  color: context.money.surface,
                                   shape: BoxShape.circle,
                                 ),
                                 child: Icon(
                                   Icons.check_circle,
-                                  color: green,
+                                  color: context.green,
                                   size: 16,
                                 ),
                               ),
@@ -382,17 +420,17 @@ class _CategoryGrid extends StatelessWidget {
                   ),
                   SizedBox(
                     height: labelHeight,
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        category.label,
-                        style: TextStyle(
-                          fontSize: 14,
-                          color: active ? green : null,
-                          fontWeight: active
-                              ? FontWeight.bold
-                              : FontWeight.normal,
-                        ),
+                    child: Text(
+                      category.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 14,
+                        color: active ? context.green : null,
+                        fontWeight: active
+                            ? FontWeight.bold
+                            : FontWeight.normal,
                       ),
                     ),
                   ),
@@ -434,7 +472,7 @@ class _AccountsAndBook extends StatelessWidget {
             ? current.title
             : current.name,
         icon: current == null ? Icons.add : accountIcons[current.iconId],
-        color: presetColor(current?.color ?? 0),
+        color: context.presetColor(current?.color ?? 0),
         onTap: () => choosePayment(
           context,
           store,
@@ -468,11 +506,15 @@ class _AccountsAndBook extends StatelessWidget {
               if (rows.length == 2)
                 IconButton(
                   tooltip: '交换转出和转入账户',
-                  icon: const Icon(Icons.swap_horiz_rounded, color: green),
+                  icon: Icon(Icons.swap_horiz_rounded, color: context.green),
                   onPressed: model.swapTransferAccounts,
                 )
               else
-                const Icon(Icons.arrow_forward_rounded, color: muted, size: 18),
+                Icon(
+                  Icons.arrow_forward_rounded,
+                  color: context.muted,
+                  size: 18,
+                ),
               Expanded(child: account(1)),
             ] else ...[
               const SizedBox(height: 20, child: VerticalDivider(width: 1)),
@@ -517,7 +559,8 @@ class _QuickChoice extends StatelessWidget {
             spacing: 6,
             children: [
               const SizedBox(width: 4),
-              if (bounds.maxWidth > 126) Icon(icon, size: 22, color: color),
+              if (bounds.maxWidth > 126)
+                Icon(icon, size: 22, color: context.readableAccent(color)),
               Expanded(
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -525,9 +568,11 @@ class _QuickChoice extends StatelessWidget {
                   children: [
                     if (caption != null)
                       Flexible(
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(caption!, style: small),
+                        child: Text(
+                          caption!,
+                          style: context.small,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
                     Flexible(
@@ -541,10 +586,10 @@ class _QuickChoice extends StatelessWidget {
                   ],
                 ),
               ),
-              const Icon(
+              Icon(
                 Icons.keyboard_arrow_down_rounded,
                 size: 18,
-                color: muted,
+                color: context.muted,
               ),
               const SizedBox(width: 4),
             ],

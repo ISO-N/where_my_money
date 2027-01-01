@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../../domain/receipt.dart';
 import '../../core/motion.dart';
 import '../../core/preset_icons.g.dart';
-import '../../core/receipt_view.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import 'entry_view_model.dart';
@@ -16,10 +15,24 @@ class AmountKeypad extends StatelessWidget {
     required this.onSave,
     required this.onExpand,
     required this.onChangeTime,
+    this.compact = false,
   });
   final EntryViewModel model;
   final double keyHeight;
   final VoidCallback onSave, onExpand, onChangeTime;
+  final bool compact;
+
+  static const regularAmountHeight = 62.0;
+  static const compactAmountHeight = 40.0;
+  static const regularGap = 8.0;
+  static const compactGap = 4.0;
+
+  static double heightFor({required bool compact, required double keyHeight}) =>
+      (compact
+          ? compactAmountHeight + compactGap
+          : regularAmountHeight + regularGap) +
+      4 * keyHeight +
+      18;
 
   @override
   Widget build(BuildContext context) {
@@ -37,15 +50,18 @@ class AmountKeypad extends StatelessWidget {
     final canContinue = target != null && (model.total ?? 0) > 0;
     return Column(
       mainAxisSize: MainAxisSize.min,
-      spacing: 8,
+      spacing: compact ? compactGap : regularGap,
       children: [
-        _amount(context, hint, invalid),
+        if (compact)
+          _compactAmount(context, hint, invalid)
+        else
+          _amount(context, hint, invalid),
         SizedBox(
           height: 4 * keyHeight + 18,
           child: Row(
             spacing: 8,
             children: [
-              Expanded(flex: 4, child: _numbers()),
+              Expanded(flex: 4, child: _numbers(context)),
               Expanded(
                 child: Column(
                   spacing: 6,
@@ -56,15 +72,15 @@ class AmountKeypad extends StatelessWidget {
                       child: _Key(
                         onTap: model.backspace,
                         onLongPress: () => model.setAmount(''),
-                        color: mint,
-                        child: const Icon(
+                        color: context.mint,
+                        child: Icon(
                           Icons.backspace_outlined,
-                          color: green,
+                          color: context.green,
                           semanticLabel: '退格，长按清空',
                         ),
                       ),
                     ),
-                    SizedBox(height: keyHeight, child: _dateKey()),
+                    SizedBox(height: keyHeight, child: _dateKey(context)),
                     Expanded(
                       child: _submit(
                         model.busy
@@ -89,7 +105,7 @@ class AmountKeypad extends StatelessWidget {
     );
   }
 
-  Widget _numbers() => Column(
+  Widget _numbers(BuildContext context) => Column(
     spacing: 6,
     children: [
       for (final row in ['123÷', '456×', '789−'])
@@ -97,7 +113,8 @@ class AmountKeypad extends StatelessWidget {
           child: Row(
             spacing: 8,
             children: [
-              for (final key in row.split('')) Expanded(child: _inputKey(key)),
+              for (final key in row.split(''))
+                Expanded(child: _inputKey(context, key)),
             ],
           ),
         ),
@@ -107,30 +124,31 @@ class AmountKeypad extends StatelessWidget {
           children: [
             Expanded(
               flex: precision(model.code) == 0 ? 2 : 1,
-              child: _inputKey('0'),
+              child: _inputKey(context, '0'),
             ),
-            if (precision(model.code) > 0) Expanded(child: _inputKey('.')),
-            Expanded(child: _inputKey('=')),
-            Expanded(child: _inputKey('+')),
+            if (precision(model.code) > 0)
+              Expanded(child: _inputKey(context, '.')),
+            Expanded(child: _inputKey(context, '=')),
+            Expanded(child: _inputKey(context, '+')),
           ],
         ),
       ),
     ],
   );
 
-  Widget _dateKey() {
+  Widget _dateKey(BuildContext context) {
     final date = model.local;
     final today = DateUtils.isSameDay(date, DateTime.now());
     return _Key(
-      color: mint,
+      color: context.mint,
       onTap: onChangeTime,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.calendar_today_outlined, size: 18, color: green),
+          Icon(Icons.calendar_today_outlined, size: 18, color: context.green),
           Text(
             today ? '今天' : '${date.month}月${date.day}日',
-            style: const TextStyle(fontSize: 13, color: green),
+            style: TextStyle(fontSize: 13, color: context.green),
           ),
         ],
       ),
@@ -145,20 +163,20 @@ class AmountKeypad extends StatelessWidget {
       minimumSize: Size.zero,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
     ),
-    child: FittedBox(
-      fit: BoxFit.scaleDown,
-      child: Text(
-        label,
-        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-      ),
+    child: Text(
+      label,
+      textAlign: TextAlign.center,
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
     ),
   );
 
-  Widget _inputKey(String key) {
+  Widget _inputKey(BuildContext context, String key) {
     final operator = '÷×−+='.contains(key);
     final canResolve = model.expression != null && model.total != null;
     return _Key(
-      color: operator ? mint : Colors.white,
+      color: operator ? context.money.keyOperator : context.money.keyFace,
       onTap: key != '='
           ? () => model.appendAmount(key)
           : canResolve
@@ -168,8 +186,10 @@ class AmountKeypad extends StatelessWidget {
         key,
         style: TextStyle(
           color: operator
-              ? (key == '=' && !canResolve ? const Color(0xff83aa9b) : green)
-              : null,
+              ? (key == '=' && !canResolve
+                    ? context.money.disabledForeground
+                    : context.green)
+              : context.ink,
           fontWeight: FontWeight.w500,
           fontFeatures: amountStyle.fontFeatures,
           fontSize: 25,
@@ -188,7 +208,7 @@ class AmountKeypad extends StatelessWidget {
         ? model.template?.name ?? model.note.trim()
         : model.title.trim();
     return SizedBox(
-      height: 62,
+      height: regularAmountHeight,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 6),
         child: Row(
@@ -196,7 +216,7 @@ class AmountKeypad extends StatelessWidget {
           children: [
             Icon(
               categoryIcons[category.iconId],
-              color: presetColor(category.color),
+              color: context.presetColor(category.color),
               size: 26,
             ),
             Expanded(
@@ -219,17 +239,17 @@ class AmountKeypad extends StatelessWidget {
                         spacing: 4,
                         children: [
                           if (model.photos.isNotEmpty)
-                            const Icon(
+                            Icon(
                               Icons.photo_outlined,
                               size: 16,
-                              color: muted,
+                              color: context.muted,
                             ),
                           Expanded(
                             child: Text(
                               detail,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: small,
+                              style: context.small,
                             ),
                           ),
                         ],
@@ -254,7 +274,7 @@ class AmountKeypad extends StatelessWidget {
                           child: Text(
                             expression,
                             style: TextStyle(
-                              color: preview ? muted : green,
+                              color: preview ? context.muted : context.green,
                               fontSize: preview ? 15 : 23,
                             ),
                           ),
@@ -270,7 +290,9 @@ class AmountKeypad extends StatelessWidget {
                           '${code == 'CNY' ? '¥' : code} $amount',
                           key: const Key('quick_amount'),
                           style: amountStyle.copyWith(
-                            color: model.amount.isEmpty ? muted : green,
+                            color: model.amount.isEmpty
+                                ? context.muted
+                                : context.green,
                             fontSize: 36,
                             height: 1.12,
                           ),
@@ -284,15 +306,74 @@ class AmountKeypad extends StatelessWidget {
                         fit: BoxFit.scaleDown,
                         child: Text(
                           hint,
-                          style: small.copyWith(
+                          style: context.small.copyWith(
                             color: invalid
                                 ? Theme.of(context).colorScheme.error
-                                : caution,
+                                : context.caution,
                           ),
                         ),
                       ),
                     ),
                 ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _compactAmount(BuildContext context, String? hint, bool invalid) {
+    final category = model.category;
+    final code = model.code;
+    final expression = model.expression;
+    final preview = expression == null || model.amount.isNotEmpty;
+    final amount = model.amount.isEmpty ? formatAmount(0, code) : model.amount;
+    final showExpression = expression != null && !preview;
+    final labelColor = hint != null
+        ? (invalid ? Theme.of(context).colorScheme.error : context.caution)
+        : context.ink;
+    return SizedBox(
+      height: compactAmountHeight,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        child: Row(
+          spacing: 8,
+          children: [
+            Icon(
+              categoryIcons[category.iconId],
+              color: context.presetColor(category.color),
+              size: 22,
+            ),
+            Expanded(
+              child: Text(
+                hint ?? category.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: hint != null
+                    ? context.small.copyWith(color: labelColor)
+                    : strong.copyWith(fontSize: 14, color: labelColor),
+              ),
+            ),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 220),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  showExpression
+                      ? expression
+                      : '${code == 'CNY' ? '¥' : code} $amount',
+                  key: showExpression ? null : const Key('quick_amount'),
+                  style: amountStyle.copyWith(
+                    color: showExpression
+                        ? context.green
+                        : model.amount.isEmpty
+                        ? context.muted
+                        : context.green,
+                    fontSize: showExpression ? 22 : 26,
+                    height: 1.1,
+                  ),
+                ),
               ),
             ),
           ],
@@ -307,9 +388,9 @@ class _Key extends StatefulWidget {
     required this.onTap,
     required this.child,
     this.onLongPress,
-    this.color = Colors.white,
+    this.color,
   });
-  final Color color;
+  final Color? color;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
   final Widget child;
@@ -328,8 +409,18 @@ class _KeyState extends State<_Key> {
     enabled: widget.onTap != null,
     child: InkWell(
       borderRadius: BorderRadius.circular(14),
-      onTap: widget.onTap,
-      onLongPress: widget.onLongPress,
+      onTap: widget.onTap == null
+          ? null
+          : () {
+              MoneyHaptics.key();
+              widget.onTap!();
+            },
+      onLongPress: widget.onLongPress == null
+          ? null
+          : () {
+              MoneyHaptics.key();
+              widget.onLongPress!();
+            },
       onFocusChange: (value) => setState(() => focused = value),
       onHighlightChanged: (value) => setState(() => pressed = value),
       child: AnimatedScale(
@@ -342,8 +433,10 @@ class _KeyState extends State<_Key> {
         child: DecoratedBox(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(14),
-            border: focused ? Border.all(color: green, width: 2) : null,
-            color: pressed ? const Color(0xffcde7db) : widget.color,
+            border: focused ? Border.all(color: context.green, width: 2) : null,
+            color: pressed
+                ? context.money.keyPressed
+                : widget.color ?? context.money.keyFace,
           ),
           child: Center(
             child: FittedBox(fit: BoxFit.scaleDown, child: widget.child),
