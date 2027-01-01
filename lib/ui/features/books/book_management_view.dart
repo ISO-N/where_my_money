@@ -18,9 +18,8 @@ Future<void> editBookName(
   var name = book?.label ?? '';
   var saving = false;
   String? error;
-  await showDialog<void>(
+  await showMoneyDialog<void>(
     context: context,
-    animationStyle: MoneyMotion.dialog(context),
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, update) {
         final duplicate = books.any((b) => b != book && b.label == name);
@@ -115,9 +114,8 @@ class _BookManagementPageState extends State<BookManagementPage> {
         model.data.recurringRules.any(
           (rule) => rule.enabled && rule.template.referencesBook(book),
         )) {
-      final confirmed = await showDialog<bool>(
+      final confirmed = await showMoneyDialog<bool>(
         context: context,
-        animationStyle: MoneyMotion.dialog(context),
         builder: (ctx) => AlertDialog(
           scrollable: true,
           title: const Text('隐藏周期交易使用的账本？'),
@@ -145,9 +143,8 @@ class _BookManagementPageState extends State<BookManagementPage> {
     final details = references.entries
         .map((e) => '${e.key} ${e.value} 项')
         .join('、');
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showMoneyDialog<bool>(
       context: context,
-      animationStyle: MoneyMotion.dialog(context),
       builder: (ctx) => AlertDialog(
         scrollable: true,
         title: Text(used ? '账本仍被引用' : '删除账本？'),
@@ -193,7 +190,7 @@ class _BookManagementPageState extends State<BookManagementPage> {
           key: const PageStorageKey('book_management'),
           padding: padding,
           children: [
-            const Text('隐藏后仍可搜索历史交易，收支继续计入全部账本。', style: small),
+            Text('隐藏后仍可搜索历史交易，收支继续计入全部账本。', style: context.small),
             for (final (index, book) in model.data.books.indexed) ...[
               const SizedBox(height: 12),
               _bookRow(index, book),
@@ -219,7 +216,7 @@ class _BookManagementPageState extends State<BookManagementPage> {
             book.hidden
                 ? Icons.visibility_off_outlined
                 : Icons.menu_book_rounded,
-            book.hidden ? muted : book.color,
+            book.hidden ? context.muted : book.color,
           ),
           title: Text(book.label, style: strong),
           subtitle: book.hidden
@@ -227,61 +224,60 @@ class _BookManagementPageState extends State<BookManagementPage> {
               : last
               ? const Text('至少保留一个可用账本')
               : null,
-          trailing: IconButton(
-            tooltip: '重命名${book.label}',
-            onPressed: model.busy ? null : () => edit(book),
-            icon: const Icon(Icons.edit_outlined),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(
+                tooltip: '重命名${book.label}',
+                onPressed: model.busy ? null : () => edit(book),
+                icon: const Icon(Icons.edit_outlined),
+              ),
+              ActionMenuButton(
+                key: ValueKey('book_menu_${book.id}'),
+                tooltip: '${book.label}的操作',
+                actions: [
+                  MenuAction(
+                    label: '上移',
+                    icon: Icons.arrow_upward_rounded,
+                    onPressed: model.busy || index == 0
+                        ? null
+                        : () => tryWrite(context, () => model.move(book, -1)),
+                  ),
+                  MenuAction(
+                    label: '下移',
+                    icon: Icons.arrow_downward_rounded,
+                    onPressed: model.busy || index == data.books.length - 1
+                        ? null
+                        : () => tryWrite(context, () => model.move(book, 1)),
+                  ),
+                  MenuAction(
+                    label: book.hidden ? '恢复' : '隐藏',
+                    icon: book.hidden
+                        ? Icons.visibility_outlined
+                        : Icons.visibility_off_outlined,
+                    onPressed: model.busy || last ? null : () => toggle(book),
+                  ),
+                  MenuAction(
+                    label: '删除账本',
+                    icon: Icons.delete_outline_rounded,
+                    destructive: true,
+                    onPressed: model.busy || last ? null : () => remove(book),
+                  ),
+                ],
+              ),
+            ],
           ),
         ),
         ListTile(
           key: ValueKey('book_default_${book.id}'),
-          title: Text('默认付款账户 · $payment', style: captionStyle),
-          trailing: const Icon(Icons.chevron_right_rounded, color: muted),
+          title: Text('默认付款账户 · $payment', style: context.captionStyle),
+          trailing: Icon(Icons.chevron_right_rounded, color: context.muted),
           enabled: !model.busy && data.accounts.isNotEmpty,
           onTap: () => chooseDefaultPaymentAccount(
             context,
             data,
             book,
             (id) => model.setDefault(book, id),
-          ),
-        ),
-        const Divider(height: 1, indent: 16, endIndent: 16, color: hairline),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-          child: Row(
-            children: [
-              IconButton(
-                tooltip: '上移${book.label}',
-                onPressed: model.busy || index == 0
-                    ? null
-                    : () => tryWrite(context, () => model.move(book, -1)),
-                icon: const Icon(Icons.arrow_upward_rounded),
-              ),
-              IconButton(
-                tooltip: '下移${book.label}',
-                onPressed: model.busy || index == data.books.length - 1
-                    ? null
-                    : () => tryWrite(context, () => model.move(book, 1)),
-                icon: const Icon(Icons.arrow_downward_rounded),
-              ),
-              const Spacer(),
-              TextButton.icon(
-                key: ValueKey('book_hidden_${book.id}'),
-                onPressed: model.busy || last ? null : () => toggle(book),
-                icon: Icon(
-                  book.hidden
-                      ? Icons.visibility_outlined
-                      : Icons.visibility_off_outlined,
-                  size: 20,
-                ),
-                label: Text(book.hidden ? '恢复' : '隐藏'),
-              ),
-              IconButton(
-                tooltip: '删除${book.label}',
-                onPressed: model.busy || last ? null : () => remove(book),
-                icon: const Icon(Icons.delete_outline_rounded),
-              ),
-            ],
           ),
         ),
       ],

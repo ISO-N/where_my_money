@@ -9,20 +9,6 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import 'statistics_view_model.dart' show StatPeriod, StatisticsViewModel;
 
-const _palette = [
-  green,
-  Color(0xffd99737),
-  Color(0xff6289c5),
-  Color(0xff53a891),
-  Color(0xffd67560),
-  Color(0xff8e77b9),
-  Color(0xff96ad51),
-  Color(0xff558896),
-  Color(0xffbd798e),
-  Color(0xff937553),
-];
-Color chartColor(int index) => _palette[index % _palette.length];
-
 class BreakdownRing extends StatelessWidget {
   const BreakdownRing(
     this.groups, {
@@ -39,6 +25,7 @@ class BreakdownRing extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.money.chartColors;
     final sweeps = [
       for (final group in groups) group.amount / total * math.pi * 2,
     ];
@@ -72,8 +59,10 @@ class BreakdownRing extends StatelessWidget {
                 tween: Tween(begin: 0, end: 1),
                 duration: MoneyMotion.of(context, MoneyMotion.expand),
                 curve: MoneyMotion.curve,
-                builder: (context, progress, child) =>
-                    CustomPaint(painter: _Ring(sweeps, progress), child: child),
+                builder: (context, progress, child) => CustomPaint(
+                  painter: _Ring(sweeps, progress, colors),
+                  child: child,
+                ),
                 child: Center(
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 34),
@@ -82,7 +71,7 @@ class BreakdownRing extends StatelessWidget {
                       children: [
                         Text(
                           caption,
-                          style: small,
+                          style: context.small,
                           textAlign: TextAlign.center,
                         ),
                         const SizedBox(height: 6),
@@ -92,7 +81,7 @@ class BreakdownRing extends StatelessWidget {
                             amount,
                             style: amountStyle.copyWith(
                               fontSize: 25,
-                              color: pine,
+                              color: context.pine,
                             ),
                           ),
                         ),
@@ -110,9 +99,10 @@ class BreakdownRing extends StatelessWidget {
 }
 
 class _Ring extends CustomPainter {
-  const _Ring(this.sweeps, this.progress);
+  const _Ring(this.sweeps, this.progress, this.colors);
   final List<double> sweeps;
   final double progress;
+  final List<Color> colors;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -128,7 +118,7 @@ class _Ring extends CustomPainter {
         start + gap / 2,
         (sweep - gap) * progress,
         false,
-        paint..color = chartColor(i),
+        paint..color = colors[i % colors.length],
       );
       start += sweep;
     }
@@ -136,7 +126,9 @@ class _Ring extends CustomPainter {
 
   @override
   bool shouldRepaint(_Ring oldDelegate) =>
-      oldDelegate.sweeps != sweeps || oldDelegate.progress != progress;
+      oldDelegate.sweeps != sweeps ||
+      oldDelegate.progress != progress ||
+      oldDelegate.colors != colors;
 }
 
 /// Every row in a chart shares the same domain, including its zero origin.
@@ -146,12 +138,12 @@ class SignedAmountBar extends StatelessWidget {
     required this.amount,
     required this.minimum,
     required this.maximum,
-    this.color = green,
+    this.color,
     this.segments = const [],
   });
 
   final int amount, minimum, maximum;
-  final Color color;
+  final Color? color;
   final List<({int amount, Color color})> segments;
 
   @override
@@ -173,7 +165,7 @@ class SignedAmountBar extends StatelessWidget {
                   bottom: 2,
                   child: DecoratedBox(
                     decoration: BoxDecoration(
-                      color: paperBackground,
+                      color: context.money.segmentTrack,
                       borderRadius: BorderRadius.circular(4),
                     ),
                   ),
@@ -188,7 +180,11 @@ class SignedAmountBar extends StatelessWidget {
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(4),
                     child: segments.isEmpty
-                        ? ColoredBox(color: amount < 0 ? caution : color)
+                        ? ColoredBox(
+                            color: amount < 0
+                                ? context.caution
+                                : color ?? context.green,
+                          )
                         : Row(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
@@ -209,7 +205,7 @@ class SignedAmountBar extends StatelessWidget {
                     top: 0,
                     bottom: 0,
                     width: 1,
-                    child: const ColoredBox(color: muted),
+                    child: ColoredBox(color: context.muted),
                   ),
               ],
             ),
@@ -239,7 +235,7 @@ class TrendBars extends StatelessWidget {
     };
     final legend = model.legend;
     final colors = {
-      for (final (i, group) in legend.indexed) group.id: chartColor(i),
+      for (final (i, group) in legend.indexed) group.id: context.chartColor(i),
     };
     final nonnegative = rows.values.every(
       (c) => c.groups.values.every((g) => g.amount >= 0),
@@ -261,7 +257,7 @@ class TrendBars extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (legend.length > 1) ...[
-                const Text('显示系列', style: small),
+                Text('显示系列', style: context.small),
                 const SizedBox(height: 4),
                 Wrap(
                   spacing: 6,
@@ -288,7 +284,7 @@ class TrendBars extends StatelessWidget {
                   padding: const EdgeInsets.only(bottom: 8),
                   child: Text(
                     maximum > 0 ? '以零线为界，负值向左，正值向右。' : '以零线为界，负值向左。',
-                    style: small,
+                    style: context.small,
                   ),
                 ),
             ],
@@ -302,6 +298,7 @@ class TrendBars extends StatelessWidget {
               key: ValueKey(row.key.start),
               padding: const EdgeInsets.only(bottom: 2),
               child: _periodRow(
+                context,
                 row.key,
                 row.value,
                 minimum,
@@ -317,6 +314,7 @@ class TrendBars extends StatelessWidget {
   }
 
   Widget _periodRow(
+    BuildContext context,
     StatPeriod period,
     ChartData chart,
     int minimum,
@@ -339,19 +337,21 @@ class TrendBars extends StatelessWidget {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Text(period.label, style: strong),
-                  if (chart.incomplete) const Text(' · 待折算', style: small),
+                  if (chart.incomplete) Text(' · 待折算', style: context.small),
                 ],
               ),
               for (final group in model.sorted(chart.groups.values))
                 _bar(
+                  context,
                   group.name,
                   group.amount,
                   minimum,
                   maximum,
-                  color: colors[group.id] ?? green,
+                  color: colors[group.id] ?? context.green,
                 ),
             ] else
               _bar(
+                context,
                 period.label,
                 chart.total,
                 minimum,
@@ -370,11 +370,12 @@ class TrendBars extends StatelessWidget {
   }
 
   Widget _bar(
+    BuildContext context,
     String label,
     int amount,
     int minimum,
     int maximum, {
-    Color color = green,
+    Color? color,
     String? detail,
     List<({int amount, Color color})> segments = const [],
   }) => Column(
@@ -384,7 +385,7 @@ class TrendBars extends StatelessWidget {
         title: label,
         subtitle: detail,
         value: displayMoney(amount, code: code),
-        valueColor: amount < 0 ? caution : ink,
+        valueColor: amount < 0 ? context.caution : context.ink,
         inset: EdgeInsets.zero,
       ),
       const SizedBox(height: 4),

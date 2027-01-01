@@ -5,6 +5,7 @@ import '../../../domain/account.dart';
 import '../../../domain/entry_template.dart';
 import '../../../domain/recurring.dart';
 import '../../core/choice_sheet.dart';
+import '../../core/motion.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../entries/entry_editor.dart';
@@ -82,7 +83,7 @@ class _RecurringViewState extends State<RecurringView> {
         child: ListView(
           padding: padding,
           children: [
-            const Text('打开应用或回到前台时补齐到期事项。待确认和失败项在保存前不影响余额与统计。', style: small),
+            Text('打开应用或回到前台时补齐到期事项。待确认和失败项在保存前不影响余额与统计。', style: context.small),
             if (model.busy) const LinearProgressIndicator(),
             if (model.error case final error?)
               Padding(
@@ -90,7 +91,7 @@ class _RecurringViewState extends State<RecurringView> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(error, style: const TextStyle(color: caution)),
+                    Text(error, style: TextStyle(color: context.caution)),
                     TextButton(
                       onPressed: model.busy
                           ? null
@@ -126,10 +127,10 @@ class _RecurringViewState extends State<RecurringView> {
                       ),
                       Text(
                         '${_date(task.occurrence.localDate)} · ${task.state.status == RecurringOccurrenceStatus.failed ? '自动入账失败' : '待确认'}',
-                        style: small,
+                        style: context.small,
                       ),
                       if (task.state.error case final error?)
-                        Text(error, style: const TextStyle(color: caution)),
+                        Text(error, style: TextStyle(color: context.caution)),
                       Wrap(
                         spacing: 8,
                         children: [
@@ -137,23 +138,33 @@ class _RecurringViewState extends State<RecurringView> {
                             onPressed: model.busy ? null : () => _confirm(task),
                             child: const Text('确认入账'),
                           ),
-                          if (task.state.retryable)
-                            TextButton(
-                              onPressed: model.busy
-                                  ? null
-                                  : () => _run(
-                                      () =>
-                                          widget.store.retryRecurring(task.key),
-                                    ),
-                              child: const Text('重试自动入账'),
-                            ),
-                          TextButton(
-                            onPressed: model.busy
-                                ? null
-                                : () => _run(
-                                    () => widget.store.skipRecurring(task.key),
-                                  ),
-                            child: const Text('跳过本期'),
+                          ActionMenuButton(
+                            tooltip: '更多处理',
+                            actions: [
+                              if (task.state.retryable)
+                                MenuAction(
+                                  label: '重试自动入账',
+                                  icon: Icons.refresh_rounded,
+                                  onPressed: model.busy
+                                      ? null
+                                      : () => _run(
+                                          () => widget.store.retryRecurring(
+                                            task.key,
+                                          ),
+                                        ),
+                                ),
+                              MenuAction(
+                                label: '跳过本期',
+                                icon: Icons.skip_next_rounded,
+                                onPressed: model.busy
+                                    ? null
+                                    : () => _run(
+                                        () => widget.store.skipRecurring(
+                                          task.key,
+                                        ),
+                                      ),
+                              ),
+                            ],
                           ),
                         ],
                       ),
@@ -334,12 +345,11 @@ class _RecurringRuleEditorState extends State<RecurringRuleEditor> {
   }
 
   Future<void> _pickDate(bool ending) async {
-    final result = await showDatePicker(
+    final result = await showMoneyDatePicker(
       context: context,
       initialDate: ending ? end ?? start : start,
       firstDate: DateTime(1900),
       lastDate: DateTime(2100, 12, 31),
-      builder: (context, child) => child!,
     );
     if (mounted && result != null) {
       setState(() {
@@ -411,7 +421,7 @@ class _RecurringRuleEditorState extends State<RecurringRuleEditor> {
               onPressed: busy ? null : _chooseTemplate,
               child: const Text('从交易模板复制'),
             ),
-          const Text('规则保存独立内容，后续修改手动模板不会改动规则。', style: small),
+          Text('规则保存独立内容，后续修改手动模板不会改动规则。', style: context.small),
           const SizedBox(height: 20),
           DropdownButtonFormField<RecurringMode>(
             initialValue: mode,
@@ -475,9 +485,12 @@ class _RecurringRuleEditorState extends State<RecurringRuleEditor> {
               ),
             ),
           if (frequency == 3)
-            const Padding(
+            Padding(
               padding: EdgeInsets.only(top: 8),
-              child: Text('固定 31 日会跳过没有 31 日的月份；末1 为每月最后一天。', style: small),
+              child: Text(
+                '固定 31 日会跳过没有 31 日的月份；末1 为每月最后一天。',
+                style: context.small,
+              ),
             ),
           const SizedBox(height: 12),
           ListTile(
@@ -506,7 +519,7 @@ class _RecurringRuleEditorState extends State<RecurringRuleEditor> {
             onTap: busy
                 ? null
                 : () async {
-                    final result = await showTimePicker(
+                    final result = await showMoneyTimePicker(
                       context: context,
                       initialTime: time,
                     );
@@ -515,9 +528,9 @@ class _RecurringRuleEditorState extends State<RecurringRuleEditor> {
                     }
                   },
           ),
-          const Text(
+          Text(
             '按规则保存时的固定时区计算。已生成的待处理事项保留当期内容；规则修改用于后续补齐。暂停期间停止补齐，恢复后会补齐遗漏事项。',
-            style: small,
+            style: context.small,
           ),
           const SizedBox(height: 24),
           FilledButton(

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../data/repositories/money_repository.dart';
 import '../../../domain/account.dart';
+import '../../core/motion.dart';
 import '../../core/preset_icons.g.dart';
 import '../../core/receipt_view.dart';
 import '../../core/theme.dart';
@@ -27,7 +28,7 @@ class _AccountManagementPageState extends State<AccountManagementPage> {
   Future<void> remove(String id, Account account) async {
     final references = model.data.accountReferences(id);
     final used = references.isNotEmpty;
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showMoneyDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(used ? '账户仍被引用' : '删除账户？'),
@@ -81,12 +82,12 @@ class _AccountManagementPageState extends State<AccountManagementPage> {
             key: const PageStorageKey('account_management'),
             padding: padding,
             children: [
-              const Text('停用账户后仍保留历史流水。是否计入资产汇总可单独设置。', style: small),
+              Text('停用账户后仍保留历史流水。是否计入资产汇总可单独设置。', style: context.small),
               const SizedBox(height: 16),
               if (model.error case final error?)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 16),
-                  child: Text(error, style: const TextStyle(color: danger)),
+                  child: Text(error, style: TextStyle(color: context.danger)),
                 ),
               if (rows.isEmpty)
                 const Padding(
@@ -99,18 +100,56 @@ class _AccountManagementPageState extends State<AccountManagementPage> {
                     ListTile(
                       leading: IconTile(
                         accountIcons[row.value.iconId],
-                        presetColor(row.value.color),
+                        context.presetColor(row.value.color),
                       ),
                       title: Text(row.value.title),
                       subtitle: Text(
                         '${row.value.type.label} · ${row.value.code}${row.value.hidden ? ' · 已停用' : ''}',
                       ),
-                      trailing: IconButton(
-                        tooltip: '编辑${row.value.name}',
-                        onPressed: model.busy
-                            ? null
-                            : () => editAccount(context, widget.store, row.key),
-                        icon: const Icon(Icons.edit_outlined),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            tooltip: '编辑${row.value.name}',
+                            onPressed: model.busy
+                                ? null
+                                : () => editAccount(
+                                    context,
+                                    widget.store,
+                                    row.key,
+                                  ),
+                            icon: const Icon(Icons.edit_outlined),
+                          ),
+                          ActionMenuButton(
+                            key: ValueKey('account_menu_${row.key}'),
+                            tooltip: '${row.value.name}的操作',
+                            actions: [
+                              MenuAction(
+                                label: '上移',
+                                icon: Icons.arrow_upward_rounded,
+                                onPressed: model.busy || index == 0
+                                    ? null
+                                    : () => model.move(row.key, -1),
+                              ),
+                              MenuAction(
+                                label: '下移',
+                                icon: Icons.arrow_downward_rounded,
+                                onPressed:
+                                    model.busy || index == rows.length - 1
+                                    ? null
+                                    : () => model.move(row.key, 1),
+                              ),
+                              MenuAction(
+                                label: '删除账户',
+                                icon: Icons.delete_outline_rounded,
+                                destructive: true,
+                                onPressed: model.busy
+                                    ? null
+                                    : () => remove(row.key, row.value),
+                              ),
+                            ],
+                          ),
+                        ],
                       ),
                     ),
                     SwitchListTile(
@@ -130,32 +169,6 @@ class _AccountManagementPageState extends State<AccountManagementPage> {
                       onChanged: model.busy
                           ? null
                           : (value) => model.setIncluded(row.key, value),
-                    ),
-                    Row(
-                      children: [
-                        IconButton(
-                          tooltip: '上移${row.value.name}',
-                          onPressed: model.busy || index == 0
-                              ? null
-                              : () => model.move(row.key, -1),
-                          icon: const Icon(Icons.arrow_upward_rounded),
-                        ),
-                        IconButton(
-                          tooltip: '下移${row.value.name}',
-                          onPressed: model.busy || index == rows.length - 1
-                              ? null
-                              : () => model.move(row.key, 1),
-                          icon: const Icon(Icons.arrow_downward_rounded),
-                        ),
-                        const Spacer(),
-                        TextButton.icon(
-                          onPressed: model.busy
-                              ? null
-                              : () => remove(row.key, row.value),
-                          icon: const Icon(Icons.delete_outline_rounded),
-                          label: const Text('删除账户'),
-                        ),
-                      ],
                     ),
                   ],
                 ),

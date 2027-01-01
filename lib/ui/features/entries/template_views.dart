@@ -72,7 +72,10 @@ class _TemplatesPageState extends State<TemplatesPage> {
                   padding: padding,
                   buildDefaultDragHandles: false,
                   onReorderItem: move,
-                  header: const Text('隐藏后可在这里恢复。已有草稿和周期规则仍可使用。', style: small),
+                  header: Text(
+                    '隐藏后可在这里恢复。已有草稿和周期规则仍可使用。',
+                    style: context.small,
+                  ),
                   itemCount: templates.length,
                   itemBuilder: (context, index) =>
                       _row(templates[index], index),
@@ -96,66 +99,63 @@ class _TemplatesPageState extends State<TemplatesPage> {
             true,
             busy ? null : () => widget.onEdit(template),
           ),
-          const Divider(height: 1, indent: 16, endIndent: 16, color: hairline),
+          Divider(
+            height: 1,
+            indent: 16,
+            endIndent: 16,
+            color: context.hairline,
+          ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-            child: Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
+            child: Row(
               children: [
-                Wrap(
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    ReorderableDragStartListener(
-                      key: ValueKey('template_drag_${template.id}'),
-                      index: index,
-                      enabled: !busy,
-                      child: SizedBox.square(
-                        dimension: 48,
-                        child: Icon(
-                          Icons.drag_handle_rounded,
-                          color: draggable ? muted : hairline,
-                          semanticLabel: '拖动排序',
-                        ),
-                      ),
+                ReorderableDragStartListener(
+                  key: ValueKey('template_drag_${template.id}'),
+                  index: index,
+                  enabled: !busy,
+                  child: SizedBox.square(
+                    dimension: 48,
+                    child: Icon(
+                      Icons.drag_handle_rounded,
+                      color: draggable ? context.muted : context.hairline,
+                      semanticLabel: '拖动排序',
                     ),
-                    IconButton(
-                      tooltip: '上移${template.name}',
+                  ),
+                ),
+                const Spacer(),
+                ActionMenuButton(
+                  key: ValueKey('template_menu_${template.id}'),
+                  tooltip: '${template.name}的操作',
+                  actions: [
+                    MenuAction(
+                      label: '上移',
+                      icon: Icons.arrow_upward_rounded,
                       onPressed: busy || index == 0
                           ? null
                           : () => move(index, index - 1),
-                      icon: const Icon(Icons.arrow_upward_rounded),
                     ),
-                    IconButton(
-                      tooltip: '下移${template.name}',
+                    MenuAction(
+                      label: '下移',
+                      icon: Icons.arrow_downward_rounded,
                       onPressed: busy || index == model.templates.length - 1
                           ? null
                           : () => move(index, index + 1),
-                      icon: const Icon(Icons.arrow_downward_rounded),
                     ),
-                  ],
-                ),
-                Wrap(
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    TextButton.icon(
-                      key: ValueKey('template_hidden_${template.id}'),
+                    MenuAction(
+                      label: template.hidden ? '恢复' : '隐藏',
+                      icon: template.hidden
+                          ? Icons.visibility_outlined
+                          : Icons.visibility_off_outlined,
                       onPressed: busy
                           ? null
                           : () =>
                                 tryWrite(context, () => model.toggle(template)),
-                      icon: Icon(
-                        template.hidden
-                            ? Icons.visibility_outlined
-                            : Icons.visibility_off_outlined,
-                        size: 20,
-                      ),
-                      label: Text(template.hidden ? '恢复' : '隐藏'),
                     ),
-                    IconButton(
-                      tooltip: '删除${template.name}',
+                    MenuAction(
+                      label: '删除模板',
+                      icon: Icons.delete_outline_rounded,
+                      destructive: true,
                       onPressed: busy ? null : () => remove(template),
-                      icon: const Icon(Icons.delete_outline_rounded),
                     ),
                   ],
                 ),
@@ -226,7 +226,7 @@ class TemplateList extends StatelessWidget {
                     ? '可在交易详情中将常用的一笔存为模板。'
                     : '所有模板已隐藏，可在「管理模板」中恢复。',
                 textAlign: TextAlign.center,
-                style: small,
+                style: context.small,
               ),
             );
           }
@@ -274,12 +274,12 @@ class _TemplateRow extends StatelessWidget {
       onTap: onTap,
       leading: IconTile(
         categoryIcons[category.iconId],
-        presetColor(category.color),
+        context.presetColor(category.color),
       ),
       title: template.name,
       subtitle: '${template.type.label} · $book · $account',
       value: amount,
-      valueColor: total == null ? green : ink,
+      valueColor: total == null ? context.green : context.ink,
       detail: template.hidden
           ? '已隐藏'
           : manage

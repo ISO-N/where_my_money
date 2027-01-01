@@ -43,7 +43,7 @@ class StatSortButton extends StatelessWidget {
       return IconButton(
         tooltip: '排序方式',
         onPressed: choose,
-        icon: const Icon(Icons.sort_rounded, color: green),
+        icon: Icon(Icons.sort_rounded, color: context.green),
       );
     }
     return TextButton.icon(
@@ -72,7 +72,8 @@ class Breakdown extends StatelessWidget {
     final chart = model.visibleChart(period);
     final groups = model.sorted(chart.groups.values);
     final colors = {
-      for (final (i, group) in model.legend.indexed) group.id: chartColor(i),
+      for (final (i, group) in model.legend.indexed)
+        group.id: context.chartColor(i),
     };
     final metric = chart.metric;
     final data = model.home.data;
@@ -111,18 +112,20 @@ class Breakdown extends StatelessWidget {
             AmountRow(
               caption,
               amount,
-              style: amountStyle.copyWith(color: green, fontSize: 23),
+              style: amountStyle.copyWith(color: context.green, fontSize: 23),
             ),
           Row(
             children: [
-              Expanded(child: Text('共 ${groups.length} 项', style: small)),
+              Expanded(
+                child: Text('共 ${groups.length} 项', style: context.small),
+              ),
               StatSortButton(model),
             ],
           ),
           for (final (i, group) in groups.indexed)
             Builder(
               builder: (ctx) {
-                final color = colors[group.id] ?? chartColor(i);
+                final color = colors[group.id] ?? context.chartColor(i);
                 final account = data.accounts[group.id];
                 final category = group.category;
                 final icon = switch (metric.group) {
@@ -151,7 +154,9 @@ class Breakdown extends StatelessWidget {
                           if (percent) '${(ratio * 100).toStringAsFixed(2)}%',
                         ].join(' · '),
                         value: displayMoney(group.amount, code: code),
-                        valueColor: group.amount < 0 ? caution : ink,
+                        valueColor: group.amount < 0
+                            ? context.caution
+                            : context.ink,
                         leading: IconTile(icon, color),
                         inset: const EdgeInsets.symmetric(vertical: 12),
                         onTap: () => open(group),
@@ -181,7 +186,7 @@ class Breakdown extends StatelessWidget {
               subtitle: '${balance.code} · ${dayKey(balance.asOf)}',
               value: currency(balance.amount, code: balance.code),
               detail: '补填汇率',
-              valueColor: caution,
+              valueColor: context.caution,
               onTap: () => editRate(
                 context,
                 store,
@@ -258,7 +263,7 @@ void openStatistics(
                             model.balances
                                 ? '全部账本'
                                 : home.book?.label ?? '全部账本',
-                            style: small,
+                            style: context.small,
                           ),
                         ),
                         if (period == null ||
@@ -275,13 +280,16 @@ void openStatistics(
                               model.metric.label,
                               displayMoney(current.amount, code: base),
                               style: amountStyle.copyWith(
-                                color: green,
+                                color: context.green,
                                 fontSize: 23,
                               ),
                             ),
-                            Text('当前筛选计入金额 · $base', style: small),
+                            Text('当前筛选计入金额 · $base', style: context.small),
                           ] else
-                            Text('共 ${transactions.length} 笔交易', style: small),
+                            Text(
+                              '共 ${transactions.length} 笔交易',
+                              style: context.small,
+                            ),
                           const SizedBox(height: 16),
                         ],
                       ],
@@ -309,7 +317,9 @@ void openStatistics(
                       title: account.title,
                       subtitle: account.code,
                       value: displayMoney(balance.value, code: base),
-                      valueColor: balance.value < 0 ? caution : ink,
+                      valueColor: balance.value < 0
+                          ? context.caution
+                          : context.ink,
                       onTap: () async {
                         final accounts = AccountsViewModel(store, model.home);
                         try {
@@ -350,7 +360,7 @@ void openStatistics(
                     );
                   }
                   return Material(
-                    color: Colors.white,
+                    color: context.money.surface,
                     borderRadius: BorderRadius.vertical(
                       top: Radius.circular(row == 0 ? 18 : 0),
                       bottom: Radius.circular(row == count - 1 ? 18 : 0),
