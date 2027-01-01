@@ -18,11 +18,13 @@ class AccountEditor extends StatefulWidget {
     required this.accounts,
     required this.initialCode,
     this.onSave,
+    this.original,
   });
 
   final Iterable<Account> accounts;
   final String initialCode;
   final Future<void> Function(Account)? onSave;
+  final Account? original;
 
   @override
   State<AccountEditor> createState() => _AccountEditorState();
@@ -33,8 +35,9 @@ class _AccountEditorState extends State<AccountEditor> {
     accounts: widget.accounts,
     initialCode: widget.initialCode,
     onSave: widget.onSave,
+    original: widget.original,
   );
-  final group = TextEditingController();
+  late final group = TextEditingController(text: widget.original?.group ?? '');
 
   @override
   void dispose() {
@@ -86,21 +89,22 @@ class _AccountEditorState extends State<AccountEditor> {
                         clipBehavior: Clip.none,
                         children: [
                           Icon(entry.value, size: 28),
-                          const Positioned(
+                          Positioned(
                             right: -8,
                             bottom: -6,
                             child: Icon(
                               Icons.check_circle_rounded,
-                              color: green,
+                              color: context.green,
                               size: 15,
                             ),
                           ),
                         ],
                       ),
-                      color: presetColor(color),
+                      color: context.presetColor(color),
                       style: entry.key == model.iconId
                           ? IconButton.styleFrom(
-                              backgroundColor: presetColor(color)
+                              backgroundColor: context
+                                  .presetColor(color)
                                   .withValues(alpha: .12),
                             )
                           : null,
@@ -130,9 +134,9 @@ class _AccountEditorState extends State<AccountEditor> {
     final digits = precision(code);
     final opening = model.opening;
     final liability = model.type.isLiability;
-    final color = presetColor(model.color);
+    final color = context.presetColor(model.color);
     return Scaffold(
-      appBar: AppBar(title: const Text('添加账户')),
+      appBar: AppBar(title: Text(model.editing ? '编辑账户' : '添加账户')),
       body: ReadingArea(
         maxWidth: 600,
         child: SingleChildScrollView(
@@ -152,15 +156,15 @@ class _AccountEditorState extends State<AccountEditor> {
                         clipBehavior: Clip.none,
                         children: [
                           IconTile(accountIcons[model.iconId], color),
-                          const Positioned(
+                          Positioned(
                             bottom: -4,
                             right: -4,
                             child: CircleAvatar(
                               radius: 9,
-                              backgroundColor: green,
+                              backgroundColor: context.green,
                               child: Icon(
                                 Icons.edit_rounded,
-                                color: Colors.white,
+                                color: context.money.onPrimary,
                                 size: 12,
                               ),
                             ),
@@ -179,16 +183,18 @@ class _AccountEditorState extends State<AccountEditor> {
                     value: opening == null
                         ? '—'
                         : displayMoney(
-                            liability ? -opening : opening,
+                            widget.original?.opening ??
+                                (liability ? -opening : opening),
                             code: code,
                           ),
-                    valueColor: liability ? caution : ink,
+                    valueColor: liability ? context.caution : context.ink,
                   ),
                 ],
               ),
               const SizedBox(height: 16),
-              TextField(
+              TextFormField(
                 key: const Key('account_name'),
+                initialValue: model.name,
                 decoration: InputDecoration(
                   labelText: '账户名称',
                   errorText: model.duplicate ? '分组中已有同名同币种账户' : null,
@@ -197,32 +203,33 @@ class _AccountEditorState extends State<AccountEditor> {
                 onChanged: model.setName,
               ),
               const SizedBox(height: 18),
-              ChoiceField(
-                label: '账户类型',
-                value:
-                    '${model.type.label} · ${model.type.isLiability ? '负债' : '资产'}',
-                icon: accountIcons[model.type.iconId],
-                color: color,
-                onTap: () async {
-                  final next = await showChoices(
-                    context,
-                    title: '账户类型',
-                    selected: model.typeId,
-                    options: [
-                      for (final liability in [false, true])
-                        for (final entry in accountTypes.entries)
-                          if (entry.value.isLiability == liability)
-                            SheetOption(
-                              entry.key,
-                              entry.value.label,
-                              icon: accountIcons[entry.value.iconId],
-                              group: liability ? '负债' : '资产',
-                            ),
-                    ],
-                  );
-                  if (mounted && next != null) model.setType(next);
-                },
-              ),
+              if (!model.editing)
+                ChoiceField(
+                  label: '账户类型',
+                  value:
+                      '${model.type.label} · ${model.type.isLiability ? '负债' : '资产'}',
+                  icon: accountIcons[model.type.iconId],
+                  color: color,
+                  onTap: () async {
+                    final next = await showChoices(
+                      context,
+                      title: '账户类型',
+                      selected: model.typeId,
+                      options: [
+                        for (final liability in [false, true])
+                          for (final entry in accountTypes.entries)
+                            if (entry.value.isLiability == liability)
+                              SheetOption(
+                                entry.key,
+                                entry.value.label,
+                                icon: accountIcons[entry.value.iconId],
+                                group: liability ? '负债' : '资产',
+                              ),
+                      ],
+                    );
+                    if (mounted && next != null) model.setType(next);
+                  },
+                ),
               const SizedBox(height: 18),
               TextField(
                 controller: group,
@@ -250,30 +257,32 @@ class _AccountEditorState extends State<AccountEditor> {
                 ),
               ],
               const SizedBox(height: 18),
-              ChoiceField(
-                label: '账户币种',
-                value: '$code  ·  ${currencies[code]!.label}',
-                icon: Icons.currency_exchange_rounded,
-                onTap: chooseCurrency,
-              ),
+              if (!model.editing)
+                ChoiceField(
+                  label: '账户币种',
+                  value: '$code  ·  ${currencies[code]!.label}',
+                  icon: Icons.currency_exchange_rounded,
+                  onTap: chooseCurrency,
+                ),
               const SizedBox(height: 18),
-              TextField(
-                key: const Key('account_opening'),
-                keyboardType: TextInputType.numberWithOptions(
-                  decimal: digits > 0,
+              if (!model.editing)
+                TextField(
+                  key: const Key('account_opening'),
+                  keyboardType: TextInputType.numberWithOptions(
+                    decimal: digits > 0,
+                  ),
+                  decoration: InputDecoration(
+                    labelText: liability ? '期初欠款' : '期初余额',
+                    hintText: formatAmount(0, code),
+                    prefixText: '${currencies[code]!.symbol ?? code} ',
+                    errorText: model.opening == null
+                        ? '请输入非负金额，最多 $digits 位小数，整数最多 12 位'
+                        : null,
+                  ),
+                  onChanged: model.setAmount,
                 ),
-                decoration: InputDecoration(
-                  labelText: liability ? '期初欠款' : '期初余额',
-                  hintText: formatAmount(0, code),
-                  prefixText: '${currencies[code]!.symbol ?? code} ',
-                  errorText: model.opening == null
-                      ? '请输入非负金额，最多 $digits 位小数，整数最多 12 位'
-                      : null,
-                ),
-                onChanged: model.setAmount,
-              ),
               const SizedBox(height: 20),
-              const Text('图标颜色', style: captionStyle),
+              Text('图标颜色', style: context.captionStyle),
               const SizedBox(height: 4),
               Wrap(
                 children: [
@@ -286,12 +295,16 @@ class _AccountEditorState extends State<AccountEditor> {
                       onPressed: () => model.setColor(rgb),
                       icon: CircleAvatar(
                         radius: 13,
-                        backgroundColor: presetColor(rgb),
+                        backgroundColor: context.presetColor(rgb),
                         child: model.color == rgb
                             ? Icon(
                                 Icons.check_rounded,
-                                color: presetColor(rgb).computeLuminance() > .36
-                                    ? ink
+                                color:
+                                    context
+                                            .presetColor(rgb)
+                                            .computeLuminance() >
+                                        .36
+                                    ? Colors.black
                                     : Colors.white,
                                 size: 20,
                               )

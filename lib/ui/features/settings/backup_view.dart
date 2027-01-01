@@ -60,9 +60,8 @@ class _BackupViewState extends State<BackupView> {
 
   Future<void> restore() async {
     final replace = model.mode == RestoreMode.replace;
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showMoneyDialog<bool>(
       context: context,
-      animationStyle: MoneyMotion.dialog(context),
       builder: (ctx) => AlertDialog(
         title: Text(replace ? '确认完整替换？' : '确认合并恢复？'),
         content: Text(
@@ -91,9 +90,8 @@ class _BackupViewState extends State<BackupView> {
   }
 
   Future<void> remove(BackupSummary copy) async {
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showMoneyDialog<bool>(
       context: context,
-      animationStyle: MoneyMotion.dialog(context),
       builder: (ctx) => AlertDialog(
         title: const Text('删除本机副本？'),
         content: Text('将删除 ${_date(copy.created)} 的副本，当前账目不会改变。'),
@@ -114,9 +112,8 @@ class _BackupViewState extends State<BackupView> {
 
   Future<void> rename(String key, String name) async {
     final controller = TextEditingController(text: name);
-    final next = await showDialog<String>(
+    final next = await showMoneyDialog<String>(
       context: context,
-      animationStyle: MoneyMotion.dialog(context),
       builder: (ctx) => AlertDialog(
         title: const Text('修改导入名称'),
         content: TextField(
@@ -155,21 +152,21 @@ class _BackupViewState extends State<BackupView> {
               if (model.busy) ...[
                 const LinearProgressIndicator(),
                 const SizedBox(height: 12),
-                const Text('正在处理，请稍候…', style: captionStyle),
+                Text('正在处理，请稍候…', style: context.captionStyle),
                 const SizedBox(height: 12),
               ],
-              const Text(
+              Text(
                 '保存好每一笔账',
                 style: TextStyle(
                   fontSize: 26,
                   fontWeight: FontWeight.w700,
-                  color: pine,
+                  color: context.pine,
                 ),
               ),
               const SizedBox(height: 8),
-              const Text(
-                '备份包含全部账目、退款、模板、设置和照片。导出文件可用于换机恢复。',
-                style: captionStyle,
+              Text(
+                '备份包含账目、退款、模板、账本设置和交易照片，可用于换机恢复。记账草稿和草稿图片仅保存在本机。',
+                style: context.captionStyle,
               ),
               const SizedBox(height: 20),
               Paper(
@@ -193,7 +190,10 @@ class _BackupViewState extends State<BackupView> {
               ),
               if (model.error case final error?) ...[
                 const SizedBox(height: 16),
-                Text(error, style: small.copyWith(color: danger)),
+                Text(
+                  error,
+                  style: context.small.copyWith(color: context.danger),
+                ),
                 TextButton(
                   onPressed: model.busy
                       ? null
@@ -227,7 +227,7 @@ class _BackupViewState extends State<BackupView> {
               ],
               if (model.notice case final notice?) ...[
                 const SizedBox(height: 12),
-                Text(notice, style: captionStyle),
+                Text(notice, style: context.captionStyle),
               ],
               if (model.plan != null) ..._preview(),
               const SizedBox(height: 24),
@@ -282,13 +282,16 @@ class _BackupViewState extends State<BackupView> {
                   ],
                 ),
                 const SizedBox(height: 10),
-                const Text(
+                Text(
                   '本机副本无需密码，保存在应用内部。卸载应用会一并删除；换机前请导出备份文件。',
-                  style: small,
+                  style: context.small,
                 ),
                 if (status.error case final error?) ...[
                   const SizedBox(height: 10),
-                  Text(error, style: small.copyWith(color: danger)),
+                  Text(
+                    error,
+                    style: context.small.copyWith(color: context.danger),
+                  ),
                   Align(
                     alignment: Alignment.centerLeft,
                     child: TextButton(
@@ -304,9 +307,12 @@ class _BackupViewState extends State<BackupView> {
                 ),
                 const SizedBox(height: 10),
                 if (status.copies.isEmpty)
-                  const Padding(
+                  Padding(
                     padding: EdgeInsets.symmetric(vertical: 16),
-                    child: Text('暂无本机副本，符合条件时会自动生成。', style: captionStyle),
+                    child: Text(
+                      '暂无本机副本，符合条件时会自动生成。',
+                      style: context.captionStyle,
+                    ),
                   ),
                 for (final copy in status.copies) ...[
                   Paper(
@@ -374,7 +380,7 @@ class _BackupViewState extends State<BackupView> {
       const SizedBox(height: 10),
       Text(
         '${_date(plan.summary.created)}\n${plan.summary.transactions} 笔交易 · ${plan.summary.photos} 张照片${plan.summary.encrypted ? ' · 密码保护' : ''}',
-        style: captionStyle,
+        style: context.captionStyle,
       ),
       const SizedBox(height: 16),
       if (model.canMerge)
@@ -389,16 +395,16 @@ class _BackupViewState extends State<BackupView> {
               : (v) => model.selectMode(v.single),
         )
       else
-        const Text('这份备份来自独立建立的个人数据，仅支持完整替换。', style: small),
+        Text('这份备份来自独立建立的个人数据，仅支持完整替换。', style: context.small),
       const SizedBox(height: 12),
       if (model.mode == RestoreMode.merge) ...[
         Text(
           '新增 ${plan.changes.added} · 替换 ${plan.changes.replaced} · 删除 ${plan.changes.deleted} · 跳过 ${plan.changes.skipped}',
-          style: captionStyle,
+          style: context.captionStyle,
         ),
         if (plan.conflicts.isNotEmpty) ...[
           const SizedBox(height: 12),
-          const Text('有差异的记录默认保留本机。原小票及其关联退款一起选择。', style: small),
+          Text('有差异的记录默认保留本机。原小票及其关联退款一起选择。', style: context.small),
           Wrap(
             spacing: 8,
             children: [
@@ -438,14 +444,14 @@ class _BackupViewState extends State<BackupView> {
                             style: TextStyle(fontWeight: FontWeight.w700),
                           ),
                           const SizedBox(height: 6),
-                          Text(conflict.local, style: small),
+                          Text(conflict.local, style: context.small),
                           const SizedBox(height: 16),
                           const Text(
                             '备份',
                             style: TextStyle(fontWeight: FontWeight.w700),
                           ),
                           const SizedBox(height: 6),
-                          Text(conflict.backup, style: small),
+                          Text(conflict.backup, style: context.small),
                           const SizedBox(height: 12),
                         ],
                       ),
@@ -483,11 +489,11 @@ class _BackupViewState extends State<BackupView> {
             ),
           ),
       ] else
-        const Text('当前全部账目将恢复到备份时的状态，业务设置同时恢复。', style: small),
+        Text('当前全部账目将恢复到备份时的状态，业务设置同时恢复。', style: context.small),
       if (plan.error case final error?) ...[
         const SizedBox(height: 12),
-        Text(error, style: small.copyWith(color: danger)),
-        const Text('请调整合并选择后重试，当前账目尚未改变。', style: small),
+        Text(error, style: context.small.copyWith(color: context.danger)),
+        Text('请调整合并选择后重试，当前账目尚未改变。', style: context.small),
       ],
       if (plan.balances.isNotEmpty) ...[
         const SizedBox(height: 16),
@@ -529,9 +535,8 @@ Future<String?> _passwordDialog(
       confirmation = TextEditingController();
   var protect = !exporting;
   try {
-    return await showDialog<String>(
+    return await showMoneyDialog<String>(
       context: context,
-      animationStyle: MoneyMotion.dialog(context),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, update) => AlertDialog(
           title: Text(exporting ? '导出备份' : '输入备份密码'),
@@ -572,9 +577,9 @@ Future<String?> _passwordDialog(
                       onChanged: (_) => update(() {}),
                     ),
                   if (exporting)
-                    const Padding(
+                    Padding(
                       padding: EdgeInsets.only(top: 12),
-                      child: Text('请保存好密码，恢复时需要使用。', style: small),
+                      child: Text('请保存好密码，恢复时需要使用。', style: context.small),
                     ),
                 ],
               ],

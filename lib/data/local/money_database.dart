@@ -4,18 +4,28 @@ import 'package:sqflite/sqflite.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../domain/account.dart';
+import '../../domain/category_catalog.dart';
 import '../../domain/entry_template.dart';
 import '../../domain/journal.dart';
+import '../../domain/presets.dart';
 import '../../domain/rates.dart';
 import '../../domain/receipt.dart';
 import '../../domain/refund.dart';
+import '../../domain/recurring.dart';
+import '../../domain/transaction_draft.dart';
 import '../debug/sample_data.dart';
 import 'backup_snapshot.dart';
+import 'category_store.dart';
 import 'journal_reader.dart';
 import 'schema.dart';
+import 'recurring_codec.dart';
 import 'template_store.dart';
 
 part 'money_database_backup.dart';
+part 'money_database_accounts.dart';
+part 'money_database_books.dart';
+part 'money_database_drafts.dart';
+part 'money_database_recurring.dart';
 
 String _newId() => const Uuid().v4();
 
@@ -28,6 +38,10 @@ Map<String, Object?> _accountRow(String id, Account account) => {
   'currency': account.code,
   'icon': account.customIcon,
   'color': account.color,
+  'hidden': account.hidden ? 1 : 0,
+  'include_in_assets': account.includeInAssets ? 1 : 0,
+  'position': account.position,
+  'version': account.version + 1,
 };
 
 Map<String, Object?> _entryRow(Entry entry) => {
@@ -131,7 +145,7 @@ class MoneyDatabase {
     final database = await driver.openDatabase(
       actualPath,
       options: OpenDatabaseOptions(
-        version: 5,
+        version: moneyDatabaseVersion,
         onConfigure: (db) => db.execute('PRAGMA foreign_keys=ON'),
         onCreate: createSchema,
         onUpgrade: upgradeSchema,
@@ -143,6 +157,7 @@ class MoneyDatabase {
 
   Future<Journal> load() async {
     await _photos.create(recursive: true);
+    await _cleanDraftPhotos();
     final snapshot = await _db.transaction(_read);
     final used = {for (final entry in snapshot.entries) ...entry.photos};
     await for (final file in _photos.list()) {
@@ -170,25 +185,145 @@ class MoneyDatabase {
   }
 
   Future<Journal> addAccount(String id, Account account) => _write((db) async {
-    await db.insert('accounts', _accountRow(id, account));
+    final next =
+        (await db.rawQuery(
+              'SELECT COALESCE(MAX(position),-1)+1 AS value FROM accounts',
+            )).single['value']
+            as int;
+    await db.insert(
+      'accounts',
+      _accountRow(id, account.copyWith(position: next)),
+    );
     await _mark(db, 'account', id);
   });
-  Future<Journal> addBook(Ledger book) => _write((db) async {
-    await db.insert('ledgers', {'id': book.id, 'label': book.label});
-    await _mark(db, 'ledger', book.id);
+
+  Future<Journal> saveCategory(Category category, {bool group = false}) =>
+      _write((db) async {
+        if (group) {
+          final current = (await readCategoryCatalog(db)).group(category.id);
+          if (current == null) {
+            await addCategoryGroup(
+              db,
+              CategoryGroup(
+                id: category.id,
+                kind: category.kind,
+                label: category.label,
+                iconId: category.parentIconId ?? category.iconId,
+                color: category.color,
+                position: category.position,
+                hidden: category.hidden,
+              ),
+            );
+          } else {
+            await updateCategoryGroup(
+              db,
+              current.copyWith(
+                label: category.label,
+                iconId: category.parentIconId ?? category.iconId,
+                color: category.color,
+                position: category.position,
+                hidden: category.hidden,
+              ),
+            );
+          }
+          await _mark(db, 'category_group', category.id);
+        } else {
+          final exists =
+              (await readCategoryCatalog(db)).category(category.id) != null;
+          if (exists) {
+            await updateCategory(db, category);
+          } else {
+            await addCategory(db, category);
+          }
+          await _mark(db, 'category', category.id);
+        }
+      });
+
+  Future<Journal> deleteCategoryItem(Category category, {bool group = false}) =>
+      _write((db) async {
+        if (group) {
+          await deleteCategoryGroup(db, category.id);
+        } else {
+          await deleteCategory(db, category.id);
+        }
+        await _mark(
+          db,
+          group ? 'category_group' : 'category',
+          category.id,
+          deleted: true,
+        );
+      });
+
+  Future<Journal> setCategoryVisibility(
+    String id,
+    String ledger,
+    bool visible, {
+    bool group = false,
+  }) => _write((db) async {
+    if (group) {
+      await setGroupLedgerVisibility(db, id, ledger, visible);
+    } else {
+      await setCategoryLedgerVisibility(db, id, ledger, visible);
+    }
+    await _mark(db, group ? 'category_group' : 'category', id);
   });
 
-  Future<Journal> setDefaultAccount(Ledger book, String? account) =>
+  Future<Journal> reorderCategoryGroups(
+    CategoryType type,
+    List<String> orderedIds,
+  ) => _write((db) async {
+    for (final (position, id) in orderedIds.indexed) {
+      final count = await db.update(
+        'category_groups',
+        {'position': position},
+        where: 'id=?',
+        whereArgs: [id],
+      );
+      if (count != 1) throw const FormatException('一级分类已更改，请重新打开后再试');
+      await _mark(db, 'category_group', id);
+    }
+  });
+
+  Future<Journal> reorderCategories(String groupId, List<String> orderedIds) =>
+      _write((db) async {
+        for (final (position, id) in orderedIds.indexed) {
+          final count = await db.update(
+            'categories',
+            {'position': position},
+            where: 'id=? AND group_id=?',
+            whereArgs: [id, groupId],
+          );
+          if (count != 1) throw const FormatException('分类已更改，请重新打开后再试');
+          await _mark(db, 'category', id);
+        }
+      });
+
+  Future<Journal> setCategoryHidden(String id, bool hidden) =>
       _write((db) async {
         final count = await db.update(
-          'ledgers',
-          {'default_account': account},
+          'categories',
+          {'hidden': hidden ? 1 : 0},
           where: 'id=?',
-          whereArgs: [book.id],
+          whereArgs: [id],
         );
-        if (count != 1) throw _conflict;
-        await _mark(db, 'ledger', book.id);
+        if (count != 1) throw const FormatException('分类不存在或已删除');
+        await _mark(db, 'category', id);
       });
+
+  Future<Journal> setCategoryGroupHidden(String id, bool hidden) =>
+      _write((db) async {
+        final count = await db.update(
+          'category_groups',
+          {'hidden': hidden ? 1 : 0},
+          where: 'id=?',
+          whereArgs: [id],
+        );
+        if (count != 1) throw const FormatException('分类组不存在或已删除');
+        await _mark(db, 'category_group', id);
+      });
+
+  Future<CategoryReferenceCounts> categoryReferences(String id) =>
+      _db.transaction((db) => readCategoryReferences(db, id));
 
   Future<Journal> changeBase(String code) => _write((db) async {
     await db.update('profile', {'base': code});
@@ -204,6 +339,8 @@ class MoneyDatabase {
   }
 
   Future<void> _saveTemplate(Transaction db, EntryTemplate template) async {
+    final journal = await _read(db);
+    template.validate(journal.accounts, journal.books);
     await writeTemplate(db, template);
     await _mark(db, 'template', template.id);
   }
@@ -211,15 +348,69 @@ class MoneyDatabase {
   Future<Journal> saveTemplate(EntryTemplate template) =>
       _write((db) => _saveTemplate(db, template));
 
+  Future<Journal> setTemplateHidden(EntryTemplate template, bool hidden) =>
+      _write((db) async {
+        await updateTemplateRow(db, template, {'hidden': hidden ? 1 : 0});
+        await _mark(db, 'template', template.id);
+      });
+
+  Future<Journal> reorderTemplates(List<EntryTemplate> templates) => _write((
+    db,
+  ) async {
+    final rows = await db.query(
+      'entry_template',
+      columns: ['id', 'version', 'position'],
+          orderBy: 'position,rowid',
+    );
+    final current = {for (final row in rows) row['id']: row};
+    if (templates.length != rows.length ||
+        templates.map((t) => t.id).toSet().length != templates.length ||
+        templates.any((t) => current[t.id]?['version'] != t.version)) {
+      throw const FormatException('模板列表已变化，请重新打开后排序');
+    }
+    // Reuse gaps left by deletion. A partial backup merge can tie two slots.
+    var position = -1;
+    for (final (index, template) in templates.reversed.indexed) {
+      final slot = rows[index]['position'] as int;
+      position = slot > position ? slot : position + 1;
+      if (current[template.id]!['position'] == position) continue;
+      await updateTemplateRow(db, template, {'position': position});
+      await _mark(db, 'template', template.id);
+    }
+  });
+
   Future<Journal> deleteTemplate(EntryTemplate template) =>
       _delete('entry_template', 'template', template.id, template.version);
 
-  Future<Journal> save(Entry entry, {EntryTemplate? template}) async {
+  Future<Journal> save(
+    Entry entry, {
+    EntryTemplate? template,
+    String? recurringKey,
+    DraftRecord? draft,
+    int? refundSourceVersion,
+  }) async {
     final Journal snapshot;
     final copied = <File>[];
     final removed = <File>[];
     try {
       snapshot = await _write((db) async {
+        if (draft != null) await _consumeDraft(db, draft);
+        if (refundSourceVersion != null) {
+          final source = await db.query(
+            'transactions',
+            columns: ['version'],
+            where: 'id=?',
+            whereArgs: [entry.refundOf],
+          );
+          if (source.firstOrNull?['version'] != refundSourceVersion) {
+            throw const FormatException('原小票已更改，请重新打开退款页面');
+          }
+        }
+        await _checkEntryAccounts(db, entry);
+        await _checkEntryBooks(db, entry);
+        if (recurringKey != null) {
+          await _completeRecurring(db, recurringKey, entry.id);
+        }
         final linked = await db.query(
           'transactions',
           columns: ['id'],
@@ -308,6 +499,7 @@ class MoneyDatabase {
     for (final file in removed) {
       await _removeFile(file);
     }
+    if (draft != null) await _removeDraftFiles(draft.photos);
     return snapshot;
   }
 
@@ -315,8 +507,10 @@ class MoneyDatabase {
     String table,
     String entity,
     String id,
-    int version,
-  ) => _write((db) async {
+    int version, {
+    DraftRecord? draft,
+  }) => _write((db) async {
+    if (draft != null) await _consumeDraft(db, draft);
     if (table == 'transactions') {
       final current = await _read(db);
       final entry = current.entryById(id);
@@ -332,13 +526,15 @@ class MoneyDatabase {
     await _mark(db, entity, id, deleted: true);
   });
 
-  Future<Journal> delete(Entry entry) async {
+  Future<Journal> delete(Entry entry, {DraftRecord? draft}) async {
     final snapshot = await _delete(
       'transactions',
       'transaction',
       entry.id,
       entry.version,
+      draft: draft,
     );
+    if (draft != null) await _removeDraftFiles(draft.photos);
     for (final path in entry.photos) {
       await _removeFile(File(path));
     }

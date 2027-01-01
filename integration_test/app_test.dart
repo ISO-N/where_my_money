@@ -122,6 +122,11 @@ void main() {
     });
   }
 
+  Future<void> openTemplates(WidgetTester tester) async {
+    await tester.tapOn(find.byTooltip('更多'));
+    await tester.tapOn(find.text('交易模板'));
+  }
+
   Future<void> waitData(WidgetTester tester, bool Function() ready) async {
     for (var attempt = 0; attempt < 100 && !ready(); attempt++) {
       await tester.pump(const Duration(milliseconds: 80));
@@ -609,7 +614,7 @@ void main() {
       final wallet = await store.addAccount(const Account('零钱', 'ebk:1', 5000));
       await store.setDefaultAccount(Ledger.trip, wallet);
       await launch(t);
-      await t.tapOn(find.byTooltip('交易模板'));
+      await openTemplates(t);
       await t.tapOn(find.text('新建模板'));
       final name = find.byKey(const Key('template_name'));
       final saveTemplate = find.byKey(const Key('save_template'));
@@ -638,7 +643,7 @@ void main() {
       expect(store.data.entries.single.items.single.category.label, '饮料');
       expect(store.data.entries.single.items.single.ledger, Ledger.trip);
       expect(store.data.positions()[wallet]!.balance, 3110);
-      await t.tapOn(find.byTooltip('交易模板'));
+      await openTemplates(t);
       await t.tapOn(find.text('旅途咖啡'));
       await t.fill(name, '每周咖啡');
       await t.tapOn(saveTemplate);
@@ -736,9 +741,11 @@ void main() {
     t,
   ) async {
     await launch(t);
+    await t.tapOn(find.byTooltip('更多'));
     await t.tapOn(find.text('模拟数据'));
     await t.tapOn(find.text('取消'));
     expect(store.data.accounts, isEmpty);
+    await t.tapOn(find.byTooltip('更多'));
     await t.tapOn(find.text('模拟数据'));
     await t.tapOn(find.text('生成'));
     await t.waitForView(find.byType(EntryTile));
@@ -1032,7 +1039,7 @@ void main() {
       expect(find.text('转入 · CNY'), findsOneWidget);
       await t.tapOn(find.byTooltip('交换转出和转入账户'));
       await t.keyAmount('700');
-      await t.tapOn(find.text('下一步'));
+      await t.tapOn(find.byKey(const Key('save_entry')));
       expect(find.text('700'), findsOneWidget);
       expect(store.data.entries, isEmpty);
       final actual = find.descendant(

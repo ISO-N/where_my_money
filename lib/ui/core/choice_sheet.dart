@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'interaction.dart';
 import 'motion.dart';
 import 'receipt_view.dart';
 import 'theme.dart';
@@ -9,7 +10,7 @@ class SheetOption<T> {
     this.value,
     this.label, {
     this.icon,
-    this.color = green,
+    this.color,
     this.group,
     this.detail,
     this.trailingIcon,
@@ -18,7 +19,7 @@ class SheetOption<T> {
   final T value;
   final String label;
   final IconData? icon;
-  final Color color;
+  final Color? color;
   final String? group;
   final String? detail;
   final IconData? trailingIcon;
@@ -123,7 +124,7 @@ class _ChoiceListState<T> extends State<_ChoiceList<T>> {
                       decoration: InputDecoration(
                         hintText: widget.searchHint,
                         filled: true,
-                        fillColor: paperBackground,
+                        fillColor: context.paperBackground,
                         isDense: true,
                         prefixIcon: const Icon(Icons.search_rounded),
                         suffixIcon: search.text.isEmpty
@@ -178,49 +179,58 @@ class _ChoiceListState<T> extends State<_ChoiceList<T>> {
                                       header: true,
                                       child: Text(
                                         group,
-                                        style: const TextStyle(
-                                          color: muted,
+                                        style: TextStyle(
+                                          color: context.muted,
                                           fontSize: 14,
                                           fontWeight: FontWeight.w600,
                                         ),
                                       ),
                                     ),
                                   ),
-                                ListTile(
-                                  selected: active,
-                                  selectedColor: green,
-                                  selectedTileColor: mint,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(14),
-                                  ),
-                                  contentPadding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 2,
-                                  ),
-                                  leading: option.icon == null
-                                      ? null
-                                      : IconTile(option.icon, option.color),
-                                  title: Text(
-                                    option.label,
-                                    style: TextStyle(
-                                      fontWeight: active
-                                          ? FontWeight.w700
-                                          : FontWeight.w500,
+                                MoneyFocusRing(
+                                  borderRadius: BorderRadius.circular(14),
+                                  child: ListTile(
+                                    selected: active,
+                                    selectedColor: context.green,
+                                    selectedTileColor: context.mint,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(14),
                                     ),
+                                    contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 2,
+                                    ),
+                                    leading: option.icon == null
+                                        ? null
+                                        : IconTile(
+                                            option.icon!,
+                                            option.color ?? context.green,
+                                          ),
+                                    title: Text(
+                                      option.label,
+                                      style: TextStyle(
+                                        fontWeight: active
+                                            ? FontWeight.w700
+                                            : FontWeight.w500,
+                                      ),
+                                    ),
+                                    subtitle: option.detail == null
+                                        ? null
+                                        : Text(option.detail!),
+                                    trailing: active
+                                        ? Icon(
+                                            Icons.check_rounded,
+                                            color: context.green,
+                                          )
+                                        : option.trailingIcon == null
+                                        ? null
+                                        : Icon(
+                                            option.trailingIcon,
+                                            color: context.muted,
+                                          ),
+                                    onTap: () =>
+                                        Navigator.pop(context, option.value),
                                   ),
-                                  subtitle: option.detail == null
-                                      ? null
-                                      : Text(option.detail!),
-                                  trailing: active
-                                      ? const Icon(
-                                          Icons.check_rounded,
-                                          color: green,
-                                        )
-                                      : option.trailingIcon == null
-                                      ? null
-                                      : Icon(option.trailingIcon, color: muted),
-                                  onTap: () =>
-                                      Navigator.pop(context, option.value),
                                 ),
                               ],
                             );
@@ -243,57 +253,65 @@ class ChoiceField extends StatelessWidget {
     required this.value,
     required this.onTap,
     this.icon,
-    this.color = green,
+    this.color,
   });
   final String label, value;
   final IconData? icon;
-  final Color color;
+  final Color? color;
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Material(
-    color: Colors.white,
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(14),
-      side: const BorderSide(color: Color(0xffc0cfc7)),
-    ),
-    clipBehavior: Clip.antiAlias,
-    child: Semantics(
-      button: true,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-          child: Row(
-            spacing: 12,
-            children: [
-              if (icon != null) Icon(icon, color: color, size: 24),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      label,
-                      style: const TextStyle(color: muted, fontSize: 13),
-                    ),
-                    Text(
-                      value,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w500,
+  Widget build(BuildContext context) => MoneyFocusRing(
+    borderRadius: BorderRadius.circular(14),
+    child: Material(
+      color: context.money.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: context.money.controlOutline),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Semantics(
+        button: true,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+            child: Row(
+              spacing: 12,
+              children: [
+                if (icon != null)
+                  Icon(
+                    icon,
+                    color: context.readableAccent(color ?? context.green),
+                    size: 24,
+                  ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        label,
+                        style: TextStyle(color: context.muted, fontSize: 13),
                       ),
-                    ),
-                  ],
+                      Text(
+                        value,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              const Icon(
-                Icons.keyboard_arrow_down_rounded,
-                color: muted,
-                size: 22,
-              ),
-            ],
+                Icon(
+                  Icons.keyboard_arrow_down_rounded,
+                  color: context.muted,
+                  size: 22,
+                ),
+              ],
+            ),
           ),
         ),
       ),

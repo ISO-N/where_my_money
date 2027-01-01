@@ -14,16 +14,30 @@ class MyApp extends StatelessWidget {
   final MoneyRepository? store;
   final bool autoBackup;
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: kDebugMode ? 'WMM Debug' : 'Where My Money',
-    debugShowCheckedModeBanner: false,
-    theme: moneyTheme(reducedMotion: MediaQuery.disableAnimationsOf(context)),
-    localizationsDelegates: GlobalMaterialLocalizations.delegates,
-    supportedLocales: const [Locale('zh', 'CN')],
-    home: store == null
-        ? const _Startup()
-        : MoneyHome(store!, autoBackup: autoBackup),
-  );
+  Widget build(BuildContext context) {
+    final reducedMotion = MediaQuery.disableAnimationsOf(context);
+    return MaterialApp(
+      title: kDebugMode ? 'WMM Debug' : 'Where My Money',
+      debugShowCheckedModeBanner: false,
+      theme: moneyTheme(
+        brightness: Brightness.light,
+        reducedMotion: reducedMotion,
+      ),
+      darkTheme: moneyTheme(
+        brightness: Brightness.dark,
+        reducedMotion: reducedMotion,
+      ),
+      themeMode: ThemeMode.system,
+      themeAnimationDuration: reducedMotion
+          ? Duration.zero
+          : const Duration(milliseconds: 200),
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      supportedLocales: const [Locale('zh', 'CN')],
+      home: store == null
+          ? const _Startup()
+          : MoneyHome(store!, autoBackup: autoBackup),
+    );
+  }
 }
 
 class _Startup extends StatefulWidget {

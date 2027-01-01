@@ -1,13 +1,22 @@
 import 'presets.dart';
 
 class Ledger {
-  const Ledger(this.id, this.label);
+  const Ledger(
+    this.id,
+    this.label, {
+    this.hidden = false,
+    this.position = 0,
+    this.version = 1,
+  });
   static const daily = Ledger('daily', '日常生活');
-  static const trip = Ledger('trip', '旅行');
-  static const work = Ledger('work', '工作');
+  static const trip = Ledger('trip', '旅行', position: 1);
+  static const work = Ledger('work', '工作', position: 2);
   static const values = [daily, trip, work];
   final String id;
   final String label;
+  final bool hidden;
+  final int position;
+  final int version;
 
   @override
   bool operator ==(Object other) => other is Ledger && id == other.id;
@@ -25,17 +34,41 @@ extension EntryKinds on CategoryType {
   };
 }
 
+const _keep = Object();
+
 class Category {
   const Category(
     this.parent,
     this.label,
     this.iconId, {
+    this._id,
+    this.groupId,
+    this.position = 0,
+    this.hidden = false,
+    this.ledgerVisibility = const {},
     this.kind = LineKind.product,
     this.color = 0,
     this.parentIconId,
     this.presetKey,
   });
 
+  const Category.seeded(
+    this.parent,
+    this.label,
+    this.iconId, {
+    required String this._id,
+    this.groupId,
+    this.position = 0,
+    this.hidden = false,
+    this.ledgerVisibility = const {},
+    this.kind = LineKind.product,
+    this.color = 0,
+    this.parentIconId,
+    this.presetKey,
+  });
+
+  final String? _id;
+  final String? groupId;
   final String parent;
   final String label;
   final int iconId;
@@ -43,7 +76,79 @@ class Category {
   final LineKind kind;
   final int color;
   final String? presetKey;
-  String get id => presetKey ?? 'local/${kind.name}/$parent/$label';
+  final int position;
+  final bool hidden;
+  final Map<String, Set<String>> ledgerVisibility;
+
+  CategoryType get type => switch (kind) {
+    LineKind.product => CategoryType.expense,
+    LineKind.addition || LineKind.deduction => CategoryType.income,
+    LineKind.transfer => CategoryType.transfer,
+  };
+
+  /// A stable identifier. Legacy local examples keep their history key.
+  String get id => _id ?? presetKey ?? 'local/${kind.name}/$parent/$label';
+
+  @override
+  bool operator ==(Object other) => other is Category && other.id == id;
+
+  @override
+  int get hashCode => id.hashCode;
+
+  Category withLedgerVisibility(Map<String, Set<String>> visibility) =>
+      Category(
+        parent,
+        label,
+        iconId,
+        id: id,
+        groupId: groupId,
+        position: position,
+        hidden: hidden,
+        ledgerVisibility: visibility,
+        kind: kind,
+        color: color,
+        parentIconId: parentIconId,
+        presetKey: presetKey,
+      );
+
+  Category copyWith({
+    String? parent,
+    String? label,
+    int? iconId,
+    int? parentIconId,
+    LineKind? kind,
+    int? color,
+    int? position,
+    bool? hidden,
+    Object? groupId = _keep,
+    Map<String, Set<String>>? ledgerVisibility,
+  }) => Category(
+    parent ?? this.parent,
+    label ?? this.label,
+    iconId ?? this.iconId,
+    id: id,
+    groupId: identical(groupId, _keep) ? this.groupId : groupId as String?,
+    position: position ?? this.position,
+    hidden: hidden ?? this.hidden,
+    ledgerVisibility: ledgerVisibility ?? this.ledgerVisibility,
+    kind: kind ?? this.kind,
+    color: color ?? this.color,
+    parentIconId: parentIconId ?? this.parentIconId,
+    presetKey: presetKey,
+  );
+
+  Map<String, Object?> toRow() => {
+    'id': id,
+    'parent': parent,
+    'label': label,
+    'kind': kind.name,
+    'color': color,
+    'icon': iconId,
+    'group_id': groupId,
+    'position': position,
+    'hidden': hidden ? 1 : 0,
+    'preset_key': presetKey,
+  };
 
   // These examples are user-defined categories, alongside the system presets.
   static const dairy = Category('食品', '乳品', 30);
@@ -63,7 +168,7 @@ class Category {
     kind: LineKind.deduction,
   );
 
-  static final values = List<Category>.unmodifiable([
+  static const seededExamples = <Category>[
     dairy,
     bakery,
     travel,
@@ -73,17 +178,40 @@ class Category {
     salary,
     bonus,
     allowance,
-    const Category('其他收入', '其他', 3010, kind: LineKind.addition),
+    Category('其他收入', '其他', 3010, kind: LineKind.addition),
     tax,
     insurance,
-    const Category('代扣', '其他扣款', 1010, kind: LineKind.deduction),
+    Category('代扣', '其他扣款', 1010, kind: LineKind.deduction),
+  ];
+
+  static final values = List<Category>.unmodifiable([
+    for (final category in seededExamples)
+      Category.seeded(
+        category.parent,
+        category.label,
+        category.iconId,
+        id: category.id,
+        groupId: categoryGroupId(category),
+        kind: category.kind,
+        color: category.color,
+        parentIconId: category.parentIconId,
+        presetKey: category.presetKey,
+        ledgerVisibility: {
+          for (final ledger in Ledger.values)
+            if ((category == Category.travel && ledger != Ledger.trip) ||
+                (category == Category.supplies && ledger != Ledger.work))
+              ledger.id: {category.id},
+        },
+      ),
     for (final type in CategoryType.values)
       for (final group in presetCategories[type]!)
         for (final child in group.children)
-          Category(
+          Category.seeded(
             group.label,
             child.label,
             child.iconId,
+            id: '${type.name}/${group.key}/${child.key}',
+            groupId: 'preset/${type.name}/${group.key}',
             parentIconId: group.iconId,
             presetKey: '${type.name}/${group.key}/${child.key}',
             kind: switch (type) {
@@ -95,11 +223,40 @@ class Category {
           ),
   ]);
 
-  bool visibleIn(Ledger ledger) => switch (this) {
-    Category.travel => ledger == Ledger.trip,
-    Category.supplies => ledger == Ledger.work,
-    _ => true,
+  static String categoryGroupId(Category category) => switch (category) {
+    Category.dairy || Category.bakery => 'legacy/expense/食品',
+    Category.travel => 'legacy/expense/出行',
+    Category.stationery || Category.supplies => 'legacy/expense/办公',
+    Category.home => 'legacy/expense/生活',
+    Category.salary ||
+    Category.bonus ||
+    Category.allowance => 'legacy/income/薪酬',
+    Category.tax || Category.insurance => 'legacy/income/代扣',
+    _ => 'legacy/${category.type.name}/${category.parent}',
   };
+
+  static String categoryGroupIdForGroup(CategoryType type, String key) =>
+      'preset/${type.name}/$key';
+
+  static Category? preset(String id) =>
+      values.where((c) => c.id == id).firstOrNull;
+
+  /// Legacy local fixtures keep their historic book restriction. Persistent
+  /// categories carry their own ledger visibility from the catalog.
+  bool visibleIn(Ledger ledger) {
+    return !hidden &&
+        !(ledgerVisibility[ledger.id]?.contains(id) ?? false) &&
+        (!legacyRestricted ||
+            (id == Category.travel.id
+                ? ledger == Ledger.trip
+                : ledger == Ledger.work));
+  }
+
+  bool get legacyRestricted =>
+      _id == null &&
+      presetKey == null &&
+      ((kind == LineKind.product && parent == '出行' && label == '旅行用品') ||
+          (kind == LineKind.product && parent == '办公' && label == '耗材'));
 }
 
 // Parse decimal input directly so weight and money never pass through double.
@@ -161,6 +318,16 @@ class Item {
     this.returnedQuantity,
   });
 
+  Item.forNewEntry(Item source)
+    : this(
+        source.name,
+        source.price,
+        source.quantity,
+        source.ledger,
+        source.category,
+        fixedDiscount: source.fixedDiscount,
+      );
+
   final String? id;
   final String? originalItemId;
   // Thousandths of the original item's unit; zero denotes a price adjustment.
@@ -180,8 +347,7 @@ class Item {
   bool validFor(CategoryType type, {bool allowBlanks = false}) {
     final deduction =
         type == CategoryType.income && category.kind == LineKind.deduction;
-    if (category.kind != type.primaryKind && !deduction ||
-        !category.visibleIn(ledger)) {
+    if (category.kind != type.primaryKind && !deduction) {
       return false;
     }
     if (category.kind != LineKind.product &&

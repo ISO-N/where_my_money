@@ -372,8 +372,20 @@ void main() {
       );
     await expectLater(
       store.save(receipt(version: 2, lines: invalidLines, photos: [])),
+      throwsFormatException,
+    );
+    // Missing books are now caught before the transaction. Exercise rollback
+    // after the original lines and attachment links have been removed too.
+    final db = await databaseFactoryFfi.openDatabase('${dir.path}/test.db');
+    await db.execute('''
+      CREATE TRIGGER reject_line BEFORE INSERT ON line_item
+      BEGIN SELECT RAISE(ABORT, 'fixture'); END
+    ''');
+    await expectLater(
+      store.save(receipt(version: 2, photos: [])),
       throwsA(isA<DatabaseException>()),
     );
+    await db.execute('DROP TRIGGER reject_line');
     await reopen();
     final current = store.data.entries.single;
     expect(current.version, 2);

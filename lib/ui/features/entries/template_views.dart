@@ -10,37 +10,162 @@ import '../../core/preset_icons.g.dart';
 import '../../core/receipt_view.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
+import 'template_management_view_model.dart';
 
-class TemplatesPage extends StatelessWidget {
+class TemplatesPage extends StatefulWidget {
   const TemplatesPage(this.store, {super.key, required this.onEdit});
   final MoneyRepository store;
   final ValueChanged<EntryTemplate?> onEdit;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('交易模板'),
-      actions: [
-        TextButton.icon(
-          onPressed: () => onEdit(null),
-          icon: const Icon(Icons.add),
-          label: const Text('新建模板'),
+  State<TemplatesPage> createState() => _TemplatesPageState();
+}
+
+class _TemplatesPageState extends State<TemplatesPage> {
+  late final model = TemplateManagementViewModel(widget.store);
+
+  @override
+  void dispose() {
+    model.dispose();
+    super.dispose();
+  }
+
+  void move(int from, int to) => tryWrite(context, () => model.move(from, to));
+
+  Future<void> remove(EntryTemplate template) async {
+    if (model.busy ||
+        !await confirmDelete(context, '模板「${template.name}」') ||
+        !mounted) {
+      return;
+    }
+    await tryWrite(context, () => model.remove(template));
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: model,
+    builder: (context, _) {
+      final templates = model.templates;
+      return Scaffold(
+        appBar: AppBar(
+          title: const Text('交易模板'),
+          actions: [
+            TextButton.icon(
+              onPressed: model.busy ? null : () => widget.onEdit(null),
+              icon: const Icon(Icons.add),
+              label: const Text('新建模板'),
+            ),
+            const SizedBox(width: 8),
+          ],
         ),
-        const SizedBox(width: 8),
-      ],
-    ),
-    body: ReadingArea(
-      child: Padding(
-        padding: padding,
-        child: Material(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(18),
-          clipBehavior: Clip.antiAlias,
-          child: TemplateList(store, manage: true, onSelect: onEdit),
+        body: ReadingArea(
+          child: templates.isEmpty
+              ? const SingleChildScrollView(
+                  padding: padding,
+                  child: ReceiptPlaceholder(
+                    '还没有交易模板',
+                    description: '新建模板，或从一笔交易的详情中存为模板。',
+                  ),
+                )
+              : ReorderableListView.builder(
+                  key: const PageStorageKey('template_management'),
+                  padding: padding,
+                  buildDefaultDragHandles: false,
+                  onReorderItem: move,
+                  header: Text(
+                    '隐藏后可在这里恢复。已有草稿和周期规则仍可使用。',
+                    style: context.small,
+                  ),
+                  itemCount: templates.length,
+                  itemBuilder: (context, index) =>
+                      _row(templates[index], index),
+                ),
         ),
-      ),
-    ),
+      );
+    },
   );
+
+  Widget _row(EntryTemplate template, int index) {
+    final busy = model.busy;
+    final draggable = !busy && model.templates.length > 1;
+    return Padding(
+      key: ValueKey('template_${template.id}'),
+      padding: const EdgeInsets.only(top: 12),
+      child: Paper(
+        children: [
+          _TemplateRow(
+            template,
+            model.data,
+            true,
+            busy ? null : () => widget.onEdit(template),
+          ),
+          Divider(
+            height: 1,
+            indent: 16,
+            endIndent: 16,
+            color: context.hairline,
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            child: Row(
+              children: [
+                ReorderableDragStartListener(
+                  key: ValueKey('template_drag_${template.id}'),
+                  index: index,
+                  enabled: !busy,
+                  child: SizedBox.square(
+                    dimension: 48,
+                    child: Icon(
+                      Icons.drag_handle_rounded,
+                      color: draggable ? context.muted : context.hairline,
+                      semanticLabel: '拖动排序',
+                    ),
+                  ),
+                ),
+                const Spacer(),
+                ActionMenuButton(
+                  key: ValueKey('template_menu_${template.id}'),
+                  tooltip: '${template.name}的操作',
+                  actions: [
+                    MenuAction(
+                      label: '上移',
+                      icon: Icons.arrow_upward_rounded,
+                      onPressed: busy || index == 0
+                          ? null
+                          : () => move(index, index - 1),
+                    ),
+                    MenuAction(
+                      label: '下移',
+                      icon: Icons.arrow_downward_rounded,
+                      onPressed: busy || index == model.templates.length - 1
+                          ? null
+                          : () => move(index, index + 1),
+                    ),
+                    MenuAction(
+                      label: template.hidden ? '恢复' : '隐藏',
+                      icon: template.hidden
+                          ? Icons.visibility_outlined
+                          : Icons.visibility_off_outlined,
+                      onPressed: busy
+                          ? null
+                          : () =>
+                                tryWrite(context, () => model.toggle(template)),
+                    ),
+                    MenuAction(
+                      label: '删除模板',
+                      icon: Icons.delete_outline_rounded,
+                      destructive: true,
+                      onPressed: busy ? null : () => remove(template),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class TemplateList extends StatelessWidget {
@@ -48,13 +173,11 @@ class TemplateList extends StatelessWidget {
     this.store, {
     super.key,
     required this.onSelect,
-    this.manage = false,
     this.onSaveBoth,
     this.onCreate,
     this.onManage,
   });
   final MoneyRepository store;
-  final bool manage;
   final ValueChanged<EntryTemplate> onSelect;
   final VoidCallback? onSaveBoth;
   final VoidCallback? onCreate, onManage;
@@ -64,16 +187,14 @@ class TemplateList extends StatelessWidget {
     listenable: store,
     builder: (context, _) {
       final data = store.data;
-      final templates = data.templates;
+      final templates = data.visibleTemplates;
       return ListView.separated(
-        shrinkWrap: manage,
         padding: EdgeInsets.zero,
-        itemCount:
-            (templates.isEmpty ? 1 : templates.length) + (manage ? 0 : 1),
+        itemCount: templates.isEmpty ? 2 : templates.length + 1,
         separatorBuilder: (_, _) =>
             const Divider(height: 1, indent: 14, endIndent: 14),
         itemBuilder: (context, index) {
-          if (!manage && index == 0) {
+          if (index == 0) {
             return Wrap(
               alignment: WrapAlignment.spaceBetween,
               children: [
@@ -98,22 +219,19 @@ class TemplateList extends StatelessWidget {
             );
           }
           if (templates.isEmpty) {
-            return manage
-                ? const ReceiptPlaceholder(
-                    '还没有交易模板',
-                    description: '新建模板，或从一笔交易的详情中存为模板。',
-                  )
-                : const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 16, horizontal: 18),
-                    child: Text(
-                      '可在交易详情中将常用的一笔存为模板。',
-                      textAlign: TextAlign.center,
-                      style: small,
-                    ),
-                  );
+            return Padding(
+              padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 18),
+              child: Text(
+                data.templates.isEmpty
+                    ? '可在交易详情中将常用的一笔存为模板。'
+                    : '所有模板已隐藏，可在「管理模板」中恢复。',
+                textAlign: TextAlign.center,
+                style: context.small,
+              ),
+            );
           }
-          final template = templates[manage ? index : index - 1];
-          return _TemplateRow(template, data, manage, () => onSelect(template));
+          final template = templates[index - 1];
+          return _TemplateRow(template, data, false, () => onSelect(template));
         },
       );
     },
@@ -125,18 +243,21 @@ class _TemplateRow extends StatelessWidget {
   final EntryTemplate template;
   final Journal data;
   final bool manage;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final books = template.items.map((i) => i.ledger).toSet();
     final book = books.length > 1
-        ? '${books.length} 个账本'
-        : template.book?.label ?? '当前账本';
+        ? '${books.length} 个账本${books.any((b) => b.hidden) ? '（含隐藏）' : ''}'
+        : template.book == null
+        ? '当前账本'
+        : '${template.book!.label}${template.book!.hidden ? '（已隐藏）' : ''}';
     final category = template.category;
-    final accounts = template.payments
-        .map((p) => data.accounts[p.account]!.name)
-        .toList();
+    final accounts = template.payments.map((p) {
+      final a = data.accounts[p.account]!;
+      return '${a.name}${a.hidden ? '（已停用）' : ''}';
+    }).toList();
     final account = accounts.isEmpty
         ? '默认账户'
         : template.type == CategoryType.transfer
@@ -153,13 +274,17 @@ class _TemplateRow extends StatelessWidget {
       onTap: onTap,
       leading: IconTile(
         categoryIcons[category.iconId],
-        presetColor(category.color),
+        context.presetColor(category.color),
       ),
       title: template.name,
       subtitle: '${template.type.label} · $book · $account',
       value: amount,
-      valueColor: total == null ? green : ink,
-      detail: manage ? '编辑' : null,
+      valueColor: total == null ? context.green : context.ink,
+      detail: template.hidden
+          ? '已隐藏'
+          : manage
+          ? '编辑'
+          : null,
     );
   }
 }

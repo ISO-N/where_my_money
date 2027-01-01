@@ -7,6 +7,8 @@ import '../../../domain/journal.dart';
 import '../../../domain/presets.dart';
 import '../../../domain/receipt.dart';
 import '../../../domain/refund.dart';
+import '../../../domain/recurring.dart';
+import '../../core/interaction.dart';
 import '../../core/motion.dart';
 import '../../core/choice_sheet.dart';
 import '../../core/currency_picker.dart';
@@ -14,6 +16,7 @@ import '../../core/draft_lifecycle.dart';
 import '../../core/receipt_view.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
+import '../categories/category_management_view.dart';
 import '../rates/rates_view.dart';
 import 'discount_editor.dart';
 import 'entry_view_model.dart';
@@ -74,11 +77,15 @@ class EntryEditor extends StatefulWidget {
     this.store, {
     super.key,
     this.entry,
+    this.duplicateSource,
     this.initialBook,
     this.initialAccount,
     this.onSaved,
     this.template,
+    this.recurringTask,
+    this.resumed,
   }) : editingTemplate = false,
+       returnTemplate = false,
        initialType = CategoryType.expense;
 
   const EntryEditor.editTemplate(
@@ -88,15 +95,23 @@ class EntryEditor extends StatefulWidget {
     Entry? source,
     this.initialBook,
     this.initialType = CategoryType.expense,
+    this.returnTemplate = false,
   }) : editingTemplate = true,
+       duplicateSource = null,
+       resumed = null,
+       recurringTask = null,
        entry = source,
        initialAccount = null,
        onSaved = null;
 
   final MoneyRepository store;
+  final EntryViewModel? resumed;
   final Entry? entry;
+  final Entry? duplicateSource;
   final EntryTemplate? template;
   final bool editingTemplate;
+  final bool returnTemplate;
+  final RecurringTask? recurringTask;
   final CategoryType initialType;
   final Ledger? initialBook;
   final String? initialAccount;
@@ -105,28 +120,63 @@ class EntryEditor extends StatefulWidget {
   State<EntryEditor> createState() => _EntryEditorState();
 }
 
-class _EntryEditorState extends State<EntryEditor> {
-  late final model = EntryViewModel(
-    widget.store,
-    original: widget.editingTemplate ? null : widget.entry,
-    templateSource: widget.editingTemplate ? widget.entry : null,
-    template: widget.template,
-    editingTemplate: widget.editingTemplate,
-    initialType: widget.initialType,
-    initialBook: widget.initialBook,
-    initialAccount: widget.initialAccount,
-  );
+class _EntryEditorState extends State<EntryEditor>
+    with SingleTickerProviderStateMixin {
+  late final model =
+      widget.resumed ??
+      EntryViewModel(
+        widget.store,
+        original: widget.editingTemplate ? null : widget.entry,
+        duplicateSource: widget.duplicateSource,
+        templateSource: widget.editingTemplate ? widget.entry : null,
+        template: widget.template,
+        editingTemplate: widget.editingTemplate,
+        initialType: widget.initialType,
+        initialBook: widget.initialBook,
+        initialAccount: widget.initialAccount,
+        recurringTask: widget.recurringTask,
+      );
   late final amount = TextEditingController(text: model.amount);
   late final bool startsQuick =
       !widget.editingTemplate &&
-      model.canUseKeypad &&
-      (widget.template == null || model.foreignTransferCode == null);
-  bool expanded = false;
+      !model.isDuplicate &&
+      (model.expression != null ||
+          model.canUseKeypad &&
+              (model.template == null || model.foreignTransferCode == null));
+  bool get expanded => model.expanded;
   bool _allowPop = false;
   bool _tryingTemplate = false;
+  late final _modeReveal = AnimationController(
+    vsync: this,
+    duration: MoneyMotion.change,
+    value: 1,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.resumed == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (model.pendingItem case final input?) {
+        editLine(input.index);
+      } else if (model.pendingDiscounts != null) {
+        adjust(model.totals!.discount);
+      }
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_modeReveal.isAnimating && MediaQuery.disableAnimationsOf(context)) {
+      _modeReveal.value = 1;
+    }
+  }
 
   @override
   void dispose() {
+    _modeReveal.dispose();
     amount.dispose();
     model.dispose();
     super.dispose();
@@ -135,17 +185,28 @@ class _EntryEditorState extends State<EntryEditor> {
   void expand() {
     model.finishCalculation();
     if (model.expression != null) return;
+    FocusScope.of(context).unfocus();
     amount.text = model.amount;
-    setState(() => expanded = true);
+    model.setExpanded(true);
+    _revealModeChange();
   }
 
   void collapse() {
     if (!model.canUseKeypad) return;
     FocusScope.of(context).unfocus();
-    setState(() => expanded = false);
+    model.setExpanded(false);
+    _revealModeChange();
   }
 
-  void closeRoute([bool? result]) {
+  void _revealModeChange() {
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _modeReveal.value = 1;
+      return;
+    }
+    _modeReveal.forward(from: 0);
+  }
+
+  void closeRoute([Object? result]) {
     if (_allowPop) return;
     FocusScope.of(context).unfocus();
     setState(() => _allowPop = true);
@@ -170,7 +231,14 @@ class _EntryEditorState extends State<EntryEditor> {
           ),
         ),
       );
-      if (mounted && saved == true) closeRoute(true);
+      if (mounted && saved == true) {
+        await model.flushDraft();
+        if (mounted &&
+            model.draftError == null &&
+            (!model.dirty || model.draftUpToDate)) {
+          closeRoute(true);
+        }
+      }
     } finally {
       _tryingTemplate = false;
     }
@@ -189,6 +257,15 @@ class _EntryEditorState extends State<EntryEditor> {
 
   Future<void> saveTemplate() async {
     if (model.busy || model.templateName.trim().isEmpty) return;
+    if (widget.returnTemplate) {
+      EntryTemplate? draft;
+      final ok = await tryWrite(
+        context,
+        () async => draft = model.prepareTemplate(),
+      );
+      if (mounted && ok) closeRoute(draft);
+      return;
+    }
     final ok = await tryWrite(
       context,
       () => model.saveTemplate(model.templateName),
@@ -200,9 +277,9 @@ class _EntryEditorState extends State<EntryEditor> {
     label: '账本',
     value: model.useCurrentBook ? '跟随当前账本' : model.book.label,
     icon: Icons.menu_book_rounded,
-    color: model.useCurrentBook ? green : model.book.color,
+    color: model.useCurrentBook ? context.green : model.book.color,
     onTap: () async {
-      final books = model.data.books;
+      final books = model.data.visibleBooks;
       final id = await showChoices(
         context,
         title: '选择账本',
@@ -237,12 +314,24 @@ class _EntryEditorState extends State<EntryEditor> {
         top: false,
         child: ItemEditor(
           income: model.income,
+          input: model.pendingItem,
+          index: index,
+          onInput: model.editItemInput,
           categories: model.itemCategories,
+          categoryForLedger: (ledger) =>
+              model.newEntryCategories(ledger, model.type),
           allowBlanks: widget.editingTemplate,
           original: index == null ? null : items[index],
           code: model.code,
-          books: model.data.books,
-          initialBook: model.book,
+          books: model.data.visibleBooks,
+          initialBook: model.data.visibleBooks.contains(model.book)
+              ? model.book
+              : model.data.visibleBooks.first,
+          bookError: (ledger) => model.data.entryBookError(
+            ledger,
+            original: model.original,
+            itemId: index == null ? null : items[index].id,
+          ),
           initialCategory: items.isEmpty ? model.category : null,
           remainder: index == null && total != null
               ? total - sumOf(items)
@@ -251,7 +340,9 @@ class _EntryEditorState extends State<EntryEditor> {
         ),
       ),
     );
-    if (mounted && item != null) model.setItem(item, index: index);
+    if (!mounted) return;
+    model.editItemInput(null);
+    if (item != null) model.setItem(item, index: index);
   }
 
   Future<void> adjust(int discount) async {
@@ -261,12 +352,16 @@ class _EntryEditorState extends State<EntryEditor> {
         top: false,
         child: DiscountEditor(
           items: model.items,
+          inputs: model.pendingDiscounts,
+          onInput: model.editDiscounts,
           discount: discount,
           code: model.code,
         ),
       ),
     );
-    if (mounted && changed != null) model.confirmDiscount(changed);
+    if (!mounted) return;
+    model.editDiscounts(null);
+    if (changed != null) model.confirmDiscount(changed);
   }
 
   Future<void> save([SaveTemplateOptions? options]) async {
@@ -282,7 +377,9 @@ class _EntryEditorState extends State<EntryEditor> {
     widget.onSaved?.call(model.local);
     if (options != null) {
       message(context, '交易和模板已保存');
-    } else if (widget.template != null) {
+    } else if (model.isDuplicate) {
+      message(context, '已新增一笔${model.type.label}');
+    } else if (model.template != null) {
       final books = model.items.isEmpty
           ? {model.book}
           : model.items.map((item) => item.ledger).toSet();
@@ -291,6 +388,7 @@ class _EntryEditorState extends State<EntryEditor> {
           : '${books.length} 个账本';
       message(context, '${model.type.label}已记入$target');
     }
+    MoneyHaptics.success();
     closeRoute(true);
   }
 
@@ -322,7 +420,7 @@ class _EntryEditorState extends State<EntryEditor> {
           child: Row(
             children: [
               Expanded(child: Text(income ? '收入明细' : '商品明细', style: strong)),
-              Text('${totals.lines.length} 项', style: small),
+              Text('${totals.lines.length} 项', style: context.small),
             ],
           ),
         ),
@@ -334,7 +432,7 @@ class _EntryEditorState extends State<EntryEditor> {
             padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
             child: Text(
               widget.editingTemplate ? '留空的明细将在使用时填写' : '点开待填明细，补齐后即可核对合计',
-              style: small,
+              style: context.small,
               textAlign: TextAlign.center,
             ),
           )
@@ -412,27 +510,31 @@ class _EntryEditorState extends State<EntryEditor> {
   }
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: model,
-    builder: (context, _) => SurfaceEntrance(
-      key: ValueKey(expanded),
-      child: DraftPopScope(
-        draft: model,
-        allowPop: _allowPop,
-        discardTitle: widget.editingTemplate ? '放弃本次模板编辑？' : '放弃这笔记账？',
-        discardMessage: widget.editingTemplate
-            ? '模板的修改尚未保存。'
-            : model.canUseKeypad && expanded
-            ? null
-            : '这笔交易有尚未保存的修改。',
-        onCollapse: startsQuick && expanded && model.canUseKeypad
-            ? () => setState(() => expanded = false)
-            : null,
-        onLeave: () => closeRoute(),
-        child: _buildForm(context),
-      ),
-    ),
-  );
+  Widget build(BuildContext context) =>
+      MoneySelector<({bool expanded, bool canUseKeypad})>(
+        listenable: model,
+        select: () =>
+            (expanded: model.expanded, canUseKeypad: model.canUseKeypad),
+        builder: (context, _) => FadeTransition(
+          opacity: _modeReveal.drive(CurveTween(curve: MoneyMotion.curve)),
+          child: DraftPopScope(
+            draft: model,
+            persistence: widget.editingTemplate ? null : model,
+            allowPop: _allowPop,
+            discardTitle: widget.editingTemplate ? '放弃本次模板编辑？' : '放弃这笔记账？',
+            discardMessage: widget.editingTemplate
+                ? '模板的修改尚未保存。'
+                : model.canUseKeypad && expanded
+                ? null
+                : '这笔交易有尚未保存的修改。',
+            onCollapse: startsQuick && expanded && model.canUseKeypad
+                ? collapse
+                : null,
+            onLeave: () => closeRoute(),
+            child: _buildForm(context),
+          ),
+        ),
+      );
 
   Widget _buildForm(BuildContext context) {
     if (startsQuick && !expanded) {
@@ -458,6 +560,13 @@ class _EntryEditorState extends State<EntryEditor> {
         onChangeTime: changeTime,
       );
     }
+    return ListenableBuilder(
+      listenable: model,
+      builder: (context, _) => _fullForm(context),
+    );
+  }
+
+  Widget _fullForm(BuildContext context) {
     final data = model.data;
     final type = model.type;
     final transfer = model.transfer;
@@ -466,6 +575,9 @@ class _EntryEditorState extends State<EntryEditor> {
     final category = model.category;
     final busy = model.busy;
     final editingTemplate = widget.editingTemplate;
+    final canWrite = editingTemplate
+        ? !busy && model.templateName.trim().isNotEmpty
+        : model.canSave;
     final totals = model.totals;
     final selectedRate = model.rate;
     final amountLabel = transfer
@@ -480,8 +592,10 @@ class _EntryEditorState extends State<EntryEditor> {
               ? widget.template == null
                     ? '新建模板'
                     : '编辑模板'
+              : model.isDuplicate
+              ? '再记一笔'
               : model.original == null
-              ? widget.template?.name ?? '完整编辑'
+              ? model.template?.name ?? '完整编辑'
               : '编辑${type.label}',
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
@@ -492,27 +606,28 @@ class _EntryEditorState extends State<EntryEditor> {
             IconButton(
               onPressed: busy ? null : remove,
               tooltip: editingTemplate ? '删除模板' : '删除交易',
-              icon: const Icon(Icons.delete_outline_rounded, color: danger),
+              icon: Icon(Icons.delete_outline_rounded, color: context.danger),
             ),
-          TextButton(
-            key: Key(editingTemplate ? 'save_template' : 'save_entry'),
-            style: TextButton.styleFrom(
-              backgroundColor: mint,
-              disabledBackgroundColor: hairline,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              minimumSize: const Size(64, 40),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
+          MoneyPressable(
+            enabled: canWrite,
+            child: TextButton(
+              key: Key(editingTemplate ? 'save_template' : 'save_entry'),
+              style: TextButton.styleFrom(
+                backgroundColor: context.mint,
+                disabledBackgroundColor: context.hairline,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                minimumSize: const Size(64, 40),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
               ),
+              onPressed: canWrite
+                  ? editingTemplate
+                        ? saveTemplate
+                        : save
+                  : null,
+              child: Text(busy ? '保存中…' : '保存', style: strong),
             ),
-            onPressed: editingTemplate
-                ? busy || model.templateName.trim().isEmpty
-                      ? null
-                      : saveTemplate
-                : model.canSave
-                ? save
-                : null,
-            child: Text(busy ? '保存中…' : '保存', style: strong),
           ),
           const SizedBox(width: 6),
         ],
@@ -526,12 +641,12 @@ class _EntryEditorState extends State<EntryEditor> {
             children: [
               if (model.original != null &&
                   data.hasRefunds(model.original!.id)) ...[
-                const Paper(
+                Paper(
                   inset: EdgeInsets.all(16),
                   children: [
                     Text(
                       '这张小票已有退款，可修改标题、备注和照片。修改金额、数量、账户或归属前，请先处理关联退款。',
-                      style: small,
+                      style: context.small,
                     ),
                   ],
                 ),
@@ -548,10 +663,10 @@ class _EntryEditorState extends State<EntryEditor> {
                       key: const Key('template_name'),
                       initialValue: model.templateName,
                       selectAllOnFocus: true,
-                      decoration: const InputDecoration(
+                      decoration: InputDecoration(
                         prefixIcon: Icon(
                           Icons.bookmark_outline_rounded,
-                          color: green,
+                          color: context.green,
                         ),
                         labelText: '模板名称',
                         border: InputBorder.none,
@@ -571,7 +686,9 @@ class _EntryEditorState extends State<EntryEditor> {
                 children: [
                   Row(
                     children: [
-                      Expanded(child: Text(amountLabel, style: captionStyle)),
+                      Expanded(
+                        child: Text(amountLabel, style: context.captionStyle),
+                      ),
                       if (transfer || totals != null)
                         Text(code, style: strong)
                       else
@@ -592,22 +709,25 @@ class _EntryEditorState extends State<EntryEditor> {
                     controller: amount,
                     selectAllOnFocus: true,
                     keyboardType: numberKeyboard,
-                    style: amountStyle.copyWith(color: pine, fontSize: 34),
+                    style: amountStyle.copyWith(
+                      color: context.pine,
+                      fontSize: 34,
+                    ),
                     decoration: InputDecoration(
                       hintText: editingTemplate
                           ? '使用时填'
                           : formatAmount(0, code),
                       hintStyle: editingTemplate
-                          ? const TextStyle(
+                          ? TextStyle(
                               fontSize: 20,
-                              color: muted,
+                              color: context.muted,
                               fontWeight: FontWeight.w500,
                             )
                           : null,
                       border: InputBorder.none,
                       contentPadding: const EdgeInsets.only(bottom: 10, top: 4),
                       prefixStyle: amountStyle.copyWith(
-                        color: green,
+                        color: context.green,
                         fontSize: 24,
                       ),
                       prefixText: '${currencies[code]!.symbol ?? code} ',
@@ -623,8 +743,8 @@ class _EntryEditorState extends State<EntryEditor> {
                       (!transfer ||
                           (model.payments.length == 2 &&
                               data
-                                      .accounts[model.payments.last.account]!
-                                      .code !=
+                                      .accounts[model.payments.last.account]
+                                      ?.code !=
                                   data.base)))
                     ListTile(
                       contentPadding: EdgeInsets.zero,
@@ -637,7 +757,7 @@ class _EntryEditorState extends State<EntryEditor> {
                         selectedRate == null
                             ? '可在统计页补填'
                             : '${selectedRate.day} · ${selectedRate.source}',
-                        style: small,
+                        style: context.small,
                       ),
                       trailing: const Icon(Icons.edit_outlined, size: 20),
                       onTap: () async {
@@ -659,25 +779,81 @@ class _EntryEditorState extends State<EntryEditor> {
                       contentPadding: EdgeInsets.zero,
                       minTileHeight: 48,
                       minVerticalPadding: 6,
-                      leading: const Icon(
+                      leading: Icon(
                         Icons.calendar_today_outlined,
                         size: 20,
-                        color: green,
+                        color: context.green,
                       ),
                       title: Text(
                         dateTimeLabel(local),
-                        style: captionStyle.copyWith(color: ink),
+                        style: context.captionStyle.copyWith(
+                          color: context.ink,
+                        ),
                       ),
-                      trailing: const Icon(
-                        Icons.edit_calendar_outlined,
-                        size: 19,
-                      ),
+                      trailing: model.isDuplicate
+                          ? TextButton(
+                              onPressed: model.toggleSourceTime,
+                              child: Text(
+                                model.usingSourceTime ? '用当前时间' : '用原时间',
+                              ),
+                            )
+                          : const Icon(Icons.edit_calendar_outlined, size: 19),
                       onTap: changeTime,
                     ),
                   ],
                 ],
               ),
               const SizedBox(height: 12),
+              if (!editingTemplate &&
+                  !model.hasSelectableCategory &&
+                  totals == null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Paper(
+                    inset: const EdgeInsets.all(16),
+                    children: [
+                      Text(
+                        '当前账本暂无可选分类，请先到分类管理中新增、恢复或调整显示范围。',
+                        style: context.small,
+                      ),
+                      TextButton(
+                        onPressed: () => Navigator.push(
+                          context,
+                          MaterialPageRoute<void>(
+                            builder: (_) =>
+                                CategoryManagementPage(widget.store),
+                          ),
+                        ),
+                        child: const Text('管理分类'),
+                      ),
+                    ],
+                  ),
+                ),
+              if (model.bookError case final error?)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Text(error, style: TextStyle(color: context.caution)),
+                ),
+              if (model.categoryNotice case final notice?)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Paper(
+                    inset: const EdgeInsets.all(16),
+                    children: [
+                      Text(notice, style: context.small),
+                      if (model.items.isNotEmpty && !model.transfer)
+                        for (final (index, item) in model.items.indexed)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: CategoryPicker(
+                              model.newEntryCategories(item.ledger, model.type),
+                              item.category,
+                              (next) => model.setItemCategory(index, next),
+                            ),
+                          ),
+                    ],
+                  ),
+                ),
               if (totals == null)
                 Paper(
                   inset: EdgeInsets.fromLTRB(14, 14, 14, transfer ? 14 : 2),
@@ -685,7 +861,7 @@ class _EntryEditorState extends State<EntryEditor> {
                     if (editingTemplate)
                       templateBook()
                     else
-                      BookPicker(data.books, model.book, model.setBook),
+                      BookPicker(data.visibleBooks, model.book, model.setBook),
                     const SizedBox(height: 12),
                     CategoryPicker(model.options, category, model.setCategory),
                     if (!transfer)
@@ -699,6 +875,11 @@ class _EntryEditorState extends State<EntryEditor> {
               else
                 itemDetails(totals),
               const SizedBox(height: 12),
+              if (model.accountNotice case final notice?)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Text(notice, style: TextStyle(color: context.caution)),
+                ),
               PaymentEditor(
                 key: ValueKey((type, code)),
                 store: widget.store,

@@ -216,15 +216,24 @@ void main() {
       final period = stats.periods.single;
       final full = stats.visibleChart(period);
       expect(full.total, 5000);
-      expect(full.groups.keys, unorderedEquals(['食品', '出行']));
-      expect(full.groups['食品']!.amount, 3000);
-      expect(full.groups['出行']!.amount, 2000);
-      expect(full.groups['食品']!.receipts.keys.map((entry) => entry.id), [
-        'mixed-cny',
-      ]);
-      expect(full.groups['出行']!.receipts.keys.map((entry) => entry.id), [
-        'mixed-cny',
-      ]);
+      expect(
+        full.groups.keys,
+        unorderedEquals(['legacy/expense/食品', 'legacy/expense/出行']),
+      );
+      expect(full.groups['legacy/expense/食品']!.amount, 3000);
+      expect(full.groups['legacy/expense/出行']!.amount, 2000);
+      expect(
+        full.groups['legacy/expense/食品']!.receipts.keys.map(
+          (entry) => entry.id,
+        ),
+        ['mixed-cny'],
+      );
+      expect(
+        full.groups['legacy/expense/出行']!.receipts.keys.map(
+          (entry) => entry.id,
+        ),
+        ['mixed-cny'],
+      );
       expect(
         stats.visibleEntries(period).map((entry) => entry.id),
         unorderedEquals(['mixed-cny', 'missing-usd']),
@@ -234,20 +243,23 @@ void main() {
         'missing-usd',
       ]);
 
-      stats.toggleSeries('出行');
+      stats.toggleSeries('legacy/expense/出行');
       final hidden = stats.visibleChart(period);
       expect(hidden.total, 3000);
-      expect(hidden.groups.keys, ['食品']);
-      expect(hidden.groups['食品']!.receipts.keys.map((entry) => entry.id), [
-        'mixed-cny',
-      ]);
+      expect(hidden.groups.keys, ['legacy/expense/食品']);
+      expect(
+        hidden.groups['legacy/expense/食品']!.receipts.keys.map(
+          (entry) => entry.id,
+        ),
+        ['mixed-cny'],
+      );
       expect(stats.visibleEntries(period).map((entry) => entry.id), [
         'mixed-cny',
       ]);
       expect(stats.visibleMissingCurrencies, isEmpty);
       expect(stats.visibleMissingEntries(period), isEmpty);
 
-      stats.toggleSeries('出行');
+      stats.toggleSeries('legacy/expense/出行');
       expect(stats.visibleChart(period).total, 5000);
       expect(stats.visibleMissingCurrencies, {'USD'});
       expect(stats.visibleEntries(period), hasLength(2));

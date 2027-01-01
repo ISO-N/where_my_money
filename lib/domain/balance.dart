@@ -111,6 +111,7 @@ class AccountSummary {
     for (final MapEntry(key: id, value: account) in data.accounts.entries) {
       if (currency != null && account.code != currency) continue;
       (groups[account.group] ??= []).add(id);
+      if (!account.includeInAssets) continue;
       final valued = valueBalance(
         accountCode: account.code,
         balance: positions[id]!.value,

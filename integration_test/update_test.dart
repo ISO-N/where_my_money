@@ -112,7 +112,7 @@ void main() {
         );
         await tester.pumpWidget(
           MaterialApp(
-            theme: moneyTheme(),
+            theme: moneyTheme(brightness: Brightness.light),
             home: SettingsView(repository: updates),
           ),
         );

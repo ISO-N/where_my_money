@@ -77,7 +77,7 @@ void main() {
     expect(home.days.first.entries, isEmpty);
     expect(home.days.last.report.expenses, 10800);
     home.setTab(HomeTab.statistics);
-    final food = stats.periods.single.chart.groups['食品']!;
+    final food = stats.periods.single.chart.groups['legacy/expense/食品']!;
     expect(food.amount, 3600);
     expect(food.receipts.values.single, 3600);
     stats.selectRange(
@@ -106,11 +106,14 @@ void main() {
     expect(stats.periods.map((p) => p.label), ['2023年第4季度', '2024年第1季度']);
     final quarter = stats.periods.last;
     expect(quarter.chart.total, 10800);
-    expect(stats.legend.map((row) => row.id), ['出行', '食品']);
-    stats.toggleSeries('出行');
+    expect(stats.legend.map((row) => row.id), [
+      'legacy/expense/出行',
+      'legacy/expense/食品',
+    ]);
+    stats.toggleSeries('legacy/expense/出行');
     expect(stats.visibleChart(quarter).total, 3600);
-    expect(stats.visibleChart(quarter).groups.keys, ['食品']);
-    stats.toggleSeries('出行');
+    expect(stats.visibleChart(quarter).groups.keys, ['legacy/expense/食品']);
+    stats.toggleSeries('legacy/expense/出行');
     expect(stats.visibleChart(quarter).total, 10800);
     stats.selectInterval(Interval.month);
     stats.selectRange(StatRange.twelveMonths);
@@ -325,7 +328,7 @@ void main() {
     expect(quick.frequent, [Category.travel]);
     expect(
       quick.options.where((c) => c.presetKey == null),
-      unorderedEquals([Category.travel, Category.bakery]),
+      unorderedEquals([Category.dairy, Category.bakery, Category.travel, Category.stationery, Category.home]),
     );
     quick.setBook(Ledger.daily);
     expect(quick.options, isNot(contains(Category.travel)));

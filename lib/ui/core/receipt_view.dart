@@ -5,8 +5,6 @@ import 'motion.dart';
 import 'preset_icons.g.dart';
 import 'theme.dart';
 
-Color presetColor(int rgb) => rgb == 0 ? green : Color(0xff000000 | rgb);
-
 extension LedgerColor on Ledger {
   Color get color => switch (this) {
     Ledger.daily => const Color(0xff168268),
@@ -16,35 +14,44 @@ extension LedgerColor on Ledger {
   };
 }
 
+extension LedgerPaint on BuildContext {
+  Color ledgerColor(Ledger ledger) => readableAccent(ledger.color);
+}
+
 class Perforation extends StatelessWidget {
   const Perforation({super.key});
 
   @override
-  Widget build(BuildContext context) => const SizedBox(
+  Widget build(BuildContext context) => SizedBox(
     height: 20,
     width: double.infinity,
-    child: CustomPaint(painter: _PerforationPainter()),
+    child: CustomPaint(
+      painter: _PerforationPainter(context.paperBackground, context.hairline),
+    ),
   );
 }
 
 class _PerforationPainter extends CustomPainter {
-  const _PerforationPainter();
+  const _PerforationPainter(this.notch, this.pen);
+  final Color notch, pen;
+
   @override
   void paint(Canvas canvas, Size size) {
-    final notch = Paint()..color = paperBackground;
-    final pen = Paint()
-      ..color = const Color(0xffbacbc2)
+    final notchPaint = Paint()..color = notch;
+    final penPaint = Paint()
+      ..color = pen
       ..strokeWidth = 1;
     final y = size.height / 2;
-    canvas.drawCircle(Offset(0, y), y, notch);
-    canvas.drawCircle(Offset(size.width, y), y, notch);
+    canvas.drawCircle(Offset(0, y), y, notchPaint);
+    canvas.drawCircle(Offset(size.width, y), y, notchPaint);
     for (var x = 16.0; x < size.width - 16; x += 9) {
-      canvas.drawLine(Offset(x, y), Offset(x + 4, y), pen);
+      canvas.drawLine(Offset(x, y), Offset(x + 4, y), penPaint);
     }
   }
 
   @override
-  bool shouldRepaint(_PerforationPainter oldDelegate) => false;
+  bool shouldRepaint(_PerforationPainter oldDelegate) =>
+      oldDelegate.notch != notch || oldDelegate.pen != pen;
 }
 
 class LedgerSummary extends StatelessWidget {
@@ -84,7 +91,7 @@ class LedgerSummary extends StatelessWidget {
                       Expanded(
                         flex: entry.value,
                         child: ColoredBox(
-                          color: entry.key.color,
+                          color: context.ledgerColor(entry.key),
                           child: const SizedBox(height: 8),
                         ),
                       ),
@@ -131,7 +138,7 @@ class LedgerSummary extends StatelessWidget {
         duration: MoneyMotion.of(context),
         decoration: BoxDecoration(
           color: selected
-              ? ledger.color.withValues(alpha: .12)
+              ? context.ledgerColor(ledger).withValues(alpha: .12)
               : Colors.transparent,
           borderRadius: BorderRadius.circular(12),
         ),
@@ -152,7 +159,7 @@ class LedgerSummary extends StatelessWidget {
                       Icon(
                         selected ? Icons.check_circle_rounded : Icons.circle,
                         size: selected ? 14 : 9,
-                        color: ledger.color,
+                        color: context.ledgerColor(ledger),
                       ),
                       Flexible(
                         child: Text(
@@ -160,7 +167,7 @@ class LedgerSummary extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            color: selected ? ink : muted,
+                            color: selected ? context.ink : context.muted,
                             fontSize: 13,
                           ),
                         ),
@@ -202,16 +209,16 @@ class ItemRow extends StatelessWidget {
     final item = line.item;
     final refund = item.originalItemId != null;
     final income = item.category.kind != LineKind.product;
-    final category = item.name == item.category.label
-        ? item.category.parent
-        : item.category.label;
+    final category = item.category.parent == item.category.label
+        ? item.category.label
+        : '${item.category.parent} / ${item.category.label}';
     final priceLabel = line.amount < item.amount ? '原价 ' : '';
     final icon = categoryIcons[item.category.iconId];
-    final color = switch (item.category.kind) {
-      LineKind.product || LineKind.transfer => item.ledger.color,
-      LineKind.addition => Ledger.daily.color,
-      LineKind.deduction => caution,
-    };
+    final color = context.readableAccent(switch (item.category.kind) {
+      LineKind.product || LineKind.transfer => context.ledgerColor(item.ledger),
+      LineKind.addition => context.ledgerColor(Ledger.daily),
+      LineKind.deduction => context.caution,
+    });
     return InkWell(
       onTap: onTap,
       child: Padding(
@@ -222,7 +229,7 @@ class ItemRow extends StatelessWidget {
               icon,
               item.category.color == 0
                   ? color
-                  : presetColor(item.category.color),
+                  : context.presetColor(item.category.color),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -240,13 +247,13 @@ class ItemRow extends StatelessWidget {
                   ),
                   Text(
                     '${item.ledger.label} · $category',
-                    style: const TextStyle(color: muted, fontSize: 13),
+                    style: TextStyle(color: context.muted, fontSize: 13),
                   ),
                   if (status != null)
                     Text(
                       status!,
-                      style: const TextStyle(
-                        color: muted,
+                      style: TextStyle(
+                        color: context.muted,
                         fontSize: 13,
                         height: 1.45,
                       ),
@@ -261,54 +268,59 @@ class ItemRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.end,
                 spacing: 3,
                 children: [
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      item.needsInput
-                          ? switch (item.category.kind) {
-                              LineKind.deduction => '待填扣款',
-                              LineKind.addition => '待填金额',
-                              _ =>
-                                item.price == 0 && item.quantity == 0
-                                    ? '待填单价和数量'
-                                    : item.price == 0
-                                    ? '待填单价'
-                                    : '待填数量',
-                            }
-                          : currency(
-                              line.amount,
-                              showPlus: income || refund,
-                              code: code,
-                            ),
-                      style: amountStyle.copyWith(
-                        color: item.needsInput
-                            ? caution
-                            : refund
-                            ? green
-                            : income
-                            ? color
-                            : ink,
-                      ),
-                    ),
-                  ),
-                  if (!income)
+                  if (item.needsInput)
+                    Text(
+                      switch (item.category.kind) {
+                        LineKind.deduction => '待填扣款',
+                        LineKind.addition => '待填金额',
+                        _ =>
+                          item.price == 0 && item.quantity == 0
+                              ? '待填单价和数量'
+                              : item.price == 0
+                              ? '待填单价'
+                              : '待填数量',
+                      },
+                      textAlign: TextAlign.right,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: amountStyle.copyWith(color: context.caution),
+                    )
+                  else
                     FittedBox(
                       fit: BoxFit.scaleDown,
                       child: Text(
-                        refund
-                            ? item.returnedQuantity == 0
-                                  ? '仅退差价'
-                                  : '退货数量 ${units(item.returnedQuantity!)}'
-                            : '$priceLabel${item.price == 0 ? '—' : currency(item.price, code: code)} × ${item.quantity == 0 ? '—' : units(item.quantity)}',
-                        style: const TextStyle(color: muted, fontSize: 13),
+                        currency(
+                          line.amount,
+                          showPlus: income || refund,
+                          code: code,
+                        ),
+                        style: amountStyle.copyWith(
+                          color: refund
+                              ? context.green
+                              : income
+                              ? color
+                              : context.ink,
+                        ),
                       ),
+                    ),
+                  if (!income)
+                    Text(
+                      refund
+                          ? item.returnedQuantity == 0
+                                ? '仅退差价'
+                                : '退货数量 ${units(item.returnedQuantity!)}'
+                          : '$priceLabel${item.price == 0 ? '—' : currency(item.price, code: code)} × ${item.quantity == 0 ? '—' : units(item.quantity)}',
+                      textAlign: TextAlign.right,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: context.muted, fontSize: 13),
                     ),
                 ],
               ),
             ),
             const SizedBox(width: 4),
             if (onTap != null)
-              const Icon(Icons.edit_outlined, size: 17, color: muted),
+              Icon(Icons.edit_outlined, size: 17, color: context.muted),
           ],
         ),
       ),
@@ -323,13 +335,17 @@ class IconTile extends StatelessWidget {
   final Color color;
 
   @override
-  Widget build(BuildContext context) => Container(
-    width: 40,
-    height: 40,
-    decoration: BoxDecoration(
-      borderRadius: BorderRadius.circular(13),
-      color: color.withValues(alpha: .10),
-    ),
-    child: Icon(icon, color: color, size: 26),
-  );
+  Widget build(BuildContext context) {
+    final accent = context.readableAccent(color);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      width: 40,
+      height: 40,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(13),
+        color: accent.withValues(alpha: dark ? .16 : .10),
+      ),
+      child: Icon(icon, color: accent, size: 26),
+    );
+  }
 }

@@ -81,7 +81,7 @@ extension MoneyDatabaseBackups on MoneyDatabase {
     final staging = await _factory.openDatabase(
       stagedPath,
       options: OpenDatabaseOptions(
-        version: 5,
+        version: moneyDatabaseVersion,
         onConfigure: (db) => db.execute('PRAGMA foreign_keys=ON'),
         onCreate: createSchema,
       ),
@@ -117,6 +117,7 @@ extension MoneyDatabaseBackups on MoneyDatabase {
     String stagedPath, {
     void Function(String phase)? checkpoint,
   }) async {
+    await _stageLocalDrafts(stagedPath);
     await _photos.create(recursive: true);
     await _restoreMarker(path, 'prepared');
     await _db.close();
@@ -131,7 +132,7 @@ extension MoneyDatabaseBackups on MoneyDatabase {
       _db = await _factory.openDatabase(
         path,
         options: OpenDatabaseOptions(
-          version: 5,
+          version: moneyDatabaseVersion,
           onConfigure: (db) => db.execute('PRAGMA foreign_keys=ON'),
         ),
       );
@@ -150,7 +151,7 @@ extension MoneyDatabaseBackups on MoneyDatabase {
       _db = await _factory.openDatabase(
         path,
         options: OpenDatabaseOptions(
-          version: 5,
+          version: moneyDatabaseVersion,
           onConfigure: (db) => db.execute('PRAGMA foreign_keys=ON'),
         ),
       );

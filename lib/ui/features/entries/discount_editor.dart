@@ -10,11 +10,15 @@ class DiscountEditor extends StatefulWidget {
     super.key,
     required this.items,
     required this.discount,
+    this.inputs,
+    this.onInput,
     this.code = 'CNY',
   });
   final String code;
 
   final List<Item> items;
+  final List<String>? inputs;
+  final ValueChanged<List<String>>? onInput;
   final int discount;
 
   @override
@@ -23,13 +27,20 @@ class DiscountEditor extends StatefulWidget {
 
 class _DiscountEditorState extends State<DiscountEditor> {
   late final fields = [
-    for (final item in widget.items)
+    for (final (index, item) in widget.items.indexed)
       TextEditingController(
-        text: item.fixedDiscount == null
-            ? ''
-            : formatAmount(item.fixedDiscount!, widget.code),
+        text:
+            widget.inputs?[index] ??
+            (item.fixedDiscount == null
+                ? ''
+                : formatAmount(item.fixedDiscount!, widget.code)),
       ),
   ];
+
+  void _change(VoidCallback update) {
+    setState(update);
+    widget.onInput?.call([for (final field in fields) field.text]);
+  }
 
   @override
   void dispose() {
@@ -78,7 +89,7 @@ class _DiscountEditorState extends State<DiscountEditor> {
                 ),
               ),
               TextButton(
-                onPressed: () => setState(() {
+                onPressed: () => _change(() {
                   for (final field in fields) {
                     field.clear();
                   }
@@ -87,7 +98,7 @@ class _DiscountEditorState extends State<DiscountEditor> {
               ),
             ],
           ),
-          const Text('留空按原价分摊，填 0 可排除该项。', style: captionStyle),
+          Text('留空按原价分摊，填 0 可排除该项。', style: context.captionStyle),
           for (final (index, item) in draft.indexed)
             Row(
               spacing: 10,
@@ -99,13 +110,13 @@ class _DiscountEditorState extends State<DiscountEditor> {
                       Text(item.name, style: strong),
                       Text(
                         '原价 ${currency(item.amount, code: widget.code)}',
-                        style: small,
+                        style: context.small,
                       ),
                       if (shares != null)
                         Text(
                           '实付 ${currency(item.amount - shares[index], code: widget.code)}',
-                          style: small.copyWith(
-                            color: green,
+                          style: context.small.copyWith(
+                            color: context.green,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -134,7 +145,7 @@ class _DiscountEditorState extends State<DiscountEditor> {
                           ? '填写 0 到原价之间的金额'
                           : null,
                     ),
-                    onChanged: (_) => setState(() {}),
+                    onChanged: (_) => _change(() {}),
                   ),
                 ),
               ],

@@ -16,6 +16,7 @@ import 'package:where_my_money/ui/features/entries/entry_view_model.dart';
 import 'package:where_my_money/ui/features/entries/quick_entry.dart';
 import 'package:where_my_money/ui/features/entries/refund_view_model.dart';
 
+import 'fixtures/draft_ui.dart';
 import 'fixtures/receipts.dart';
 
 void main() {
@@ -45,7 +46,7 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       MaterialApp(
-        theme: moneyTheme(),
+        theme: moneyTheme(brightness: Brightness.light),
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(context).copyWith(disableAnimations: true),
           child: child!,
@@ -163,7 +164,7 @@ void main() {
             )
             .first,
       );
-      await tester.binding.handlePopRoute();
+      await tester.runAsync(tester.binding.handlePopRoute);
       scope.onPopInvokedWithResult!(false, null);
       await tester.pumpAndSettle();
       expect(find.text('放弃这笔记账？'), findsOneWidget);
@@ -171,10 +172,14 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.widget<TextField>(amount).controller!.text, 'invalid');
       expect(tester.widget<EditableText>(editable).focusNode.hasFocus, isTrue);
-      await tester.binding.handlePopRoute();
+      await tester.runAsync(tester.binding.handlePopRoute);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('放弃'));
-      await tester.pumpAndSettle();
+      await tester.runAsync(() => tester.tap(find.text('放弃')));
+      await waitForDraftUi(
+        tester,
+        () => find.byType(EntryEditor).evaluate().isEmpty,
+      );
+      expect(repository.drafts.value.records, isEmpty);
       expect(find.text('打开编辑'), findsOneWidget);
       expect(find.byType(EntryEditor), findsNothing);
       expect(repository.data.entryById(original.id)!.total, original.total);
@@ -198,8 +203,11 @@ void main() {
       await tester.runAsync(() => repository.saveTemplate(template));
       await launch(tester);
       final original = tester.widget<QuickEntry>(find.byType(QuickEntry));
-      original.model.setAmount('9');
-      original.model.title = '原草稿';
+      await tester.runAsync(() async {
+        original.model.setAmount('9');
+        original.model.title = '原草稿';
+        await original.model.flushDraft();
+      });
       original.onUseTemplate(repository.data.templates.single);
       original.onUseTemplate(repository.data.templates.single);
       await tester.pumpAndSettle();
@@ -207,10 +215,16 @@ void main() {
       final trial = tester.widget<QuickEntry>(find.byType(QuickEntry));
       trial.model.setAmount('invalid');
       await tester.pumpAndSettle();
-      await tester.binding.handlePopRoute();
+      await tester.runAsync(tester.binding.handlePopRoute);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('放弃'));
-      await tester.pumpAndSettle();
+      await tester.runAsync(() => tester.tap(find.text('放弃')));
+      await waitForDraftUi(
+        tester,
+        () =>
+            find.byType(EntryEditor, skipOffstage: false).evaluate().length ==
+            1,
+      );
+      await waitForDraftUi(tester, () => original.model.savedDraft != null);
       final resumed = tester.widget<QuickEntry>(find.byType(QuickEntry));
       expect(identical(resumed.model, original.model), isTrue);
       expect(

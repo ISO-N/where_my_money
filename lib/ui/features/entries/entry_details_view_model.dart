@@ -22,6 +22,7 @@ class EntryDetailsViewModel extends ChangeNotifier {
 
   void _readEntry() {
     _entry = data.entries.where((entry) => entry.id == id).firstOrNull;
+    _book = data.booksById[_book?.id];
     if (_entry?.matches(_book) != true) _book = null;
     notifyListeners();
   }

@@ -80,11 +80,11 @@ class _RatesViewState extends State<RatesView> {
         if (model.settings.provider == RateProvider.custom &&
             code != model.base &&
             model.history.any((q) => q.from == code || q.to == code))
-          const SheetOption(
+          SheetOption(
             'delete',
             '删除该币种的自定义汇率',
             icon: Icons.delete_outline_rounded,
-            color: danger,
+            color: context.danger,
           ),
       ],
     );
@@ -103,7 +103,7 @@ class _RatesViewState extends State<RatesView> {
       case 'edit':
         await editCustomRate(context, widget.repository, currency: code);
       case 'delete':
-        final confirmed = await showDialog<bool>(
+        final confirmed = await showMoneyDialog<bool>(
           context: context,
           builder: (context) => AlertDialog(
             title: Text('删除 $code 自定义汇率？'),
@@ -197,7 +197,7 @@ class _RatesViewState extends State<RatesView> {
                     ),
                     if (changingBase) const LinearProgressIndicator(),
                     const SizedBox(height: 12),
-                    const Text('本位币用于资产与报表折算。已保存交易保留当时的汇率快照。', style: small),
+                    Text('本位币用于资产与报表折算。已保存交易保留当时的汇率快照。', style: context.small),
                     const SizedBox(height: 20),
                     const Text('金额换算', style: sheetTitle),
                     const SizedBox(height: 12),
@@ -253,7 +253,7 @@ class _RatesViewState extends State<RatesView> {
                     if (model.loading) ...[
                       const LinearProgressIndicator(),
                       const SizedBox(height: 8),
-                      const Text('正在获取报价，本地换算仍可使用', style: small),
+                      Text('正在获取报价，本地换算仍可使用', style: context.small),
                       const SizedBox(height: 12),
                     ],
                     if (model.error != null)
@@ -262,7 +262,7 @@ class _RatesViewState extends State<RatesView> {
                         children: [
                           Text(
                             model.error!,
-                            style: const TextStyle(color: caution),
+                            style: TextStyle(color: context.caution),
                           ),
                           TextButton.icon(
                             onPressed: model.loading ? null : model.refresh,
@@ -276,26 +276,32 @@ class _RatesViewState extends State<RatesView> {
                         padding: const EdgeInsets.symmetric(vertical: 8),
                         child: Semantics(
                           liveRegion: true,
-                          child: Text(model.notice!, style: small),
+                          child: Text(model.notice!, style: context.small),
                         ),
                       ),
-                    Text('数据来源：${model.settings.provider.label}', style: small),
+                    Text(
+                      '数据来源：${model.settings.provider.label}',
+                      style: context.small,
+                    ),
                     if (model.publishedDay != null)
-                      Text('报价日期：${model.publishedDay!}', style: small),
+                      Text('报价日期：${model.publishedDay!}', style: context.small),
                     if (model.lastChecked case final checked?)
                       Text(
                         '最近检查：${dayKey(checked)} ${checked.hour.toString().padLeft(2, '0')}:${checked.minute.toString().padLeft(2, '0')}',
-                        style: small,
+                        style: context.small,
                       ),
                     if (model.available.length <= 1)
-                      const Padding(
+                      Padding(
                         padding: EdgeInsets.symmetric(vertical: 12),
-                        child: Text('暂无可用汇率，可添加自定义汇率或联网刷新。', style: small),
+                        child: Text(
+                          '暂无可用汇率，可添加自定义汇率或联网刷新。',
+                          style: context.small,
+                        ),
                       ),
                     if (codes.isEmpty)
-                      const Padding(
+                      Padding(
                         padding: EdgeInsets.all(20),
-                        child: Text('未找到匹配币种', style: small),
+                        child: Text('未找到匹配币种', style: context.small),
                       ),
                     const SizedBox(height: 12),
                   ],
@@ -349,9 +355,9 @@ class _RatesViewState extends State<RatesView> {
                         ],
                       ),
                     const SizedBox(height: 12),
-                    const Text(
+                    Text(
                       '点按币种可设为换算基准或复制金额。手工报价在同日优先；找不到报价时显示缺失。',
-                      style: small,
+                      style: context.small,
                     ),
                   ],
                 );
@@ -375,7 +381,7 @@ class _RatesViewState extends State<RatesView> {
                               : value == 0
                               ? '零金额'
                               : ('${q!.source} · ${q.day}')),
-                      valueColor: error == null ? ink : caution,
+                      valueColor: error == null ? context.ink : context.caution,
                       onTap: () => rowActions(code),
                     ),
                   ],
@@ -504,7 +510,7 @@ class _RateFormState extends State<_RateForm> {
                 children: [
                   Text('1 ${widget.from} 折合 $base', style: strong),
                   if (widget.transaction)
-                    Text(dayKey(day), style: captionStyle)
+                    Text(dayKey(day), style: context.captionStyle)
                   else
                     TextButton.icon(
                       onPressed: loading
@@ -525,7 +531,7 @@ class _RateFormState extends State<_RateForm> {
                 enabled: !loading,
                 selectAllOnFocus: true,
                 keyboardType: numberKeyboard,
-                style: amountStyle.copyWith(color: pine, fontSize: 23),
+                style: amountStyle.copyWith(color: context.pine, fontSize: 23),
                 decoration: InputDecoration(
                   labelText: '汇率',
                   suffixText: base,
@@ -536,9 +542,9 @@ class _RateFormState extends State<_RateForm> {
                 onChanged: model.enterRate,
               ),
               if (quote != null)
-                Text('${quote.source} · ${quote.day}', style: small),
+                Text('${quote.source} · ${quote.day}', style: context.small),
               if (model.usingOriginalDay)
-                const Text('当前使用原记录的汇率，可按交易日期重新获取。', style: small),
+                Text('当前使用原记录的汇率，可按交易日期重新获取。', style: context.small),
               if (model.failed)
                 Text(
                   '暂时无法获取报价，可手动填写。',

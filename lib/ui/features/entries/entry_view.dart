@@ -38,16 +38,16 @@ class EntryTile extends StatelessWidget {
     final date = entry.localTime;
     final money = currency(amount, code: code, showPlus: incoming);
     return LedgerRow(
-      leading: IconTile(icon, presetColor(category.color)),
+      leading: IconTile(icon, context.presetColor(category.color)),
       title: entry.label,
       maxTitleLines: 1,
       subtitle: '${shortTime(date)} · $scope · $label',
       value: code == 'CNY' || money.contains(code) ? money : '$code $money',
       valueColor: incoming
-          ? green
+          ? context.green
           : entry.transfer
-          ? muted
-          : ink,
+          ? context.muted
+          : context.ink,
       detail: multiple && book != null
           ? '整单 ${currency(entry.total, code: code)}'
           : !entry.transfer && entry.movements.length > 1
@@ -112,9 +112,10 @@ class _EntryPageState extends State<EntryPage> {
       appBar: AppBar(
         leadingWidth: 48,
         titleSpacing: 8,
-        title: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text('${entry.typeLabel}详情'),
+        title: Text(
+          '${entry.typeLabel}详情',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
         ),
         actions: [
           if (!entry.isRefund)
@@ -151,7 +152,7 @@ class _EntryPageState extends State<EntryPage> {
               }
             },
             style: TextButton.styleFrom(
-              backgroundColor: mint,
+              backgroundColor: context.mint,
               minimumSize: const Size(60, 40),
             ),
             child: const Text('编辑'),
@@ -177,7 +178,7 @@ class _EntryPageState extends State<EntryPage> {
                       const SizedBox(height: 6),
                       Text(
                         '${dateTimeLabel(entry.localTime)} · $code',
-                        style: small,
+                        style: context.small,
                         textAlign: TextAlign.center,
                       ),
                       const SizedBox(height: 16),
@@ -187,7 +188,7 @@ class _EntryPageState extends State<EntryPage> {
                             : income
                             ? '实际到账'
                             : '整单实付',
-                        style: captionStyle,
+                        style: context.captionStyle,
                         textAlign: TextAlign.center,
                       ),
                       const SizedBox(height: 2),
@@ -198,7 +199,7 @@ class _EntryPageState extends State<EntryPage> {
                             displayMoney(entry.total, code: code),
                             style: amountStyle.copyWith(
                               fontSize: 36,
-                              color: pine,
+                              color: context.pine,
                             ),
                           ),
                         ),
@@ -225,7 +226,7 @@ class _EntryPageState extends State<EntryPage> {
                         AmountRow(
                           '整单优惠',
                           displayMoney(entry.totals.discount, code: code),
-                          style: amountStyle.copyWith(color: green),
+                          style: amountStyle.copyWith(color: context.green),
                         ),
                       ],
                       if (refunds.refunds.isNotEmpty) ...[
@@ -238,25 +239,48 @@ class _EntryPageState extends State<EntryPage> {
                           displayMoney(refunds.net, code: code),
                         ),
                       ],
-                      if (!entry.transfer && !income)
-                        TextButton.icon(
-                          key: const Key('start_refund'),
-                          onPressed: () => Navigator.push<bool>(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) =>
-                                  RefundEditor(widget.store, entry.id),
+                      if (!entry.isRefund)
+                        Wrap(
+                          alignment: WrapAlignment.center,
+                          spacing: 8,
+                          children: [
+                            TextButton.icon(
+                              key: const Key('duplicate_entry'),
+                              onPressed: () => Navigator.push<bool>(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => EntryEditor(
+                                    widget.store,
+                                    duplicateSource: entry,
+                                  ),
+                                ),
+                              ),
+                              icon: const Icon(Icons.content_copy_rounded),
+                              label: const Text('再记一笔'),
                             ),
-                          ),
-                          icon: const Icon(Icons.assignment_return_outlined),
-                          label: const Text('退款'),
+                            if (!entry.transfer && !income)
+                              TextButton.icon(
+                                key: const Key('start_refund'),
+                                onPressed: () => Navigator.push<bool>(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) =>
+                                        RefundEditor(widget.store, entry.id),
+                                  ),
+                                ),
+                                icon: const Icon(
+                                  Icons.assignment_return_outlined,
+                                ),
+                                label: const Text('退款'),
+                              ),
+                          ],
                         ),
                       if (code != data.base && !entry.transfer)
                         Text(
                           rate == null
                               ? '本位币金额待折算'
                               : '折合 ${data.base} ${formatAmount(rate.convert(entry.total), data.base)} · 汇率 ${rate.rate} · ${rate.day}',
-                          style: small,
+                          style: context.small,
                         ),
                     ],
                   ),
@@ -340,7 +364,7 @@ class _EntryPageState extends State<EntryPage> {
                       return LedgerRow(
                         leading: IconTile(
                           accountIcons[account.iconId],
-                          presetColor(account.color),
+                          context.presetColor(account.color),
                         ),
                         title: account.title,
                         subtitle: account.code != code && !entry.transfer
@@ -351,7 +375,7 @@ class _EntryPageState extends State<EntryPage> {
                           code: account.code,
                           showPlus: true,
                         ),
-                        valueColor: m.amount > 0 ? green : ink,
+                        valueColor: m.amount > 0 ? context.green : context.ink,
                       );
                     },
                   ),

@@ -16,6 +16,8 @@ import '../../core/widgets.dart';
 import '../entries/entry_editor.dart';
 import '../rates/rates_view.dart';
 import 'accounts_view_model.dart';
+import 'account_management_view.dart';
+import 'account_navigation.dart';
 
 class AccountsPage extends StatelessWidget {
   const AccountsPage(this.store, this.model, {super.key});
@@ -53,6 +55,7 @@ class AccountsPage extends StatelessWidget {
               MoneySegments<String?>(
                 options: {null: '全部折算', for (final code in codes) code: code},
                 selected: currency,
+                choiceTitle: '显示币种',
                 onSelect: model.selectCurrency,
               )
             else
@@ -87,7 +90,17 @@ class AccountsPage extends StatelessWidget {
                   padding: const EdgeInsets.only(left: 4),
                   child: Text(
                     '${groups.values.fold<int>(0, (n, group) => n + group.length)} 个账户',
-                    style: small,
+                    style: context.small,
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: '账户管理',
+                icon: const Icon(Icons.tune_rounded),
+                onPressed: () => Navigator.push<void>(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => AccountManagementPage(store),
                   ),
                 ),
               ),
@@ -108,7 +121,7 @@ class AccountsPage extends StatelessWidget {
                 incomplete.contains(group.key)
                     ? '部分待折算'
                     : '净额 ${displayMoney(groupNet[group.key] ?? 0, code: code)}',
-                style: small,
+                style: context.small,
               ),
             ),
             Paper(
@@ -121,12 +134,15 @@ class AccountsPage extends StatelessWidget {
                       return LedgerRow(
                         leading: IconTile(
                           accountIcons[account.iconId],
-                          presetColor(account.color),
+                          context.presetColor(account.color),
                         ),
                         title: account.name,
-                        subtitle: '${account.type.label} · ${account.code}',
+                        subtitle:
+                            '${account.type.label} · ${account.code}${account.hidden ? ' · 已停用' : ''}${account.includeInAssets ? '' : ' · 不计入资产'}',
                         value: displayMoney(position.value, code: account.code),
-                        valueColor: position.value < 0 ? caution : ink,
+                        valueColor: position.value < 0
+                            ? context.caution
+                            : context.ink,
                         onTap: () => Navigator.push(
                           ctx,
                           MaterialPageRoute<void>(
@@ -162,7 +178,13 @@ class AccountPage extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: model,
     builder: (context, _) {
-      final account = model.data.accounts[id]!;
+      final account = model.data.accounts[id];
+      if (account == null) {
+        return Scaffold(
+          appBar: AppBar(title: const Text('账户')),
+          body: const Center(child: Text('账户已删除或已从备份恢复，请返回账户列表')),
+        );
+      }
       final code = account.code;
       final position = model.summary.positions[id]!;
       final points = model.valuationsFor(id);
@@ -177,14 +199,29 @@ class AccountPage extends StatelessWidget {
           ),
           actions: [
             IconButton(
+              tooltip: '编辑账户',
+              icon: const Icon(Icons.edit_outlined),
+              onPressed: () => editAccount(context, store, id),
+            ),
+            IconButton(
+              tooltip: '账户管理',
+              icon: const Icon(Icons.tune_rounded),
+              onPressed: () => Navigator.push<void>(
+                context,
+                MaterialPageRoute(builder: (_) => AccountManagementPage(store)),
+              ),
+            ),
+            IconButton(
               tooltip: '记一笔',
               icon: const Icon(Icons.add),
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute<bool>(
-                  builder: (_) => EntryEditor(store, initialAccount: id),
-                ),
-              ),
+              onPressed: account.hidden
+                  ? null
+                  : () => Navigator.push(
+                      context,
+                      MaterialPageRoute<bool>(
+                        builder: (_) => EntryEditor(store, initialAccount: id),
+                      ),
+                    ),
             ),
           ],
         ),
@@ -217,11 +254,11 @@ class AccountPage extends StatelessWidget {
                       Paper(
                         children: [
                           if (points.isEmpty)
-                            const Padding(
+                            Padding(
                               padding: EdgeInsets.all(20),
                               child: Text(
                                 '录入投资或固定资产的总价值，查看累计增减值。',
-                                style: small,
+                                style: context.small,
                               ),
                             ),
                           if (points.length > 1)
@@ -234,13 +271,13 @@ class AccountPage extends StatelessWidget {
                                       Expanded(
                                         child: Text(
                                           '最高 ${amount(points.map((v) => v.value).reduce(math.max))}',
-                                          style: small,
+                                          style: context.small,
                                         ),
                                       ),
                                       Expanded(
                                         child: Text(
                                           '最低 ${amount(points.map((v) => v.value).reduce(math.min))}',
-                                          style: small,
+                                          style: context.small,
                                           textAlign: TextAlign.end,
                                         ),
                                       ),
@@ -251,7 +288,10 @@ class AccountPage extends StatelessWidget {
                                     height: 108,
                                     width: double.infinity,
                                     child: CustomPaint(
-                                      painter: _ValueCurve(points),
+                                      painter: _ValueCurve(
+                                        points,
+                                        context.green,
+                                      ),
                                     ),
                                   ),
                                   const SizedBox(height: 8),
@@ -261,13 +301,13 @@ class AccountPage extends StatelessWidget {
                                       Expanded(
                                         child: Text(
                                           dayKey(points.last.localTime),
-                                          style: small,
+                                          style: context.small,
                                         ),
                                       ),
                                       Expanded(
                                         child: Text(
                                           dayKey(points.first.localTime),
-                                          style: small,
+                                          style: context.small,
                                           textAlign: TextAlign.end,
                                         ),
                                       ),
@@ -305,12 +345,12 @@ class AccountPage extends StatelessWidget {
                             children: [
                               IconTile(
                                 accountIcons[account.iconId],
-                                presetColor(account.color),
+                                context.presetColor(account.color),
                               ),
                               Expanded(
                                 child: Text(
                                   '${account.type.label} · 当前余额 · $code',
-                                  style: captionStyle,
+                                  style: context.captionStyle,
                                 ),
                               ),
                             ],
@@ -324,7 +364,9 @@ class AccountPage extends StatelessWidget {
                                 amount(position.balance),
                                 style: amountStyle.copyWith(
                                   fontSize: 34,
-                                  color: position.balance < 0 ? caution : pine,
+                                  color: position.balance < 0
+                                      ? context.caution
+                                      : context.pine,
                                 ),
                               ),
                             ),
@@ -333,7 +375,7 @@ class AccountPage extends StatelessWidget {
                       ),
                     Heading(
                       '账户流水',
-                      action: Text('${flow.length} 笔', style: small),
+                      action: Text('${flow.length} 笔', style: context.small),
                     ),
                   ],
                 ),
@@ -346,7 +388,7 @@ class AccountPage extends StatelessWidget {
                     final opening = index == flow.length;
                     const corners = Radius.circular(18);
                     return Material(
-                      color: Colors.white,
+                      color: context.money.surface,
                       borderRadius: BorderRadius.vertical(
                         top: index == 0 ? corners : Radius.zero,
                         bottom: opening ? corners : Radius.zero,
@@ -356,7 +398,7 @@ class AccountPage extends StatelessWidget {
                           ? LedgerRow(
                               title: '期初余额',
                               value: amount(account.opening),
-                              valueColor: muted,
+                              valueColor: context.muted,
                             )
                           : _MovementRow(
                               store,
@@ -394,7 +436,7 @@ class _MovementRow extends StatelessWidget {
     return LedgerRow(
       leading: IconTile(
         categoryIcons[category.iconId],
-        presetColor(category.color),
+        context.presetColor(category.color),
       ),
       title: entry.label,
       subtitle: [
@@ -403,7 +445,7 @@ class _MovementRow extends StatelessWidget {
       ].join(' · '),
       detail: entry.movements.length > 1 && !entry.transfer ? '多账户' : null,
       value: incoming ? '+$amount' : amount,
-      valueColor: incoming ? green : ink,
+      valueColor: incoming ? context.green : context.ink,
       onTap: () => Navigator.push(
         context,
         MaterialPageRoute<bool>(
@@ -415,8 +457,9 @@ class _MovementRow extends StatelessWidget {
 }
 
 class _ValueCurve extends CustomPainter {
-  _ValueCurve(this.points);
+  _ValueCurve(this.points, this.color);
   final List<Valuation> points;
+  final Color color;
   @override
   void paint(Canvas canvas, Size size) {
     final values = points.map((p) => p.value);
@@ -425,7 +468,7 @@ class _ValueCurve extends CustomPainter {
     final start = points.last.time.millisecondsSinceEpoch;
     final span = points.first.time.millisecondsSinceEpoch - start;
     final pen = Paint()
-      ..color = green
+      ..color = color
       ..strokeWidth = 2.5
       ..strokeJoin = StrokeJoin.round;
     final line = Path();
@@ -451,16 +494,17 @@ class _ValueCurve extends CustomPainter {
     canvas.drawPath(
       line,
       Paint()
-        ..shader = const LinearGradient(
+        ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0x34106953), Color(0x03106953)],
+          colors: [color.withValues(alpha: .20), color.withValues(alpha: .02)],
         ).createShader(Offset.zero & size),
     );
   }
 
   @override
-  bool shouldRepaint(_ValueCurve oldDelegate) => oldDelegate.points != points;
+  bool shouldRepaint(_ValueCurve oldDelegate) =>
+      oldDelegate.points != points || oldDelegate.color != color;
 }
 
 class _ValuationEditor extends StatefulWidget {
@@ -526,14 +570,14 @@ class _ValuationEditorState extends State<_ValuationEditor> {
                   if (widget.original != null)
                     IconButton(
                       tooltip: '删除估值',
-                      icon: const Icon(Icons.delete_outline, color: danger),
+                      icon: Icon(Icons.delete_outline, color: context.danger),
                       onPressed: busy ? null : () => write(delete: true),
                     ),
                 ],
               ),
               Text(
                 widget.store.data.accounts[widget.id]!.title,
-                style: captionStyle,
+                style: context.captionStyle,
               ),
               TextFormField(
                 initialValue: value == null ? '' : formatAmount(value, code),

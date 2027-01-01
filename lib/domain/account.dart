@@ -10,6 +10,10 @@ class Account {
     this.code = 'CNY',
     this.customIcon,
     this.color = 0,
+    this.hidden = false,
+    this.includeInAssets = true,
+    this.position = 0,
+    this.version = 0,
   });
 
   final String name;
@@ -19,6 +23,31 @@ class Account {
   final int opening; // Signed minor units. A debt of 100 yuan starts at -10000.
   final int? customIcon;
   final int color;
+  final bool hidden, includeInAssets;
+  final int position, version;
+
+  Account copyWith({
+    String? name,
+    String? group,
+    int? customIcon,
+    bool resetIcon = false,
+    int? color,
+    bool? hidden,
+    bool? includeInAssets,
+    int? position,
+  }) => Account(
+    name ?? this.name,
+    typeId,
+    opening,
+    group: group ?? this.group,
+    code: code,
+    customIcon: resetIcon ? null : customIcon ?? this.customIcon,
+    color: color ?? this.color,
+    hidden: hidden ?? this.hidden,
+    includeInAssets: includeInAssets ?? this.includeInAssets,
+    position: position ?? this.position,
+    version: version,
+  );
 
   AccountTypePreset get type => accountTypes[typeId]!;
   int get iconId => customIcon ?? type.iconId;

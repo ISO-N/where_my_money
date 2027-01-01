@@ -5,6 +5,7 @@ import '../../../domain/account.dart';
 import '../../../domain/journal.dart';
 import '../../../domain/statistics.dart';
 import '../../core/choice_sheet.dart';
+import '../../core/motion.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../accounts/account_navigation.dart';
@@ -37,7 +38,7 @@ class StatisticsView extends StatelessWidget {
       model.selectRange(range);
       return;
     }
-    final dates = await showDateRangePicker(
+    final dates = await showMoneyDateRangePicker(
       context: context,
       firstDate: DateTime(1900),
       lastDate: DateTime.now(),
@@ -62,7 +63,7 @@ class StatisticsView extends StatelessWidget {
           '全部账户',
           icon: Icons.account_balance_wallet_outlined,
         ),
-        ...accountOptions(accounts),
+        ...accountOptions(context, accounts, includeHidden: true),
       ],
     );
     if (context.mounted && id != null) {
@@ -132,6 +133,7 @@ class StatisticsView extends StatelessWidget {
         child: MoneySegments(
           options: {for (final mode in Analysis.values) mode: mode.label},
           selected: model.mode,
+          choiceTitle: '分析方式',
           onSelect: model.selectAnalysis,
         ),
       ),
@@ -210,14 +212,14 @@ class StatisticsView extends StatelessWidget {
       final title = TextButton(
         style: TextButton.styleFrom(
           padding: EdgeInsets.zero,
-          foregroundColor: ink,
+          foregroundColor: context.ink,
         ),
         onPressed: () => _chooseMetric(context),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             Flexible(child: Text(model.metric.label, style: strong)),
-            const Icon(Icons.expand_more_rounded, size: 22, color: green),
+            Icon(Icons.expand_more_rounded, size: 22, color: context.green),
           ],
         ),
       );
@@ -233,29 +235,15 @@ class StatisticsView extends StatelessWidget {
               label: Text(model.interval.label),
             )
           else if (canShowRing)
-            for (final ring in [true, false])
-              Semantics(
-                selected: ring == model.ring,
-                child: IconButton(
-                  tooltip: ring ? '饼图' : '条形图',
-                  isSelected: ring == model.ring,
-                  style: IconButton.styleFrom(
-                    foregroundColor: ring == model.ring ? green : muted,
-                    backgroundColor: ring == model.ring
-                        ? mint
-                        : Colors.transparent,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  icon: Icon(
-                    ring
-                        ? Icons.donut_large_rounded
-                        : Icons.format_list_bulleted_rounded,
-                  ),
-                  onPressed: () => model.showRing(ring),
-                ),
+            SizedBox(
+              width: 132,
+              child: MoneySegments<bool>(
+                options: const {true: '环形图', false: '条形图'},
+                selected: model.ring,
+                choiceTitle: '图表形式',
+                onSelect: model.showRing,
               ),
+            ),
         ],
       );
       if (bounds.maxWidth / MediaQuery.textScalerOf(context).scale(1) < 260) {
@@ -295,19 +283,19 @@ class StatisticsView extends StatelessWidget {
       if (model.balances)
         Text(
           model.categories ? '期末余额 · $base' : '各期期末余额 · $base',
-          style: small,
+          style: context.small,
         ),
       if (model.metric.measure.isFlow && account == null)
-        const Text('内部转账只计入各账户流水，汇总时抵消。', style: small),
+        Text('内部转账只计入各账户流水，汇总时抵消。', style: context.small),
       if (model.metric.group == GroupBy.account &&
           !model.balances &&
           home.book != null)
-        const Text('跨账本收付按各账户的结算比例分摊。', style: small),
+        Text('跨账本收付按各账户的结算比例分摊。', style: context.small),
       if (missing.isNotEmpty)
-        Text('部分期间缺少 ${missing.join('、')} 汇率，仅显示已折算金额', style: small),
+        Text('部分期间缺少 ${missing.join('、')} 汇率，仅显示已折算金额', style: context.small),
     ];
     return CustomScrollView(
-      key: ValueKey((
+      key: PageStorageKey((
         model.mode,
         model.metric,
         model.rangeLabel,
@@ -347,7 +335,7 @@ class StatisticsView extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 16),
             sliver: DecoratedSliver(
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: context.money.surface,
                 borderRadius: BorderRadius.circular(18),
               ),
               sliver: SliverPadding(
@@ -412,6 +400,7 @@ class _IncomeBasis extends StatelessWidget {
   Widget build(BuildContext context) => MoneySegments(
     options: const {false: '净收入', true: '毛收入'},
     selected: model.home.gross,
+    choiceTitle: '收入口径',
     onSelect: model.home.setGross,
   );
 }
@@ -431,7 +420,7 @@ class _PeriodReport extends StatelessWidget {
       children: [
         Heading(
           '本期收支',
-          action: Text('${period.entries.length} 笔', style: small),
+          action: Text('${period.entries.length} 笔', style: context.small),
         ),
         Paper(
           inset: const EdgeInsets.all(16),
@@ -444,7 +433,7 @@ class _PeriodReport extends StatelessWidget {
                   if (home.accountFilter != null) '统计涉及该账户的交易',
                   home.gross ? '收入按应发计算，扣款计入支出。' : '收入按实际到账计算。',
                 ].join('，'),
-                style: small,
+                style: context.small,
               ),
             ),
             AmountRow('收入', displayMoney(report.income, code: base)),

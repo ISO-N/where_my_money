@@ -287,6 +287,7 @@ extension MoneyRepositoryBackups on MoneyRepository {
         checkpoint: checkpoint,
       );
       _sessionQuotes.clear();
+      _drafts.value = await _local.loadDrafts();
       _publishRestore(snapshot);
     });
   });

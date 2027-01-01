@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../domain/rates.dart';
 import '../../core/choice_sheet.dart';
 import '../../core/motion.dart';
+import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import 'rates_view_model.dart';
 
@@ -38,9 +39,8 @@ class _RateSettingsViewState extends State<RateSettingsView> {
 
   Future<void> clearCache() async {
     if (busy) return;
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showMoneyDialog<bool>(
       context: context,
-      animationStyle: MoneyMotion.dialog(context),
       builder: (context) => AlertDialog(
         title: const Text('清除联网汇率缓存？'),
         content: const Text('联网报价将被清除。手工报价和已保存交易的汇率快照会继续保留。'),
@@ -166,7 +166,7 @@ class _RateSettingsViewState extends State<RateSettingsView> {
                 const SizedBox(height: 6),
                 Text(
                   '${model.cacheCount} 条报价 · 约 ${model.cacheBytes} 字节',
-                  style: small,
+                  style: context.small,
                 ),
                 const SizedBox(height: 8),
                 OutlinedButton.icon(
@@ -177,7 +177,7 @@ class _RateSettingsViewState extends State<RateSettingsView> {
               ],
             ),
             const SizedBox(height: 16),
-            const Text('手工报价长期保存在本机，后续更改报价或缓存策略不会改写已有交易。', style: small),
+            Text('手工报价长期保存在本机，后续更改报价或缓存策略不会改写已有交易。', style: context.small),
             if (settings.provider.online) ...[
               const SizedBox(height: 16),
               OutlinedButton.icon(

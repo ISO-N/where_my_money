@@ -1,8 +1,33 @@
 import 'account.dart';
+import 'category_catalog.dart';
 import 'entry_template.dart';
 import 'presets.dart';
 import 'rates.dart';
 import 'receipt.dart';
+import 'recurring.dart';
+import 'transaction_draft.dart';
+
+CategoryCatalog _defaultCatalog() => CategoryCatalog(
+  groups: {
+    for (final category in Category.values)
+      category.groupId!: CategoryGroup(
+        id: category.groupId!,
+        kind: category.kind,
+        label: category.parent,
+        iconId: category.parentIconId ?? category.iconId,
+        color: category.color,
+        position: Category.values.indexOf(category),
+      ),
+  }.values,
+  categories: Category.values,
+  ledgerVisibility: {
+    for (final ledger in Ledger.values)
+      ledger.id: {
+        for (final category in Category.values)
+          if (!category.visibleIn(ledger)) category.id,
+      },
+  },
+);
 
 // Amounts are in minor units. A positive amount increases the account balance.
 class Movement {
@@ -281,26 +306,51 @@ class Journal {
     required List<Quote> quotes,
     this.rateSettings = const RateSettings(),
     List<RateCheck> rateChecks = const [],
+    CategoryCatalog? categories,
+    List<RecurringRule> recurringRules = const [],
+    List<RecurringTask> recurringTasks = const [],
   }) : accounts = Map.unmodifiable(accounts),
        books = List.unmodifiable(books),
        fixedAccounts = Map.unmodifiable(fixedAccounts),
        lastPayments = Map.unmodifiable(lastPayments),
-       templates = List.unmodifiable(templates),
-       entries = List.unmodifiable(entries),
+       categories = categories ?? _defaultCatalog(),
+       _templates = List.unmodifiable(templates),
+       _entries = List.unmodifiable(entries),
        valuations = List.unmodifiable(valuations),
        quotes = List.unmodifiable(quotes),
-       rateChecks = List.unmodifiable(rateChecks);
+       rateChecks = List.unmodifiable(rateChecks),
+       recurringRules = List.unmodifiable(recurringRules),
+       recurringTasks = List.unmodifiable(recurringTasks);
   final String base;
   final Map<String, Account> accounts;
   final List<Ledger> books;
+  late final List<Ledger> visibleBooks = List.unmodifiable(
+    books.where((book) => !book.hidden),
+  );
+  late final Map<String, Ledger> booksById = Map.unmodifiable({
+    for (final book in books) book.id: book,
+  });
   final Map<Ledger, String> fixedAccounts;
   final Map<Ledger, String> lastPayments;
-  final List<EntryTemplate> templates;
-  final List<Entry> entries;
+  final List<EntryTemplate> _templates;
+  final List<Entry> _entries;
   final List<Valuation> valuations;
   final List<Quote> quotes;
   final RateSettings rateSettings;
   final List<RateCheck> rateChecks;
+  final CategoryCatalog categories;
+  final List<RecurringRule> recurringRules;
+  final List<RecurringTask> recurringTasks;
+
+  late final List<EntryTemplate> templates = List.unmodifiable([
+    for (final template in _templates) categories.resolvedTemplate(template),
+  ]);
+  late final List<EntryTemplate> visibleTemplates = List.unmodifiable(
+    templates.where((template) => !template.hidden),
+  );
+  late final List<Entry> entries = List.unmodifiable([
+    for (final entry in _entries) categories.resolvedEntry(entry),
+  ]);
 
   Journal withSessionQuotes(List<Quote> session) => Journal(
     base: base,
@@ -308,12 +358,15 @@ class Journal {
     books: books,
     fixedAccounts: fixedAccounts,
     lastPayments: lastPayments,
-    templates: templates,
-    entries: entries,
+    templates: _templates,
+    entries: _entries,
     valuations: valuations,
     quotes: [...quotes, ...session],
     rateSettings: rateSettings,
     rateChecks: rateChecks,
+    categories: categories,
+    recurringRules: recurringRules,
+    recurringTasks: recurringTasks,
   );
 
   Iterable<Quote> activeQuotes({DateTime? now}) => quotes.where(
@@ -323,34 +376,116 @@ class Journal {
             rateSettings.acceptsFetched(q.fetched, now ?? DateTime.now()),
   );
 
-  String defaultPaymentAccount(Ledger book) =>
-      fixedAccounts[book] ?? lastPayments[book] ?? accounts.keys.first;
+  Iterable<String> get activeAccountIds =>
+      accounts.entries.where((row) => !row.value.hidden).map((row) => row.key);
 
-  // Keep the preset order, then append categories from saved receipts and templates.
+  Map<String, int> bookReferences(Ledger book, Iterable<DraftRecord> drafts) =>
+      {
+        '交易': entries.where((entry) => entry.matches(book)).length,
+        '模板': templates.where((t) => t.referencesBook(book)).length,
+        '周期规则': recurringRules
+            .where((r) => r.template.referencesBook(book))
+            .length,
+        '周期事项': recurringTasks
+            .where((t) => t.rule.template.referencesBook(book))
+            .length,
+        '草稿': drafts.where((draft) => draft.referencesBook(book.id)).length,
+      }..removeWhere((_, count) => count == 0);
+
+  String? entryBookError(Ledger book, {Entry? original, String? itemId}) {
+    final current = booksById[book.id];
+    if (current == null) return '账本已删除，请重新选择账本';
+    if (!current.hidden) return null;
+    if (original != null &&
+        itemId != null &&
+        original.items.any(
+          (item) => item.id == itemId && item.ledger == book,
+        )) {
+      return null;
+    }
+    return '「${current.label}」已隐藏，请重新选择账本';
+  }
+
+  void validateEntryBooks(Entry entry) {
+    // Refund lines inherit their source ledger, checked by validateEntrySave.
+    if (entry.isRefund) return;
+    final old = entry.version == 0
+        ? null
+        : entries.where((row) => row.id == entry.id).firstOrNull;
+    for (final item in entry.items) {
+      final error = entryBookError(item.ledger, original: old, itemId: item.id);
+      if (error != null) throw FormatException(error);
+    }
+  }
+
+  String defaultPaymentAccount(Ledger book) {
+    for (final id in [
+      fixedAccounts[book],
+      lastPayments[book],
+      ...activeAccountIds,
+    ]) {
+      if (id != null && accounts[id]?.hidden == false) return id;
+    }
+    // Keep the editor usable so the user can restore or create an account.
+    // Saving a new transaction still requires an active account.
+    return accounts.keys.firstOrNull ?? '';
+  }
+
+  void validateEntryAccounts(Entry entry) {
+    final old = entries.where((row) => row.id == entry.id).firstOrNull;
+    for (final movement in entry.movements) {
+      final account = accounts[movement.accountId];
+      final retained =
+          old?.movements.any((m) => m.accountId == movement.accountId) == true;
+      if (account == null || account.hidden && !retained) {
+        throw const FormatException('账户已停用或删除，请重新选择可用账户');
+      }
+    }
+  }
+
+  Map<String, int> accountReferences(String id) => {
+    '交易': entries
+        .where((e) => e.movements.any((m) => m.accountId == id))
+        .length,
+    '估值': valuations.where((v) => v.accountId == id).length,
+    '默认账户': fixedAccounts.values.where((a) => a == id).length,
+    '模板': templates.where((t) => t.payments.any((p) => p.account == id)).length,
+    '周期规则': recurringRules
+        .where((r) => r.template.payments.any((p) => p.account == id))
+        .length,
+    '周期事项': recurringTasks
+        .where((t) => t.rule.template.payments.any((p) => p.account == id))
+        .length,
+  }..removeWhere((_, count) => count == 0);
+
+  // The persisted catalog is the source of truth. This list also contains
+  // categories referenced by historical records so old data never disappears.
   late final List<Category> entryCategories = _entryCategories();
 
+  /// Options that remain selectable for a new transaction in [book].
+  Iterable<Category> newCategories(CategoryType type, Ledger book) =>
+      categories.newEntryOptions(type, book);
+
   List<Category> _entryCategories() {
-    final presets = {
-      for (final category in Category.values)
-        if (category.presetKey != null) category.id: category,
-    };
-    final custom = <String, Category>{
-      for (final template in templates)
-        for (final category in [
-          template.category,
-          ...template.items.map((i) => i.category),
-        ])
-          if (!presets.containsKey(category.id)) category.id: category,
-      for (final entry in entries)
-        for (final item in entry.items)
-          if (!presets.containsKey(item.category.id))
-            item.category.id: item.category,
-    };
-    final ids = custom.keys.toList()..sort();
-    return List.unmodifiable([
-      ...presets.values,
-      for (final id in ids) custom[id]!,
-    ]);
+    final known = {...categories.byId};
+    for (final template in templates) {
+      for (final category in [
+        template.category,
+        ...template.items.map((i) => i.category),
+      ]) {
+        known[category.id] = known[category.id] ?? category;
+      }
+    }
+    for (final entry in entries) {
+      for (final item in entry.items) {
+        known[item.category.id] = known[item.category.id] ?? item.category;
+      }
+    }
+    final persisted = categories.categories;
+    final extras =
+        known.values.where((c) => !categories.byId.containsKey(c.id)).toList()
+          ..sort((a, b) => a.id.compareTo(b.id));
+    return List.unmodifiable([...persisted, ...extras]);
   }
 
   List<Category> frequentCategories(

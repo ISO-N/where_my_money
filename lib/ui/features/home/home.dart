@@ -6,21 +6,21 @@ import 'package:material_ui/material_ui.dart';
 import '../../../data/repositories/money_repository.dart';
 import '../../../domain/journal.dart';
 import '../../core/choice_sheet.dart';
+import '../../core/interaction.dart';
 import '../../core/motion.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../accounts/account_navigation.dart';
 import '../accounts/accounts_view.dart';
 import '../accounts/accounts_view_model.dart';
-import '../categories/category_presets.dart';
+import '../books/book_management_view.dart';
 import '../entries/entry_editor.dart';
-import '../rates/rates_view.dart';
-import '../settings/settings_view.dart';
-import '../settings/backup_view.dart';
+import '../search/entry_search_view.dart';
 import '../statistics/statistics_view.dart';
 import '../statistics/statistics_view_model.dart';
 import 'entry_days.dart';
 import 'home_view_model.dart';
+import 'more_page.dart';
 
 class MoneyHome extends StatefulWidget {
   const MoneyHome(
@@ -42,13 +42,16 @@ class _MoneyHomeState extends State<MoneyHome> with WidgetsBindingObserver {
   late final statistics = StatisticsViewModel(model);
   late final accounts = AccountsViewModel(store, model);
   Journal get data => model.data;
-  bool _generating = false;
+  bool _processingRecurring = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     store.setBackupForeground(widget.autoBackup);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_processRecurring());
+    });
   }
 
   @override
@@ -59,6 +62,19 @@ class _MoneyHomeState extends State<MoneyHome> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       model.updateToday();
       unawaited(model.refreshIfNeeded());
+      unawaited(_processRecurring());
+    }
+  }
+
+  Future<void> _processRecurring() async {
+    if (_processingRecurring) return;
+    _processingRecurring = true;
+    try {
+      await store.processRecurring();
+    } catch (_) {
+      if (mounted) message(context, '周期交易补齐失败，请在“更多 → 周期交易”中重试');
+    } finally {
+      _processingRecurring = false;
     }
   }
 
@@ -72,47 +88,15 @@ class _MoneyHomeState extends State<MoneyHome> with WidgetsBindingObserver {
     super.dispose();
   }
 
-  Future<void> newBook() async {
-    String name = '';
-    final result = await showDialog<String>(
-      context: context,
-      animationStyle: MoneyMotion.dialog(context),
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, update) {
-          final duplicate = data.books.any((b) => b.label == name);
-          return AlertDialog(
-            title: const Text('新建账本'),
-            content: TextField(
-              autofocus: true,
-              maxLength: 24,
-              decoration: InputDecoration(
-                labelText: '账本名称',
-                errorText: duplicate ? '已存在同名账本' : null,
-              ),
-              onChanged: (s) => update(() => name = s.trim()),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('取消'),
-              ),
-              TextButton(
-                onPressed: duplicate || name.isEmpty
-                    ? null
-                    : () => Navigator.pop(ctx, name),
-                child: const Text('创建'),
-              ),
-            ],
-          );
-        },
-      ),
-    );
-    if (!mounted || result == null) return;
-    await tryWrite(context, () async {
-      final added = await model.addBook(result);
-      if (mounted) model.selectBook(added.id);
-    });
-  }
+  Future<void> newBook() => editBookName(context, data.books, (name) async {
+    final added = await model.addBook(name);
+    if (mounted) model.selectBook(added.id);
+  });
+
+  Future<void> manageBooks() => Navigator.push<void>(
+    context,
+    MaterialPageRoute(builder: (_) => BookManagementPage(store)),
+  );
 
   Future<void> startEntry() async {
     await Navigator.push<bool>(
@@ -128,9 +112,8 @@ class _MoneyHomeState extends State<MoneyHome> with WidgetsBindingObserver {
   }
 
   Future<void> generateSamples() async {
-    final generate = await showDialog<bool>(
+    final generate = await showMoneyDialog<bool>(
       context: context,
-      animationStyle: MoneyMotion.dialog(context),
       builder: (ctx) => AlertDialog(
         title: const Text('生成模拟数据'),
         content: const Text(
@@ -150,11 +133,9 @@ class _MoneyHomeState extends State<MoneyHome> with WidgetsBindingObserver {
       ),
     );
     if (!mounted || generate != true) return;
-    setState(() => _generating = true);
     final before = data.entries.length;
     final ok = await tryWrite(context, model.generateSamples);
     if (!mounted) return;
-    setState(() => _generating = false);
     if (!ok) return;
     final added = data.entries.length - before;
     model.selectBook(null);
@@ -171,16 +152,19 @@ class _MoneyHomeState extends State<MoneyHome> with WidgetsBindingObserver {
           context,
           title: '切换账本',
           selected: model.book?.id ?? 'all',
-          searchHint: data.books.length > 8 ? '搜索账本' : null,
+          searchHint: data.visibleBooks.length > 8 ? '搜索账本' : null,
           options: [
             const SheetOption('all', '全部账本', icon: Icons.auto_stories_outlined),
-            ...bookOptions(data.books),
+            ...bookOptions(data.visibleBooks),
             const SheetOption('add', '新建账本', icon: Icons.add_circle_outline),
+            const SheetOption('manage', '账本管理', icon: Icons.tune_rounded),
           ],
         );
         if (!mounted || result == null) return;
         if (result == 'add') {
           await newBook();
+        } else if (result == 'manage') {
+          await manageBooks();
         } else {
           model.selectBook(result);
         }
@@ -202,34 +186,43 @@ class _MoneyHomeState extends State<MoneyHome> with WidgetsBindingObserver {
                 ),
               ),
             ),
-            const Icon(Icons.expand_more_rounded, color: green, size: 22),
+            Icon(Icons.expand_more_rounded, color: context.green, size: 22),
           ],
         ),
       ),
     ),
   );
 
-  Future<void> showRates() => Navigator.push(
+  Future<void> openMore() => Navigator.push<void>(
     context,
-    MaterialPageRoute<void>(builder: (_) => RatesView(store)),
+    MaterialPageRoute(
+      builder: (_) => MorePage(
+        store,
+        book: model.book,
+        onMonthSelected: model.setMonth,
+        onGenerateSamples: kDebugMode ? generateSamples : null,
+      ),
+    ),
   );
+
+  void _selectTab(HomeTab tab) {
+    if (tab == model.tab) return;
+    model.setTab(tab);
+  }
 
   Widget _body() {
     if (data.accounts.isEmpty) {
       return _FirstAccount(onCreate: () => createAccount(context, store));
     }
-    return SurfaceEntrance(
-      key: ValueKey(model.tab),
-      child: switch (model.tab) {
-        HomeTab.accounts => AccountsPage(store, accounts),
-        HomeTab.statistics => StatisticsView(store, statistics),
-        HomeTab.entries => EntryDays(
-          store,
-          model,
-          key: PageStorageKey((model.month, model.focusDay, model.book?.id)),
-        ),
-      },
-    );
+    return switch (model.tab) {
+      HomeTab.accounts => AccountsPage(store, accounts),
+      HomeTab.statistics => StatisticsView(store, statistics),
+      HomeTab.entries => EntryDays(
+        store,
+        model,
+        key: PageStorageKey((model.month, model.focusDay, model.book?.id)),
+      ),
+    };
   }
 
   @override
@@ -239,90 +232,50 @@ class _MoneyHomeState extends State<MoneyHome> with WidgetsBindingObserver {
       final empty = data.accounts.isEmpty;
       final size = MediaQuery.sizeOf(context);
       final rail =
-          size.width >= 840 || (size.height <= 440 && size.width >= 540);
-      final compact =
-          size.width < 356 || MediaQuery.textScalerOf(context).scale(16) > 20;
+          size.width >= 600 || (size.height <= 440 && size.width >= 540);
       final navigation = _Navigation(
         current: model.tab,
-        onSelect: model.setTab,
+        onSelect: _selectTab,
         rail: rail,
         onRecord: empty ? null : startEntry,
       );
       final body = Scaffold(
-        backgroundColor: empty ? Colors.white : paperBackground,
+        backgroundColor: empty
+            ? context.money.surface
+            : context.paperBackground,
         appBar: AppBar(
           titleSpacing: 19,
-          backgroundColor: empty ? Colors.white : paperBackground,
+          backgroundColor: empty
+              ? context.money.surface
+              : context.paperBackground,
           title: model.tab == HomeTab.accounts
               ? const Text('我的账户')
               : model.statistics && statistics.balances
               ? const Text('全部账本')
               : bookMenu(),
           actions: [
-            if (kDebugMode && model.tab == HomeTab.entries)
-              if (compact)
-                IconButton(
-                  onPressed: _generating ? null : generateSamples,
-                  tooltip: '模拟数据',
-                  icon: const Icon(Icons.science_outlined, size: 21),
-                )
-              else
-                TextButton(
-                  onPressed: _generating ? null : generateSamples,
-                  style: TextButton.styleFrom(
-                    foregroundColor: muted,
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                  ),
-                  child: Text(
-                    _generating ? '生成中…' : '模拟数据',
-                    style: const TextStyle(fontSize: 13),
-                  ),
-                ),
             if (!empty && model.tab == HomeTab.entries)
               IconButton(
-                tooltip: '交易模板',
-                icon: const Icon(Icons.bookmarks_outlined),
-                onPressed: () =>
-                    manageTemplates(context, store, book: model.book),
-              ),
-            if (model.tab == HomeTab.accounts) ...[
-              TextButton(
-                onPressed: () => Navigator.push(
+                tooltip: '搜索交易',
+                icon: const Icon(Icons.search),
+                onPressed: () => Navigator.push<void>(
                   context,
-                  MaterialPageRoute<void>(
-                    builder: (_) => const CategoryPresets(),
+                  MaterialPageRoute(
+                    builder: (_) =>
+                        EntrySearchView(store, initialBook: model.book),
                   ),
                 ),
-                child: const Text('预设分类'),
               ),
+            if (model.tab == HomeTab.accounts)
               IconButton(
                 tooltip: '添加账户',
                 icon: const Icon(Icons.add_rounded),
                 onPressed: () => createAccount(context, store),
               ),
-            ],
-            PopupMenuButton<String>(
+            IconButton(
               tooltip: '更多',
               icon: const Icon(Icons.more_horiz_rounded),
-              onSelected: (value) {
-                if (value == 'rates') {
-                  showRates();
-                  return;
-                }
-                Navigator.push(
-                  context,
-                  MaterialPageRoute<void>(
-                    builder: (_) => value == 'backup'
-                        ? BackupView(store)
-                        : SettingsView(money: store),
-                  ),
-                );
-              },
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'backup', child: Text('备份与恢复')),
-                PopupMenuItem(value: 'rates', child: Text('汇率与本位币')),
-                PopupMenuItem(value: 'settings', child: Text('设置')),
-              ],
+              onPressed: openMore,
             ),
           ],
         ),
@@ -350,12 +303,18 @@ class _FirstAccount extends StatelessWidget {
     builder: (context, bounds) {
       final split =
           bounds.maxWidth >= 500 && bounds.maxWidth > bounds.maxHeight;
-      final art = Image.asset(
-        'assets/illustrations/wallet.jpg',
-        width: bounds.maxWidth.clamp(0, 420),
-        height: (bounds.maxHeight * .46).clamp(156, 320),
-        fit: BoxFit.contain,
-        excludeFromSemantics: true,
+      final dark = Theme.of(context).brightness == Brightness.dark;
+      final art = IllustrationFrame(
+        child: Image.asset(
+          'assets/illustrations/wallet.jpg',
+          width: bounds.maxWidth.clamp(0, dark ? 300 : 420),
+          height: (bounds.maxHeight * (dark ? .34 : .46)).clamp(
+            dark ? 120 : 156,
+            dark ? 210 : 320,
+          ),
+          fit: BoxFit.contain,
+          excludeFromSemantics: true,
+        ),
       );
       final action = Padding(
         padding: EdgeInsets.symmetric(
@@ -371,27 +330,29 @@ class _FirstAccount extends StatelessWidget {
               header: true,
               child: Text(
                 '从一个账户开始',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 26,
                   height: 1.3,
                   fontWeight: FontWeight.w700,
-                  color: ink,
+                  color: context.ink,
                 ),
                 textAlign: split ? TextAlign.left : TextAlign.center,
               ),
             ),
             const SizedBox(height: 12),
             Text(
-              '添加现金或银行卡，填入期初余额。\n日常、旅行和工作账本都能使用。',
+              '添加现金或银行卡，填入期初余额。\n所有账本都能使用。',
               textAlign: split ? TextAlign.left : TextAlign.center,
-              style: const TextStyle(color: muted, fontSize: 15, height: 1.7),
+              style: TextStyle(color: context.muted, fontSize: 15, height: 1.7),
             ),
             SizedBox(height: bounds.maxHeight < 500 ? 20 : 32),
-            FilledButton.icon(
-              onPressed: onCreate,
-              style: FilledButton.styleFrom(minimumSize: const Size(222, 54)),
-              icon: const Icon(Icons.add_rounded),
-              label: const Text('添加第一个账户'),
+            MoneyPressable(
+              child: FilledButton.icon(
+                onPressed: onCreate,
+                style: FilledButton.styleFrom(minimumSize: const Size(222, 54)),
+                icon: const Icon(Icons.add_rounded),
+                label: const Text('添加第一个账户'),
+              ),
             ),
           ],
         ),
@@ -442,7 +403,7 @@ class _Navigation extends StatelessWidget {
   Widget build(BuildContext context) {
     final record = onRecord;
     return Material(
-      color: Colors.white,
+      color: context.money.surface,
       child: SafeArea(
         top: rail,
         child: rail
@@ -453,10 +414,15 @@ class _Navigation extends StatelessWidget {
                   child: Column(
                     children: [
                       if (record != null) ...[
-                        IconButton.filled(
-                          onPressed: record,
-                          tooltip: '记一笔',
-                          icon: const Icon(Icons.add_rounded),
+                        MoneyFocusRing(
+                          borderRadius: BorderRadius.circular(24),
+                          child: MoneyPressable(
+                            child: IconButton.filled(
+                              onPressed: record,
+                              tooltip: '记一笔',
+                              icon: const Icon(Icons.add_rounded),
+                            ),
+                          ),
                         ),
                         const SizedBox(height: 10),
                       ],
@@ -468,24 +434,66 @@ class _Navigation extends StatelessWidget {
               )
             : Container(
                 padding: const EdgeInsets.fromLTRB(4, 4, 4, 4),
-                decoration: const BoxDecoration(
-                  border: Border(top: BorderSide(color: hairline)),
+                decoration: BoxDecoration(
+                  border: Border(top: BorderSide(color: context.hairline)),
                 ),
                 child: Row(
                   children: [
-                    for (final tab in HomeTab.values)
-                      Expanded(child: _destination(context, tab)),
+                    Expanded(
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final itemWidth =
+                              constraints.maxWidth / HomeTab.values.length;
+                          return Stack(
+                            children: [
+                              AnimatedPositioned(
+                                duration: MoneyMotion.of(context),
+                                curve: MoneyMotion.curve,
+                                left:
+                                    itemWidth * current.index +
+                                    (itemWidth - 54) / 2,
+                                top: 5,
+                                width: 54,
+                                height: 30,
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: context.mint,
+                                    borderRadius: BorderRadius.circular(15),
+                                  ),
+                                ),
+                              ),
+                              Row(
+                                children: [
+                                  for (final tab in HomeTab.values)
+                                    Expanded(
+                                      child: _destination(
+                                        context,
+                                        tab,
+                                        showPill: false,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ],
+                          );
+                        },
+                      ),
+                    ),
                     if (record != null)
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 12),
-                        child: FilledButton.icon(
-                          style: FilledButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(horizontal: 15),
-                            minimumSize: const Size(96, 48),
+                        child: MoneyPressable(
+                          child: FilledButton.icon(
+                            style: FilledButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 15,
+                              ),
+                              minimumSize: const Size(96, 48),
+                            ),
+                            icon: const Icon(Icons.add_rounded, size: 22),
+                            label: const Text('记一笔'),
+                            onPressed: record,
                           ),
-                          icon: const Icon(Icons.add_rounded, size: 22),
-                          label: const Text('记一笔'),
-                          onPressed: record,
                         ),
                       ),
                   ],
@@ -495,49 +503,70 @@ class _Navigation extends StatelessWidget {
     );
   }
 
-  Widget _destination(BuildContext context, HomeTab tab) {
+  Widget _destination(
+    BuildContext context,
+    HomeTab tab, {
+    bool showPill = true,
+  }) {
     final (title, outline, solid) = destinations[tab.index];
     final active = current == tab;
-    return Semantics(
-      button: true,
-      selected: active,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: () {
-          if (!active) onSelect(tab);
-        },
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 5),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            spacing: 2,
-            children: [
-              AnimatedContainer(
-                duration: MoneyMotion.of(context),
-                curve: MoneyMotion.curve,
-                width: active ? 54 : 36,
-                height: 30,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(14),
-                  color: active ? mint : Colors.transparent,
-                ),
-                child: Icon(
-                  active ? solid : outline,
-                  size: 23,
-                  color: active ? green : muted,
-                ),
-              ),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
+    return MoneyFocusRing(
+      borderRadius: BorderRadius.circular(14),
+      child: Semantics(
+        button: true,
+        selected: active,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: () {
+            if (!active) {
+              MoneyHaptics.selection();
+              onSelect(tab);
+            }
+          },
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(vertical: 5),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 2,
+              children: [
+                if (showPill)
+                  AnimatedContainer(
+                    duration: MoneyMotion.of(context),
+                    curve: MoneyMotion.curve,
+                    width: active ? 54 : 36,
+                    height: 30,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(14),
+                      color: active ? context.mint : Colors.transparent,
+                    ),
+                    child: Icon(
+                      active ? solid : outline,
+                      size: 23,
+                      color: active ? context.green : context.muted,
+                    ),
+                  )
+                else
+                  SizedBox(
+                    width: 54,
+                    height: 30,
+                    child: Icon(
+                      active ? solid : outline,
+                      size: 23,
+                      color: active ? context.green : context.muted,
+                    ),
+                  ),
+                Text(
                   title,
-                  style: small.copyWith(
+                  maxLines: 2,
+                  textAlign: TextAlign.center,
+                  style: context.small.copyWith(
                     fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-                    color: active ? green : muted,
+                    color: active ? context.green : context.muted,
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

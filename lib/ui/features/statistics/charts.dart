@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/account.dart';
@@ -8,20 +9,6 @@ import '../../core/motion.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import 'statistics_view_model.dart' show StatPeriod, StatisticsViewModel;
-
-const _palette = [
-  green,
-  Color(0xffd99737),
-  Color(0xff6289c5),
-  Color(0xff53a891),
-  Color(0xffd67560),
-  Color(0xff8e77b9),
-  Color(0xff96ad51),
-  Color(0xff558896),
-  Color(0xffbd798e),
-  Color(0xff937553),
-];
-Color chartColor(int index) => _palette[index % _palette.length];
 
 class BreakdownRing extends StatelessWidget {
   const BreakdownRing(
@@ -39,12 +26,19 @@ class BreakdownRing extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.money.chartColors;
     final sweeps = [
-      for (final group in groups) group.amount / total * math.pi * 2,
+      for (final group in groups)
+        total <= 0
+            ? 0.0
+            : (group.amount / total * math.pi * 2)
+                  .clamp(0.0, math.pi * 2)
+                  .toDouble(),
     ];
     return LayoutBuilder(
       builder: (context, bounds) {
         final size = math.min(bounds.maxWidth, 224.0);
+        final target = RingShape.fromGroups(groups, total, colors);
         return Center(
           child: SizedBox.square(
             dimension: size,
@@ -65,15 +59,14 @@ class BreakdownRing extends StatelessWidget {
                   angle -= sweep;
                 }
               },
-              child: TweenAnimationBuilder<double>(
-                key: ValueKey(
-                  Object.hashAll(groups.map((g) => (g.id, g.amount))),
-                ),
-                tween: Tween(begin: 0, end: 1),
+              child: TweenAnimationBuilder<RingShape>(
+                tween: RingShapeTween(begin: target, end: target),
                 duration: MoneyMotion.of(context, MoneyMotion.expand),
                 curve: MoneyMotion.curve,
-                builder: (context, progress, child) =>
-                    CustomPaint(painter: _Ring(sweeps, progress), child: child),
+                builder: (context, shape, child) => CustomPaint(
+                  painter: BreakdownRingPainter(shape),
+                  child: child,
+                ),
                 child: Center(
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 34),
@@ -82,7 +75,7 @@ class BreakdownRing extends StatelessWidget {
                       children: [
                         Text(
                           caption,
-                          style: small,
+                          style: context.small,
                           textAlign: TextAlign.center,
                         ),
                         const SizedBox(height: 6),
@@ -92,7 +85,7 @@ class BreakdownRing extends StatelessWidget {
                             amount,
                             style: amountStyle.copyWith(
                               fontSize: 25,
-                              color: pine,
+                              color: context.pine,
                             ),
                           ),
                         ),
@@ -109,10 +102,107 @@ class BreakdownRing extends StatelessWidget {
   }
 }
 
-class _Ring extends CustomPainter {
-  const _Ring(this.sweeps, this.progress);
-  final List<double> sweeps;
-  final double progress;
+@immutable
+class RingSlice {
+  const RingSlice(this.id, this.start, this.sweep, this.color);
+
+  final String id;
+  final double start;
+  final double sweep;
+  final Color color;
+
+  @override
+  bool operator ==(Object other) =>
+      other is RingSlice &&
+      other.id == id &&
+      other.start == start &&
+      other.sweep == sweep &&
+      other.color == color;
+
+  @override
+  int get hashCode => Object.hash(id, start, sweep, color);
+}
+
+@immutable
+class RingShape {
+  const RingShape(this.slices);
+
+  final List<RingSlice> slices;
+
+  factory RingShape.fromGroups(
+    List<StatGroup> groups,
+    int total,
+    List<Color> colors,
+  ) {
+    var start = -math.pi / 2;
+    final slices = <RingSlice>[];
+    for (final (index, group) in groups.indexed) {
+      final sweep = total <= 0
+          ? 0.0
+          : (group.amount / total * math.pi * 2)
+                .clamp(0.0, math.pi * 2)
+                .toDouble();
+      slices.add(
+        RingSlice(group.id, start, sweep, colors[index % colors.length]),
+      );
+      start += sweep;
+    }
+    return RingShape(slices);
+  }
+
+  static double _lerp(double from, double to, double t) =>
+      from + (to - from) * t;
+
+  static RingShape lerp(RingShape from, RingShape to, double t) {
+    if (t == 0) return from;
+    if (t == 1) return to;
+    final old = {for (final slice in from.slices) slice.id: slice};
+    final next = {for (final slice in to.slices) slice.id: slice};
+    final result = <RingSlice>[];
+    for (final slice in to.slices) {
+      final previous = old[slice.id];
+      result.add(
+        RingSlice(
+          slice.id,
+          previous == null
+              ? slice.start
+              : _lerp(previous.start, slice.start, t),
+          previous == null
+              ? _lerp(0, slice.sweep, t)
+              : _lerp(previous.sweep, slice.sweep, t),
+          slice.color,
+        ),
+      );
+    }
+    for (final slice in from.slices) {
+      if (next.containsKey(slice.id)) {
+        continue;
+      }
+      result.add(
+        RingSlice(slice.id, slice.start, _lerp(slice.sweep, 0, t), slice.color),
+      );
+    }
+    return RingShape(result);
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is RingShape && listEquals(other.slices, slices);
+
+  @override
+  int get hashCode => Object.hashAll(slices);
+}
+
+class RingShapeTween extends Tween<RingShape> {
+  RingShapeTween({super.begin, super.end});
+
+  @override
+  RingShape lerp(double t) => RingShape.lerp(begin!, end!, t);
+}
+
+class BreakdownRingPainter extends CustomPainter {
+  const BreakdownRingPainter(this.shape);
+  final RingShape shape;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -120,23 +210,26 @@ class _Ring extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 24;
     final rect = (Offset.zero & size).deflate(13);
-    var start = -math.pi / 2;
-    for (final (i, sweep) in sweeps.indexed) {
-      final gap = sweeps.length == 1 ? 0.0 : math.min(.032, sweep * .15);
+    for (final slice in shape.slices) {
+      if (slice.sweep <= 0) continue;
+      final gap = shape.slices.length == 1
+          ? 0.0
+          : math.min(.032, slice.sweep * .15);
+      final sweep = slice.sweep - gap;
+      if (sweep <= 0) continue;
       canvas.drawArc(
         rect,
-        start + gap / 2,
-        (sweep - gap) * progress,
+        slice.start + gap / 2,
+        sweep,
         false,
-        paint..color = chartColor(i),
+        paint..color = slice.color,
       );
-      start += sweep;
     }
   }
 
   @override
-  bool shouldRepaint(_Ring oldDelegate) =>
-      oldDelegate.sweeps != sweeps || oldDelegate.progress != progress;
+  bool shouldRepaint(BreakdownRingPainter oldDelegate) =>
+      oldDelegate.shape != shape;
 }
 
 /// Every row in a chart shares the same domain, including its zero origin.
@@ -146,12 +239,12 @@ class SignedAmountBar extends StatelessWidget {
     required this.amount,
     required this.minimum,
     required this.maximum,
-    this.color = green,
+    this.color,
     this.segments = const [],
   });
 
   final int amount, minimum, maximum;
-  final Color color;
+  final Color? color;
   final List<({int amount, Color color})> segments;
 
   @override
@@ -159,65 +252,149 @@ class SignedAmountBar extends StatelessWidget {
     final span = maximum - minimum;
     final origin = span == 0 ? 0.0 : -minimum / span;
     final endpoint = span == 0 ? 0.0 : (amount - minimum) / span;
-    final duration = MoneyMotion.of(context, MoneyMotion.expand);
+    final shape = BarShape(
+      start: math.min(origin, endpoint),
+      end: math.max(origin, endpoint),
+      zero: origin.clamp(0.0, 1.0).toDouble(),
+      showZero: minimum < 0,
+    );
+    final valueColor = amount < 0 ? context.caution : color ?? context.green;
     return ExcludeSemantics(
       child: LayoutBuilder(
         builder: (context, bounds) {
-          final width = bounds.maxWidth;
           return SizedBox(
+            width: bounds.maxWidth,
             height: 12,
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  top: 2,
-                  bottom: 2,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: paperBackground,
-                      borderRadius: BorderRadius.circular(4),
-                    ),
+            child: TweenAnimationBuilder<BarShape>(
+              tween: BarShapeTween(begin: shape, end: shape),
+              duration: MoneyMotion.of(context, MoneyMotion.expand),
+              curve: MoneyMotion.curve,
+              builder: (context, shape, _) => RepaintBoundary(
+                child: CustomPaint(
+                  painter: SignedAmountBarPainter(
+                    shape: shape,
+                    color: valueColor,
+                    track: context.money.segmentTrack,
+                    zeroLine: context.muted,
+                    segments: segments,
                   ),
                 ),
-                AnimatedPositioned(
-                  duration: duration,
-                  curve: MoneyMotion.curve,
-                  left: math.min(origin, endpoint) * width,
-                  width: (endpoint - origin).abs() * width,
-                  top: 2,
-                  bottom: 2,
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(4),
-                    child: segments.isEmpty
-                        ? ColoredBox(color: amount < 0 ? caution : color)
-                        : Row(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              for (final segment in segments)
-                                Expanded(
-                                  flex: segment.amount,
-                                  child: ColoredBox(color: segment.color),
-                                ),
-                            ],
-                          ),
-                  ),
-                ),
-                if (minimum < 0)
-                  AnimatedPositioned(
-                    duration: duration,
-                    curve: MoneyMotion.curve,
-                    left: (origin * width).clamp(0, math.max(0, width - 1)),
-                    top: 0,
-                    bottom: 0,
-                    width: 1,
-                    child: const ColoredBox(color: muted),
-                  ),
-              ],
+              ),
             ),
           );
         },
       ),
     );
   }
+}
+
+@immutable
+class BarShape {
+  const BarShape({
+    required this.start,
+    required this.end,
+    required this.zero,
+    required this.showZero,
+  });
+
+  final double start, end, zero;
+  final bool showZero;
+
+  static double _lerp(double from, double to, double t) =>
+      from + (to - from) * t;
+
+  static BarShape lerp(BarShape from, BarShape to, double t) => BarShape(
+    start: _lerp(from.start, to.start, t),
+    end: _lerp(from.end, to.end, t),
+    zero: _lerp(from.zero, to.zero, t),
+    showZero: to.showZero,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is BarShape &&
+      other.start == start &&
+      other.end == end &&
+      other.zero == zero &&
+      other.showZero == showZero;
+
+  @override
+  int get hashCode => Object.hash(start, end, zero, showZero);
+}
+
+class BarShapeTween extends Tween<BarShape> {
+  BarShapeTween({super.begin, super.end});
+
+  @override
+  BarShape lerp(double t) => BarShape.lerp(begin!, end!, t);
+}
+
+class SignedAmountBarPainter extends CustomPainter {
+  const SignedAmountBarPainter({
+    required this.shape,
+    required this.color,
+    required this.track,
+    required this.zeroLine,
+    required this.segments,
+  });
+
+  final BarShape shape;
+  final Color color;
+  final Color track;
+  final Color zeroLine;
+  final List<({int amount, Color color})> segments;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final trackRect = RRect.fromRectAndRadius(
+      Rect.fromLTWH(0, 2, size.width, size.height - 4),
+      const Radius.circular(4),
+    );
+    canvas.drawRRect(trackRect, Paint()..color = track);
+    final left = shape.start * size.width;
+    final right = shape.end * size.width;
+    if (right - left > .5) {
+      final rect = RRect.fromRectAndRadius(
+        Rect.fromLTRB(left, 2, right, size.height - 2),
+        const Radius.circular(4),
+      );
+      canvas.save();
+      canvas.clipRRect(rect);
+      final total = segments.fold<int>(0, (sum, it) => sum + it.amount);
+      if (segments.isEmpty || total <= 0) {
+        canvas.drawRect(
+          Rect.fromLTRB(left, 2, right, size.height - 2),
+          Paint()..color = color,
+        );
+      } else {
+        var position = left;
+        for (final segment in segments) {
+          final width = (right - left) * segment.amount / total;
+          canvas.drawRect(
+            Rect.fromLTWH(position, 2, width, size.height - 4),
+            Paint()..color = segment.color,
+          );
+          position += width;
+        }
+      }
+      canvas.restore();
+    }
+    if (shape.showZero) {
+      final x = shape.zero * size.width;
+      canvas.drawRect(
+        Rect.fromLTWH(x.clamp(0.0, size.width), 0, 1, size.height),
+        Paint()..color = zeroLine,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(SignedAmountBarPainter oldDelegate) =>
+      oldDelegate.shape != shape ||
+      oldDelegate.color != color ||
+      oldDelegate.track != track ||
+      oldDelegate.zeroLine != zeroLine ||
+      !listEquals(oldDelegate.segments, segments);
 }
 
 class TrendBars extends StatelessWidget {
@@ -239,7 +416,7 @@ class TrendBars extends StatelessWidget {
     };
     final legend = model.legend;
     final colors = {
-      for (final (i, group) in legend.indexed) group.id: chartColor(i),
+      for (final (i, group) in legend.indexed) group.id: context.chartColor(i),
     };
     final nonnegative = rows.values.every(
       (c) => c.groups.values.every((g) => g.amount >= 0),
@@ -261,7 +438,7 @@ class TrendBars extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (legend.length > 1) ...[
-                const Text('显示系列', style: small),
+                Text('显示系列', style: context.small),
                 const SizedBox(height: 4),
                 Wrap(
                   spacing: 6,
@@ -288,7 +465,7 @@ class TrendBars extends StatelessWidget {
                   padding: const EdgeInsets.only(bottom: 8),
                   child: Text(
                     maximum > 0 ? '以零线为界，负值向左，正值向右。' : '以零线为界，负值向左。',
-                    style: small,
+                    style: context.small,
                   ),
                 ),
             ],
@@ -302,6 +479,7 @@ class TrendBars extends StatelessWidget {
               key: ValueKey(row.key.start),
               padding: const EdgeInsets.only(bottom: 2),
               child: _periodRow(
+                context,
                 row.key,
                 row.value,
                 minimum,
@@ -317,6 +495,7 @@ class TrendBars extends StatelessWidget {
   }
 
   Widget _periodRow(
+    BuildContext context,
     StatPeriod period,
     ChartData chart,
     int minimum,
@@ -339,19 +518,21 @@ class TrendBars extends StatelessWidget {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Text(period.label, style: strong),
-                  if (chart.incomplete) const Text(' · 待折算', style: small),
+                  if (chart.incomplete) Text(' · 待折算', style: context.small),
                 ],
               ),
               for (final group in model.sorted(chart.groups.values))
                 _bar(
+                  context,
                   group.name,
                   group.amount,
                   minimum,
                   maximum,
-                  color: colors[group.id] ?? green,
+                  color: colors[group.id] ?? context.green,
                 ),
             ] else
               _bar(
+                context,
                 period.label,
                 chart.total,
                 minimum,
@@ -370,11 +551,12 @@ class TrendBars extends StatelessWidget {
   }
 
   Widget _bar(
+    BuildContext context,
     String label,
     int amount,
     int minimum,
     int maximum, {
-    Color color = green,
+    Color? color,
     String? detail,
     List<({int amount, Color color})> segments = const [],
   }) => Column(
@@ -384,7 +566,7 @@ class TrendBars extends StatelessWidget {
         title: label,
         subtitle: detail,
         value: displayMoney(amount, code: code),
-        valueColor: amount < 0 ? caution : ink,
+        valueColor: amount < 0 ? context.caution : context.ink,
         inset: EdgeInsets.zero,
       ),
       const SizedBox(height: 4),

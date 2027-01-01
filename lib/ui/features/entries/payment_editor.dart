@@ -42,7 +42,7 @@ Future<void> choosePayment(
             'default',
             '默认付款账户',
             detail:
-                '${model.book.label} · ${fixed == null ? '跟随上次使用' : '已固定为${fixed.title}'}',
+                '${model.book.label} · ${fixed == null ? '跟随上次使用' : '${fixed.title}${fixed.hidden ? '（已停用）' : ''}'}',
             icon: fixed == null
                 ? Icons.history_rounded
                 : Icons.push_pin_outlined,
@@ -63,36 +63,15 @@ Future<void> choosePayment(
     model.followDefaultPayment();
     return;
   }
-  if (id == 'default') return _chooseDefault(context, model);
+  if (id == 'default') {
+    return chooseDefaultPaymentAccount(
+      context,
+      model.data,
+      model.book,
+      model.setDefaultAccount,
+    );
+  }
   model.selectPayment(index, id, useAccountCurrency: useAccountCurrency);
-}
-
-Future<void> _chooseDefault(BuildContext context, EntryViewModel model) async {
-  final book = model.book;
-  final data = model.data;
-  final recent = data.accounts[data.lastPayments[book]];
-  final selected = await showChoices(
-    context,
-    title: '${book.label} · 默认付款账户',
-    selected: data.fixedAccounts[book] ?? 'auto',
-    searchHint: data.accounts.length > 8 ? '搜索账户或币种' : null,
-    options: [
-      SheetOption(
-        'auto',
-        '跟随上次使用',
-        icon: Icons.history_rounded,
-        detail: recent == null
-            ? '首次使用${data.accounts.values.first.title}'
-            : '上次使用${recent.title}',
-      ),
-      ...accountOptions(data.accounts, group: '固定使用'),
-    ],
-  );
-  if (!context.mounted || selected == null) return;
-  await tryWrite(
-    context,
-    () => model.setDefaultAccount(selected == 'auto' ? null : selected),
-  );
 }
 
 class PaymentEditor extends StatefulWidget {
@@ -121,9 +100,9 @@ class _PaymentEditorState extends State<PaymentEditor> {
       return Paper(
         children: [
           ListTile(
-            leading: const IconTile(
+            leading: IconTile(
               Icons.account_balance_wallet_outlined,
-              green,
+              context.green,
             ),
             title: const Text('跟随账本默认账户'),
             subtitle: Text('$label账户'),
@@ -139,7 +118,9 @@ class _PaymentEditorState extends State<PaymentEditor> {
           Builder(
             key: ValueKey(row.account),
             builder: (ctx) {
-              final account = model.data.accounts[row.account]!;
+              final account =
+                  model.data.accounts[row.account] ??
+                  Account('已删除的账户', 'ebk:8', 0, code: code);
               final foreign = account.code != code;
               return Column(
                 children: [
@@ -147,19 +128,19 @@ class _PaymentEditorState extends State<PaymentEditor> {
                   ListTile(
                     leading: IconTile(
                       accountIcons[account.iconId],
-                      presetColor(account.color),
+                      context.presetColor(account.color),
                     ),
                     title: Text(account.title, style: strong),
                     subtitle: Text(
-                      '${model.paymentLabel(i)}账户 · ${account.code}',
-                      style: small,
+                      '${model.paymentLabel(i)}账户 · ${account.code}${account.hidden ? ' · 已停用' : ''}',
+                      style: context.small,
                     ),
                     trailing: split
                         ? IconButton(
                             tooltip: '移除${account.name}',
-                            icon: const Icon(
+                            icon: Icon(
                               Icons.remove_circle_outline,
-                              color: danger,
+                              color: context.danger,
                             ),
                             onPressed: () {
                               model.removePayment(i);
@@ -260,15 +241,15 @@ class _PaymentEditorState extends State<PaymentEditor> {
                         ? Icons.check_circle_outline_rounded
                         : Icons.info_outline_rounded,
                     size: 18,
-                    color: difference == 0 ? green : danger,
+                    color: difference == 0 ? context.green : context.danger,
                   ),
                   Flexible(
                     child: Text(
                       difference == 0
                           ? '$label合计已对齐'
                           : '${difference > 0 ? '还差' : '超出'} ${displayMoney(difference.abs(), code: code)}',
-                      style: captionStyle.copyWith(
-                        color: difference == 0 ? green : danger,
+                      style: context.captionStyle.copyWith(
+                        color: difference == 0 ? context.green : context.danger,
                         fontWeight: FontWeight.w600,
                       ),
                     ),

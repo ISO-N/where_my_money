@@ -158,8 +158,11 @@ class ChartData {
         if (metric.group == GroupBy.primary ||
             metric.group == GroupBy.secondary) {
           final primary = metric.group == GroupBy.primary;
-          final key = primary ? category.parent : category.id;
-          final label = primary ? category.parent : category.label;
+          final group = data.categories.parentOf(category);
+          final key = primary ? (group?.id ?? category.parent) : category.id;
+          final label = primary
+              ? (group?.label ?? category.parent)
+              : category.label;
           (chart.groups[key] ??= StatGroup(
             key,
             label,
@@ -174,6 +177,7 @@ class ChartData {
     for (final entry in report.missing) {
       chart.missingEntries.add(entry);
       chart._missingEntryGroups[entry] = chart._groupsForMissingEntry(
+        data,
         entry,
         report,
       );
@@ -186,7 +190,7 @@ class ChartData {
     return chart;
   }
 
-  Set<String> _groupsForMissingEntry(Entry entry, Report report) {
+  Set<String> _groupsForMissingEntry(Journal data, Entry entry, Report report) {
     if (metric.group == GroupBy.account ||
         (metric.measure.isFlow && report.accountId != null)) {
       if (report.accountId case final id?) return {id};
@@ -206,7 +210,8 @@ class ChartData {
                 ) !=
                 0)
           metric.group == GroupBy.primary
-              ? line.item.category.parent
+              ? (data.categories.parentOf(line.item.category)?.id ??
+                    line.item.category.parent)
               : line.item.category.id,
     };
   }
@@ -359,6 +364,7 @@ class ChartData {
     };
     final positions = data.positions(asOf: asOf);
     for (final MapEntry(key: id, value: account) in data.accounts.entries) {
+      if (!account.includeInAssets) continue;
       if (accountId != null && accountId != id) continue;
       final liability = account.type.isLiability;
       if (!balanceBelongsTo(side, liability: liability)) {
